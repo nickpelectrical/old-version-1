@@ -749,22 +749,11 @@ def _current_user_is_adult() -> bool:
         return False
     if current_user.is_admin:
         return True
-    res = supabase.table("users").select("is_adult,birthday").eq(
+    res = supabase.table("users").select("birthday").eq(
         "id", current_user.id
     ).maybe_single().execute()
     data = res.data or {}
-    if data.get("is_adult"):
-        return True
-    birthday = data.get("birthday") or ""
-    if birthday and _user_is_adult(birthday):
-        try:
-            supabase.table("users").update({"is_adult": True}).eq(
-                "id", current_user.id
-            ).execute()
-        except Exception:
-            pass
-        return True
-    return False
+    return _user_is_adult(data.get("birthday") or "")
 
 
 def _adult_required_response():
