@@ -234,4 +234,13 @@ async def _batch_async(princess_key: str, count: int = DEFAULT_COUNT) -> list:
 
 
 def run_princess_batch(princess_key: str, count: int = DEFAULT_COUNT) -> list:
-    return asyncio.run(_batch_async(princess_key, count))
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(lambda: asyncio.run(_batch_async(princess_key, count))).result()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    return loop.run_until_complete(_batch_async(princess_key, count))

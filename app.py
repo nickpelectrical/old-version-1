@@ -2621,7 +2621,8 @@ def arena_generate():
 @login_required
 def princess_batch():
     """Batch-generate princess images via Playwright on Perchance (not Pollinations)."""
-    blocked = _adult_required_response()
+    try:
+        blocked = _adult_required_response()
     if blocked:
         return blocked
     princess_raw = (request.form.get("princess") or "").strip()
@@ -2658,6 +2659,9 @@ def princess_batch():
     if errors:
         payload["partial_errors"] = errors
     return jsonify(payload)
+    except Exception as e:
+        app.logger.exception("princess_batch")
+        return jsonify({"error": str(e)}), 500
 
 
 # ── Perchance / Pollinations free generator ───────────────
