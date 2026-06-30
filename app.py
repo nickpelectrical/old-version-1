@@ -2658,9 +2658,6 @@ def princess_batch():
     if errors:
         payload["partial_errors"] = errors
     return jsonify(payload)
-    except Exception as e:
-        app.logger.exception("princess_batch")
-        return jsonify({"error": str(e)}), 500
 
 
 # ── Perchance / Pollinations free generator ───────────────
