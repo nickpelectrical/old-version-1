@@ -93,24 +93,20 @@
     </div>
     <div class="pp2-meta">
       <span>10 images per selection · previews free · full download 1 credit each</span>
-      {% if current_user.is_authenticated and user_is_adult %}
+      {% if current_user.is_authenticated %}
       <span class="pp2-credits" id="pp2-credit-count">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits</span>
-      {% elif current_user.is_authenticated %}
-      <span><a href="/settings">Confirm 18+ in Settings</a> to generate</span>
       {% else %}
-      <span><a href="/login?next=/percfectpictures2.0">Log in</a> · 18+ only</span>
+      <span><a href="/login?next=/percfectpictures2.0">Log in</a> to generate</span>
       {% endif %}
     </div>
   </div>
 
   <div class="pp2-grid" id="pp2-grid">
     <div class="pp2-empty" id="pp2-empty">
-      {% if current_user.is_authenticated and user_is_adult %}
+      {% if current_user.is_authenticated %}
       Pick a princess — images generate automatically.
-      {% elif current_user.is_authenticated %}
-      <a href="/settings">Add your date of birth in Settings</a> — you must be 18+ to use this page.
       {% else %}
-      <a href="/login?next=/percfectpictures2.0">Log in</a> (18+ only), then pick a princess to generate.
+      <a href="/login?next=/percfectpictures2.0">Log in</a>, then pick a princess to generate.
       {% endif %}
     </div>
   </div>
@@ -119,7 +115,6 @@
 <script>
   const PP2_COUNT = 10;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
-  const pp2Adult = {{ 'true' if user_is_adult else 'false' }};
   let pp2Busy = false;
 
   function pp2ShowError(msg) {
@@ -183,10 +178,6 @@
       pp2ShowError('Log in first. <a href="/login?next=/percfectpictures2.0" style="color:#c4b5fd">Log in →</a>');
       return;
     }
-    if (!pp2Adult) {
-      pp2ShowError('18+ only. <a href="/settings" style="color:#c4b5fd">Add your date of birth in Settings →</a>');
-      return;
-    }
     if (pp2Busy) return;
     pp2Busy = true;
 
@@ -203,10 +194,6 @@
       });
       const data = await pp2ParseJson(res);
       if (!res.ok || data.error) {
-        if (res.status === 403 && data.needs_adult) {
-          pp2ShowError(`${data.error} <a href="/settings" style="color:#c4b5fd">Settings →</a>`);
-          return;
-        }
         throw new Error(data.error || 'Generation failed.');
       }
 
@@ -242,10 +229,6 @@
       window.location.href = '/login?next=/percfectpictures2.0';
       return;
     }
-    if (!pp2Adult) {
-      pp2ShowError('18+ only. <a href="/settings" style="color:#c4b5fd">Add your date of birth in Settings →</a>');
-      return;
-    }
     if (btn) { btn.disabled = true; btn.textContent = '…'; }
     pp2HideError();
 
@@ -261,8 +244,6 @@
         let msg = data.error || 'Download failed.';
         if (res.status === 402) {
           msg = `${data.error} <a href="/buy-credits" style="color:#c4b5fd">Buy credits →</a>`;
-        } else if (res.status === 403 && data.needs_adult) {
-          msg = `${data.error} <a href="/settings" style="color:#c4b5fd">Settings →</a>`;
         }
         pp2ShowError(msg);
         if (btn) { btn.disabled = false; btn.textContent = 'Buy — 1 Credit'; }

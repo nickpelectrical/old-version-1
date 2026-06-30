@@ -37,6 +37,11 @@ except Exception:
 
 load_dotenv()
 
+
+def _princess_page_enabled() -> bool:
+    return os.getenv("PRINCESS_PAGE_ENABLED", "1").strip().lower() in ("1", "true", "yes")
+
+
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "percfect-secret-key")
 app.config.update(
@@ -805,19 +810,10 @@ def _do_register(username, password, birthday="", ip=None, email=None):
         "api_key1": str(uuid.uuid4()),
         "api_key2": str(uuid.uuid4()),
     }
-    if birthday:
-        try:
-            row["is_adult"] = _user_is_adult(birthday)
-        except Exception:
-            pass
     try:
         result = supabase.table("users").insert(row).execute()
-    except Exception:
-        row.pop("is_adult", None)
-        try:
-            result = supabase.table("users").insert(row).execute()
-        except Exception as e:
-            return None, f"Registration error: {str(e)}"
+    except Exception as e:
+        return None, f"Registration error: {str(e)}"
     if not result.data:
         return None, "Registration failed. Please try again."
     return User(result.data[0]), None
@@ -1015,7 +1011,7 @@ def _safe_user_update(user_id, updates: dict):
             return True, payload
         except Exception:
             optional = (
-                "is_adult", "display_name", "stripe_customer_id",
+                "display_name", "stripe_customer_id",
                 "social_twitter", "social_instagram", "social_tiktok",
                 "social_youtube", "social_website",
             )
@@ -1162,7 +1158,6 @@ def account_settings():
                 updates["display_name"] = display_name[:80]
             if birthday:
                 updates["birthday"] = birthday
-                updates["is_adult"] = _user_is_adult(birthday)
             if updates:
                 _safe_user_update(current_user.id, updates)
                 user_data.update(updates)
@@ -2610,9 +2605,8 @@ def arena_generate():
 @login_required
 def princess_batch():
     """Batch-generate princess images via Playwright on Perchance (not Pollinations)."""
-    blocked = _adult_required_response()
-    if blocked:
-        return blocked
+    if not _princess_page_enabled():
+        return jsonify({"error": "Princess generator is temporarily unavailable."}), 503
     princess_raw = (request.form.get("princess") or "").strip()
     princess_key = normalize_princess_key(princess_raw) if princess_raw else "Jasmine"
     count = PRINCESS_DEFAULT_COUNT
@@ -2814,19 +2808,24 @@ def perchance_unlock_alias():
 @app.route("/percfectpictures2.0")
 @app.route("/percfectpictures2")
 def percfect_pictures2():
+    if not _princess_page_enabled():
+        return (
+            "<!DOCTYPE html><html><head><title>Coming Soon</title></head>"
+            "<body style='font-family:sans-serif;text-align:center;padding:4rem'>"
+            "<h1>👑 Perfect Princess Generator</h1>"
+            "<p>Coming soon.</p></body></html>",
+            503,
+        )
     user_data = None
-    user_is_adult = False
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
         res = supabase.table("users").select("picture_credits,video_credits").eq(
             "id", current_user.id
         ).single().execute()
         user_data = res.data
-        user_is_adult = _current_user_is_adult()
     return render_template(
         "percfect_pictures2.html",
         user=user_data,
-        user_is_adult=user_is_adult,
         princess_keys=PRINCESS_KEYS,
     )
 

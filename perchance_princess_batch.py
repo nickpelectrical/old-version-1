@@ -181,8 +181,9 @@ async def _batch_async(princess_key: str, count: int = DEFAULT_COUNT) -> list:
         seen_hashes.add(digest)
         byte_list.append(data)
 
+    launch_args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
+        browser = await pw.chromium.launch(headless=True, args=launch_args)
         page = await browser.new_page()
 
         async def on_response(response):

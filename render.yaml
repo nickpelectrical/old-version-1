@@ -27,3 +27,5 @@ services:
         sync: false
       - key: STRIPE_PRICE_PRO
         sync: false
+      - key: PRINCESS_PAGE_ENABLED
+        value: "1"
