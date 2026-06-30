@@ -2621,8 +2621,7 @@ def arena_generate():
 @login_required
 def princess_batch():
     """Batch-generate princess images via Playwright on Perchance (not Pollinations)."""
-    try:
-        blocked = _adult_required_response()
+    blocked = _adult_required_response()
     if blocked:
         return blocked
     princess_raw = (request.form.get("princess") or "").strip()
