@@ -3,7 +3,7 @@ services:
     name: percfectstudios
     runtime: python
     buildCommand: pip install -r requirements.txt && PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium
-    startCommand: PLAYWRIGHT_BROWSERS_PATH=0 gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 300
+    startCommand: PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium && gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 300
     envVars:
       - key: SECRET_KEY
         generateValue: true

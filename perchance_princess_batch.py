@@ -164,9 +164,37 @@ async def _collect_data_urls(page) -> list:
     return found
 
 
+def _ensure_chromium() -> None:
+    """Install Chromium on first run if Render build cache missed it."""
+    import os
+    import subprocess
+    import sys
+
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", "0")
+    try:
+        from playwright._impl._driver import compute_driver_executable
+        from playwright._impl._browser_type import BrowserType
+
+        driver = compute_driver_executable()
+        subprocess.run(
+            [sys.executable, driver, "install", "chromium"],
+            check=False,
+            capture_output=True,
+            timeout=120,
+        )
+    except Exception:
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=False,
+            capture_output=True,
+            timeout=120,
+        )
+
+
 async def _batch_async(princess_key: str, count: int = DEFAULT_COUNT) -> list:
     from playwright.async_api import async_playwright
 
+    _ensure_chromium()
     count = max(1, min(10, int(count)))
     url_set = set()
     byte_list = []
