@@ -552,6 +552,8 @@ def media_download(gen_id):
 @app.route("/studios/princess-engine")
 def princess_engine():
     """Private studio engine frame — not linked publicly."""
+    if not _princess_page_enabled():
+        return redirect("/")
     return send_from_directory(
         os.path.join(app.root_path, "static", "perchance"),
         "o3m0yoyo03.html",
@@ -2021,11 +2023,15 @@ def _increment_princess_guest_usage():
 
 @app.route("/percfectpictures")
 def percfect_pictures():
+    if not _princess_page_enabled():
+        return redirect("/")
     return render_template("percfect_pictures.html")
 
 
 @app.route("/percfectprincesses")
 def percfect_princesses():
+    if not _princess_page_enabled():
+        return redirect("/")
     guest_remaining = None
     if not current_user.is_authenticated:
         guest_remaining, _ = _princess_guest_remaining()
@@ -2041,6 +2047,8 @@ def percfect_princesses():
 
 @app.route("/percfectprincesses/generate", methods=["POST"])
 def princess_generate():
+    if not _princess_page_enabled():
+        return jsonify({"error": "The princess generator has been taken down."}), 503
     if not current_user.is_authenticated:
         remaining, used = _princess_guest_remaining()
         if remaining <= 0:

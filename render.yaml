@@ -2,15 +2,15 @@ services:
   - type: web
     name: percfectstudios
     runtime: python
-    buildCommand: pip install -r requirements.txt && PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium
-    startCommand: PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium && gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 300
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 200
     envVars:
       - key: SECRET_KEY
         generateValue: true
       - key: PLAYWRIGHT_BROWSERS_PATH
         value: "0"
       - key: PRINCESS_PAGE_ENABLED
-        value: "1"
+        value: "0"
       - key: XAI_API_KEY
         sync: false
       - key: FAL_KEY
