@@ -9,3 +9,5 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: PRINCESS_PAGE_ENABLED
+        value: "1"
