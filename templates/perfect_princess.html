@@ -22,7 +22,7 @@
   </p>
 
   <div id="pp2-error" class="hidden mt-4 p-3 rounded-2xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
-  <div id="pp2-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (2–3 min).{% endif %}</div>
+  <div id="pp2-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (10 at once, ~1 min).{% endif %}</div>
 
   <select id="princess" class="w-full p-4 mt-6 bg-zinc-900 border border-zinc-700 rounded-3xl text-white">
     {% for name in princess_keys %}
@@ -199,7 +199,7 @@
     pp2Cards = [];
     genBtn.disabled = true;
     hideError();
-    setStatus(`Generating ${PP2_COUNT} previews… (2–3 min)`);
+    setStatus(`Generating all ${PP2_COUNT} previews at once…`);
     addSkeletons(PP2_COUNT);
     updateBatchButtons();
 
@@ -207,25 +207,27 @@
     let saved = 0;
     const batchErrors = [];
 
+    function applyOne(data) {
+      for (const item of resultItems(data)) {
+        if (item.preview_url && item.generation_id) {
+          const sk = pp2Skeletons.shift();
+          if (sk) sk.remove();
+          renderCard(item.preview_url, item.generation_id);
+          saved++;
+        }
+      }
+      if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+    }
+
     try {
-      for (let i = 0; i < PP2_COUNT; i++) {
-        setStatus(`Generating preview ${i + 1} of ${PP2_COUNT}…`);
+      await Promise.all(Array.from({ length: PP2_COUNT }, (_, i) => (async () => {
         try {
-          const data = await postGenerateBatch(princess, 1);
-          for (const item of resultItems(data)) {
-            if (item.preview_url && item.generation_id) {
-              const sk = pp2Skeletons.shift();
-              if (sk) sk.remove();
-              renderCard(item.preview_url, item.generation_id);
-              saved++;
-            }
-          }
-          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+          applyOne(await postGenerateBatch(princess, 1));
+          setStatus(`Generated ${saved} of ${PP2_COUNT}…`);
         } catch (itemErr) {
           batchErrors.push(itemErr.message || String(itemErr));
         }
-        if (i < PP2_COUNT - 1) await sleep(400);
-      }
+      })()));
       removeSkeletons();
 
       if (!saved) {
