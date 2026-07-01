@@ -457,13 +457,29 @@ def _get_form_image_url():
     return image_url
 
 
+def _generate_princess_backend(prompt: str) -> bytes:
+    """Generate via site backend (xAI Grok Imagine) — not Pollinations."""
+    if not XAI_API_KEY:
+        raise Exception("Image backend not configured.")
+    result = generate_image_xai(prompt)
+    image_url = (result.get("data") or [{}])[0].get("url")
+    if not image_url:
+        raise Exception("Image backend returned no image.")
+    resp = requests.get(image_url, timeout=120)
+    if not resp.ok:
+        raise Exception(f"Could not download generated image ({resp.status_code}).")
+    if len(resp.content) < 10_000:
+        raise Exception("Generated image was empty or invalid.")
+    return resp.content
+
+
 def _generate_perchance(
     prompt: str,
     width: int = 1024,
     height: int = 1024,
     negative_prompt: str = "",
 ) -> bytes:
-    """Call Pollinations.ai (free backend Perchance uses) and return raw JPEG bytes."""
+    """Legacy Pollinations path — not used for princess batch."""
     import time
     import urllib.parse
     width = max(512, min(1536, int(width)))
@@ -592,7 +608,7 @@ def media_download(gen_id):
 
 
 def _serve_princess_generator():
-    """Your Perchance generator — pick princess, Generate → 10 images. No API key."""
+    """Private page UI — generation runs on this site's backend only."""
     return send_from_directory(
         os.path.join(app.root_path, "static", "perchance"),
         "princess_engine_lite.html",
@@ -2732,7 +2748,7 @@ def princess_batch():
 @app.route("/percfectstudios/perchance-generate", methods=["POST"])
 @login_required
 def perchance_generate():
-    """Generate image(s) via Pollinations.ai (free). Returns blurred previews; charges no credits."""
+    """Princess batch via site backend (xAI). Returns blurred previews; unlock costs credits."""
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
@@ -2746,9 +2762,7 @@ def perchance_generate():
     try:
         if princess_raw:
             count = min(10, max(1, int(request.form.get("count") or PRINCESS_DEFAULT_COUNT)))
-            width = height = PRINCESS_DEFAULT_SIZE
             prompts = build_princess_prompts(princess_key, count)
-            neg = PRINCESS_NEG_PROMPT
         else:
             if not prompt:
                 return jsonify({"error": "Prompt is required."}), 400
@@ -2771,9 +2785,11 @@ def perchance_generate():
             if idx > 0:
                 _time.sleep(2.5)
             try:
-                downloaded.append(
-                    (item_prompt, _generate_perchance(item_prompt, width, height, neg))
-                )
+                if princess_raw:
+                    image_bytes = _generate_princess_backend(item_prompt)
+                else:
+                    image_bytes = _generate_perchance(item_prompt, width, height, neg)
+                downloaded.append((item_prompt, image_bytes))
             except Exception as item_err:
                 errors.append(str(item_err))
 

@@ -8,207 +8,53 @@
   <style>
     html { color-scheme: dark; }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-      background: #1a1a2e;
-      color: #eee;
-      text-align: center;
-      min-height: 100vh;
-    }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #1a1a2e; color: #eee; text-align: center; min-height: 100vh; }
     h1 { margin: 1.25rem 0 0.25rem; font-size: 1.75rem; }
     .intro { color: #aaa; margin: 0 1rem 0.5rem; font-size: 0.95rem; }
     .credits { color: #6ee7b7; font-size: 0.85rem; margin-bottom: 1rem; }
     .credits a { color: #a78bfa; }
-    #pp-error {
-      display: none;
-      max-width: 520px;
-      margin: 0 auto 1rem;
-      padding: 0.75rem 1rem;
-      background: #3f1d1d;
-      border: 1px solid #7f1d1d;
-      border-radius: 12px;
-      color: #fecaca;
-      font-size: 0.9rem;
-    }
-    .controls {
-      max-width: 520px;
-      margin: 0 auto 1.5rem;
-      padding: 0 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    #princessInput {
-      width: 100%;
-      padding: 0.85rem 1rem;
-      font-size: 1rem;
-      border-radius: 12px;
-      border: 1px solid #444;
-      background: #222;
-      color: #fff;
-    }
-    #generateBtn {
-      width: 100%;
-      padding: 1rem;
-      font-size: 1.1rem;
-      font-weight: 700;
-      border: none;
-      border-radius: 12px;
-      background: #7c3aed;
-      color: #fff;
-      cursor: pointer;
-    }
+    #pp-error { display: none; max-width: 520px; margin: 0 auto 1rem; padding: 0.75rem 1rem; background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 12px; color: #fecaca; font-size: 0.9rem; }
+    .controls { max-width: 520px; margin: 0 auto 1.5rem; padding: 0 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+    #princessInput { width: 100%; padding: 0.85rem 1rem; font-size: 1rem; border-radius: 12px; border: 1px solid #444; background: #222; color: #fff; }
+    #generateBtn { width: 100%; padding: 1rem; font-size: 1.1rem; font-weight: 700; border: none; border-radius: 12px; background: #7c3aed; color: #fff; cursor: pointer; }
     #generateBtn:disabled { opacity: 0.5; cursor: wait; }
-    #generateBtn:hover:not(:disabled) { background: #6d28d9; }
-    .batch-actions {
-      max-width: 1200px;
-      margin: 0 auto 1rem;
-      padding: 0 1rem;
-      display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-    .batch-actions button {
-      padding: 0.65rem 1.25rem;
-      font-weight: 700;
-      border: none;
-      border-radius: 10px;
-      cursor: pointer;
-    }
-    .batch-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
-    #unlockSelectedBtn { background: #fbbf24; color: #111; }
-    #downloadZipBtn { background: #10b981; color: #fff; }
-    .card {
-      background: #222;
-      border-radius: 8px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .card-img-wrap { position: relative; min-height: 200px; background: #111; }
-    .card img {
-      width: 100%;
-      height: 200px;
-      object-fit: cover;
-      display: block;
-    }
-    .card img.pp-lock {
-      filter: blur(12px);
-      opacity: 0.3;
-    }
-    .card .loading { color: #aaa; font-size: 0.9em; padding: 2em 1em; }
-    .card-unlock {
-      width: 100%;
-      padding: 0.75rem;
-      border: none;
-      background: #fff;
-      color: #111;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .card-unlock:disabled { opacity: 0.5; }
-    .card-unlock.unlocked { background: #10b981; color: #fff; }
-    #imageGridCtn {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 1em;
-      max-width: 1200px;
-      margin: 0 auto 2rem;
-      padding: 0 1em;
-    }
+    .card { background: #222; border-radius: 8px; overflow: hidden; }
+    .card img { width: 100%; height: 200px; object-fit: cover; display: block; filter: blur(12px); opacity: 0.3; }
+    .card img.open { filter: none; opacity: 1; }
+    .card .loading { color: #aaa; padding: 2em 1em; font-size: 0.9em; }
+    .card-unlock { width: 100%; padding: 0.75rem; border: 0; background: #fff; color: #111; font-weight: 700; cursor: pointer; }
+    .card-unlock.open { background: #10b981; color: #fff; }
+    #imageGridCtn { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1em; max-width: 1200px; margin: 0 auto 2rem; padding: 0 1em; }
   </style>
 </head>
 <body>
   <h1>👑 PERCfect PRINCESS GENERATOR</h1>
-  <p class="intro">Choose your princess, then click Generate · 1 credit per unlock</p>
+  <p class="intro">Choose princess → Generate 10 · backend creates images · 1 credit to unlock</p>
   <p class="credits" id="creditsLine">Loading…</p>
   <div id="pp-error"></div>
-
   <div class="controls">
-    <select id="princessInput" aria-label="Choose your princess">
-      <option value="Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires">Jasmine</option>
-      <option value="Disney's slutty erotic princess Ariel the little red headed mermaid">Ariel</option>
-      <option value="Disney's slutty erotic beautiful young adult version of princess Belle from, 'Beauty and the Beast'">Belle</option>
-      <option value="Disney's slutty erotic princess Pocahontas the savage native american feather in hair, indian whore">Pocahontas</option>
-      <option value="Disney's slutty erotic Meg from Hercules">Megara</option>
-      <option value="Disney's slutty erotic young adult version of Esmeralda the gypsy from &quot;The Humpback of Notredam&quot;">Esmeralda</option>
-      <option value="Disney's slutty erotic asian princess Mulan">Mulan</option>
-      <option value="Disney's slutty erotic young adult big chested version of queen Elsa from the movie,'Frozen'">Elsa</option>
-      <option value="Disney's slutty erotic princess Rapunzel the Tower-bound, green eyed, blonde extremely long hair (leash), Rapunzel">Rapunzel</option>
-      <option value="Disney's slutty erotic very tan black girl, cock loving, green wearing, whore princess Tiana">Tiana</option>
-      <option value="Disney's slutty erotic princess Aurora aka 'sleeping beauty'">Aurora</option>
+    <select id="princessInput">
+      <option value="Jasmine">Jasmine</option>
+      <option value="Ariel">Ariel</option>
+      <option value="Belle">Belle</option>
+      <option value="Pocahontas">Pocahontas</option>
+      <option value="Megara">Megara</option>
+      <option value="Esmeralda">Esmeralda</option>
+      <option value="Mulan">Mulan</option>
+      <option value="Elsa">Elsa</option>
+      <option value="Rapunzel">Rapunzel</option>
+      <option value="Tiana">Tiana</option>
+      <option value="Aurora">Aurora</option>
     </select>
     <button id="generateBtn" type="button">Generate 10 Images</button>
   </div>
-
-  <div class="batch-actions">
-    <button type="button" id="unlockSelectedBtn" disabled>Unlock Selected</button>
-    <button type="button" id="downloadZipBtn" disabled>Download ZIP</button>
-  </div>
-
   <div id="imageGridCtn"></div>
-
   <script>
   (function () {
     const PAGE = location.pathname;
-    const pick = a => a[Math.floor(Math.random() * a.length)];
-    const locations = [
-      "inside the glittering Palace of Agrabah at night",
-      "on top of Pride Rock during a dramatic sunset",
-      "in the grand enchanted castle library with floating candles",
-      "in the mystical underwater grotto of Atlantica",
-      "inside the towering Notre Dame bell tower at midnight",
-      "deep in the lush jungle treehouse",
-      "inside the treasure-filled Cave of Wonders",
-      "aboard a magical flying carpet high above the desert",
-      "in a kiddie pool",
-      "on an office desk",
-      "in the castle"
-    ];
-    const outfits = [
-      "wearing a sheer slit-to-the-hip version of her classic outfit with nothing underneath",
-      "in a torn and revealing princess gown with breasts spilling out",
-      "nothing at all completely naked except for her spiked collar and dog leash",
-      "g string polka dotted micro bikini",
-      "translucent glowing lingerie that clings to every curve",
-      "leather boobless bodysuit with thigh-high boots",
-      "covered in degrading quotes written in marker",
-      "sex slave outfit with shackles and chains",
-      "black leather straps",
-      "3 pieces of electrical tape in form of an X as nipple pasties and vagina covering"
-    ];
-    const positions = [
-      "riding cock passionately in cowgirl position with",
-      "being fucked hard in missionary position by",
-      "taken roughly from behind in doggy style position by",
-      "getting pounded deep anally with cum and blood dripping from her asshole by",
-      "held intensely sucking dick and gagging with fluid leaking from her lips while getting facefucked by",
-      "sitting riding face aggressively on top of",
-      "lifted and fucked in carry position by",
-      "passionately scissoring with another princess while watched by",
-      "69ing deeply with another princess while watched by",
-      "eating out another princess while getting fucked by"
-    ];
-    const partners = [
-      "Jafar",
-      "Hades Lord of the Underworld",
-      "Ursula the squid woman",
-      "Gaston the arrogant hunter",
-      "Judge Claude Frollo the villain  from 'the humpback of Notredam'",
-      "The Beast from Beauty and the Beast",
-      "Shan Yu the ruthless conqueror",
-      "John Smith the Jamestown settler",
-      "Captain Hook",
-      "Mr. Smee"
-    ];
-    const negPrompt = "blurry, low quality, deformed, bad anatomy, extra limbs, childlike, underage, text, watermark, cartoon, painting";
-    const PROMPT_TAIL = "in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, best quality, 8k";
     const BATCH = 10;
-
-    let loggedIn = false;
     let credits = 0;
+    let loggedIn = false;
     let busy = false;
     const cards = [];
 
@@ -219,160 +65,67 @@
     }
     function hideError() { document.getElementById("pp-error").style.display = "none"; }
 
-    function setCreditsLine() {
-      const el = document.getElementById("creditsLine");
-      if (!loggedIn) {
-        el.innerHTML = `<a href="/login?next=${encodeURIComponent(PAGE)}">Log in</a> to save blurred previews and unlock full images`;
-        return;
-      }
-      el.textContent = `${credits} credit${credits === 1 ? "" : "s"} · previews are 70% blurred until unlock`;
-    }
-
     async function refreshSession() {
       try {
         const res = await fetch("/percfectstudios/session-info", { credentials: "same-origin" });
-        const data = await res.json();
-        loggedIn = !!data.logged_in;
-        credits = data.picture_credits || 0;
-      } catch (_) {
-        loggedIn = false;
-        credits = 0;
-      }
-      setCreditsLine();
+        const d = await res.json();
+        loggedIn = !!d.logged_in;
+        credits = d.picture_credits || 0;
+      } catch (_) { loggedIn = false; credits = 0; }
+      const el = document.getElementById("creditsLine");
+      el.innerHTML = loggedIn
+        ? `${credits} credits · previews 70% blurred`
+        : `<a href="/login?next=${encodeURIComponent(PAGE)}">Log in</a> required`;
     }
 
-    function buildPrompt(princess) {
-      return `while ${pick(locations)} wearing ${pick(outfits)}, ${princess} is ${pick(positions)} ${pick(partners)} ${PROMPT_TAIL}`;
-    }
-
-    function imageUrl(prompt) {
-      const seed = Math.floor(Math.random() * 1e9);
-      const neg = encodeURIComponent(negPrompt);
-      return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true&model=flux&seed=${seed}&safe=false&negative=${neg}`;
-    }
-
-    async function waitForImage(url) {
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = url;
-      });
-      return url;
-    }
-
-    async function capturePreview(sourceUrl) {
-      const fd = new FormData();
-      fd.append("image_url", sourceUrl);
-      const res = await fetch("/percfectstudios/preview-capture", {
-        method: "POST",
-        body: fd,
-        credentials: "same-origin",
-        headers: { Accept: "application/json" },
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        if (res.status === 401) throw new Error("LOG_IN");
-        throw new Error(data.error || "Capture failed");
-      }
-      return data;
-    }
-
-    function updateBatchButtons() {
-      const locked = cards.filter(c => c.genId && !c.unlocked);
-      const unlocked = cards.filter(c => c.unlocked && c.downloadUrl);
-      document.getElementById("unlockSelectedBtn").disabled = !locked.length || busy;
-      document.getElementById("unlockSelectedBtn").textContent = locked.length
-        ? `Unlock Selected (${locked.length} credit${locked.length > 1 ? "s" : ""})`
-        : "Unlock Selected";
-      document.getElementById("downloadZipBtn").disabled = !unlocked.length || busy;
-      document.getElementById("downloadZipBtn").textContent = unlocked.length
-        ? `Download ZIP (${unlocked.length})`
-        : "Download ZIP";
-    }
-
-    function renderCard(slot, previewUrl, genId) {
+    function renderCard(previewUrl, genId) {
       const card = document.createElement("div");
       card.className = "card";
-      const src = previewUrl.startsWith("http") ? previewUrl : previewUrl;
-      card.innerHTML = `
-        <div class="card-img-wrap">
-          <label style="position:absolute;top:8px;left:8px;z-index:2;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer">
-            <input type="checkbox" class="pp-select"> Select
-          </label>
-          <img class="pp-lock" src="${src}" alt="Preview">
-        </div>
-        <button type="button" class="card-unlock">Unlock for 1 Credit</button>`;
-      slot.replaceWith(card);
-      const record = {
-        genId,
-        unlocked: false,
-        downloadUrl: null,
-        card,
-        btn: card.querySelector(".card-unlock"),
-        img: card.querySelector("img"),
-        checkbox: card.querySelector(".pp-select"),
-      };
-      cards.push(record);
-      record.btn.addEventListener("click", () => unlockOne(record));
-      record.checkbox.addEventListener("change", updateBatchButtons);
-      updateBatchButtons();
+      card.innerHTML = `<img src="${previewUrl}" alt="preview"><button type="button" class="card-unlock">Unlock 1 credit</button>`;
+      const img = card.querySelector("img");
+      const btn = card.querySelector("button");
+      const rec = { genId, unlocked: false, img, btn, downloadUrl: null };
+      cards.push(rec);
+      btn.addEventListener("click", () => unlock(rec));
+      document.getElementById("imageGridCtn").appendChild(card);
     }
 
-    async function unlockOne(record) {
-      if (!loggedIn) {
-        location.href = "/login?next=" + encodeURIComponent(PAGE);
+    async function unlock(rec) {
+      if (!loggedIn) { location.href = "/login?next=" + encodeURIComponent(PAGE); return; }
+      if (rec.unlocked) {
+        const a = document.createElement("a");
+        a.href = rec.downloadUrl;
+        a.download = "princess.jpg";
+        a.click();
         return;
       }
-      if (record.unlocked || record.btn.disabled) return;
-      record.btn.disabled = true;
-      record.btn.textContent = "Unlocking…";
+      rec.btn.disabled = true;
+      rec.btn.textContent = "Unlocking…";
       hideError();
       try {
         const fd = new FormData();
-        fd.append("generation_id", record.genId);
-        const res = await fetch("/percfectstudios/preview-unlock", {
-          method: "POST",
-          body: fd,
-          credentials: "same-origin",
-        });
+        fd.append("generation_id", rec.genId);
+        const res = await fetch("/percfectstudios/preview-unlock", { method: "POST", body: fd, credentials: "same-origin" });
         const data = await res.json();
-        if (!res.ok || data.error) {
-          let msg = data.error || "Unlock failed";
-          if (res.status === 402) msg += ' · <a href="/buy-credits">Buy credits</a>';
-          showError(msg);
-          record.btn.disabled = false;
-          record.btn.textContent = "Unlock for 1 Credit";
-          return;
-        }
-        record.unlocked = true;
-        record.downloadUrl = data.url;
-        record.img.src = data.url;
-        record.img.classList.remove("pp-lock");
-        record.img.style.filter = "none";
-        record.img.style.opacity = "1";
-        record.btn.textContent = "Download";
-        record.btn.classList.add("unlocked");
-        record.btn.disabled = false;
-        record.btn.onclick = () => {
-          const a = document.createElement("a");
-          a.href = data.url;
-          a.download = `princess-${String(record.genId).slice(0, 8)}.jpg`;
-          a.click();
-        };
-        credits = Math.max(0, credits - 1);
-        setCreditsLine();
-        updateBatchButtons();
+        if (!res.ok || data.error) throw new Error(data.error || "Unlock failed");
+        rec.unlocked = true;
+        rec.downloadUrl = data.url;
+        rec.img.src = data.url;
+        rec.img.classList.add("open");
+        btn.textContent = "Download";
+        btn.classList.add("open");
+        btn.disabled = false;
+        await refreshSession();
       } catch (e) {
-        showError(e.message || "Unlock failed");
-        record.btn.disabled = false;
-        record.btn.textContent = "Unlock for 1 Credit";
+        showError(e.message + (e.message.includes("credit") ? ' · <a href="/buy-credits">Buy credits</a>' : ""));
+        rec.btn.disabled = false;
+        rec.btn.textContent = "Unlock 1 credit";
       }
     }
 
-    async function generateAll() {
+    async function generate() {
       if (!loggedIn) {
-        showError(`<a href="/login?next=${encodeURIComponent(PAGE)}">Log in</a> first — previews are saved blurred (70%) until you unlock.`);
+        showError(`<a href="/login?next=${encodeURIComponent(PAGE)}">Log in</a> first.`);
         return;
       }
       if (busy) return;
@@ -382,74 +135,42 @@
       const princess = document.getElementById("princessInput").value;
       const grid = document.getElementById("imageGridCtn");
       btn.disabled = true;
-      btn.textContent = "Generating 10…";
+      btn.textContent = "Generating 10 on server…";
       grid.innerHTML = "";
       cards.length = 0;
-      updateBatchButtons();
-
-      const slots = [];
       for (let i = 0; i < BATCH; i++) {
-        const slot = document.createElement("div");
-        slot.className = "card";
-        slot.innerHTML = '<div class="loading">Generating…</div>';
-        grid.appendChild(slot);
-        slots.push(slot);
+        const sk = document.createElement("div");
+        sk.className = "card";
+        sk.innerHTML = '<div class="loading">Waiting for server…</div>';
+        grid.appendChild(sk);
       }
-
-      await Promise.all(slots.map(async (slot, i) => {
-        try {
-          const url = await waitForImage(imageUrl(buildPrompt(princess)));
-          slot.querySelector(".loading") && (slot.innerHTML = '<div class="loading">Saving preview…</div>');
-          const captured = await capturePreview(url);
-          if (captured.preview_url && captured.generation_id) {
-            renderCard(slot, captured.preview_url, captured.generation_id);
-          } else {
-            slot.innerHTML = '<div class="loading" style="color:#f88">Save failed</div>';
-          }
-        } catch (e) {
-          if (e.message === "LOG_IN") {
-            showError(`Session expired — <a href="/login?next=${encodeURIComponent(PAGE)}">log in again</a>`);
-          } else {
-            slot.innerHTML = `<div class="loading" style="color:#f88">${e.message || "Error"}</div>`;
-          }
+      try {
+        const fd = new FormData();
+        fd.append("princess", princess);
+        fd.append("count", String(BATCH));
+        const res = await fetch("/percfectstudios/perchance-generate", {
+          method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json" },
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || "Generation failed");
+        grid.innerHTML = "";
+        cards.length = 0;
+        for (const item of (data.results || [])) {
+          if (item.preview_url && item.generation_id) renderCard(item.preview_url, item.generation_id);
         }
-      }));
-
-      btn.disabled = false;
-      btn.textContent = "Generate 10 Images";
-      busy = false;
-      updateBatchButtons();
+        if (!cards.length) throw new Error("No images returned");
+        if (data.partial_errors?.length) showError(`Got ${cards.length}/${BATCH}. Try again for rest.`);
+      } catch (e) {
+        grid.innerHTML = "";
+        showError(e.message || "Failed");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate 10 Images";
+        busy = false;
+      }
     }
 
-    document.getElementById("generateBtn").addEventListener("click", generateAll);
-    document.getElementById("unlockSelectedBtn").addEventListener("click", async () => {
-      for (const c of cards.filter(x => x.checkbox?.checked && !x.unlocked)) {
-        await unlockOne(c);
-      }
-    });
-    document.getElementById("downloadZipBtn").addEventListener("click", async () => {
-      const ids = cards.filter(c => c.checkbox?.checked && c.unlocked && c.genId).map(c => c.genId);
-      if (!ids.length) return;
-      const fd = new FormData();
-      fd.append("generation_ids", ids.join(","));
-      const res = await fetch("/percfectstudios/preview-download-zip", {
-        method: "POST",
-        body: fd,
-        credentials: "same-origin",
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showError(data.error || "ZIP failed");
-        return;
-      }
-      const blob = await res.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "percfect-princess.zip";
-      a.click();
-      URL.revokeObjectURL(a.href);
-    });
-
+    document.getElementById("generateBtn").addEventListener("click", generate);
     refreshSession();
   })();
   </script>
