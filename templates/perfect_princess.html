@@ -28,7 +28,7 @@
   </select>
 
   <button type="button" id="pp2-generate" onclick="generate()" class="w-full py-6 mt-4 bg-violet-600 hover:bg-violet-500 font-bold rounded-3xl disabled:opacity-50">
-    Generate 10 Previews (URVILLAIN V2.3)
+    Generate 10 Previews (PERCfect · URVILLAIN V2.3)
   </button>
 
   <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mt-8"></div>
@@ -41,7 +41,6 @@
 <script>
   const PP_PAGE = {{ pp_private_path|tojson }};
   const PP2_COUNT = 10;
-  const PP2_CHUNK = 2;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
@@ -86,10 +85,10 @@
     pp2Skeletons = [];
   }
 
-  async function postGenerateChunk(princess, count) {
+  async function postGenerateOne(princess) {
     const fd = new FormData();
     fd.append('princess', princess);
-    fd.append('count', String(count));
+    fd.append('count', '1');
     const res = await fetch('/percfectstudios/perchance-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
@@ -161,14 +160,10 @@
     const batchErrors = [];
 
     try {
-      let remaining = PP2_COUNT;
-      while (remaining > 0) {
-        const chunk = Math.min(PP2_CHUNK, remaining);
-        const start = PP2_COUNT - remaining + 1;
-        const end = PP2_COUNT - remaining + chunk;
-        setStatus(`Generating previews… (${start}–${end}/${PP2_COUNT})`);
+      for (let i = 0; i < PP2_COUNT; i++) {
+        setStatus(`Generating previews… (${i + 1}/${PP2_COUNT})`);
         try {
-          const data = await postGenerateChunk(princess, chunk);
+          const data = await postGenerateOne(princess);
           for (const item of resultItems(data)) {
             if (item.preview_url && item.generation_id) {
               const sk = pp2Skeletons.shift();
@@ -181,7 +176,6 @@
         } catch (e) {
           batchErrors.push(e.message || 'Generation failed.');
         }
-        remaining -= chunk;
       }
       removeSkeletons();
 

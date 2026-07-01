@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Sync perchance_princess.py and engine HTML from a Perchance export .txt file."""
+from __future__ import annotations
+
+import json
+import re
+import urllib.parse
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EXPORT = Path("/Users/nickperc/princessdownloads/iwat'.txt")
+ENGINE_HTML = ROOT / "static/perchance/o3m0yoyo03.html"
+PY_OUT = ROOT / "perchance_princess.py"
+
+
+def extract_model_text(export_path: Path) -> str:
+    lines = export_path.read_text(encoding="utf-8").splitlines()
+    out = []
+    for line in lines:
+        if line.strip().startswith("<!--"):
+            break
+        if line.startswith("<<<<<"):
+            continue
+        out.append(line)
+    while out and not out[-1].strip():
+        out.pop()
+    return "\n".join(out).strip() + "\n"
+
+
+def parse_lists_and_settings(model_text: str) -> dict:
+    data = {
+        "page_title": "👑 PERCfect PRINCESS GENERATOR",
+        "num_images": 10,
+        "resolution": 768,
+        "princesses": {},
+        "locations": [],
+        "outfits": [],
+        "positions": [],
+        "partners": [],
+        "prompt_template": "",
+        "neg_prompt": "",
+    }
+    section = None
+    for raw in model_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("//"):
+            continue
+        if line == "settings":
+            section = "settings"
+            continue
+        if line in ("location", "outfit", "position", "partner", "input", "output"):
+            section = line
+            continue
+        if section == "settings":
+            if line.startswith("pageTitle"):
+                data["page_title"] = line.split("=", 1)[1].strip()
+            elif line.startswith("numImages"):
+                data["num_images"] = int(line.split("=", 1)[1].strip())
+            elif line.startswith("resolution"):
+                res = line.split("=", 1)[1].strip().lower().replace(" ", "")
+                if "x" in res:
+                    data["resolution"] = int(res.split("x", 1)[0])
+        elif section == "userInputs" or (section == "settings" and "princess" in line):
+            pass
+        elif section is None and "=" in line and "Choose" not in line:
+            key, _, val = line.partition("=")
+            key, val = key.strip(), val.strip()
+            if key in {
+                "Jasmine", "Ariel", "Belle", "Pocahontas", "Megara", "Esmeralda",
+                "Mulan", "Elsa", "Rapunzel", "Tiana", "Aurora",
+            }:
+                data["princesses"][key] = val
+        elif section == "location":
+            data["locations"].append(line)
+        elif section == "outfit":
+            data["outfits"].append(line)
+        elif section == "position":
+            data["positions"].append(line)
+        elif section == "partner":
+            data["partners"].append(line)
+        elif section == "input":
+            if line.startswith("prompt"):
+                data["prompt_template"] = line.split("=", 1)[1].strip()
+            elif line.startswith("negativePrompt") or line.startswith("negPrompt"):
+                data["neg_prompt"] = line.split("=", 1)[1].strip()
+
+    # Princess options live under settings block before random lists
+    in_options = False
+    for raw in model_text.splitlines():
+        line = raw.strip()
+        if line == "options":
+            in_options = True
+            continue
+        if in_options:
+            if line.startswith("//") or line in ("location", "outfit", "position", "partner", "input", "output"):
+                in_options = False
+                continue
+            if "=" in line:
+                key, _, val = line.partition("=")
+                data["princesses"][key.strip()] = val.strip()
+    return data
+
+
+def py_repr_str(s: str) -> str:
+    return repr(s)
+
+
+def render_perchance_princess(data: dict) -> str:
+    princess_block = ",\n".join(
+        f'    {py_repr_str(k)}: {py_repr_str(v)}' for k, v in data["princesses"].items()
+    )
+    def list_block(items: list[str]) -> str:
+        return "\n".join(f"    {py_repr_str(x)}," for x in items)
+
+    prompt_py = data["prompt_template"]
+    prompt_py = prompt_py.replace("[location]", "{location}")
+    prompt_py = prompt_py.replace("[outfit]", "{outfit}")
+    prompt_py = prompt_py.replace("[input.princess]", "{princess}")
+    prompt_py = prompt_py.replace("[position]", "{position}")
+    prompt_py = prompt_py.replace("[partner]", "{partner}")
+
+    return f'''"""Prompt builder for perchance.org/o3m0yoyo03 (PERCfect Princess Generator).
+
+Synced from export: iwat'.txt — do not hand-edit lists; re-run scripts/sync_perchance_export.py
+"""
+from __future__ import annotations
+
+import random
+from typing import Optional
+
+PERCHANCE_URL = "https://perchance.org/o3m0yoyo03"
+PERCHANCE_SLUG = "o3m0yoyo03"
+DEFAULT_COUNT = {data["num_images"]}
+DEFAULT_SIZE = {data["resolution"]}
+
+NEG_PROMPT = {py_repr_str(data["neg_prompt"])}
+
+PROMPT_TEMPLATE = {py_repr_str(prompt_py)}
+
+PRINCESSES = {{
+{princess_block}
+}}
+
+LOCATIONS = [
+{list_block(data["locations"])}
+]
+
+OUTFITS = [
+{list_block(data["outfits"])}
+]
+
+POSITIONS = [
+{list_block(data["positions"])}
+]
+
+PARTNERS = [
+{list_block(data["partners"])}
+]
+
+PRINCESS_KEYS = tuple(PRINCESSES.keys())
+PRINCESS_BY_LOWER = {{name.lower(): name for name in PRINCESS_KEYS}}
+DEFAULT_PRINCESS = "Jasmine"
+
+_LEGACY_ALIASES = {{
+    "meg": "Megara",
+    "meg from hercules": "Megara",
+    "sleeping beauty": "Aurora",
+}}
+
+
+def normalize_princess_key(raw: str) -> str:
+    """Resolve client princess id. Prefer canonical keys: Jasmine, Ariel, …"""
+    raw = (raw or "").strip()
+    if not raw:
+        return DEFAULT_PRINCESS
+    if raw in PRINCESSES:
+        return raw
+    by_lower = PRINCESS_BY_LOWER.get(raw.lower())
+    if by_lower:
+        return by_lower
+    return _normalize_princess_key_legacy(raw)
+
+
+def _normalize_princess_key_legacy(raw: str) -> str:
+    """Fallback when old clients send full Perchance option labels."""
+    lower = raw.lower()
+    for key, desc in PRINCESSES.items():
+        if raw == desc or lower == desc.lower():
+            return key
+    for key, desc in PRINCESSES.items():
+        desc_lower = desc.lower()
+        if desc_lower in lower or lower in desc_lower:
+            return key
+    for alias, key in _LEGACY_ALIASES.items():
+        if alias in lower:
+            return key
+    for key in sorted(PRINCESSES, key=len, reverse=True):
+        if key.lower() in lower:
+            return key
+    return DEFAULT_PRINCESS
+
+
+def build_princess_prompt(princess_key: str, rng: Optional[random.Random] = None) -> str:
+    """Build one random prompt matching the Perchance generator logic."""
+    r = rng or random
+    key = normalize_princess_key(princess_key)
+    return PROMPT_TEMPLATE.format(
+        location=r.choice(LOCATIONS),
+        outfit=r.choice(OUTFITS),
+        princess=PRINCESSES[key],
+        position=r.choice(POSITIONS),
+        partner=r.choice(PARTNERS),
+    )
+
+
+def build_princess_prompts(princess_key: str, count: int = DEFAULT_COUNT) -> list[str]:
+    count = max(1, min(10, int(count)))
+    rng = random.Random()
+    return [build_princess_prompt(princess_key, rng) for _ in range(count)]
+'''
+
+
+def patch_engine_html(model_text: str, page_title: str, num_images: int) -> None:
+    html = ENGINE_HTML.read_text(encoding="utf-8")
+    m = re.search(r'id="preloaded-generator-data"[^>]*>([^<]+)<', html)
+    if not m:
+        raise RuntimeError("preloaded-generator-data not found in engine HTML")
+    payload = json.loads(urllib.parse.unquote(m.group(1)))
+    payload["modelText"] = model_text
+    ot = payload.get("outputTemplate", "")
+    ot = re.sub(r"Generates \d+ AI images", f"Generates {num_images} AI images", ot)
+    ot = ot.replace("PERFECT PRINCESS GENERATOR", "PERCfect PRINCESS GENERATOR")
+    ot = ot.replace("PERFECT PRINCESS", "PERCfect PRINCESS")
+    payload["outputTemplate"] = ot
+    encoded = urllib.parse.quote(json.dumps(payload, ensure_ascii=False), safe="")
+    new_html = html[: m.start(1)] + encoded + html[m.end(1) :]
+    new_html = new_html.replace("<title>Percfect Princess Studio</title>", f"<title>{page_title}</title>")
+    ENGINE_HTML.write_text(new_html, encoding="utf-8")
+
+
+def main() -> None:
+    model_text = extract_model_text(EXPORT)
+    data = parse_lists_and_settings(model_text)
+    PY_OUT.write_text(render_perchance_princess(data), encoding="utf-8")
+    patch_engine_html(model_text, data["page_title"], data["num_images"])
+    print(f"Synced {len(data['princesses'])} princesses, numImages={data['num_images']}")
+    print(f"Wrote {PY_OUT.name} and patched {ENGINE_HTML.name}")
+
+
+if __name__ == "__main__":
+    main()

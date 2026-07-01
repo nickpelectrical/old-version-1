@@ -1,4 +1,7 @@
-"""Prompt builder for perchance.org/o3m0yoyo03 (Perfect Princess Generator)."""
+"""Prompt builder for perchance.org/o3m0yoyo03 (PERCfect Princess Generator).
+
+Synced from export: iwat'.txt — do not hand-edit lists; re-run scripts/sync_perchance_export.py
+"""
 from __future__ import annotations
 
 import random
@@ -9,106 +12,74 @@ PERCHANCE_SLUG = "o3m0yoyo03"
 DEFAULT_COUNT = 10
 DEFAULT_SIZE = 768
 
-NEG_PROMPT = (
-    "blurry, low quality, deformed, bad anatomy, extra limbs, childlike, "
-    "underage, text, watermark, cartoon, painting"
-)
+NEG_PROMPT = 'blurry, low quality, deformed, bad anatomy, extra limbs, childlike, underage, text, watermark, cartoon, painting'
 
-PROMPT_TEMPLATE = (
-    "while {location}, wearing {outfit}, {princess} is {position} {partner} "
-    "in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, "
-    "best quality, 8k, highly detailed 3D CGI render, cinematic volumetric lighting, "
-    "ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, "
-    "intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult "
-    "erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, "
-    "cinematic composition, ultra high resolution erotic 3D art"
-)
+PROMPT_TEMPLATE = 'while {location} wearing {outfit}, {princess} is {position} {partner} in an ultra-detailed, GTA 5 style, 3D disey,  concept art, masterpiece, best quality, 8k,highly detailed 3D CGI render, cinematic volumetric lighting, ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, cinematic composition, ultra high resolution erotic 3D art'
 
 PRINCESSES = {
-    "Jasmine": "Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires",
-    "Ariel": "Disney's slutty erotic princess Ariel the little red headed mermaid",
-    "Belle": (
-        "Disney's slutty erotic beautiful young adult version of princess Belle from, "
-        "'Beauty and the Beast'"
-    ),
-    "Pocahontas": (
-        "Disney's slutty erotic princess Pocahontas the savage native american "
-        "feather in hair, indian whore"
-    ),
-    "Megara": "Disney's slutty erotic Meg from Hercules",
-    "Esmeralda": (
-        "Disney's slutty erotic young adult version of Esmeralda the gypsy from "
-        '"The Humpback of Notredam"'
-    ),
-    "Mulan": "Disney's slutty erotic asian princess Mulan",
-    "Elsa": (
-        "Disney's slutty erotic young adult big chested version of queen Elsa from the "
-        "movie,'Frozen'"
-    ),
-    "Rapunzel": (
-        "Disney's slutty erotic princess Rapunzel the Tower-bound, green eyed, "
-        "blonde extremely long hair (leash), Rapunzel"
-    ),
-    "Tiana": (
-        "Disney's slutty erotic very tan black girl, cock loving, green wearing, "
-        "whore princess Tiana"
-    ),
-    "Aurora": "Disney's slutty erotic princess Aurora aka 'sleeping beauty'",
+    'Jasmine': "Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires",
+    'Ariel': "Disney's slutty erotic princess Ariel the little red headed mermaid",
+    'Belle': "Disney's slutty erotic beautiful young adult version of princess Belle from, 'Beauty and the Beast'",
+    'Pocahontas': "Disney's slutty erotic princess Pocahontas the savage native american feather in hair, indian whore",
+    'Megara': "Disney's slutty erotic Meg from Hercules",
+    'Esmeralda': 'Disney\'s slutty erotic young adult version of Esmeralda the gypsy from "The Humpback of Notredam"',
+    'Mulan': "Disney's slutty erotic asian princess Mulan",
+    'Elsa': "Disney's slutty erotic young adult big chested version of queen Elsa from the movie,'Frozen'",
+    'Rapunzel': "Disney's slutty erotic princess Rapunzel the Tower-bound, green eyed, blonde extremely long hair (leash), Rapunzel",
+    'Tiana': "Disney's slutty erotic very tan black girl, cock loving, green wearing, whore princess Tiana",
+    'Aurora': "Disney's slutty erotic princess Aurora aka 'sleeping beauty'"
 }
 
 LOCATIONS = [
-    "inside the glittering Palace of Agrabah at night",
-    "in the grand enchanted castle library with floating candles",
-    "in the mystical underwater grotto of Atlantica",
-    "inside the towering Notre Dame bell tower at midnight",
-    "deep in the lush jungle treehouse",
-    "inside the treasure-filled Cave of Wonders",
-    "aboard a magical flying carpet high above the palace",
-    "in a kiddie pool",
-    "on an office desk",
-    "in the castle",
+    'inside the glittering Palace of Agrabar at night',
+    'in the grand enchanted castle library with floating candles',
+    'in the mystical underwater grotto of Atlantica',
+    'inside the towering Notre Dame bell tower at midnight',
+    'deep in the lush jungle treehouse',
+    'inside the treasure-filled Cave of Wonders',
+    'aboard a magical flying carpet high above the palace',
+    'in a kiddie pool',
+    'on an office desk',
+    'in the castle',
 ]
 
 OUTFITS = [
-    "a sheer slit-to-the-hip version of her classic outfit with nothing underneath",
-    "a torn and revealing princess gown with breasts spilling out",
-    "nothing at all completely naked except for her spiked collar and dog leash",
-    "a g string poke-a-dot micro bikini",
-    "translucent glowing lingerie that clings to every curve",
-    "leather boobless bodysuit with thigh-high boots",
-    "covered in degrading quotes written in marker",
-    "a sex slave outfit with shackles and chains",
-    "black leather straps",
-    "3 pieces of black electrical tape in form of an X as nipple pasties and vagina covering",
+    'a sheer slit-to-the-hip version of her classic outfit with nothing underneath',
+    'a torn and revealing princess gown with breasts spilling out',
+    'nothing at all completely naked except for her spiked collar and dog leash',
+    'a g string poke-a-dot micro bikini',
+    'translucent glowing lingerie that clings to every curve',
+    'leather boobless bodysuit with thigh-high boots',
+    'covered in degrading quotes written in marker',
+    'a sex slave outfit with shackles and chains',
+    'black leather straps',
+    '3 pieces of black electrical tape in form of an X as nipple pasties and vagina covering',
 ]
 
 POSITIONS = [
-    "riding cock passionately in cowgirl position with",
-    "being fucked hard in missionary position by",
-    "taken roughly from behind in doggy style position by",
-    "getting pounded deep anally with cum and blood dripping from her asshole by",
-    "held intensely sucking dick and gagging with fluid leaking from her lips while getting facefucked by",
-    "sitting riding face aggressively on top of",
-    "lifted and fucked in carry position by",
-    "passionately scissoring with another princess while watched by",
-    "69ing deeply with another princess while watched by",
-    "eating out another princess while getting fucked by",
+    'riding cock passionately in cowgirl position with',
+    'being fucked hard in missionary position by',
+    'taken roughly from behind in doggy style position by',
+    'getting pounded deep anally with cum and blood dripping from her asshole by',
+    'held intensely sucking dick and gagging with fluid leaking from her lips while getting facefucked by',
+    'sitting riding face aggressively on top of',
+    'lifted and fucked in carry position by',
+    'passionately scissoring with another princess while watched by',
+    '69ing deeply with another princess while watched by',
+    'eating out another princess while getting fucked by',
 ]
 
 PARTNERS = [
-    "Jafar",
-    (
-        "Hades Lord of the Underworld from 'Hercules' pale blue is faced with blue flames, "
-        "emitting from his head played by James Woods"
-    ),
-    "Ursula",
-    "Gaston",
-    "Judge Claude Frollo the villain from 'the humpback of Notredam'",
-    "The Beast from Beauty and the Beast",
-    "Shan Yu the ruthless conqueror",
-    "John Smith the Jamestown settler",
-    "Captain Hook",
-    "Mr. Smee",
+    'Jafar',
+    "Hades  Lord of the Underworld from 'Hercules' pale blue is faced with blue flames, emitting from his head played by James Woods",
+    'Ursula',
+    'Gaston',
+    "Judge Claude Frollo the villain  from 'the humpback of Notredam'",
+    'The Beast from Beauty and the Beast',
+    'Shan Yu the ruthless conqueror',
+    'John Smith the Jamestown settler',
+    'Captain Hook',
+    'Mr. Smee',
 ]
 
 PRINCESS_KEYS = tuple(PRINCESSES.keys())
