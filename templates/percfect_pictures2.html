@@ -117,7 +117,8 @@
     try {
       const fd = new FormData();
       fd.append('princess', document.getElementById('princess').value);
-      const res = await fetch('/percfectstudios/princess-batch', {
+      fd.append('count', String(PP2_COUNT));
+      const res = await fetch('/percfectstudios/perchance-generate', {
         method: 'POST', body: fd, credentials: 'same-origin',
       });
       const data = await parseJson(res);

@@ -2692,7 +2692,7 @@ def perchance_generate():
 
     try:
         if princess_raw:
-            count = min(6, max(1, int(request.form.get("count") or PRINCESS_DEFAULT_COUNT)))
+            count = min(10, max(1, int(request.form.get("count") or PRINCESS_DEFAULT_COUNT)))
             width = height = PRINCESS_DEFAULT_SIZE
             prompts = build_princess_prompts(princess_key, count)
             neg = PRINCESS_NEG_PROMPT
