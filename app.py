@@ -882,7 +882,11 @@ def _do_register(username, password, birthday="", ip=None, email=None):
 
 
 def _do_login(username, password):
-    res = supabase.table("users").select("*").eq("username", username).maybe_single().execute()
+    ident = (username or "").strip()
+    if "@" in ident:
+        res = supabase.table("users").select("*").eq("email", ident.lower()).maybe_single().execute()
+    else:
+        res = supabase.table("users").select("*").eq("username", ident).maybe_single().execute()
     data = _sb_row(res)
     if data and check_password_hash(data["password"], password):
         return User(data), None
