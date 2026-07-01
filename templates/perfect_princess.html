@@ -13,7 +13,7 @@
 <div class="max-w-6xl mx-auto p-8 text-white">
   <h1 class="text-4xl font-bold text-center">👑 PERCfect PRINCESS GENERATOR • Live</h1>
   <p class="text-center text-emerald-400 mt-2 text-sm">
-    URVILLAIN IMAGINE V2.3 · 1 credit per unlock
+    PERCfect Princess Studio · 1 credit per unlock
     {% if current_user.is_authenticated %}
     · <span id="pp2-credit-count">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits</span>
     {% else %}
@@ -31,7 +31,7 @@
   </select>
 
   <button type="button" id="pp2-generate" onclick="generate()" class="w-full py-6 mt-4 bg-violet-600 hover:bg-violet-500 font-bold rounded-3xl disabled:opacity-50">
-    Generate 10 Previews (PERCfect · URVILLAIN V2.3)
+    Generate 10 Previews
   </button>
 
   <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mt-8"></div>
@@ -198,16 +198,24 @@
     const batchErrors = [];
 
     try {
-      const data = await postGenerateBatch(princess, PP2_COUNT);
-      for (const item of resultItems(data)) {
-        if (item.preview_url && item.generation_id) {
-          const sk = pp2Skeletons.shift();
-          if (sk) sk.remove();
-          renderCard(item.preview_url, item.generation_id);
-          saved++;
+      for (let i = 0; i < PP2_COUNT; i++) {
+        setStatus(`Generating preview ${i + 1} of ${PP2_COUNT}…`);
+        try {
+          const data = await postGenerateBatch(princess, 1);
+          for (const item of resultItems(data)) {
+            if (item.preview_url && item.generation_id) {
+              const sk = pp2Skeletons.shift();
+              if (sk) sk.remove();
+              renderCard(item.preview_url, item.generation_id);
+              saved++;
+            }
+          }
+          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+        } catch (itemErr) {
+          batchErrors.push(itemErr.message || String(itemErr));
         }
+        if (i < PP2_COUNT - 1) await sleep(400);
       }
-      if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
       removeSkeletons();
 
       if (!saved) {
