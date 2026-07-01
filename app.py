@@ -608,10 +608,10 @@ def media_download(gen_id):
 
 
 def _serve_princess_generator():
-    """Private page UI — generation runs on this site's backend only."""
+    """Your Perchance generator — Perchance generates; we only capture/blur/unlock."""
     return send_from_directory(
         os.path.join(app.root_path, "static", "perchance"),
-        "princess_engine_lite.html",
+        "o3m0yoyo03.html",
         mimetype="text/html",
     )
 
