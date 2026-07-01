@@ -591,16 +591,21 @@ def media_download(gen_id):
         return jsonify({"error": "File not found."}), 404
 
 
-@app.route("/studios/princess-engine")
-def princess_engine():
-    """Private studio engine frame — not linked publicly."""
-    if not _princess_page_enabled():
-        return redirect("/")
+def _serve_princess_generator():
+    """Your Perchance generator — pick princess, Generate → 10 images. No API key."""
     return send_from_directory(
         os.path.join(app.root_path, "static", "perchance"),
         "princess_engine_lite.html",
         mimetype="text/html",
     )
+
+
+@app.route("/studios/princess-engine")
+def princess_engine():
+    """Private studio engine — not linked publicly."""
+    if not _princess_page_enabled():
+        return redirect("/")
+    return _serve_princess_generator()
 
 
 def _create_preview(image_bytes: bytes) -> bytes:
@@ -2127,21 +2132,10 @@ PP_PRIVATE_SLUG = "percfectslutstudios"
 
 @app.route(f"/{PP_PRIVATE_SLUG}", strict_slashes=False)
 def perfect_princess_private():
+    """Unlisted private page — only the generator, nothing else."""
     if not _princess_page_enabled():
         return redirect("/")
-    user_data = None
-    if current_user.is_authenticated:
-        reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select("picture_credits,video_credits").eq(
-            "id", current_user.id
-        ).single().execute()
-        user_data = res.data
-    return render_template(
-        "perfect_princess.html",
-        user=user_data,
-        princess_keys=PRINCESS_KEYS,
-        pp_private_path=f"/{PP_PRIVATE_SLUG}",
-    )
+    return _serve_princess_generator()
 
 
 @app.route("/percfectprincesses/generate", methods=["POST"])
