@@ -3,53 +3,38 @@
 
 {% block head %}
 <script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<style>
-  #pp2-root { font-family: ui-sans-serif, system-ui, sans-serif; }
-  #pp2-root .container-fluid { max-width: 72rem; }
-</style>
 {% endblock %}
 
 {% block content %}
-<div id="pp2-root" class="bg-zinc-950 text-white min-h-[70vh] -mx-3 sm:-mx-4 px-4 sm:px-8 py-8 rounded-3xl">
-  <div class="max-w-6xl mx-auto">
-    <h1 class="text-3xl sm:text-4xl font-bold text-center">👑 Perfect Princess Generator • Live &amp; Working</h1>
-    <p class="text-center text-emerald-400 mt-2 text-sm sm:text-base">
-      URVILLAIN IMAGINE V2.3 • 1 credit per unlock • Your existing login works
-      {% if current_user.is_authenticated %}
-      <span class="block mt-1 text-amber-300 font-semibold" id="pp2-credit-count">
-        {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits
-      </span>
-      {% endif %}
-    </p>
+<div class="max-w-6xl mx-auto p-6 text-white">
+  <h1 class="text-4xl font-bold text-center">👑 Perfect Princess Generator</h1>
+  <p class="text-center text-emerald-400 mt-2 text-sm">
+    1 credit per unlock
+    {% if current_user.is_authenticated %}
+    · <span id="pp2-credit-count">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits</span>
+    {% else %}
+    · <a href="/login?next=/percfectpictures2.0" class="text-violet-400 underline">Log in</a>
+    {% endif %}
+  </p>
 
-    <div id="pp2-error" class="hidden mt-6 p-4 rounded-2xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
-    <div id="pp2-status" class="hidden mt-4 text-center text-zinc-400 text-sm"></div>
+  <div id="pp2-error" class="hidden mt-4 p-3 rounded-2xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
+  <div id="pp2-status" class="hidden mt-3 text-center text-zinc-400 text-sm"></div>
 
-    <select id="pp2-princess" class="block w-full mt-8 p-4 bg-zinc-900 border border-zinc-700 rounded-3xl text-white" aria-label="Choose princess">
-      {% for name in princess_keys %}
-      <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
-      {% endfor %}
-    </select>
+  <select id="princess" class="block w-full p-4 mt-6 bg-zinc-900 border border-zinc-700 rounded-3xl text-white">
+    {% for name in princess_keys %}
+    <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
 
-    <button type="button" id="pp2-generate" onclick="generateNow()" class="w-full mt-6 py-6 bg-violet-600 hover:bg-violet-500 font-bold text-xl rounded-3xl transition disabled:opacity-50 disabled:cursor-wait">
-      Generate 10 Previews
-    </button>
+  <button type="button" id="pp2-generate" onclick="generate()" class="w-full py-6 mt-4 bg-violet-600 hover:bg-violet-500 font-bold rounded-3xl disabled:opacity-50">
+    Generate 10 Previews
+  </button>
 
-    <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 mt-8">
-      <div id="pp2-empty" class="col-span-full text-center text-zinc-500 py-16">
-        {% if current_user.is_authenticated %}
-        Pick a princess and tap <strong class="text-zinc-300">Generate 10 Previews</strong>.
-        {% else %}
-        <a href="/login?next=/percfectpictures2.0" class="text-violet-400 hover:text-violet-300">Log in</a> to generate previews.
-        {% endif %}
-      </div>
-    </div>
+  <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mt-8"></div>
 
-    <button type="button" id="pp2-unlock-all" onclick="unlockAll()" class="mt-8 w-full py-4 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-3xl transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
-      Unlock All 10 for 10 Credits
-    </button>
-  </div>
+  <button type="button" id="pp2-unlock-all" onclick="unlockAll()" class="w-full py-4 mt-6 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-3xl disabled:opacity-40" disabled>
+    Unlock All for 10 Credits
+  </button>
 </div>
 
 <script>
@@ -58,47 +43,45 @@
   let pp2Busy = false;
   let pp2Cards = [];
 
-  function pp2ShowError(msg) {
+  function showError(msg) {
     const el = document.getElementById('pp2-error');
     el.innerHTML = msg;
     el.classList.remove('hidden');
   }
-  function pp2HideError() {
-    document.getElementById('pp2-error').classList.add('hidden');
-  }
-
-  function pp2SetStatus(on, text) {
+  function hideError() { document.getElementById('pp2-error').classList.add('hidden'); }
+  function setStatus(text) {
     const el = document.getElementById('pp2-status');
-    el.classList.toggle('hidden', !on);
-    if (text) el.textContent = text;
+    el.textContent = text;
+    el.classList.remove('hidden');
+  }
+  function clearStatus() { document.getElementById('pp2-status').classList.add('hidden'); }
+
+  async function parseJson(res) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) return res.json();
+    const text = await res.text();
+    if (res.status === 401 || text.includes('/login')) throw new Error('LOG_IN');
+    throw new Error(`Server error (${res.status})`);
   }
 
-  function pp2ClearGallery() {
+  function renderCard(previewUrl, genId) {
     const gallery = document.getElementById('gallery');
-    gallery.innerHTML = '';
-    pp2Cards = [];
-    document.getElementById('pp2-unlock-all').disabled = true;
+    const idx = pp2Cards.length;
+    pp2Cards.push({ genId, unlocked: false, btn: null });
+
+    const card = document.createElement('div');
+    card.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl p-2';
+    card.innerHTML = `
+      <img src="${previewUrl}" alt="Preview" class="rounded-2xl blur-md w-full aspect-square object-cover" loading="lazy">
+      <button type="button" class="w-full mt-2 py-3 bg-white text-zinc-900 font-bold rounded-2xl">Unlock for 1 Credit</button>`;
+    const btn = card.querySelector('button');
+    pp2Cards[idx].btn = btn;
+    btn.addEventListener('click', () => unlock(btn, genId));
+    gallery.appendChild(card);
+    updateUnlockAll();
   }
 
-  function pp2ShowSkeletons(n) {
-    const empty = document.getElementById('pp2-empty');
-    if (empty) empty.remove();
-    const gallery = document.getElementById('gallery');
-    for (let i = 0; i < n; i++) {
-      const sk = document.createElement('div');
-      sk.className = 'pp2-skeleton bg-zinc-900 rounded-3xl overflow-hidden animate-pulse';
-      sk.innerHTML = `
-        <div class="w-full h-48 bg-zinc-800"></div>
-        <div class="py-3 text-sm text-center text-zinc-600">Generating…</div>`;
-      gallery.appendChild(sk);
-    }
-  }
-
-  function pp2RemoveSkeletons() {
-    document.querySelectorAll('.pp2-skeleton').forEach(el => el.remove());
-  }
-
-  function pp2UpdateUnlockAll() {
+  function updateUnlockAll() {
     const btn = document.getElementById('pp2-unlock-all');
     const locked = pp2Cards.filter(c => !c.unlocked);
     btn.disabled = !locked.length || pp2Busy;
@@ -107,96 +90,64 @@
       : 'All Unlocked';
   }
 
-  function pp2RenderCard(previewUrl, genId) {
-    const empty = document.getElementById('pp2-empty');
-    if (empty) empty.remove();
-    const gallery = document.getElementById('gallery');
-    const card = document.createElement('div');
-    card.className = 'bg-zinc-900 rounded-3xl overflow-hidden';
-    card.dataset.genId = genId;
-    const idx = pp2Cards.length;
-    pp2Cards.push({ genId, unlocked: false, downloadUrl: null, btn: null });
-    card.innerHTML = `
-      <img src="${previewUrl}" alt="Preview" class="w-full h-48 object-cover blur-md" loading="lazy">
-      <button type="button" class="pp2-unlock w-full py-3 text-sm bg-white text-zinc-900 font-bold hover:bg-zinc-100 transition">
-        Unlock for 1 Credit
-      </button>`;
-    const btn = card.querySelector('.pp2-unlock');
-    pp2Cards[idx].btn = btn;
-    btn.addEventListener('click', () => unlock(btn, genId));
-    gallery.appendChild(card);
-    pp2UpdateUnlockAll();
-  }
-
-  async function pp2ParseJson(res) {
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (ct.includes('application/json')) return res.json();
-    const text = await res.text();
-    if (res.status === 401 || text.includes('/login')) throw new Error('LOG_IN');
-    throw new Error(`Server error (${res.status})`);
-  }
-
-  async function generateNow() {
+  async function generate() {
     if (!pp2LoggedIn) {
-      pp2ShowError('Log in first. <a href="/login?next=/percfectpictures2.0" class="text-violet-300 underline">Log in →</a>');
+      showError('Log in first. <a href="/login?next=/percfectpictures2.0" class="text-violet-300 underline">Log in →</a>');
       return;
     }
     if (pp2Busy) return;
     pp2Busy = true;
 
-    const princess = document.getElementById('pp2-princess').value;
+    const gallery = document.getElementById('gallery');
     const genBtn = document.getElementById('pp2-generate');
+    gallery.innerHTML = '';
+    pp2Cards = [];
     genBtn.disabled = true;
-    pp2HideError();
-    pp2ClearGallery();
-    pp2ShowSkeletons(PP2_COUNT);
-    pp2SetStatus(true, 'Generating 10 previews on percfectai.com… (1–3 min)');
+    hideError();
+    setStatus('Generating 10 previews… (1–3 min)');
+
+    for (let i = 0; i < PP2_COUNT; i++) {
+      const sk = document.createElement('div');
+      sk.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl p-2 animate-pulse';
+      sk.innerHTML = '<div class="rounded-2xl bg-zinc-800 w-full aspect-square"></div><div class="mt-2 py-3 text-center text-zinc-600 text-sm">Generating…</div>';
+      gallery.appendChild(sk);
+    }
+    updateUnlockAll();
 
     try {
       const fd = new FormData();
-      fd.append('princess', princess);
+      fd.append('princess', document.getElementById('princess').value);
       const res = await fetch('/percfectstudios/princess-batch', {
         method: 'POST', body: fd, credentials: 'same-origin',
       });
-      const data = await pp2ParseJson(res);
+      const data = await parseJson(res);
       if (!res.ok || data.error) throw new Error(data.error || 'Generation failed.');
 
-      pp2RemoveSkeletons();
-      const items = data.results || [];
-      items.forEach(item => {
-        if (item.preview_url && item.generation_id) {
-          pp2RenderCard(item.preview_url, item.generation_id);
-        }
+      gallery.innerHTML = '';
+      pp2Cards = [];
+      (data.results || []).forEach(item => {
+        if (item.preview_url && item.generation_id) renderCard(item.preview_url, item.generation_id);
       });
+      if (!pp2Cards.length) throw new Error('No images returned.');
 
-      if (!items.length) throw new Error('No images returned.');
-
-      pp2SetStatus(true, `✅ ${items.length} blurred previews ready — unlock any image for 1 credit`);
-      if (data.partial_errors && data.partial_errors.length) {
-        pp2ShowError(`Got ${items.length}/${PP2_COUNT}. Try again or pick another princess.`);
+      setStatus(`✅ ${pp2Cards.length} previews ready`);
+      if (data.partial_errors?.length) {
+        showError(`Got ${pp2Cards.length}/${PP2_COUNT}. Try again.`);
       }
     } catch (e) {
-      pp2RemoveSkeletons();
-      pp2SetStatus(false);
+      gallery.innerHTML = '';
+      pp2Cards = [];
+      clearStatus();
       if (e.message === 'LOG_IN') {
-        pp2ShowError('Session expired. <a href="/login?next=/percfectpictures2.0" class="text-violet-300 underline">Log in →</a>');
+        showError('Session expired. <a href="/login?next=/percfectpictures2.0" class="text-violet-300 underline">Log in →</a>');
       } else {
-        pp2ShowError(e.message || 'Generation failed.');
+        showError(e.message || 'Generation failed.');
       }
     } finally {
       pp2Busy = false;
       genBtn.disabled = false;
-      pp2UpdateUnlockAll();
+      updateUnlockAll();
     }
-  }
-
-  function pp2DecrementCredits(n) {
-    const countEl = document.getElementById('pp2-credit-count');
-    if (!countEl) return;
-    const m = countEl.textContent.match(/(\d+)/);
-    if (!m) return;
-    const left = Math.max(0, parseInt(m[1], 10) - n);
-    countEl.textContent = left + ' credits';
   }
 
   async function unlock(btn, genId) {
@@ -207,7 +158,7 @@
     if (btn.disabled) return;
     btn.disabled = true;
     btn.textContent = 'Unlocking…';
-    pp2HideError();
+    hideError();
 
     try {
       const fd = new FormData();
@@ -215,42 +166,38 @@
       const res = await fetch('/percfectstudios/preview-unlock', {
         method: 'POST', body: fd, credentials: 'same-origin',
       });
-      const data = await pp2ParseJson(res);
+      const data = await parseJson(res);
 
       if (!res.ok || data.error) {
         let msg = data.error || 'Unlock failed.';
-        if (res.status === 402) {
-          msg = `${data.error} <a href="/buy-credits" class="text-violet-300 underline">Buy credits →</a>`;
-        }
-        pp2ShowError(msg);
+        if (res.status === 402) msg += ' <a href="/buy-credits" class="text-violet-300 underline">Buy credits →</a>';
+        showError(msg);
         btn.disabled = false;
         btn.textContent = 'Unlock for 1 Credit';
         return;
       }
 
-      const card = pp2Cards.find(c => c.genId === genId);
       const img = btn.closest('.bg-zinc-900')?.querySelector('img');
-      if (img) {
-        img.src = data.url;
-        img.classList.remove('blur-md');
-      }
+      if (img) { img.src = data.url; img.classList.remove('blur-md'); }
       btn.innerHTML = '✅ Unlocked • Download';
-      btn.className = 'w-full py-3 text-sm bg-emerald-500 text-white font-bold hover:bg-emerald-400 transition';
+      btn.style.background = '#10b981';
+      btn.style.color = 'white';
       btn.disabled = false;
       btn.onclick = () => { window.location.href = data.url; };
 
-      if (card) {
-        card.unlocked = true;
-        card.downloadUrl = data.url;
+      const card = pp2Cards.find(c => c.genId === genId);
+      if (card) card.unlocked = true;
+
+      const countEl = document.getElementById('pp2-credit-count');
+      if (countEl) {
+        const n = parseInt(countEl.textContent, 10) || 0;
+        countEl.textContent = Math.max(0, n - 1) + ' credits';
       }
-      pp2DecrementCredits(1);
-      pp2UpdateUnlockAll();
+      updateUnlockAll();
+      window.location.href = data.url;
     } catch (e) {
-      if (e.message === 'LOG_IN') {
-        window.location.href = '/login?next=/percfectpictures2.0';
-      } else {
-        pp2ShowError(e.message || 'Unlock failed.');
-      }
+      if (e.message === 'LOG_IN') window.location.href = '/login?next=/percfectpictures2.0';
+      else showError(e.message || 'Unlock failed.');
       btn.disabled = false;
       btn.textContent = 'Unlock for 1 Credit';
     }
@@ -259,29 +206,15 @@
   async function unlockAll() {
     const locked = pp2Cards.filter(c => !c.unlocked);
     if (!locked.length || pp2Busy) return;
-
-    const unlockBtn = document.getElementById('pp2-unlock-all');
-    unlockBtn.disabled = true;
-    unlockBtn.textContent = `Unlocking ${locked.length}…`;
-    pp2HideError();
-
-    let failed = 0;
+    document.getElementById('pp2-unlock-all').disabled = true;
+    hideError();
     for (const card of locked) {
-      if (!card.btn) continue;
-      try {
-        await unlock(card.btn, card.genId);
-        if (!card.unlocked) failed++;
-      } catch {
-        failed++;
-      }
+      if (card.btn) await unlock(card.btn, card.genId);
     }
-
-    if (failed) {
-      pp2ShowError(`${failed} unlock(s) failed — check your credit balance.`);
-    } else if (locked.length) {
-      pp2SetStatus(true, `✅ All ${locked.length} images unlocked — tap Download on any card`);
-    }
-    pp2UpdateUnlockAll();
+    setStatus('✅ Unlock batch complete');
+    updateUnlockAll();
   }
+
+  if (pp2LoggedIn) generate();
 </script>
 {% endblock %}
