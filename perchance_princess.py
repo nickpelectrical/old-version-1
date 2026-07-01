@@ -17,21 +17,34 @@ NEG_PROMPT = (
 PROMPT_TEMPLATE = (
     "while {location}, wearing {outfit}, {princess} is {position} {partner} "
     "in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, "
-    "best quality, 8k"
+    "best quality, 8k, highly detailed 3D CGI render, cinematic volumetric lighting, "
+    "ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, "
+    "intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult "
+    "erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, "
+    "cinematic composition, ultra high resolution erotic 3D art"
 )
 
 PRINCESSES = {
     "Jasmine": "Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires",
     "Ariel": "Disney's slutty erotic princess Ariel the little red headed mermaid",
-    "Belle": "Disney's slutty erotic princess Belle the Bound Beauty",
+    "Belle": (
+        "Disney's slutty erotic beautiful young adult version of princess Belle from, "
+        "'Beauty and the Beast'"
+    ),
     "Pocahontas": (
         "Disney's slutty erotic princess Pocahontas the savage native american "
         "feather in hair, indian whore"
     ),
     "Megara": "Disney's slutty erotic Meg from Hercules",
-    "Esmeralda": "Disney's slutty erotic princess Esmeralda the gypsy slut",
+    "Esmeralda": (
+        "Disney's slutty erotic young adult version of Esmeralda the gypsy from "
+        '"The Humpback of Notredam"'
+    ),
     "Mulan": "Disney's slutty erotic asian princess Mulan",
-    "Elsa": "Disney's slutty erotic princess Elsa from 'Frozen' the Ice Queen of Cold Passion",
+    "Elsa": (
+        "Disney's slutty erotic young adult big chested version of queen Elsa from the "
+        "movie,'Frozen'"
+    ),
     "Rapunzel": (
         "Disney's slutty erotic princess Rapunzel the Tower-bound, green eyed, "
         "blonde extremely long hair (leash), Rapunzel"
@@ -45,29 +58,28 @@ PRINCESSES = {
 
 LOCATIONS = [
     "inside the glittering Palace of Agrabah at night",
-    "on top of Pride Rock during a dramatic sunset",
     "in the grand enchanted castle library with floating candles",
     "in the mystical underwater grotto of Atlantica",
     "inside the towering Notre Dame bell tower at midnight",
     "deep in the lush jungle treehouse",
     "inside the treasure-filled Cave of Wonders",
-    "aboard a magical flying carpet high above the desert",
+    "aboard a magical flying carpet high above the palace",
     "in a kiddie pool",
     "on an office desk",
     "in the castle",
 ]
 
 OUTFITS = [
-    "wearing a sheer slit-to-the-hip version of her classic outfit with nothing underneath",
-    "in a torn and revealing princess gown with breasts spilling out",
+    "a sheer slit-to-the-hip version of her classic outfit with nothing underneath",
+    "a torn and revealing princess gown with breasts spilling out",
     "nothing at all completely naked except for her spiked collar and dog leash",
-    "g string polka dotted micro bikini",
+    "a g string poke-a-dot micro bikini",
     "translucent glowing lingerie that clings to every curve",
     "leather boobless bodysuit with thigh-high boots",
     "covered in degrading quotes written in marker",
-    "sex slave outfit with shackles and chains",
+    "a sex slave outfit with shackles and chains",
     "black leather straps",
-    "3 pieces of electrical tape in form of an X as nipple pasties and vagina covering",
+    "3 pieces of black electrical tape in form of an X as nipple pasties and vagina covering",
 ]
 
 POSITIONS = [
@@ -84,11 +96,14 @@ POSITIONS = [
 ]
 
 PARTNERS = [
-    "Jafar the dark sorcerer",
-    "Hades Lord of the Underworld",
-    "Ursula the squid woman",
-    "Gaston the arrogant hunter",
-    "Judge Claude Frollo the priest",
+    "Jafar",
+    (
+        "Hades Lord of the Underworld from 'Hercules' pale blue is faced with blue flames, "
+        "emitting from his head played by James Woods"
+    ),
+    "Ursula",
+    "Gaston",
+    "Judge Claude Frollo the villain from 'the humpback of Notredam'",
     "The Beast from Beauty and the Beast",
     "Shan Yu the ruthless conqueror",
     "John Smith the Jamestown settler",
