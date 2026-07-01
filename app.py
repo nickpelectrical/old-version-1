@@ -588,7 +588,7 @@ def princess_engine():
         return redirect("/")
     return send_from_directory(
         os.path.join(app.root_path, "static", "perchance"),
-        "o3m0yoyo03.html",
+        "princess_engine_lite.html",
         mimetype="text/html",
     )
 

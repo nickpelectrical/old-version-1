@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>👑 PERCfect PRINCESS GENERATOR</title>
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+    html { color-scheme: dark; }
+    body { margin:0; font-family:system-ui,sans-serif; background:#1a1a2e; color:#eee; text-align:center; }
+    .slot { background:#222; min-height:200px; display:flex; align-items:center; justify-content:center; border-radius:8px; overflow:hidden; }
+    .slot img { width:100%; height:100%; object-fit:cover; display:block; }
+    .slot .loading { color:#aaa; font-size:0.9em; padding:1em; }
+    #imageGridCtn { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1em; max-width:1200px; margin:1em auto; padding:0 1em; }
+  </style>
+</head>
+<body>
+  <select id="princessInput" style="display:none" aria-hidden="true">
+    <option value="Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires">Jasmine</option>
+    <option value="Disney's slutty erotic princess Ariel the little red headed mermaid">Ariel</option>
+    <option value="Disney's slutty erotic beautiful young adult version of princess Belle from, 'Beauty and the Beast'">Belle</option>
+    <option value="Disney's slutty erotic princess Pocahontas the savage native american feather in hair, indian whore">Pocahontas</option>
+    <option value="Disney's slutty erotic Meg from Hercules">Megara</option>
+    <option value="Disney's slutty erotic young adult version of Esmeralda the gypsy from &quot;The Humpback of Notredam&quot;">Esmeralda</option>
+    <option value="Disney's slutty erotic asian princess Mulan">Mulan</option>
+    <option value="Disney's slutty erotic young adult big chested version of queen Elsa from the movie,'Frozen'">Elsa</option>
+    <option value="Disney's slutty erotic princess Rapunzel the Tower-bound, green eyed, blonde extremely long hair (leash), Rapunzel">Rapunzel</option>
+    <option value="Disney's slutty erotic very tan black girl, cock loving, green wearing, whore princess Tiana">Tiana</option>
+    <option value="Disney's slutty erotic princess Aurora aka 'sleeping beauty'">Aurora</option>
+  </select>
+  <button id="generateBtn" type="button" style="display:none" aria-hidden="true">Generate</button>
+  <div id="imageGridCtn"></div>
+  <script>
+  (function () {
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    const locations = ["inside the glittering Palace of Agrabar at night","in the grand enchanted castle library with floating candles","in the mystical underwater grotto of Atlantica","inside the towering Notre Dame bell tower at midnight","deep in the lush jungle treehouse","inside the treasure-filled Cave of Wonders","aboard a magical flying carpet high above the palace","in a kiddie pool","on an office desk","in the castle"];
+    const outfits = ["a sheer slit-to-the-hip version of her classic outfit with nothing underneath","a torn and revealing princess gown with breasts spilling out","nothing at all completely naked except for her spiked collar and dog leash","a g string poke-a-dot micro bikini","translucent glowing lingerie that clings to every curve","leather boobless bodysuit with thigh-high boots","covered in degrading quotes written in marker","a sex slave outfit with shackles and chains","black leather straps","3 pieces of black electrical tape in form of an X as nipple pasties and vagina covering"];
+    const positions = ["riding cock passionately in cowgirl position with","being fucked hard in missionary position by","taken roughly from behind in doggy style position by","getting pounded deep anally with cum and blood dripping from her asshole by","held intensely sucking dick and gagging with fluid leaking from her lips while getting facefucked by","sitting riding face aggressively on top of","lifted and fucked in carry position by","passionately scissoring with another princess while watched by","69ing deeply with another princess while watched by","eating out another princess while getting fucked by"];
+    const partners = ["Jafar","Hades  Lord of the Underworld from 'Hercules' pale blue is faced with blue flames, emitting from his head played by James Woods","Ursula","Gaston","Judge Claude Frollo the villain  from 'the humpback of Notredam'","The Beast from Beauty and the Beast","Shan Yu the ruthless conqueror","John Smith the Jamestown settler","Captain Hook","Mr. Smee"];
+    const negPrompt = "blurry, low quality, deformed, bad anatomy, extra limbs, childlike, underage, text, watermark, cartoon, painting";
+    const PROMPT_TAIL = "in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, best quality, 8k,highly detailed 3D CGI render, cinematic volumetric lighting, ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, cinematic composition, ultra high resolution erotic 3D art";
+    const BATCH = 6;
+    const sent = new Set();
+
+    function emit(url) {
+      if (!url || sent.has(url)) return;
+      sent.add(url);
+      try { window.parent.postMessage({ type: "percfect-studio-image", url }, "*"); } catch (_) {}
+    }
+
+    function buildPrompt(princess) {
+      return `while ${pick(locations)} wearing ${pick(outfits)}, ${princess} is ${pick(positions)} ${pick(partners)} ${PROMPT_TAIL}`;
+    }
+
+    function generateImage(prompt, opts) {
+      const res = (opts && opts.resolution) || "768x768";
+      const [w, h] = res.split("x").map(Number);
+      const neg = encodeURIComponent((opts && opts.negativePrompt) || negPrompt);
+      const seed = Math.floor(Math.random() * 1e9);
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&nologo=true&model=flux&seed=${seed}&safe=false&negative=${neg}`;
+      return Promise.resolve(url);
+    }
+
+    function setPrincessByKey(key) {
+      const sel = document.getElementById("princessInput");
+      for (const opt of sel.options) {
+        if (opt.text === key || (opt.text || "").toLowerCase() === (key || "").toLowerCase()) {
+          sel.value = opt.value;
+          return;
+        }
+      }
+    }
+
+    async function generateAll() {
+      const princess = document.getElementById("princessInput").value;
+      const grid = document.getElementById("imageGridCtn");
+      grid.innerHTML = "";
+      const slots = [];
+      for (let i = 0; i < BATCH; i++) {
+        const slot = document.createElement("div");
+        slot.className = "slot";
+        slot.innerHTML = '<span class="loading">Generating…</span>';
+        grid.appendChild(slot);
+        slots.push(slot);
+      }
+      await Promise.all([...Array(BATCH)].map(async (_, i) => {
+        try {
+          const prompt = buildPrompt(princess);
+          const url = await generateImage(prompt, { resolution: "768x768", negativePrompt: negPrompt });
+          slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;
+          emit(url);
+        } catch (_) {
+          slots[i].innerHTML = '<span class="loading" style="color:#f88">Error</span>';
+        }
+      }));
+    }
+
+    document.getElementById("generateBtn").addEventListener("click", generateAll);
+
+    window.addEventListener("message", (e) => {
+      if (!e.data) return;
+      if (e.data.type === "percfect-set-princess" && e.data.princess) setPrincessByKey(e.data.princess);
+      if (e.data.type === "percfect-trigger-generate") generateAll();
+    });
+
+    try { window.parent.postMessage({ type: "percfect-engine-ready" }, "*"); } catch (_) {}
+  })();
+  </script>
+</body>
+</html>

@@ -44,10 +44,6 @@
       Download ZIP
     </button>
   </div>
-
-  <!-- Your real o3m0yoyo03 engine — hidden, runs generateImage like Perchance -->
-  <iframe id="pp-engine" src="/studios/princess-engine" title="" tabindex="-1" aria-hidden="true"
-    style="position:fixed;left:-9999px;top:0;width:900px;height:700px;opacity:0;pointer-events:none;border:0;"></iframe>
 </div>
 
 <script>
@@ -57,8 +53,6 @@
   let pp2Busy = false;
   let pp2Cards = [];
   let pp2Skeletons = [];
-  let pp2CapturedUrls = new Set();
-  let pp2CaptureCount = 0;
 
   function showError(msg) {
     const el = document.getElementById('pp2-error');
@@ -101,51 +95,11 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  function getEngineDoc() {
-    const frame = document.getElementById('pp-engine');
-    return frame?.contentDocument || frame?.contentWindow?.document || null;
-  }
-
-  async function waitForEngine(maxMs = 90000) {
-    const start = Date.now();
-    while (Date.now() - start < maxMs) {
-      const doc = getEngineDoc();
-      if (doc?.getElementById('generateBtn') && doc?.getElementById('princessInput')) return doc;
-      await sleep(400);
-    }
-    throw new Error('Engine failed to load — refresh and try again.');
-  }
-
-  function setEnginePrincess(doc, princess) {
-    const sel = doc.getElementById('princessInput');
-    if (!sel) return;
-    for (const opt of sel.options) {
-      const v = (opt.value || opt.text || '').trim();
-      if (v === princess || v.toLowerCase().includes(princess.toLowerCase())) {
-        sel.value = opt.value;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        return;
-      }
-    }
-  }
-
-  async function triggerEngineGenerate(princess) {
-    const doc = await waitForEngine();
-    setEnginePrincess(doc, princess);
-    const btn = doc.getElementById('generateBtn');
-    if (!btn) throw new Error('Generate button not found in engine.');
-    btn.click();
-    try {
-      doc.defaultView?.postMessage({ type: 'percfect-force-scan' }, '*');
-    } catch (_) {}
-  }
-
-  async function capturePreview(imageUrl, imageData) {
+  async function postGenerateOne(princess) {
     const fd = new FormData();
-    if (imageData) fd.append('image_data', imageData);
-    else if (imageUrl) fd.append('image_url', imageUrl);
-    else return null;
-    const res = await fetch('/percfectstudios/preview-capture', {
+    fd.append('princess', princess);
+    fd.append('count', '1');
+    const res = await fetch('/percfectstudios/perchance-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });
@@ -154,37 +108,18 @@
       if (res.status === 403 && data.needs_adult) {
         throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
       }
-      throw new Error(data.error || 'Could not save preview.');
+      throw new Error(data.error || 'Generation failed.');
     }
     return data;
   }
 
-  async function ingestEngineImage(urlOrData) {
-    const key = typeof urlOrData === 'string' && urlOrData.startsWith('http')
-      ? urlOrData : (urlOrData || '').slice(0, 80);
-    if (!key || pp2CapturedUrls.has(key)) return false;
-    pp2CapturedUrls.add(key);
-
-    const isData = typeof urlOrData === 'string' && urlOrData.startsWith('data:');
-    const data = await capturePreview(isData ? '' : urlOrData, isData ? urlOrData : '');
-    if (!data?.preview_url || !data?.generation_id) return false;
-
-    const sk = pp2Skeletons.shift();
-    if (sk) sk.remove();
-    renderCard(data.preview_url, data.generation_id);
-    pp2CaptureCount++;
-    setStatus(`Captured ${pp2CaptureCount} of ${PP2_COUNT}…`);
-    return true;
-  }
-
-  window.addEventListener('message', (e) => {
-    if (!pp2Busy || !e.data) return;
-    if (e.data.type === 'percfect-studio-image' && e.data.url) {
-      ingestEngineImage(e.data.url).catch(() => {});
-    } else if (e.data.type === 'percfect-studio-blob' && e.data.data) {
-      ingestEngineImage(e.data.data).catch(() => {});
+  function resultItems(data) {
+    if (data.results && data.results.length) return data.results;
+    if (data.preview_url && data.generation_id) {
+      return [{ preview_url: data.preview_url, generation_id: data.generation_id }];
     }
-  });
+    return [];
+  }
 
   function getSelectedCards() {
     return pp2Cards.filter(c => c.checkbox?.checked);
@@ -192,7 +127,6 @@
 
   function renderCard(previewUrl, genId) {
     const gallery = document.getElementById('gallery');
-    const idx = pp2Cards.length;
     const card = document.createElement('div');
     card.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl overflow-hidden';
     card.innerHTML = `
@@ -259,48 +193,44 @@
     updateBatchButtons();
 
     const princess = document.getElementById('princess').value;
-    pp2CapturedUrls = new Set();
-    pp2CaptureCount = 0;
-    let batchErrors = [];
+    let saved = 0;
+    const batchErrors = [];
 
     try {
-      setStatus('Starting your Perchance engine…');
-      let batches = 0;
-      const maxBatches = 3;
-
-      while (pp2CaptureCount < PP2_COUNT && batches < maxBatches) {
-        batches++;
-        setStatus(batches === 1
-          ? `Generating via your engine (batch ${batches})…`
-          : `Generating more (${pp2CaptureCount}/${PP2_COUNT})…`);
-        await triggerEngineGenerate(princess);
-
-        const deadline = Date.now() + 180000;
-        let idle = 0;
-        while (pp2CaptureCount < PP2_COUNT && Date.now() < deadline) {
-          const before = pp2CaptureCount;
-          await sleep(2000);
-          if (pp2CaptureCount === before) idle++;
-          else idle = 0;
-          if (idle >= 8 && pp2CaptureCount > 0) break;
+      for (let i = 0; i < PP2_COUNT; i++) {
+        setStatus(`Generating preview ${i + 1} of ${PP2_COUNT}…`);
+        try {
+          const data = await postGenerateOne(princess);
+          for (const item of resultItems(data)) {
+            if (item.preview_url && item.generation_id) {
+              const sk = pp2Skeletons.shift();
+              if (sk) sk.remove();
+              renderCard(item.preview_url, item.generation_id);
+              saved++;
+            }
+          }
+          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+        } catch (itemErr) {
+          batchErrors.push(itemErr.message || String(itemErr));
         }
-        if (pp2CaptureCount >= PP2_COUNT) break;
+        if (i < PP2_COUNT - 1) await sleep(500);
       }
-
       removeSkeletons();
 
-      if (!pp2CaptureCount) {
+      if (!saved) {
         gallery.innerHTML = '';
         pp2Cards = [];
         clearStatus();
-        showError(batchErrors[0] || 'No images captured — engine may still be loading. Refresh and try again.');
+        if (batchErrors.some(m => m === 'LOG_IN' || (m && m.includes('Log in')))) {
+          showError(`Session expired. <a href="/login?next=${encodeURIComponent(PP_PAGE)}" class="text-violet-300 underline">Log in →</a>`);
+        } else {
+          showError(batchErrors[0] || 'Generation failed — try again.');
+        }
         return;
       }
 
-      setStatus(`✅ ${pp2CaptureCount} previews ready`);
-      if (pp2CaptureCount < PP2_COUNT) {
-        showError(`Got ${pp2CaptureCount}/${PP2_COUNT}. Click Generate again for more.`);
-      }
+      setStatus(`✅ ${saved} previews ready`);
+      if (batchErrors.length) showError(`Got ${saved}/${PP2_COUNT}. Try Generate again for the rest.`);
     } catch (e) {
       removeSkeletons();
       gallery.innerHTML = '';
