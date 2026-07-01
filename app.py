@@ -2071,6 +2071,29 @@ def percfect_princesses():
     )
 
 
+# Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
+PP_PRIVATE_SLUG = "studios/pp-iwat-x9k2"
+
+
+@app.route(f"/{PP_PRIVATE_SLUG}")
+def perfect_princess_private():
+    if not _princess_page_enabled():
+        return redirect("/")
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        res = supabase.table("users").select("picture_credits,video_credits").eq(
+            "id", current_user.id
+        ).single().execute()
+        user_data = res.data
+    return render_template(
+        "perfect_princess.html",
+        user=user_data,
+        princess_keys=PRINCESS_KEYS,
+        pp_private_path=f"/{PP_PRIVATE_SLUG}",
+    )
+
+
 @app.route("/percfectprincesses/generate", methods=["POST"])
 def princess_generate():
     if not _princess_page_enabled():

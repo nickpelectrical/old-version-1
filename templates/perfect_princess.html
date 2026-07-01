@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block title %}👑 PERCfect PRINCESS GENERATOR{% endblock %}
+
+{% block head %}
+<meta name="robots" content="noindex, nofollow">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .pp-gen-wrap { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 3rem; text-align: center; color: var(--text); }
+  .pp-gen-wrap h1 { font-size: 2rem; font-weight: 800; margin-bottom: 0.35rem; }
+  .pp-gen-wrap .intro { color: var(--text-muted); margin-bottom: 1.25rem; }
+  #princessInput {
+    font-size: 1em; padding: 0.6em 0.75em; margin-top: 0.5em;
+    min-width: 280px; max-width: 100%; border-radius: 1.5rem;
+    background: var(--bg-3); border: 1px solid var(--border-2); color: var(--text);
+  }
+  #generateBtn {
+    font-size: 1.05em; padding: 0.65em 1.75em; margin-top: 1rem; cursor: pointer;
+    border: none; border-radius: 1rem; font-weight: 700;
+    background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff;
+  }
+  #generateBtn:disabled { opacity: 0.5; cursor: wait; }
+  #imageGridCtn {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1em; max-width: 1200px; margin: 1.5em auto; padding: 0 0.5em;
+  }
+  .slot {
+    background: var(--bg-2); min-height: 220px; border: 1px solid var(--border-2);
+    border-radius: 1rem; overflow: hidden; display: flex; flex-direction: column;
+  }
+  .slot img { width: 100%; height: 200px; object-fit: cover; display: block; }
+  .slot .loading { color: var(--text-muted); font-size: 0.9em; padding: 2em 1em; flex: 1; display: flex; align-items: center; justify-content: center; }
+  .slot .unlock-btn {
+    width: 100%; padding: 0.65rem; border: none; font-weight: 700; font-size: 0.85rem;
+    background: #fff; color: #18181b; cursor: pointer;
+  }
+  .slot .unlock-btn.done { background: #10b981; color: #fff; }
+  #unlockAllBtn {
+    font-size: 1em; background: #fbbf24; color: #000; font-weight: bold;
+    padding: 0.85em 1.75em; border: none; border-radius: 1rem; cursor: pointer;
+    margin-top: 0.5rem;
+  }
+  #unlockAllBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .pp-meta { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.5rem; }
+  .pp-error {
+    display: none; margin: 1rem auto; max-width: 640px; padding: 0.75rem 1rem;
+    background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35);
+    border-radius: 0.75rem; color: #fca5a5; font-size: 0.875rem;
+  }
+  .pp-status { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.75rem; min-height: 1.25rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pp-gen-wrap">
+  <h1>👑 PERCfect PRINCESS GENERATOR</h1>
+  <p class="intro">Choose your princess, then click Generate · 10 previews · 1 credit per unlock</p>
+  <p class="pp-meta">
+    {% if current_user.is_authenticated %}
+    <span id="pp-credit-count">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits</span>
+    {% else %}
+    <a href="/login?next={{ pp_private_path }}">Log in</a> to generate
+    {% endif %}
+  </p>
+
+  <div id="pp-error" class="pp-error"></div>
+
+  <div>
+    <label for="princessInput" style="font-size:1.1em; font-weight:bold;">👑 Choose Your Princess</label><br>
+    <select id="princessInput" aria-label="Choose princess">
+      {% for name in princess_keys %}
+      <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <br>
+    <button type="button" id="generateBtn" onclick="generateAll()">✨ Generate 10 Previews</button>
+  </div>
+
+  <p id="pp-status" class="pp-status"></p>
+
+  <div id="imageGridCtn"></div>
+
+  <button type="button" id="unlockAllBtn" onclick="unlockAll()" disabled>Unlock All for 10 Credits</button>
+</div>
+
+<script>
+  const PP_COUNT = 10;
+  const ppLoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
+  let ppBusy = false;
+  let ppCards = [];
+
+  const princessInput = document.getElementById('princessInput');
+  if (localStorage.princess) princessInput.value = localStorage.princess;
+  princessInput.onchange = () => { localStorage.princess = princessInput.value; };
+
+  function showError(msg) {
+    const el = document.getElementById('pp-error');
+    el.innerHTML = msg;
+    el.style.display = 'block';
+  }
+  function hideError() { document.getElementById('pp-error').style.display = 'none'; }
+  function setStatus(msg) { document.getElementById('pp-status').textContent = msg || ''; }
+
+  async function parseJson(res) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) return res.json();
+    const text = await res.text();
+    if (res.status === 401 || text.includes('/login')) throw new Error('LOG_IN');
+    throw new Error(`Server error (${res.status})`);
+  }
+
+  function renderCard(previewUrl, genId) {
+    const idx = ppCards.length;
+    ppCards.push({ genId, unlocked: false, btn: null });
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.innerHTML = `
+      <img src="${previewUrl}" alt="Preview" class="blur-md" style="filter:blur(8px)" loading="lazy">
+      <button type="button" class="unlock-btn">Unlock for 1 Credit</button>`;
+    const btn = slot.querySelector('.unlock-btn');
+    ppCards[idx].btn = btn;
+    btn.addEventListener('click', () => unlockOne(btn, genId));
+    document.getElementById('imageGridCtn').appendChild(slot);
+    updateUnlockAll();
+  }
+
+  function updateUnlockAll() {
+    const btn = document.getElementById('unlockAllBtn');
+    const locked = ppCards.filter(c => !c.unlocked);
+    btn.disabled = !locked.length || ppBusy;
+    btn.textContent = locked.length
+      ? `Unlock All ${locked.length} for ${locked.length} Credits`
+      : 'All Unlocked';
+  }
+
+  async function generateAll() {
+    if (!ppLoggedIn) {
+      showError('Log in first. <a href="/login?next={{ pp_private_path }}" style="color:#c4b5fd">Log in →</a>');
+      return;
+    }
+    if (ppBusy) return;
+    ppBusy = true;
+
+    const grid = document.getElementById('imageGridCtn');
+    const genBtn = document.getElementById('generateBtn');
+    grid.innerHTML = '';
+    ppCards = [];
+    genBtn.disabled = true;
+    hideError();
+    setStatus('⏳ Generating 10 previews… (1–3 min)');
+
+    for (let i = 0; i < PP_COUNT; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.innerHTML = '<span class="loading">⏳ Generating...</span>';
+      grid.appendChild(slot);
+    }
+    updateUnlockAll();
+
+    try {
+      const fd = new FormData();
+      fd.append('princess', princessInput.value);
+      fd.append('count', String(PP_COUNT));
+      const res = await fetch('/percfectstudios/perchance-generate', {
+        method: 'POST', body: fd, credentials: 'same-origin',
+      });
+      const data = await parseJson(res);
+      if (!res.ok || data.error) throw new Error(data.error || 'Generation failed.');
+
+      grid.innerHTML = '';
+      ppCards = [];
+      (data.results || []).forEach(item => {
+        if (item.preview_url && item.generation_id) renderCard(item.preview_url, item.generation_id);
+      });
+      if (!ppCards.length) throw new Error('No images returned.');
+
+      setStatus(`✅ ${ppCards.length} blurred previews ready`);
+      if (data.partial_errors?.length) {
+        showError(`Got ${ppCards.length}/${PP_COUNT}. Try again.`);
+      }
+    } catch (e) {
+      grid.innerHTML = '';
+      ppCards = [];
+      setStatus('');
+      if (e.message === 'LOG_IN') {
+        showError('Session expired. <a href="/login?next={{ pp_private_path }}" style="color:#c4b5fd">Log in →</a>');
+      } else {
+        showError(e.message || 'Generation failed.');
+      }
+    } finally {
+      ppBusy = false;
+      genBtn.disabled = false;
+      updateUnlockAll();
+    }
+  }
+
+  async function unlockOne(btn, genId) {
+    if (!ppLoggedIn) { window.location.href = '/login?next={{ pp_private_path }}'; return; }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Unlocking…';
+    hideError();
+
+    try {
+      const fd = new FormData();
+      fd.append('generation_id', genId);
+      const res = await fetch('/percfectstudios/preview-unlock', {
+        method: 'POST', body: fd, credentials: 'same-origin',
+      });
+      const data = await parseJson(res);
+
+      if (!res.ok || data.error) {
+        let msg = data.error || 'Unlock failed.';
+        if (res.status === 402) msg += ' <a href="/buy-credits" style="color:#c4b5fd">Buy credits →</a>';
+        showError(msg);
+        btn.disabled = false;
+        btn.textContent = 'Unlock for 1 Credit';
+        return;
+      }
+
+      const img = btn.closest('.slot')?.querySelector('img');
+      if (img) { img.src = data.url; img.style.filter = 'none'; }
+      btn.textContent = '✅ Unlocked • Download';
+      btn.classList.add('done');
+      btn.disabled = false;
+      btn.onclick = () => { window.location.href = data.url; };
+
+      const card = ppCards.find(c => c.genId === genId);
+      if (card) card.unlocked = true;
+
+      const countEl = document.getElementById('pp-credit-count');
+      if (countEl) {
+        const n = parseInt(countEl.textContent, 10) || 0;
+        countEl.textContent = Math.max(0, n - 1) + ' credits';
+      }
+      updateUnlockAll();
+      window.location.href = data.url;
+    } catch (e) {
+      if (e.message === 'LOG_IN') window.location.href = '/login?next={{ pp_private_path }}';
+      else showError(e.message || 'Unlock failed.');
+      btn.disabled = false;
+      btn.textContent = 'Unlock for 1 Credit';
+    }
+  }
+
+  async function unlockAll() {
+    const locked = ppCards.filter(c => !c.unlocked);
+    if (!locked.length || ppBusy) return;
+    document.getElementById('unlockAllBtn').disabled = true;
+    hideError();
+    for (const card of locked) {
+      if (card.btn) await unlockOne(card.btn, card.genId);
+    }
+    setStatus('✅ Unlock batch complete');
+    updateUnlockAll();
+  }
+</script>
+{% endblock %}
