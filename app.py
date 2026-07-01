@@ -387,6 +387,14 @@ def load_user(user_id):
 
 
 # ── Helpers ───────────────────────────────────────────────
+def _sb_row(res) -> dict:
+    """Supabase maybe_single() returns None when no row — avoid AttributeError."""
+    if res is None:
+        return {}
+    data = getattr(res, "data", None)
+    return data if isinstance(data, dict) else {}
+
+
 def reset_daily_if_needed(user_id):
     res = supabase.table("users").select("last_reset,images_today,videos_today").eq("id", user_id).single().execute()
     data = res.data
@@ -501,7 +509,11 @@ def _perchance_store_generation(prompt: str, image_bytes: bytes, source_url: str
         "unlocked": False,
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
-    return {"preview_url": preview_url, "generation_id": row.data[0]["id"]}
+    inserted = (row.data or [{}])[0]
+    gen_id = inserted.get("id")
+    if not gen_id:
+        raise RuntimeError("Could not save generation to database.")
+    return {"preview_url": preview_url, "generation_id": gen_id}
 
 
 @app.route("/media/previews/<path:storage_path>")
@@ -782,10 +794,12 @@ def _current_user_is_adult() -> bool:
         return False
     if current_user.is_admin:
         return True
-    res = supabase.table("users").select("birthday").eq(
+    res = supabase.table("users").select("birthday,is_adult").eq(
         "id", current_user.id
     ).maybe_single().execute()
-    data = res.data or {}
+    data = _sb_row(res)
+    if data.get("is_adult"):
+        return True
     return _user_is_adult(data.get("birthday") or "")
 
 
@@ -849,8 +863,9 @@ def _do_register(username, password, birthday="", ip=None, email=None):
 
 def _do_login(username, password):
     res = supabase.table("users").select("*").eq("username", username).maybe_single().execute()
-    if res.data and check_password_hash(res.data["password"], password):
-        return User(res.data), None
+    data = _sb_row(res)
+    if data and check_password_hash(data["password"], password):
+        return User(data), None
     return None, "Invalid username or password."
 
 

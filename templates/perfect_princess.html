@@ -41,7 +41,6 @@
 <script>
   const PP_PAGE = {{ pp_private_path|tojson }};
   const PP2_COUNT = 10;
-  const PP2_CONCURRENCY = 4;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
@@ -92,6 +91,7 @@
     fd.append('count', '1');
     const res = await fetch('/percfectstudios/perchance-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
     });
     const data = await parseJson(res);
     if (!res.ok || data.error) {
@@ -101,6 +101,14 @@
       throw new Error(data.error || 'Generation failed.');
     }
     return data;
+  }
+
+  function resultItems(data) {
+    if (data.results && data.results.length) return data.results;
+    if (data.preview_url && data.generation_id) {
+      return [{ preview_url: data.preview_url, generation_id: data.generation_id }];
+    }
+    return [];
   }
 
   function renderCard(previewUrl, genId) {
@@ -148,18 +156,15 @@
     updateUnlockAll();
 
     const princess = document.getElementById('princess').value;
-    let done = 0;
     let saved = 0;
     const batchErrors = [];
-    let nextSlot = 0;
 
-    const runOne = async () => {
-      while (nextSlot < PP2_COUNT) {
-        nextSlot++;
+    try {
+      for (let i = 0; i < PP2_COUNT; i++) {
+        setStatus(`Generating previews… (${i + 1}/${PP2_COUNT})`);
         try {
           const data = await postGenerateOne(princess);
-          const items = data.results || [{ preview_url: data.preview_url, generation_id: data.generation_id }];
-          for (const item of items) {
+          for (const item of resultItems(data)) {
             if (item.preview_url && item.generation_id) {
               const sk = pp2Skeletons.shift();
               if (sk) sk.remove();
@@ -170,17 +175,8 @@
           if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
         } catch (e) {
           batchErrors.push(e.message || 'Generation failed.');
-        } finally {
-          done++;
-          setStatus(`Generating previews… (${done}/${PP2_COUNT})`);
         }
       }
-    };
-
-    try {
-      await Promise.all(
-        Array.from({ length: Math.min(PP2_CONCURRENCY, PP2_COUNT) }, () => runOne())
-      );
       removeSkeletons();
 
       if (!saved) {
