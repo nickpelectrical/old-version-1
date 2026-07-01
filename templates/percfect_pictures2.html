@@ -39,6 +39,7 @@
 
 <script>
   const PP2_COUNT = 10;
+  const PP2_CHUNK = 2;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
@@ -83,10 +84,10 @@
     pp2Skeletons = [];
   }
 
-  async function postGenerateOne(princess) {
+  async function postGenerateChunk(princess, count) {
     const fd = new FormData();
     fd.append('princess', princess);
-    fd.append('count', '1');
+    fd.append('count', String(count));
     const res = await fetch('/percfectstudios/perchance-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
@@ -158,10 +159,14 @@
     const batchErrors = [];
 
     try {
-      for (let i = 0; i < PP2_COUNT; i++) {
-        setStatus(`Generating previews… (${i + 1}/${PP2_COUNT})`);
+      let remaining = PP2_COUNT;
+      while (remaining > 0) {
+        const chunk = Math.min(PP2_CHUNK, remaining);
+        const start = PP2_COUNT - remaining + 1;
+        const end = PP2_COUNT - remaining + chunk;
+        setStatus(`Generating previews… (${start}–${end}/${PP2_COUNT})`);
         try {
-          const data = await postGenerateOne(princess);
+          const data = await postGenerateChunk(princess, chunk);
           for (const item of resultItems(data)) {
             if (item.preview_url && item.generation_id) {
               const sk = pp2Skeletons.shift();
@@ -174,6 +179,7 @@
         } catch (e) {
           batchErrors.push(e.message || 'Generation failed.');
         }
+        remaining -= chunk;
       }
       removeSkeletons();
 
