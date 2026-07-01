@@ -118,6 +118,7 @@ def render_perchance_princess(data: dict) -> str:
     prompt_py = prompt_py.replace("[input.princess]", "{princess}")
     prompt_py = prompt_py.replace("[position]", "{position}")
     prompt_py = prompt_py.replace("[partner]", "{partner}")
+    prompt_py = prompt_py.replace("3D disey", "3D Disney")
 
     return f'''"""Prompt builder for perchance.org/o3m0yoyo03 (PERCfect Princess Generator).
 

@@ -478,11 +478,14 @@ def _generate_perchance(
         url += f"&negative={neg}"
 
     last_err = None
-    for attempt in range(3):
+    for attempt in range(6):
         try:
             resp = requests.get(url, timeout=90)
-            if resp.status_code in (429, 502, 503, 504) and attempt < 2:
-                time.sleep(2 ** attempt)
+            if resp.status_code == 429 and attempt < 5:
+                time.sleep(min(8, 2 + attempt * 2))
+                continue
+            if resp.status_code in (502, 503, 504) and attempt < 4:
+                time.sleep(2 ** min(attempt, 3))
                 continue
             if not resp.ok:
                 raise Exception(f"Image generation error {resp.status_code}")
@@ -2751,7 +2754,10 @@ def perchance_generate():
         errors = []
         downloaded: list[tuple[str, bytes]] = []
 
-        for item_prompt in prompts:
+        import time as _time
+        for idx, item_prompt in enumerate(prompts):
+            if idx > 0:
+                _time.sleep(2.5)
             try:
                 downloaded.append(
                     (item_prompt, _generate_perchance(item_prompt, width, height, neg))

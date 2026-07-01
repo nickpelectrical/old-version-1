@@ -14,7 +14,7 @@ DEFAULT_SIZE = 768
 
 NEG_PROMPT = 'blurry, low quality, deformed, bad anatomy, extra limbs, childlike, underage, text, watermark, cartoon, painting'
 
-PROMPT_TEMPLATE = 'while {location} wearing {outfit}, {princess} is {position} {partner} in an ultra-detailed, GTA 5 style, 3D disey,  concept art, masterpiece, best quality, 8k,highly detailed 3D CGI render, cinematic volumetric lighting, ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, cinematic composition, ultra high resolution erotic 3D art'
+PROMPT_TEMPLATE = 'while {location} wearing {outfit}, {princess} is {position} {partner} in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, best quality, 8k,highly detailed 3D CGI render, cinematic volumetric lighting, ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, cinematic composition, ultra high resolution erotic 3D art'
 
 PRINCESSES = {
     'Jasmine': "Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires",

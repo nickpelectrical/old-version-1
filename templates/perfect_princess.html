@@ -208,24 +208,17 @@
     const batchErrors = [];
 
     try {
-      for (let i = 0; i < PP2_COUNT; i++) {
-        setStatus(`Generating preview ${i + 1} of ${PP2_COUNT}…`);
-        try {
-          const data = await postGenerateBatch(princess, 1);
-          for (const item of resultItems(data)) {
-            if (item.preview_url && item.generation_id) {
-              const sk = pp2Skeletons.shift();
-              if (sk) sk.remove();
-              renderCard(item.preview_url, item.generation_id);
-              saved++;
-            }
-          }
-          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
-        } catch (itemErr) {
-          batchErrors.push(itemErr.message || String(itemErr));
+      setStatus(`Generating all ${PP2_COUNT} previews… (2–3 min, stay on this page)`);
+      const data = await postGenerateBatch(princess, PP2_COUNT);
+      for (const item of resultItems(data)) {
+        if (item.preview_url && item.generation_id) {
+          const sk = pp2Skeletons.shift();
+          if (sk) sk.remove();
+          renderCard(item.preview_url, item.generation_id);
+          saved++;
         }
-        if (i < PP2_COUNT - 1) await sleep(400);
       }
+      if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
       removeSkeletons();
 
       if (!saved) {
