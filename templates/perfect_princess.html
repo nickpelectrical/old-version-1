@@ -36,9 +36,14 @@
 
   <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mt-8"></div>
 
-  <button type="button" id="pp2-unlock-all" onclick="unlockAll()" class="w-full py-4 mt-6 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-3xl disabled:opacity-40" disabled>
-    Unlock All for 10 Credits
-  </button>
+  <div class="flex flex-col sm:flex-row gap-3 mt-6">
+    <button type="button" id="pp2-unlock-selected" onclick="unlockSelected()" class="flex-1 py-4 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-3xl disabled:opacity-40" disabled>
+      Unlock Selected
+    </button>
+    <button type="button" id="pp2-download-zip" onclick="downloadZip()" class="flex-1 py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-3xl disabled:opacity-40" disabled>
+      Download ZIP
+    </button>
+  </div>
 </div>
 
 <script>
@@ -88,10 +93,10 @@
     pp2Skeletons = [];
   }
 
-  async function postGenerateOne(princess) {
+  async function postGenerateBatch(princess, count) {
     const fd = new FormData();
     fd.append('princess', princess);
-    fd.append('count', '1');
+    fd.append('count', String(count));
     const res = await fetch('/percfectstudios/perchance-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
@@ -114,30 +119,60 @@
     return [];
   }
 
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function getSelectedCards() {
+    return pp2Cards.filter(c => c.checkbox?.checked);
+  }
+
   function renderCard(previewUrl, genId) {
     const gallery = document.getElementById('gallery');
     const idx = pp2Cards.length;
-    pp2Cards.push({ genId, unlocked: false, btn: null });
-
     const card = document.createElement('div');
     card.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl overflow-hidden';
     card.innerHTML = `
-      <img src="${previewUrl}" alt="Preview" class="w-full h-48 object-cover pp2-preview-lock" loading="lazy">
+      <div class="relative">
+        <label class="absolute top-2 left-2 z-10 flex items-center gap-1 bg-black/60 rounded-lg px-2 py-1 cursor-pointer">
+          <input type="checkbox" class="pp2-select w-4 h-4 accent-violet-500">
+          <span class="text-xs text-white">Select</span>
+        </label>
+        <img src="${previewUrl}" alt="Preview" class="w-full h-48 object-cover pp2-preview-lock" loading="lazy">
+      </div>
       <button type="button" class="w-full py-3 bg-white text-zinc-900 font-bold">Unlock for 1 Credit</button>`;
     const btn = card.querySelector('button');
-    pp2Cards[idx].btn = btn;
+    const cb = card.querySelector('.pp2-select');
+    pp2Cards.push({ genId, unlocked: false, downloadUrl: null, btn, checkbox: cb, cardEl: card });
     btn.addEventListener('click', () => unlock(btn, genId));
+    cb.addEventListener('change', updateBatchButtons);
     gallery.appendChild(card);
-    updateUnlockAll();
+    updateBatchButtons();
   }
 
-  function updateUnlockAll() {
-    const btn = document.getElementById('pp2-unlock-all');
-    const locked = pp2Cards.filter(c => !c.unlocked);
-    btn.disabled = !locked.length || pp2Busy;
-    btn.textContent = locked.length
-      ? `Unlock All ${locked.length} for ${locked.length} Credits`
-      : 'All Unlocked';
+  function updateBatchButtons() {
+    const selected = getSelectedCards();
+    const lockedSel = selected.filter(c => !c.unlocked);
+    const unlockedSel = selected.filter(c => c.unlocked && c.downloadUrl);
+    const unlockBtn = document.getElementById('pp2-unlock-selected');
+    const dlBtn = document.getElementById('pp2-download-zip');
+    unlockBtn.disabled = !lockedSel.length || pp2Busy;
+    unlockBtn.textContent = lockedSel.length
+      ? `Unlock Selected (${lockedSel.length} credit${lockedSel.length > 1 ? 's' : ''})`
+      : 'Unlock Selected';
+    dlBtn.disabled = !unlockedSel.length || pp2Busy;
+    dlBtn.textContent = unlockedSel.length
+      ? `Download ZIP (${unlockedSel.length})`
+      : 'Download ZIP';
+  }
+
+  function downloadOne(url, genId) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `princess-${String(genId).slice(0, 8)}.jpg`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   }
 
   async function generate() {
@@ -154,32 +189,25 @@
     pp2Cards = [];
     genBtn.disabled = true;
     hideError();
-    setStatus(`Generating previews… (0/${PP2_COUNT})`);
+    setStatus(`Generating ${PP2_COUNT} previews… (1–3 min)`);
     addSkeletons(PP2_COUNT);
-    updateUnlockAll();
+    updateBatchButtons();
 
     const princess = document.getElementById('princess').value;
     let saved = 0;
     const batchErrors = [];
 
     try {
-      for (let i = 0; i < PP2_COUNT; i++) {
-        setStatus(`Generating previews… (${i + 1}/${PP2_COUNT})`);
-        try {
-          const data = await postGenerateOne(princess);
-          for (const item of resultItems(data)) {
-            if (item.preview_url && item.generation_id) {
-              const sk = pp2Skeletons.shift();
-              if (sk) sk.remove();
-              renderCard(item.preview_url, item.generation_id);
-              saved++;
-            }
-          }
-          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
-        } catch (e) {
-          batchErrors.push(e.message || 'Generation failed.');
+      const data = await postGenerateBatch(princess, PP2_COUNT);
+      for (const item of resultItems(data)) {
+        if (item.preview_url && item.generation_id) {
+          const sk = pp2Skeletons.shift();
+          if (sk) sk.remove();
+          renderCard(item.preview_url, item.generation_id);
+          saved++;
         }
       }
+      if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
       removeSkeletons();
 
       if (!saved) {
@@ -209,7 +237,7 @@
     } finally {
       pp2Busy = false;
       genBtn.disabled = false;
-      updateUnlockAll();
+      updateBatchButtons();
     }
   }
 
@@ -242,22 +270,25 @@
 
       const img = btn.closest('.bg-zinc-900')?.querySelector('img');
       if (img) { img.src = data.url; img.classList.remove('pp2-preview-lock'); img.style.opacity = '1'; img.style.filter = 'none'; }
-      btn.innerHTML = '✅ Unlocked • Download';
+      btn.textContent = 'Download';
       btn.style.background = '#10b981';
       btn.style.color = 'white';
       btn.disabled = false;
-      btn.onclick = () => { window.location.href = data.url; };
 
       const card = pp2Cards.find(c => c.genId === genId);
-      if (card) card.unlocked = true;
+      if (card) {
+        card.unlocked = true;
+        card.downloadUrl = data.url;
+        btn.onclick = () => downloadOne(data.url, genId);
+      }
 
       const countEl = document.getElementById('pp2-credit-count');
       if (countEl) {
         const n = parseInt(countEl.textContent, 10) || 0;
         countEl.textContent = Math.max(0, n - 1) + ' credits';
       }
-      updateUnlockAll();
-      window.location.href = data.url;
+      updateBatchButtons();
+      setStatus('Unlocked — image shown. Use Download on card or Download ZIP below.');
     } catch (e) {
       if (e.message === 'LOG_IN') window.location.href = '/login?next=' + encodeURIComponent(PP_PAGE);
       else showError(e.message || 'Unlock failed.');
@@ -266,16 +297,48 @@
     }
   }
 
-  async function unlockAll() {
-    const locked = pp2Cards.filter(c => !c.unlocked);
+  async function unlockSelected() {
+    const locked = getSelectedCards().filter(c => !c.unlocked);
     if (!locked.length || pp2Busy) return;
-    document.getElementById('pp2-unlock-all').disabled = true;
     hideError();
     for (const card of locked) {
-      if (card.btn) await unlock(card.btn, card.genId);
+      if (card.btn && !card.unlocked) await unlock(card.btn, card.genId);
     }
-    setStatus('✅ Unlock batch complete');
-    updateUnlockAll();
+    updateBatchButtons();
+  }
+
+  async function downloadZip() {
+    const items = getSelectedCards().filter(c => c.unlocked && c.downloadUrl);
+    if (!items.length) {
+      showError('Unlock selected images first (1 credit each).');
+      return;
+    }
+    hideError();
+    setStatus('Building ZIP…');
+    const fd = new FormData();
+    fd.append('generation_ids', items.map(c => c.genId).join(','));
+    try {
+      const res = await fetch('/percfectstudios/preview-download-zip', {
+        method: 'POST', body: fd, credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        const data = await parseJson(res);
+        throw new Error(data.error || 'ZIP failed.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'percfect-princess.zip';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus(`ZIP ready (${items.length} images)`);
+    } catch (e) {
+      if (e.message === 'LOG_IN') window.location.href = '/login?next=' + encodeURIComponent(PP_PAGE);
+      else showError(e.message || 'ZIP failed.');
+    }
   }
 
 </script>

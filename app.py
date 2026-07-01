@@ -457,6 +457,7 @@ def _generate_perchance(
     negative_prompt: str = "",
 ) -> bytes:
     """Call Pollinations.ai (free backend Perchance uses) and return raw JPEG bytes."""
+    import time
     import urllib.parse
     width = max(512, min(1536, int(width)))
     height = max(512, min(1536, int(height)))
@@ -468,10 +469,29 @@ def _generate_perchance(
     )
     if neg:
         url += f"&negative={neg}"
-    resp = requests.get(url, timeout=120)
-    if not resp.ok:
-        raise Exception(f"Image generation error {resp.status_code}")
-    return resp.content
+
+    last_err = None
+    for attempt in range(3):
+        try:
+            resp = requests.get(url, timeout=120)
+            if resp.status_code in (429, 502, 503, 504) and attempt < 2:
+                time.sleep(2 ** attempt)
+                continue
+            if not resp.ok:
+                raise Exception(f"Image generation error {resp.status_code}")
+            ct = (resp.headers.get("content-type") or "").lower()
+            if not ct.startswith("image/"):
+                raise Exception("Image generation returned non-image response")
+            if len(resp.content) < 10_000:
+                raise Exception("Image generation returned empty or invalid data")
+            return resp.content
+        except requests.RequestException as e:
+            last_err = e
+            if attempt < 2:
+                time.sleep(2 ** attempt)
+                continue
+            raise Exception(f"Image generation request failed: {e}") from e
+    raise Exception(str(last_err or "Image generation failed"))
 
 
 def _is_allowed_perchance_image_url(url: str) -> bool:
@@ -2676,43 +2696,8 @@ def arena_generate():
 @app.route("/percfectstudios/princess-batch", methods=["POST"])
 @login_required
 def princess_batch():
-    """Batch-generate princess images via Playwright on Perchance (not Pollinations)."""
-    if not _princess_page_enabled():
-        return jsonify({"error": "Princess generator is temporarily unavailable."}), 503
-    princess_raw = (request.form.get("princess") or "").strip()
-    princess_key = normalize_princess_key(princess_raw) if princess_raw else "Jasmine"
-    count = PRINCESS_DEFAULT_COUNT
-    try:
-        from perchance_princess_batch import run_princess_batch, validate_image_bytes
-        images = run_princess_batch(princess_key, count=count)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-    results = []
-    errors = []
-    for i, image_bytes in enumerate(images):
-        if not validate_image_bytes(image_bytes):
-            errors.append(f"Image {i + 1} failed validation")
-            continue
-        try:
-            prompt = build_princess_prompt(princess_key)
-            results.append(_perchance_store_generation(prompt, image_bytes))
-        except Exception as item_err:
-            errors.append(str(item_err))
-
-    if not results:
-        return jsonify({"error": errors[0] if errors else "Batch generation failed."}), 500
-
-    payload = {
-        "results": results,
-        "source": "princess",
-        "princess": princess_key,
-    }
-    if len(results) < count:
-        payload["partial"] = True
-    if errors:
-        payload["partial_errors"] = errors
-    return jsonify(payload)
+    """Legacy alias — same as perchance-generate (Playwright removed)."""
+    return perchance_generate()
 
 
 # ── Perchance / Pollinations free generator ───────────────
@@ -2775,6 +2760,8 @@ def perchance_generate():
         }
         if princess_raw:
             payload["princess"] = princess_key
+            if len(results) < count:
+                payload["partial"] = True
         if len(results) == 1:
             payload["preview_url"] = results[0]["preview_url"]
             payload["generation_id"] = results[0]["generation_id"]
@@ -2871,6 +2858,67 @@ def preview_unlock():
 def perchance_unlock_alias():
     """Legacy alias — same as preview-unlock."""
     return preview_unlock()
+
+
+@app.route("/percfectstudios/preview-download-zip", methods=["POST"])
+@login_required
+def preview_download_zip():
+    """Zip unlocked originals for private-page batch download."""
+    import zipfile
+
+    blocked = _adult_required_response()
+    if blocked:
+        return blocked
+    if not _princess_page_enabled():
+        return jsonify({"error": "Princess generator is temporarily unavailable."}), 503
+
+    raw_ids = (request.form.get("generation_ids") or "").strip()
+    if not raw_ids:
+        return jsonify({"error": "No images selected."}), 400
+
+    id_list = [int(p) for p in raw_ids.replace(" ", "").split(",") if p.isdigit()]
+    if not id_list:
+        return jsonify({"error": "No valid image IDs."}), 400
+
+    rows = []
+    locked = []
+    for gen_id in id_list:
+        res = supabase.table("generations").select("*")\
+            .eq("id", gen_id).eq("user_id", current_user.id)\
+            .eq("source", "perchance").maybe_single().execute()
+        gen = res.data
+        if not gen:
+            continue
+        if not gen.get("unlocked") and not current_user.is_admin:
+            locked.append(gen_id)
+            continue
+        rows.append(gen)
+
+    if locked:
+        return jsonify({"error": f"Unlock {len(locked)} selected image(s) first (1 credit each)."}), 402
+    if not rows:
+        return jsonify({"error": "No unlocked images to download."}), 404
+
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for i, gen in enumerate(rows, 1):
+            path = gen.get("output_url") or ""
+            if not path:
+                continue
+            try:
+                data = supabase.storage.from_("originals").download(path)
+                zf.writestr(f"princess_{i}.jpg", data)
+            except Exception:
+                pass
+    if not buf.tell():
+        return jsonify({"error": "Could not build zip."}), 500
+
+    buf.seek(0)
+    return Response(
+        buf.getvalue(),
+        mimetype="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="percfect-princess.zip"'},
+    )
 
 
 @app.route("/percfectpictures2.0")
