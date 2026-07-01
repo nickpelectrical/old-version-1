@@ -2734,20 +2734,27 @@ def perchance_generate():
 
         results = []
         errors = []
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-
-        def _download_prompt(item_prompt: str) -> tuple[str, bytes]:
-            return item_prompt, _generate_perchance(item_prompt, width, height, neg)
-
-        workers = min(6, len(prompts))
         downloaded: list[tuple[str, bytes]] = []
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(_download_prompt, p) for p in prompts]
-            for fut in as_completed(futures):
-                try:
-                    downloaded.append(fut.result())
-                except Exception as item_err:
-                    errors.append(str(item_err))
+
+        if len(prompts) == 1:
+            try:
+                downloaded.append((prompts[0], _generate_perchance(prompts[0], width, height, neg)))
+            except Exception as item_err:
+                errors.append(str(item_err))
+        else:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
+            def _download_prompt(item_prompt: str) -> tuple[str, bytes]:
+                return item_prompt, _generate_perchance(item_prompt, width, height, neg)
+
+            workers = min(4, len(prompts))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_download_prompt, p) for p in prompts]
+                for fut in as_completed(futures):
+                    try:
+                        downloaded.append(fut.result())
+                    except Exception as item_err:
+                        errors.append(str(item_err))
 
         for item_prompt, image_bytes in downloaded:
             try:

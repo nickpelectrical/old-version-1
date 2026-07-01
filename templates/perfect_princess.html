@@ -41,9 +41,11 @@
 <script>
   const PP_PAGE = {{ pp_private_path|tojson }};
   const PP2_COUNT = 10;
+  const PP2_CONCURRENCY = 4;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
+  let pp2Skeletons = [];
 
   function showError(msg) {
     const el = document.getElementById('pp2-error');
@@ -63,7 +65,42 @@
     if (ct.includes('application/json')) return res.json();
     const text = await res.text();
     if (res.status === 401 || text.includes('/login')) throw new Error('LOG_IN');
+    if (res.status === 502 || res.status === 504) throw new Error('Server timed out — click Generate again.');
     throw new Error(`Server error (${res.status})`);
+  }
+
+  function addSkeletons(count) {
+    const gallery = document.getElementById('gallery');
+    pp2Skeletons = [];
+    for (let i = 0; i < count; i++) {
+      const sk = document.createElement('div');
+      sk.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl overflow-hidden animate-pulse';
+      sk.innerHTML = '<div class="w-full h-48 bg-zinc-800"></div><div class="py-3 text-center text-zinc-600 text-sm">Generating…</div>';
+      gallery.appendChild(sk);
+      pp2Skeletons.push(sk);
+    }
+  }
+
+  function removeSkeletons() {
+    pp2Skeletons.forEach(sk => sk.remove());
+    pp2Skeletons = [];
+  }
+
+  async function postGenerateOne(princess) {
+    const fd = new FormData();
+    fd.append('princess', princess);
+    fd.append('count', '1');
+    const res = await fetch('/percfectstudios/perchance-generate', {
+      method: 'POST', body: fd, credentials: 'same-origin',
+    });
+    const data = await parseJson(res);
+    if (!res.ok || data.error) {
+      if (res.status === 403 && data.needs_adult) {
+        throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
+      }
+      throw new Error(data.error || 'Generation failed.');
+    }
+    return data;
   }
 
   function renderCard(previewUrl, genId) {
@@ -106,43 +143,62 @@
     pp2Cards = [];
     genBtn.disabled = true;
     hideError();
-    setStatus('Generating 10 previews… (1–3 min)');
-
-    for (let i = 0; i < PP2_COUNT; i++) {
-      const sk = document.createElement('div');
-      sk.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl overflow-hidden animate-pulse';
-      sk.innerHTML = '<div class="w-full h-48 bg-zinc-800"></div><div class="py-3 text-center text-zinc-600 text-sm">Generating…</div>';
-      gallery.appendChild(sk);
-    }
+    setStatus(`Generating previews… (0/${PP2_COUNT})`);
+    addSkeletons(PP2_COUNT);
     updateUnlockAll();
 
-    try {
-      const fd = new FormData();
-      fd.append('princess', document.getElementById('princess').value);
-      fd.append('count', String(PP2_COUNT));
-      const res = await fetch('/percfectstudios/perchance-generate', {
-        method: 'POST', body: fd, credentials: 'same-origin',
-      });
-      const data = await parseJson(res);
-      if (!res.ok || data.error) {
-        if (res.status === 403 && data.needs_adult) {
-          throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
+    const princess = document.getElementById('princess').value;
+    let done = 0;
+    let saved = 0;
+    const batchErrors = [];
+    let nextSlot = 0;
+
+    const runOne = async () => {
+      while (nextSlot < PP2_COUNT) {
+        nextSlot++;
+        try {
+          const data = await postGenerateOne(princess);
+          const items = data.results || [{ preview_url: data.preview_url, generation_id: data.generation_id }];
+          for (const item of items) {
+            if (item.preview_url && item.generation_id) {
+              const sk = pp2Skeletons.shift();
+              if (sk) sk.remove();
+              renderCard(item.preview_url, item.generation_id);
+              saved++;
+            }
+          }
+          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+        } catch (e) {
+          batchErrors.push(e.message || 'Generation failed.');
+        } finally {
+          done++;
+          setStatus(`Generating previews… (${done}/${PP2_COUNT})`);
         }
-        throw new Error(data.error || 'Generation failed.');
+      }
+    };
+
+    try {
+      await Promise.all(
+        Array.from({ length: Math.min(PP2_CONCURRENCY, PP2_COUNT) }, () => runOne())
+      );
+      removeSkeletons();
+
+      if (!saved) {
+        gallery.innerHTML = '';
+        pp2Cards = [];
+        clearStatus();
+        if (batchErrors.some(m => m === 'LOG_IN' || (m && m.includes('Log in')))) {
+          showError(`Session expired. <a href="/login?next=${encodeURIComponent(PP_PAGE)}" class="text-violet-300 underline">Log in →</a>`);
+        } else {
+          showError(batchErrors[0] || 'Generation failed — try again.');
+        }
+        return;
       }
 
-      gallery.innerHTML = '';
-      pp2Cards = [];
-      (data.results || []).forEach(item => {
-        if (item.preview_url && item.generation_id) renderCard(item.preview_url, item.generation_id);
-      });
-      if (!pp2Cards.length) throw new Error('No images returned.');
-
-      setStatus(`✅ ${pp2Cards.length} previews ready`);
-      if (data.partial_errors?.length) {
-        showError(`Got ${pp2Cards.length}/${PP2_COUNT}. Try again.`);
-      }
+      setStatus(`✅ ${saved} previews ready`);
+      if (batchErrors.length) showError(`Got ${saved}/${PP2_COUNT}. Try Generate again for the rest.`);
     } catch (e) {
+      removeSkeletons();
       gallery.innerHTML = '';
       pp2Cards = [];
       clearStatus();
