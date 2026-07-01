@@ -609,12 +609,15 @@ def princess_engine():
 
 
 def _create_preview(image_bytes: bytes) -> bytes:
-    """Watermark-only preview JPEG — sharp enough to inspect before purchase."""
-    from PIL import ImageDraw, ImageFont
-    base = Image.open(BytesIO(image_bytes)).convert("RGBA")
+    """~70% blurred preview JPEG + PERCFECT watermark for paywall."""
+    from PIL import ImageDraw, ImageFont, ImageFilter
+    base = Image.open(BytesIO(image_bytes)).convert("RGB")
+    w, h = base.size
+    radius = max(14, int(min(w, h) * 0.05))
+    blurred = base.filter(ImageFilter.GaussianBlur(radius=radius))
+    base = Image.blend(base, blurred, 0.7).convert("RGBA")
     overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    w, h = base.size
     label = "PERCFECT™"
     font_size = max(24, int(w * 0.06))
     font = None
@@ -2128,6 +2131,21 @@ def percfect_princesses():
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
 PP_PRIVATE_SLUG = "percfectslutstudios"
+
+
+@app.route("/percfectstudios/session-info")
+def session_info():
+    """Lightweight JSON for generator page (credits, login)."""
+    if not current_user.is_authenticated:
+        return jsonify({"logged_in": False})
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits").eq(
+        "id", current_user.id
+    ).single().execute()
+    return jsonify({
+        "logged_in": True,
+        "picture_credits": (res.data or {}).get("picture_credits", 0),
+    })
 
 
 @app.route(f"/{PP_PRIVATE_SLUG}", strict_slashes=False)
