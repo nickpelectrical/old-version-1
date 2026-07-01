@@ -465,7 +465,7 @@ def _generate_perchance(
     neg = urllib.parse.quote(negative_prompt or "", safe='')
     url = (
         f"https://image.pollinations.ai/prompt/{encoded}"
-        f"?width={width}&height={height}&nologo=true&model=flux&seed=-1"
+        f"?width={width}&height={height}&nologo=true&model=flux&seed=-1&safe=false"
     )
     if neg:
         url += f"&negative={neg}"
