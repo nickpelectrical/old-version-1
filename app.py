@@ -2075,7 +2075,7 @@ def percfect_princesses():
 PP_PRIVATE_SLUG = "percfectslutstudios"
 
 
-@app.route(f"/{PP_PRIVATE_SLUG}")
+@app.route(f"/{PP_PRIVATE_SLUG}", strict_slashes=False)
 def perfect_princess_private():
     if not _princess_page_enabled():
         return redirect("/")
