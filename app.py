@@ -478,11 +478,20 @@ def _generate_perchance(
         url += f"&negative={neg}"
 
     last_err = None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             resp = requests.get(url, timeout=90)
-            if resp.status_code in (429, 502, 503, 504) and attempt < 2:
-                time.sleep(2 ** attempt)
+            if resp.status_code == 429:
+                last_err = Exception(
+                    "Image server is busy (too many requests). "
+                    "Wait about a minute, then click Generate again."
+                )
+                if attempt < 4:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                raise last_err
+            if resp.status_code in (502, 503, 504) and attempt < 4:
+                time.sleep(3 * (attempt + 1))
                 continue
             if not resp.ok:
                 raise Exception(f"Image generation error {resp.status_code}")
@@ -2751,30 +2760,17 @@ def perchance_generate():
         errors = []
         downloaded: list[tuple[str, bytes]] = []
 
-        # Small parallel batches — faster than fully sequential, safe for Pollinations.
-        if len(prompts) > 1:
-            from concurrent.futures import ThreadPoolExecutor, as_completed
-
-            workers = min(2, len(prompts))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = {
-                    pool.submit(_generate_perchance, p, width, height, neg): p
-                    for p in prompts
-                }
-                for fut in as_completed(futures):
-                    item_prompt = futures[fut]
-                    try:
-                        downloaded.append((item_prompt, fut.result()))
-                    except Exception as item_err:
-                        errors.append(str(item_err))
-        else:
-            for item_prompt in prompts:
-                try:
-                    downloaded.append(
-                        (item_prompt, _generate_perchance(item_prompt, width, height, neg))
-                    )
-                except Exception as item_err:
-                    errors.append(str(item_err))
+        # Sequential — parallel calls trigger Pollinations 429 rate limits.
+        import time as _time
+        for i, item_prompt in enumerate(prompts):
+            if i > 0:
+                _time.sleep(1.5)
+            try:
+                downloaded.append(
+                    (item_prompt, _generate_perchance(item_prompt, width, height, neg))
+                )
+            except Exception as item_err:
+                errors.append(str(item_err))
 
         for item_prompt, image_bytes in downloaded:
             try:
