@@ -27,6 +27,32 @@ def extract_model_text(export_path: Path) -> str:
     return "\n".join(out).strip() + "\n"
 
 
+def parse_generate_all_js(export_text: str) -> dict | None:
+    """Parse the live generateAll() script — this is what actually runs on Generate click."""
+    m = re.search(r"let prompt = `([^`]+)`", export_text)
+    if not m:
+        return None
+    py_prompt = m.group(1)
+    py_prompt = py_prompt.replace("${pick(locations)}", "{location}")
+    py_prompt = py_prompt.replace("${pick(outfits)}", "{outfit}")
+    py_prompt = py_prompt.replace("${princess}", "{princess}")
+    py_prompt = py_prompt.replace("${pick(positions)}", "{position}")
+    py_prompt = py_prompt.replace("${pick(partners)}", "{partner}")
+
+    neg_m = re.search(r'let negPrompt = "([^"]+)"', export_text)
+    out: dict = {"prompt_template": py_prompt, "neg_prompt": neg_m.group(1) if neg_m else ""}
+    for name, key in (
+        ("locations", "locations"),
+        ("outfits", "outfits"),
+        ("positions", "positions"),
+        ("partners", "partners"),
+    ):
+        arr = re.search(rf"let {name} = \[([\s\S]*?)\];", export_text)
+        if arr:
+            out[key] = re.findall(r'"([^"]*)"', arr.group(1))
+    return out
+
+
 def parse_lists_and_settings(model_text: str) -> dict:
     data = {
         "page_title": "👑 PERCfect PRINCESS GENERATOR",
@@ -240,8 +266,17 @@ def patch_engine_html(model_text: str, page_title: str, num_images: int) -> None
 
 
 def main() -> None:
+    full_export = EXPORT.read_text(encoding="utf-8")
     model_text = extract_model_text(EXPORT)
     data = parse_lists_and_settings(model_text)
+    js = parse_generate_all_js(full_export)
+    if js:
+        data["prompt_template"] = js["prompt_template"]
+        if js.get("neg_prompt"):
+            data["neg_prompt"] = js["neg_prompt"]
+        for key in ("locations", "outfits", "positions", "partners"):
+            if js.get(key):
+                data[key] = js[key]
     PY_OUT.write_text(render_perchance_princess(data), encoding="utf-8")
     patch_engine_html(model_text, data["page_title"], data["num_images"])
     print(f"Synced {len(data['princesses'])} princesses, numImages={data['num_images']}")

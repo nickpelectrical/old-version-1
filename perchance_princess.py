@@ -14,7 +14,7 @@ DEFAULT_SIZE = 768
 
 NEG_PROMPT = 'blurry, low quality, deformed, bad anatomy, extra limbs, childlike, underage, text, watermark, cartoon, painting'
 
-PROMPT_TEMPLATE = 'while {location} wearing {outfit}, {princess} is {position} {partner} in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, best quality, 8k,highly detailed 3D CGI render, cinematic volumetric lighting, ultra realistic skin texture and pores, Grok Imagine 3D style, 8k, sharp focus, intricate details, masterpiece, best quality, dramatic rim lighting, explicit adult erotic content, detailed anatomy, seductive and aroused atmosphere, perfect anatomy, cinematic composition, ultra high resolution erotic 3D art'
+PROMPT_TEMPLATE = 'while {location} wearing {outfit}, {princess} is {position} {partner} in an ultra-detailed, GTA 5 style, 3D Disney, concept art, masterpiece, best quality, 8k'
 
 PRINCESSES = {
     'Jasmine': "Disney's slutty erotic princess Jasmine, Princess of Forbidden Desires",
@@ -31,29 +31,30 @@ PRINCESSES = {
 }
 
 LOCATIONS = [
-    'inside the glittering Palace of Agrabar at night',
+    'inside the glittering Palace of Agrabah at night',
+    'on top of Pride Rock during a dramatic sunset',
     'in the grand enchanted castle library with floating candles',
     'in the mystical underwater grotto of Atlantica',
     'inside the towering Notre Dame bell tower at midnight',
     'deep in the lush jungle treehouse',
     'inside the treasure-filled Cave of Wonders',
-    'aboard a magical flying carpet high above the palace',
+    'aboard a magical flying carpet high above the desert',
     'in a kiddie pool',
     'on an office desk',
     'in the castle',
 ]
 
 OUTFITS = [
-    'a sheer slit-to-the-hip version of her classic outfit with nothing underneath',
-    'a torn and revealing princess gown with breasts spilling out',
+    'wearing a sheer slit-to-the-hip version of her classic outfit with nothing underneath',
+    'in a torn and revealing princess gown with breasts spilling out',
     'nothing at all completely naked except for her spiked collar and dog leash',
-    'a g string poke-a-dot micro bikini',
+    'g string polka dotted micro bikini',
     'translucent glowing lingerie that clings to every curve',
     'leather boobless bodysuit with thigh-high boots',
     'covered in degrading quotes written in marker',
-    'a sex slave outfit with shackles and chains',
+    'sex slave outfit with shackles and chains',
     'black leather straps',
-    '3 pieces of black electrical tape in form of an X as nipple pasties and vagina covering',
+    '3 pieces of electrical tape in form of an X as nipple pasties and vagina covering',
 ]
 
 POSITIONS = [
@@ -71,9 +72,9 @@ POSITIONS = [
 
 PARTNERS = [
     'Jafar',
-    "Hades  Lord of the Underworld from 'Hercules' pale blue is faced with blue flames, emitting from his head played by James Woods",
-    'Ursula',
-    'Gaston',
+    'Hades Lord of the Underworld',
+    'Ursula the squid woman',
+    'Gaston the arrogant hunter',
     "Judge Claude Frollo the villain  from 'the humpback of Notredam'",
     'The Beast from Beauty and the Beast',
     'Shan Yu the ruthless conqueror',
