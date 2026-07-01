@@ -58,14 +58,11 @@
         <div class="mb-3">
           <label class="form-label">Style</label>
           <div class="style-chips" id="img-style-chips">
-            <span class="style-chip active" onclick="toggleStyle(this,'img')">Photorealistic</span>
-            <span class="style-chip" onclick="toggleStyle(this,'img')">Cinematic</span>
+            <span class="style-chip active" onclick="toggleStyle(this,'img')">GTA V</span>
+            <span class="style-chip" onclick="toggleStyle(this,'img')">Concept Art</span>
+            <span class="style-chip" onclick="toggleStyle(this,'img')">3D Animation</span>
+            <span class="style-chip" onclick="toggleStyle(this,'img')">Realistic</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Anime</span>
-            <span class="style-chip" onclick="toggleStyle(this,'img')">3D Render</span>
-            <span class="style-chip" onclick="toggleStyle(this,'img')">Oil Painting</span>
-            <span class="style-chip" onclick="toggleStyle(this,'img')">Watercolor</span>
-            <span class="style-chip" onclick="toggleStyle(this,'img')">Pixel Art</span>
-            <span class="style-chip" onclick="toggleStyle(this,'img')">Dark Fantasy</span>
           </div>
         </div>
 
@@ -192,6 +189,47 @@
       </div>
     </div>
 
+  </div>
+</div>
+
+<!-- ── Perchance Free Preview Generator ─────────────────── -->
+<div class="container mb-6">
+  <p class="section-label" style="margin-bottom:1rem;">Free Preview Generator <span style="font-size:0.75rem;background:rgba(124,110,247,0.15);color:var(--accent);border:1px solid rgba(124,110,247,0.3);border-radius:99px;padding:2px 10px;vertical-align:middle;margin-left:8px;">FREE to try · 1 credit to download</span></p>
+  <div class="studio-panel" id="perchance-panel" style="max-width:680px;margin:0 auto;">
+    <div class="panel-label">✦&nbsp; AI Image Generator</div>
+
+    <div class="mb-3">
+      <label class="form-label">Describe your image</label>
+      <textarea class="form-control" id="pch-prompt" rows="3"
+        placeholder="A beautiful princess in a glowing enchanted forest, cinematic lighting…"></textarea>
+    </div>
+
+    <button class="generate-btn" id="pch-btn" onclick="perchanceGenerate()" style="width:100%">
+      <span id="pch-btn-text">✦ Generate Free Preview</span>
+      <span id="pch-btn-spinner" style="display:none">Generating… (~10s)</span>
+    </button>
+    <p class="credit-note">Free preview • pay 1 credit to download full quality</p>
+
+    <!-- Preview result area -->
+    <div id="pch-result" style="display:none;margin-top:1.25rem;">
+      <div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--border-2);">
+        <img id="pch-preview-img" src="" alt="Preview" style="width:100%;display:block;" />
+        <div style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.75rem;">
+          <div style="font-size:0.85rem;color:rgba(255,255,255,0.8);letter-spacing:0.05em;">BLURRED PREVIEW</div>
+          <button onclick="perchanceUnlock()" id="pch-unlock-btn"
+            style="background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:none;border-radius:10px;padding:0.65rem 1.5rem;font-size:0.95rem;font-weight:700;cursor:pointer;letter-spacing:0.01em;">
+            🔓 Unlock Full Image — 1 Credit
+          </button>
+        </div>
+      </div>
+      <div id="pch-unlocked-area" style="display:none;margin-top:0.75rem;text-align:center;">
+        <img id="pch-full-img" src="" alt="Full image" style="width:100%;border-radius:14px;border:1px solid var(--border-2);" />
+        <a id="pch-download-btn" href="#" download="percfect-image.jpg"
+          class="btn-outline-accent btn-sm" style="display:inline-block;margin-top:0.75rem;">↓ Download Full Image</a>
+      </div>
+    </div>
+
+    <div id="pch-error" class="gen-error" style="display:none"></div>
   </div>
 </div>
 
@@ -651,5 +689,81 @@ loadGallery();
     document.getElementById('vid-prompt').value = 'The princess comes to life, gentle magical movement, cinematic';
   setTimeout(() => document.getElementById('vid-panel').scrollIntoView({ behavior: 'smooth' }), 300);
 })();
+
+// ── Perchance / Pollinations generator ───────────────────
+let _pchGenId = null;
+
+async function perchanceGenerate() {
+  const prompt = document.getElementById('pch-prompt').value.trim();
+  if (!prompt) { document.getElementById('pch-prompt').focus(); return; }
+
+  {% if not user %}
+  openAuthModal('signup'); return;
+  {% endif %}
+
+  const btn = document.getElementById('pch-btn');
+  document.getElementById('pch-btn-text').style.display = 'none';
+  document.getElementById('pch-btn-spinner').style.display = '';
+  btn.disabled = true;
+  document.getElementById('pch-result').style.display = 'none';
+  document.getElementById('pch-unlocked-area').style.display = 'none';
+  document.getElementById('pch-error').style.display = 'none';
+
+  try {
+    const fd = new FormData();
+    fd.append('prompt', prompt);
+    const res = await fetch('/percfectstudios/perchance-generate', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Generation failed.');
+
+    _pchGenId = data.generation_id;
+    document.getElementById('pch-preview-img').src = data.preview_url;
+    document.getElementById('pch-result').style.display = '';
+    document.getElementById('pch-unlock-btn').style.display = '';
+    document.getElementById('pch-unlocked-area').style.display = 'none';
+  } catch (e) {
+    document.getElementById('pch-error').textContent = e.message;
+    document.getElementById('pch-error').style.display = '';
+  } finally {
+    document.getElementById('pch-btn-text').style.display = '';
+    document.getElementById('pch-btn-spinner').style.display = 'none';
+    btn.disabled = false;
+  }
+}
+
+async function perchanceUnlock() {
+  if (!_pchGenId) return;
+  const unlockBtn = document.getElementById('pch-unlock-btn');
+  unlockBtn.disabled = true;
+  unlockBtn.textContent = 'Unlocking…';
+
+  try {
+    const fd = new FormData();
+    fd.append('generation_id', _pchGenId);
+    const res = await fetch('/percfectstudios/perchance-unlock', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 402) {
+        unlockBtn.disabled = false;
+        unlockBtn.textContent = '🔓 Unlock Full Image — 1 Credit';
+        window.location.href = '/buy-credits';
+        return;
+      }
+      throw new Error(data.error || 'Unlock failed.');
+    }
+
+    // Show full image and download link
+    const fullImg = document.getElementById('pch-full-img');
+    fullImg.src = data.url;
+    document.getElementById('pch-download-btn').href = data.url;
+    document.getElementById('pch-unlocked-area').style.display = '';
+    unlockBtn.style.display = 'none';
+  } catch (e) {
+    document.getElementById('pch-error').textContent = e.message;
+    document.getElementById('pch-error').style.display = '';
+    unlockBtn.disabled = false;
+    unlockBtn.textContent = '🔓 Unlock Full Image — 1 Credit';
+  }
+}
 </script>
 {% endblock %}

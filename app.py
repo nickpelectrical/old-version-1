@@ -623,6 +623,32 @@ def _upload_storage(bucket: str, path: str, data: bytes, content_type: str = "im
     return path
 
 
+# ── Hidden prompt engine ("secret sauce") ─────────────────
+# Users only see the short style label; the site invisibly wraps their prompt
+# with the rich descriptor below + the base boost. Tweak this wording anytime —
+# it's server-side, so customers can never see or copy it.
+# Base boost on EVERY image. "mature adult proportions" pushes hard away from the
+# bubbly/childlike look — characters read as grown adults, never kids.
+STUDIO_BASE_BOOST = "bold clean outlines, vibrant saturated colors, dramatic cinematic lighting, mature adult proportions, highly detailed, masterpiece, best quality, 8k"
+STYLE_PRESETS = {
+    "GTA V":        "GTA V loading-screen art style, Stephen Bliss, Rockstar Games illustration, bold black outlines, gritty stylized realism",
+    "Concept Art":  "professional concept art, painterly detailed rendering, ArtStation trending, cinematic composition, moody",
+    "3D Animation": "high-end 3D animation render, realistic mature proportions, cinematic volumetric lighting, detailed textures",
+    "Realistic":    "hyper-realistic cinematic photograph, natural lighting, lifelike detailed skin, shallow depth of field",
+    "Anime":        "mature anime illustration, clean crisp linework, cel shading, adult character design",
+}
+
+
+def _apply_style(prompt: str, style: str) -> str:
+    """Wrap the user's prompt with the hidden style descriptor + base boost."""
+    parts = [prompt.strip()]
+    desc = STYLE_PRESETS.get((style or "").strip())
+    if desc:
+        parts.append(desc)
+    parts.append(STUDIO_BASE_BOOST)
+    return ", ".join(p for p in parts if p)
+
+
 def generate_image_xai(prompt: str, image_url: str = None, n: int = 1) -> dict:
     headers = {
         "Authorization": f"Bearer {XAI_API_KEY}",
@@ -1295,7 +1321,7 @@ def generate_image():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
-    full_prompt = f"{prompt}. Style: {style}" if style else prompt
+    full_prompt = _apply_style(prompt, style)
     source_image = _get_form_image_url()
 
     try:
@@ -1348,7 +1374,7 @@ def generate_batch():
         return jsonify({"error": f"A batch of {BATCH_N} needs {BATCH_N} image credits — you have "
                                  f"{user_data['picture_credits']}. Buy credits or redeem a coupon code."}), 402
 
-    full_prompt = f"{prompt}. Style: {style}" if style else prompt
+    full_prompt = _apply_style(prompt, style)
     source_image = _get_form_image_url()
 
     from concurrent.futures import ThreadPoolExecutor
