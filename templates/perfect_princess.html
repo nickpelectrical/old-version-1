@@ -22,7 +22,7 @@
   </p>
 
   <div id="pp2-error" class="hidden mt-4 p-3 rounded-2xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
-  <div id="pp2-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (takes 1–3 min).{% endif %}</div>
+  <div id="pp2-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (usually 2–4 min).{% endif %}</div>
 
   <select id="princess" class="w-full p-4 mt-6 bg-zinc-900 border border-zinc-700 rounded-3xl text-white">
     {% for name in princess_keys %}
@@ -49,6 +49,8 @@
 <script>
   const PP_PAGE = {{ pp_private_path|tojson }};
   const PP2_COUNT = 10;
+  const PP2_BATCH = 2;
+  const PP2_CONCURRENCY = 3;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
@@ -95,10 +97,10 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  async function postGenerateOne(princess) {
+  async function postGenerateBatch(princess, count) {
     const fd = new FormData();
     fd.append('princess', princess);
-    fd.append('count', '1');
+    fd.append('count', String(count));
     const res = await fetch('/percfectstudios/perchance-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
@@ -188,7 +190,7 @@
     pp2Cards = [];
     genBtn.disabled = true;
     hideError();
-    setStatus(`Generating ${PP2_COUNT} previews… (1–3 min)`);
+    setStatus(`Generating ${PP2_COUNT} previews… (2–4 min, ${PP2_CONCURRENCY} at a time)`);
     addSkeletons(PP2_COUNT);
     updateBatchButtons();
 
@@ -196,25 +198,41 @@
     let saved = 0;
     const batchErrors = [];
 
+    function applyResults(data) {
+      for (const item of resultItems(data)) {
+        if (item.preview_url && item.generation_id) {
+          const sk = pp2Skeletons.shift();
+          if (sk) sk.remove();
+          renderCard(item.preview_url, item.generation_id);
+          saved++;
+        }
+      }
+      if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+    }
+
+    async function runPool(tasks, concurrency) {
+      let next = 0;
+      async function worker() {
+        while (next < tasks.length) {
+          const task = tasks[next++];
+          await task();
+          setStatus(`Generated ${saved} of ${PP2_COUNT}…`);
+        }
+      }
+      await Promise.all(Array.from({ length: concurrency }, worker));
+    }
+
     try {
-      for (let i = 0; i < PP2_COUNT; i++) {
-        setStatus(`Generating preview ${i + 1} of ${PP2_COUNT}…`);
+      const batchCount = Math.ceil(PP2_COUNT / PP2_BATCH);
+      const tasks = Array.from({ length: batchCount }, (_, i) => async () => {
+        const n = Math.min(PP2_BATCH, PP2_COUNT - i * PP2_BATCH);
         try {
-          const data = await postGenerateOne(princess);
-          for (const item of resultItems(data)) {
-            if (item.preview_url && item.generation_id) {
-              const sk = pp2Skeletons.shift();
-              if (sk) sk.remove();
-              renderCard(item.preview_url, item.generation_id);
-              saved++;
-            }
-          }
-          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+          applyResults(await postGenerateBatch(princess, n));
         } catch (itemErr) {
           batchErrors.push(itemErr.message || String(itemErr));
         }
-        if (i < PP2_COUNT - 1) await sleep(500);
-      }
+      });
+      await runPool(tasks, PP2_CONCURRENCY);
       removeSkeletons();
 
       if (!saved) {

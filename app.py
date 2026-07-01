@@ -480,7 +480,7 @@ def _generate_perchance(
     last_err = None
     for attempt in range(3):
         try:
-            resp = requests.get(url, timeout=120)
+            resp = requests.get(url, timeout=90)
             if resp.status_code in (429, 502, 503, 504) and attempt < 2:
                 time.sleep(2 ** attempt)
                 continue
@@ -2750,14 +2750,30 @@ def perchance_generate():
         errors = []
         downloaded: list[tuple[str, bytes]] = []
 
-        # Sequential downloads — parallel calls overwhelm Pollinations on Render.
-        for item_prompt in prompts:
-            try:
-                downloaded.append(
-                    (item_prompt, _generate_perchance(item_prompt, width, height, neg))
-                )
-            except Exception as item_err:
-                errors.append(str(item_err))
+        # Small parallel batches — faster than fully sequential, safe for Pollinations.
+        if len(prompts) > 1:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
+            workers = min(2, len(prompts))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {
+                    pool.submit(_generate_perchance, p, width, height, neg): p
+                    for p in prompts
+                }
+                for fut in as_completed(futures):
+                    item_prompt = futures[fut]
+                    try:
+                        downloaded.append((item_prompt, fut.result()))
+                    except Exception as item_err:
+                        errors.append(str(item_err))
+        else:
+            for item_prompt in prompts:
+                try:
+                    downloaded.append(
+                        (item_prompt, _generate_perchance(item_prompt, width, height, neg))
+                    )
+                except Exception as item_err:
+                    errors.append(str(item_err))
 
         for item_prompt, image_bytes in downloaded:
             try:
