@@ -124,7 +124,12 @@
         method: 'POST', body: fd, credentials: 'same-origin',
       });
       const data = await parseJson(res);
-      if (!res.ok || data.error) throw new Error(data.error || 'Generation failed.');
+      if (!res.ok || data.error) {
+        if (res.status === 403 && data.needs_adult) {
+          throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
+        }
+        throw new Error(data.error || 'Generation failed.');
+      }
 
       gallery.innerHTML = '';
       pp2Cards = [];
@@ -218,6 +223,5 @@
     updateUnlockAll();
   }
 
-  if (pp2LoggedIn) generate();
 </script>
 {% endblock %}
