@@ -50,7 +50,8 @@
   const PP_PAGE = {{ pp_private_path|tojson }};
   const PP2_COUNT = 10;
   const PP2_BATCH = 1;
-  const PP2_CONCURRENCY = 1;
+  const PP2_PAUSE_MS = 3500;
+  const PP2_MAX_RETRIES = 4;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
@@ -221,34 +222,33 @@
       if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
     }
 
-    async function runPool(tasks, concurrency) {
-      let next = 0;
-      async function worker() {
-        while (next < tasks.length) {
-          const task = tasks[next++];
-          await task();
-          setStatus(`Generated ${saved} of ${PP2_COUNT}…`);
-        }
-      }
-      await Promise.all(Array.from({ length: concurrency }, worker));
+    function isRateLimit(msg) {
+      const m = (msg || '').toLowerCase();
+      return m.includes('429') || m.includes('rate limit') || m.includes('too many');
     }
 
     try {
-      const batchCount = Math.ceil(PP2_COUNT / PP2_BATCH);
-      const tasks = Array.from({ length: batchCount }, (_, i) => async () => {
-        const n = Math.min(PP2_BATCH, PP2_COUNT - i * PP2_BATCH);
-        try {
-          applyResults(await postGenerateBatch(princess, n));
-        } catch (itemErr) {
-          const msg = itemErr.message || String(itemErr);
-          batchErrors.push(msg);
-          if (msg.includes('429') || msg.toLowerCase().includes('rate limit') || msg.toLowerCase().includes('too many')) {
-            await sleep(8000);
+      for (let i = 0; i < PP2_COUNT; i++) {
+        let gotOne = false;
+        for (let attempt = 0; attempt < PP2_MAX_RETRIES && !gotOne; attempt++) {
+          setStatus(`Generating ${i + 1} of ${PP2_COUNT}${attempt ? ` (retry ${attempt})` : ''}…`);
+          try {
+            applyResults(await postGenerateBatch(princess, PP2_BATCH));
+            gotOne = true;
+          } catch (itemErr) {
+            const msg = itemErr.message || String(itemErr);
+            if (isRateLimit(msg) && attempt < PP2_MAX_RETRIES - 1) {
+              setStatus(`Rate limited — pausing before ${i + 1} of ${PP2_COUNT}…`);
+              await sleep(15000 * (attempt + 1));
+              continue;
+            }
+            batchErrors.push(msg);
+            break;
           }
         }
-        await sleep(1200);
-      });
-      await runPool(tasks, PP2_CONCURRENCY);
+        setStatus(`Generated ${saved} of ${PP2_COUNT}…`);
+        if (i < PP2_COUNT - 1) await sleep(PP2_PAUSE_MS);
+      }
       removeSkeletons();
 
       if (!saved) {

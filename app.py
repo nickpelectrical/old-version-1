@@ -487,7 +487,7 @@ def _generate_perchance(
                     "Wait about a minute, then click Generate again."
                 )
                 if attempt < 4:
-                    time.sleep(5 * (attempt + 1))
+                    time.sleep(10 + 10 * attempt)
                     continue
                 raise last_err
             if resp.status_code in (502, 503, 504) and attempt < 4:
@@ -2764,7 +2764,7 @@ def perchance_generate():
         import time as _time
         for i, item_prompt in enumerate(prompts):
             if i > 0:
-                _time.sleep(1.5)
+                _time.sleep(3)
             try:
                 downloaded.append(
                     (item_prompt, _generate_perchance(item_prompt, width, height, neg))
