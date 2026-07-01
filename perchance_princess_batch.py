@@ -1,4 +1,8 @@
-"""Playwright batch download from perchance.org/o3m0yoyo03."""
+"""DEPRECATED — Playwright batch download from perchance.org/o3m0yoyo03.
+
+Not used in production. Deploy uses server-side perchance-generate (Pollinations,
+safe=false) instead. Kept for local reference only; requires playwright if run.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -255,9 +259,9 @@ async def _batch_async(princess_key: str, count: int = DEFAULT_COUNT) -> list:
 
         await browser.close()
 
-    if len(byte_list) < count:
+    if not byte_list:
         raise RuntimeError(
-            f"Only captured {len(byte_list)}/{count} valid images within {BATCH_TIMEOUT_SEC}s."
+            f"No images captured from {PERCHANCE_URL} within {BATCH_TIMEOUT_SEC}s."
         )
     return byte_list[:count]
 

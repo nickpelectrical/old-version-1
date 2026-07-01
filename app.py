@@ -42,6 +42,13 @@ def _princess_page_enabled() -> bool:
     return os.getenv("PRINCESS_PAGE_ENABLED", "1").strip().lower() in ("1", "true", "yes")
 
 
+def _princess_disabled_response():
+    """503 JSON when princess features are turned off (PRINCESS_PAGE_ENABLED=0)."""
+    if _princess_page_enabled():
+        return None
+    return jsonify({"error": "Princess generator is temporarily unavailable."}), 503
+
+
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "percfect-secret-key")
 app.config.update(
@@ -1496,7 +1503,7 @@ def generate_video():
         return jsonify({"url": video_url, "type": "video"})
 
     except Exception as e:
-        app.logger.exception("princess-batch failed")
+        app.logger.exception("video generation failed")
         return jsonify({"error": str(e)}), 500
 
 
@@ -2710,6 +2717,9 @@ def princess_batch():
 @login_required
 def perchance_generate():
     """Generate image(s) via Pollinations.ai (free). Returns blurred previews; charges no credits."""
+    blocked = _princess_disabled_response()
+    if blocked:
+        return blocked
     blocked = _adult_required_response()
     if blocked:
         return blocked
@@ -2781,6 +2791,9 @@ def perchance_generate():
 @login_required
 def preview_capture():
     """Download a studio image and store blurred preview for paywall."""
+    blocked = _princess_disabled_response()
+    if blocked:
+        return blocked
     blocked = _adult_required_response()
     if blocked:
         return blocked
@@ -2824,6 +2837,9 @@ def perchance_capture_alias():
 @login_required
 def preview_unlock():
     """Charge 1 picture credit and return a signed download URL for the original."""
+    blocked = _princess_disabled_response()
+    if blocked:
+        return blocked
     blocked = _adult_required_response()
     if blocked:
         return blocked
@@ -2870,11 +2886,12 @@ def preview_download_zip():
     """Zip unlocked originals for private-page batch download."""
     import zipfile
 
+    blocked = _princess_disabled_response()
+    if blocked:
+        return blocked
     blocked = _adult_required_response()
     if blocked:
         return blocked
-    if not _princess_page_enabled():
-        return jsonify({"error": "Princess generator is temporarily unavailable."}), 503
 
     raw_ids = (request.form.get("generation_ids") or "").strip()
     if not raw_ids:
