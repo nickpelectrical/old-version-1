@@ -22,7 +22,7 @@
   </p>
 
   <div id="pp2-error" class="hidden mt-4 p-3 rounded-2xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
-  <div id="pp2-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (about 3–5 min).{% endif %}</div>
+  <div id="pp2-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (2–3 min).{% endif %}</div>
 
   <select id="princess" class="w-full p-4 mt-6 bg-zinc-900 border border-zinc-700 rounded-3xl text-white">
     {% for name in princess_keys %}
@@ -49,9 +49,6 @@
 <script>
   const PP_PAGE = {{ pp_private_path|tojson }};
   const PP2_COUNT = 10;
-  const PP2_BATCH = 1;
-  const PP2_PAUSE_MS = 3500;
-  const PP2_MAX_RETRIES = 4;
   const pp2LoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
   let pp2Busy = false;
   let pp2Cards = [];
@@ -202,7 +199,7 @@
     pp2Cards = [];
     genBtn.disabled = true;
     hideError();
-    setStatus(`Generating ${PP2_COUNT} previews… (about 3–5 min)`);
+    setStatus(`Generating ${PP2_COUNT} previews… (2–3 min)`);
     addSkeletons(PP2_COUNT);
     updateBatchButtons();
 
@@ -210,44 +207,24 @@
     let saved = 0;
     const batchErrors = [];
 
-    function applyResults(data) {
-      for (const item of resultItems(data)) {
-        if (item.preview_url && item.generation_id) {
-          const sk = pp2Skeletons.shift();
-          if (sk) sk.remove();
-          renderCard(item.preview_url, item.generation_id);
-          saved++;
-        }
-      }
-      if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
-    }
-
-    function isRateLimit(msg) {
-      const m = (msg || '').toLowerCase();
-      return m.includes('429') || m.includes('rate limit') || m.includes('too many');
-    }
-
     try {
       for (let i = 0; i < PP2_COUNT; i++) {
-        let gotOne = false;
-        for (let attempt = 0; attempt < PP2_MAX_RETRIES && !gotOne; attempt++) {
-          setStatus(`Generating ${i + 1} of ${PP2_COUNT}${attempt ? ` (retry ${attempt})` : ''}…`);
-          try {
-            applyResults(await postGenerateBatch(princess, PP2_BATCH));
-            gotOne = true;
-          } catch (itemErr) {
-            const msg = itemErr.message || String(itemErr);
-            if (isRateLimit(msg) && attempt < PP2_MAX_RETRIES - 1) {
-              setStatus(`Rate limited — pausing before ${i + 1} of ${PP2_COUNT}…`);
-              await sleep(15000 * (attempt + 1));
-              continue;
+        setStatus(`Generating preview ${i + 1} of ${PP2_COUNT}…`);
+        try {
+          const data = await postGenerateBatch(princess, 1);
+          for (const item of resultItems(data)) {
+            if (item.preview_url && item.generation_id) {
+              const sk = pp2Skeletons.shift();
+              if (sk) sk.remove();
+              renderCard(item.preview_url, item.generation_id);
+              saved++;
             }
-            batchErrors.push(msg);
-            break;
           }
+          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
+        } catch (itemErr) {
+          batchErrors.push(itemErr.message || String(itemErr));
         }
-        setStatus(`Generated ${saved} of ${PP2_COUNT}…`);
-        if (i < PP2_COUNT - 1) await sleep(PP2_PAUSE_MS);
+        if (i < PP2_COUNT - 1) await sleep(400);
       }
       removeSkeletons();
 

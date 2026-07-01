@@ -478,20 +478,11 @@ def _generate_perchance(
         url += f"&negative={neg}"
 
     last_err = None
-    for attempt in range(5):
+    for attempt in range(3):
         try:
             resp = requests.get(url, timeout=90)
-            if resp.status_code == 429:
-                last_err = Exception(
-                    "Image server is busy (too many requests). "
-                    "Wait about a minute, then click Generate again."
-                )
-                if attempt < 4:
-                    time.sleep(10 + 10 * attempt)
-                    continue
-                raise last_err
-            if resp.status_code in (502, 503, 504) and attempt < 4:
-                time.sleep(3 * (attempt + 1))
+            if resp.status_code in (429, 502, 503, 504) and attempt < 2:
+                time.sleep(2 ** attempt)
                 continue
             if not resp.ok:
                 raise Exception(f"Image generation error {resp.status_code}")
@@ -2760,11 +2751,7 @@ def perchance_generate():
         errors = []
         downloaded: list[tuple[str, bytes]] = []
 
-        # Sequential — parallel calls trigger Pollinations 429 rate limits.
-        import time as _time
-        for i, item_prompt in enumerate(prompts):
-            if i > 0:
-                _time.sleep(3)
+        for item_prompt in prompts:
             try:
                 downloaded.append(
                     (item_prompt, _generate_perchance(item_prompt, width, height, neg))
