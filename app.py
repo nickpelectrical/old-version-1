@@ -2072,7 +2072,7 @@ def percfect_princesses():
 
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
-PP_PRIVATE_SLUG = "studios/pp-iwat-x9k2"
+PP_PRIVATE_SLUG = "percfectslutstudios"
 
 
 @app.route(f"/{PP_PRIVATE_SLUG}")
