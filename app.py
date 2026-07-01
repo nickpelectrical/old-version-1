@@ -644,11 +644,12 @@ def _site_base_url() -> str:
 
 
 def _rehost_preview_url(storage_path: str) -> str:
-    return f"{_site_base_url()}/media/previews/{storage_path}"
+    # Relative URL — always loads via the same host the user is on (percfectai.com).
+    return f"/media/previews/{storage_path}"
 
 
 def _rehost_download_url(gen_id: int) -> str:
-    return f"{_site_base_url()}/media/download/{gen_id}"
+    return f"/media/download/{gen_id}"
 
 
 def _upload_storage(bucket: str, path: str, data: bytes, content_type: str = "image/jpeg") -> str:

@@ -9,6 +9,8 @@ services:
         generateValue: true
       - key: PRINCESS_PAGE_ENABLED
         value: "1"
+      - key: SITE_URL
+        value: "https://percfectai.com"
       - key: XAI_API_KEY
         sync: false
       - key: FAL_KEY

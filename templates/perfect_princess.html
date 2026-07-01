@@ -137,9 +137,20 @@
           <input type="checkbox" class="pp2-select w-4 h-4 accent-violet-500">
           <span class="text-xs text-white">Select</span>
         </label>
-        <img src="${previewUrl}" alt="Preview" class="w-full h-48 object-cover pp2-preview-lock" loading="lazy">
+        <img alt="Preview" class="w-full h-48 object-cover pp2-preview-lock bg-zinc-800" loading="eager" decoding="async">
       </div>
       <button type="button" class="w-full py-3 bg-white text-zinc-900 font-bold">Unlock for 1 Credit</button>`;
+    const img = card.querySelector('img');
+    const src = (previewUrl || '').startsWith('http')
+      ? previewUrl
+      : (previewUrl || '').startsWith('/')
+        ? previewUrl
+        : `/${previewUrl}`;
+    img.src = src;
+    img.onerror = () => {
+      img.alt = 'Preview failed to load';
+      img.classList.add('opacity-40');
+    };
     const btn = card.querySelector('button');
     const cb = card.querySelector('.pp2-select');
     pp2Cards.push({ genId, unlocked: false, downloadUrl: null, btn, checkbox: cb, cardEl: card });
