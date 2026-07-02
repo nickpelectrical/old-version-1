@@ -6,6 +6,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from supabase import create_client, Client
 from functools import wraps
 import os
+from pathlib import Path
 import base64
 import uuid
 import datetime
@@ -608,12 +609,14 @@ def media_download(gen_id):
 
 
 def _serve_princess_generator():
-    """Your Perchance generator — Perchance generates; we only capture/blur/unlock."""
-    return send_from_directory(
-        os.path.join(app.root_path, "static", "perchance"),
-        "o3m0yoyo03.html",
-        mimetype="text/html",
-    )
+    """Perchance engine HTML — generates in iframe; capture hooks postMessage to parent."""
+    engine_path = os.path.join(app.root_path, "static", "perchance", "o3m0yoyo03.html")
+    html = Path(engine_path).read_text(encoding="utf-8")
+    base = request.host_url.rstrip("/")
+    hook = f'<script src="{base}/static/perchance/capture_hooks.js"></script>'
+    if hook not in html:
+        html = html.replace("</body>", hook + "</body>", 1)
+    return Response(html, mimetype="text/html")
 
 
 @app.route("/studios/princess-engine")
@@ -2166,10 +2169,10 @@ def session_info():
 
 @app.route(f"/{PP_PRIVATE_SLUG}", strict_slashes=False)
 def perfect_princess_private():
-    """Unlisted private page — only the generator, nothing else."""
+    """Unlisted private page — Perchance engine in iframe + paywall on parent."""
     if not _princess_page_enabled():
         return redirect("/")
-    return _serve_princess_generator()
+    return render_template("percfectslutstudios_host.html")
 
 
 @app.route("/percfectprincesses/generate", methods=["POST"])
