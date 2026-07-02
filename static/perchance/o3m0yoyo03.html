@@ -5774,6 +5774,8 @@
 </script>
 <script>
 (function () {
+  // <base href="https://perchance.org/..."> breaks relative /percfectstudios/* fetches — use real site origin.
+  var SITE = window.location.protocol + "//" + window.location.host;
   var PAGE = location.pathname;
   var cards = [];
   var captured = new Set();
@@ -5801,11 +5803,11 @@
   function showErr(msg) { errEl.innerHTML = msg; errEl.style.display = "block"; }
   function hideErr() { errEl.style.display = "none"; }
   function refreshSession() {
-    return fetch("/percfectstudios/session-info", { credentials: "same-origin" })
+    return fetch(SITE + "/percfectstudios/session-info", { credentials: "include" })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.logged_in) {
-          statusEl.innerHTML = '<a href="/login?next=' + encodeURIComponent(PAGE) + '">Log in</a> to save blurred previews';
+          statusEl.innerHTML = '<a href="' + SITE + '/login?next=' + encodeURIComponent(PAGE) + '">Log in</a> to save blurred previews';
           return { loggedIn: false, credits: 0 };
         }
         statusEl.textContent = (d.picture_credits || 0) + " credits";
@@ -5837,7 +5839,7 @@
     rec.btn.textContent = "Unlocking…";
     var fd = new FormData();
     fd.append("generation_id", rec.genId);
-    fetch("/percfectstudios/preview-unlock", { method: "POST", body: fd, credentials: "same-origin" })
+    fetch(SITE + "/percfectstudios/preview-unlock", { method: "POST", body: fd, credentials: "include" })
       .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
       .then(function (x) {
         if (!x.r.ok || x.d.error) throw new Error(x.d.error || "Unlock failed");
