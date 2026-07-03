@@ -710,9 +710,14 @@ STYLE_PRESETS = {
 
 
 def _apply_style(prompt: str, style: str) -> str:
-    """Wrap the user's prompt with the hidden style descriptor + base boost."""
+    """Wrap the user's prompt with the hidden style descriptor + base boost.
+    'None' (or blank) = leave the prompt exactly as typed — no style, no boost —
+    so image-to-image edits respect the source instead of getting repainted."""
+    style = (style or "").strip()
+    if not style or style.lower() == "none":
+        return prompt.strip()
     parts = [prompt.strip()]
-    desc = STYLE_PRESETS.get((style or "").strip())
+    desc = STYLE_PRESETS.get(style)
     if desc:
         parts.append(desc)
     parts.append(STUDIO_BASE_BOOST)

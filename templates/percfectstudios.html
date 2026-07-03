@@ -58,7 +58,8 @@
         <div class="mb-3">
           <label class="form-label">Style</label>
           <div class="style-chips" id="img-style-chips">
-            <span class="style-chip active" onclick="toggleStyle(this,'img')">GTA V</span>
+            <span class="style-chip active" onclick="toggleStyle(this,'img')">None</span>
+            <span class="style-chip" onclick="toggleStyle(this,'img')">GTA V</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Concept Art</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">3D Animation</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Realistic</span>
@@ -109,9 +110,9 @@
         </div>
 
         <div id="img-actions" style="display:none" class="output-actions">
-          <a id="img-download" href="#" download="percfect-image.jpg" class="btn-outline-accent btn-sm">↓ Download</a>
+          <a id="img-download" href="#" onclick="downloadFile(this.dataset.url,'percfect-image.jpg');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('img-result').src,'image',document.getElementById('img-prompt').value)">𝕏 Post to X</button>
-          <button onclick="sendToVideo()" class="btn-outline-accent btn-sm">▶ Animate this</button>
+          <button onclick="sendToVideo()" class="btn-accent btn-sm">▶ Animate this image</button>
         </div>
         <div id="img-error" class="gen-error" style="display:none"></div>
       </div>
@@ -182,7 +183,7 @@
         </div>
 
         <div id="vid-actions" style="display:none" class="output-actions">
-          <a id="vid-download" href="#" download="percfect-video.mp4" class="btn-outline-accent btn-sm">↓ Download</a>
+          <a id="vid-download" href="#" onclick="downloadFile(this.dataset.url,'percfect-video.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('vid-result').src,'video',document.getElementById('vid-prompt').value)">𝕏 Post to X</button>
         </div>
         <div id="vid-error" class="gen-error" style="display:none"></div>
@@ -431,6 +432,23 @@ function toggleStyle(chip, panel) {
   chip.classList.add('active');
 }
 
+/* Force a real download (the <a download> attr is ignored on cross-origin xAI URLs,
+   so browsers just open the image in a tab). Pull it through our same-origin proxy
+   and save it as a blob. */
+async function downloadFile(url, filename) {
+  if (!url || url === '#') return;
+  try {
+    const res = await fetch('/share/fetch?url=' + encodeURIComponent(url));
+    if (!res.ok) throw new Error('proxy failed');
+    const blob = await res.blob();
+    const obj = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = obj; a.download = filename || 'percfect-image.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(obj), 8000);
+  } catch (e) { window.open(url, '_blank'); }  // last-resort fallback
+}
+
 /* ── Prompt pills ──────────────────────────────── */
 function usePill(btn, panel) {
   const text = btn.textContent.trim();
@@ -483,7 +501,7 @@ async function _generateImage() {
       img.style.display = 'block';
       document.getElementById('img-placeholder').style.display = 'none';
     };
-    document.getElementById('img-download').href = data.url;
+    document.getElementById('img-download').dataset.url = data.url;
     document.getElementById('img-actions').style.display = 'flex';
     const el = document.getElementById('img-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent)-1);
@@ -515,7 +533,8 @@ async function _generateBatch() {
     if (!res.ok || !data.urls) { showBatchError(data.error || 'Batch failed. You were not charged.'); return; }
     const grid = document.getElementById('batch-grid'); grid.innerHTML = '';
     data.urls.forEach((u,i) => {
-      const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.download = 'percfect-'+(i+1)+'.jpg';
+      const a = document.createElement('a'); a.href = '#'; a.title = 'Click to download';
+      a.onclick = ((url, name) => (ev) => { ev.preventDefault(); downloadFile(url, name); })(u, 'percfect-'+(i+1)+'.jpg');
       const im = document.createElement('img'); im.src = u; a.appendChild(im); grid.appendChild(a);
     });
     document.getElementById('batch-summary').textContent =
@@ -554,7 +573,7 @@ async function _generateVideo() {
     vid.style.display = 'block';
     document.getElementById('vid-placeholder').style.display = 'none';
     document.getElementById('vid-progress-wrap').style.display = 'none';
-    document.getElementById('vid-download').href = data.url;
+    document.getElementById('vid-download').dataset.url = data.url;
     document.getElementById('vid-actions').style.display = 'flex';
     const el = document.getElementById('vid-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (_duration||5));
