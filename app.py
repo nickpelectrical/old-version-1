@@ -693,6 +693,39 @@ def _upload_storage(bucket: str, path: str, data: bytes, content_type: str = "im
     return path
 
 
+def _persist_image(src_url: str) -> str:
+    """Download a (possibly ephemeral xAI) image and rehost it permanently in the
+    public Supabase 'previews' bucket, returning an ABSOLUTE public URL.
+
+    Absolute + public matters: the stored URL must work three ways — as an <img> src
+    in the browser, as a source image fed back to xAI (restyle / animate / spin all
+    re-send a saved image), and it must never expire. A relative /media/ URL fails the
+    xAI leg (xAI can't fetch a relative path), so we build the full public URL here.
+
+    Idempotent for URLs already local/persisted; falls back to the original URL on any
+    failure so image generation never breaks because of a storage hiccup."""
+    if not src_url:
+        return src_url
+    if src_url.startswith("data:") or src_url.startswith("/media/"):
+        return src_url
+    if SUPABASE_URL and src_url.startswith(f"{SUPABASE_URL}/storage/"):
+        return src_url  # already in our bucket
+    try:
+        r = requests.get(src_url, timeout=60)
+        r.raise_for_status()
+        ctype = r.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
+        ext = "png" if "png" in ctype else ("webp" if "webp" in ctype else "jpg")
+        path = f"gen/{uuid.uuid4().hex}.{ext}"
+        supabase.storage.from_("previews").upload(
+            path, r.content,
+            file_options={"content-type": ctype or "image/jpeg", "upsert": "true"},
+        )
+        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    except Exception as e:
+        print(f"[persist_image] failed for {src_url[:80]}: {e}", flush=True)
+        return src_url
+
+
 # ── Hidden prompt engine ("secret sauce") ─────────────────
 # Users only see the short style label; the site invisibly wraps their prompt
 # with the rich descriptor below + the base boost. Tweak this wording anytime —
@@ -1418,6 +1451,10 @@ def generate_image():
                 "charged": False,
             }), 422
 
+        # Rehost to permanent storage so downloads and history don't 404 after xAI's
+        # temp URL expires (~a day).
+        image_url = _persist_image(image_url)
+
         if not current_user.is_admin:
             supabase.table("users").update({
                 "picture_credits": user_data["picture_credits"] - 1,
@@ -1465,7 +1502,9 @@ def generate_batch():
         try:
             r = generate_image_xai(full_prompt, source_image)
             data = (r or {}).get("data") or []
-            return data[0].get("url") if data else None
+            u = data[0].get("url") if data else None
+            # Rehost each result permanently (runs concurrently with the others).
+            return _persist_image(u) if u else None
         except Exception:
             return None
 
@@ -2351,6 +2390,14 @@ def character_finalize():
                 except Exception as e:
                     shot_errors.append(f"{key}: {e}")
         images = [primary] + [r for r in results if r]
+        # Rehost every shot to permanent storage. xAI image URLs expire in ~a day —
+        # that expiry is exactly why saved characters were vanishing from the roster.
+        # Persist AFTER the pose edits above (they need the live temp URL as their edit
+        # source) but before we save anything to the DB. Do it concurrently so the extra
+        # download+upload doesn't push this route past the worker timeout.
+        with ThreadPoolExecutor(max_workers=len(images)) as ex:
+            images = list(ex.map(_persist_image, images))
+        primary = images[0]
 
         if not current_user.is_admin:
             spent_img = len(images) - 1
@@ -2411,7 +2458,7 @@ def character_refine():
     )
     try:
         r = generate_image_xai(edit_prompt, images[slot])
-        images[slot] = r["data"][0]["url"]
+        images[slot] = _persist_image(r["data"][0]["url"])
         if slot == 0:
             primary = images[0]
         else:
@@ -2481,6 +2528,12 @@ def character_restyle():
                 except Exception:
                     pass
         images = [new_front] + [r for r in results if r]
+        # Rehost to permanent storage (persist after the pose edits that use new_front
+        # as their source, before saving) so the restyled character never expires.
+        # Concurrent so the extra download+upload stays inside the worker timeout.
+        with ThreadPoolExecutor(max_workers=len(images)) as ex:
+            images = list(ex.map(_persist_image, images))
+        new_front = images[0]
         made = len(images)
 
         if not current_user.is_admin:
@@ -2575,7 +2628,7 @@ def character_edit():
             return jsonify({"error": "You need 1 image credit to adjust the picture."}), 402
         try:
             r = generate_image_xai(adjust, char.get("primary_image_url"))
-            new_url = r["data"][0]["url"]
+            new_url = _persist_image(r["data"][0]["url"])
             updates["primary_image_url"] = new_url
             imgs = char.get("images") or []
             updates["images"] = [new_url] + [i for i in imgs if i != char.get("primary_image_url")]
