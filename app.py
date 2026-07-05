@@ -655,9 +655,28 @@ def _enqueue_princess_job(job_id: str) -> None:
     _save_queue_index(ids)
 
 
+def _discover_queue_job_ids() -> list[str]:
+    """Fallback when index missing — find job JSON files in storage."""
+    try:
+        entries = supabase.storage.from_("originals").list(PRINCESS_QUEUE_PREFIX) or []
+        ids: list[str] = []
+        for entry in entries:
+            name = entry.get("name") if isinstance(entry, dict) else ""
+            if name and name.endswith(".json") and name != "_index.json":
+                ids.append(name[:-5])
+        return ids
+    except Exception:
+        return []
+
+
 def _list_princess_jobs() -> list[dict]:
     jobs: list[dict] = []
-    for job_id in _load_queue_index():
+    ids = _load_queue_index()
+    if not ids:
+        ids = _discover_queue_job_ids()
+        if ids:
+            _save_queue_index(ids)
+    for job_id in ids:
         job = _load_princess_job(job_id)
         if job:
             jobs.append(job)

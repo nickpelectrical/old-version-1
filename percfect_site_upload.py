@@ -82,6 +82,8 @@ def _bot_headers() -> dict:
 
 def bot_fetch_next_job(*, site: str = SITE) -> dict | None:
     r = requests.get(f"{site}/percfectstudios/bot/job-next", headers=_bot_headers(), timeout=60)
+    if r.status_code == 500:
+        return None
     r.raise_for_status()
     data = r.json()
     job = data.get("job") if isinstance(data, dict) else None
