@@ -497,7 +497,8 @@ textarea.form-control { resize: vertical; min-height: 96px; }
     const el = document.getElementById(id);
     if (!el) return;
     el.textContent = msg;
-    el.style.display = msg ? '' : 'none';
+    // '.field-err' is display:none in CSS, so '' would fall back to hidden — use 'block'
+    el.style.display = msg ? 'block' : 'none';
   }
   function fieldShake(inputId) {
     const el = document.getElementById(inputId);
