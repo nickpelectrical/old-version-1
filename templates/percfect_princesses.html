@@ -21,25 +21,25 @@
 {% block footer %}
 <footer class="footer mt-auto py-4">
   <div class="container text-center">
-    <span class="text-muted">© 2026 PercfectAI · Images generated in your browser via Perchance</span>
+    <span class="text-muted">© 2026 PercfectAI · Percper</span>
   </div>
 </footer>
 {% endblock %}
 
 {% block content %}
-<p id="pp-loading">Loading Perchance generator… (first load can take 1–2 min)</p>
+<p id="pp-loading">Loading generator… (first load can take 1–2 min)</p>
 <iframe id="pp-engine" class="pp-engine" src="/studios/princess-engine" title="Percfect Princesses"></iframe>
 
 <div class="pp-paywall">
   <div id="pp-status">
     {% if current_user.is_authenticated %}
-    {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits · pick princess above → click Generate in Perchance
+    {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits · pick princess above → click Generate
     {% else %}
     <a href="/login?next=/percper">Log in</a> to host previews on percfectai.com
     {% endif %}
   </div>
   <div id="pp-err"></div>
-  <h2>Perchance generates above · blurred previews hosted below · 1 credit to unlock</h2>
+  <h2>Generate above · blurred previews below · 1 credit to unlock</h2>
   <div id="pp-grid"></div>
 </div>
 
@@ -72,7 +72,7 @@
           statusEl.innerHTML = '<a href="' + SITE + '/login?next=' + encodeURIComponent(PAGE) + '">Log in</a> to save previews on percfectai.com';
           return { loggedIn: false };
         }
-        statusEl.textContent = (d.picture_credits || 0) + " credits · previews appear below as Perchance generates";
+        statusEl.textContent = (d.picture_credits || 0) + " credits · previews appear below as images generate";
         return { loggedIn: true };
       })
       .catch(function () { return { loggedIn: false }; });

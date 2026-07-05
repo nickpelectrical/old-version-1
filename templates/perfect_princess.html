@@ -99,7 +99,7 @@
     const fd = new FormData();
     fd.append('princess', princess);
     fd.append('count', String(count));
-    const res = await fetch('/percfectstudios/perchance-generate', {
+    const res = await fetch('/percfectstudios/percper-generate', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });

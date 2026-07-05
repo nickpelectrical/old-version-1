@@ -458,20 +458,28 @@ def _get_form_image_url():
     return image_url
 
 
+def _user_facing_gen_error(err: str) -> str:
+    """Never leak backend vendor names to the browser."""
+    low = (err or "").lower()
+    if any(token in low for token in ("xai", "perchance", "pollinations", "grok", "openai", "moderation", "playwright", "cloudflare")):
+        return "Generation failed. Try again in a moment."
+    return (err or "Generation failed.")[:240]
+
+
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Server batch for other pages only — /percfectprincesses uses browser Perchance iframe."""
-    if not XAI_API_KEY:
-        raise Exception("Image backend not configured.")
-    result = generate_image_xai(prompt)
-    image_url = (result.get("data") or [{}])[0].get("url")
-    if not image_url:
-        raise Exception("Image backend returned no image.")
-    resp = requests.get(image_url, timeout=120)
-    if not resp.ok:
-        raise Exception(f"Could not download generated image ({resp.status_code}).")
-    if len(resp.content) < 10_000:
-        raise Exception("Generated image was empty or invalid.")
-    return resp.content
+    """Server princess image via image-generation.perchance.org (same API as Mac bot)."""
+    import asyncio
+
+    from perchance_bot_engine import bootstrap, generate_one
+    from perchance import ImageGenerator
+
+    bootstrap()
+
+    async def _run() -> bytes:
+        async with ImageGenerator() as gen:
+            return await generate_one(gen, prompt, negative_prompt=PRINCESS_NEG_PROMPT)
+
+    return asyncio.run(_run())
 
 
 def _generate_perchance(
@@ -2815,7 +2823,7 @@ def princess_batch():
     return perchance_generate()
 
 
-# ── Perchance / Pollinations free generator ───────────────
+# ── Princess studio APIs ──────────────────────────────────
 
 @app.route("/percfectstudios/percper-generate", methods=["POST"])
 @login_required
@@ -2866,16 +2874,17 @@ def perchance_generate():
                     image_bytes = _generate_perchance(item_prompt, width, height, neg)
                 downloaded.append((item_prompt, image_bytes))
             except Exception as item_err:
-                errors.append(str(item_err))
+                errors.append(_user_facing_gen_error(str(item_err)))
 
         for item_prompt, image_bytes in downloaded:
             try:
                 results.append(_perchance_store_generation(item_prompt, image_bytes))
             except Exception as item_err:
-                errors.append(str(item_err))
+                errors.append(_user_facing_gen_error(str(item_err)))
 
         if not results:
-            return jsonify({"error": errors[0] if errors else "Generation failed."}), 500
+            msg = errors[0] if errors else "Generation failed."
+            return jsonify({"error": _user_facing_gen_error(msg)}), 500
 
         payload = {
             "results": results,
@@ -2893,7 +2902,7 @@ def perchance_generate():
         return jsonify(payload)
 
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": _user_facing_gen_error(str(e))}), 500
 
 
 @app.route("/percfectstudios/preview-capture", methods=["POST"])

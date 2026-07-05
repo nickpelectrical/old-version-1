@@ -3,33 +3,19 @@
 
 {% block head %}
 <style>
-  .pp { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
-  .pp h1 { font-size: 1.5rem; margin: 0 0 .35rem; }
-  .pp .lead { color: var(--text-muted); margin: 0 0 1.25rem; font-size: .92rem; }
-  .pp-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: 1rem; }
-  .pp-bar select {
-    flex: 1 1 220px; padding: .75rem 1rem; border-radius: 10px;
-    border: 1px solid var(--border-2); background: var(--bg-2); color: inherit; font-size: 1rem;
-  }
-  .pp-bar button {
-    flex: 0 0 auto; padding: .75rem 1.5rem; border: 0; border-radius: 10px;
-    background: #7c3aed; color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer;
-  }
-  .pp-bar button:disabled { opacity: .45; cursor: wait; }
-  #pp-credits { font-size: .85rem; color: #6ee7b7; width: 100%; }
-  #pp-credits a { color: #a78bfa; }
-  #pp-err {
-    display: none; margin-bottom: 1rem; padding: .7rem .9rem;
-    background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 10px; color: #fecaca; font-size: .88rem;
-  }
-  #pp-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: .8rem;
-  }
-  .pp-card { background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; }
-  .pp-card img { width: 100%; height: 168px; object-fit: cover; display: block; filter: blur(12px); opacity: .35; }
-  .pp-card img.open { filter: none; opacity: 1; }
-  .pp-card .sk { height: 168px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: .8rem; }
-  .pp-card button { width: 100%; padding: .55rem; border: 0; background: #fff; color: #111; font-weight: 700; font-size: .78rem; cursor: pointer; }
+  .pp { max-width: 1280px; margin: 0 auto; padding: 0 1rem 2rem; }
+  .pp h1 { font-size: 1.35rem; margin: 1rem 0 .35rem; }
+  .pp .sub { color: var(--text-muted); font-size: .9rem; margin: 0 0 1rem; }
+  .pp-frame-wrap { border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; background: #0a0a0a; position: relative; }
+  .pp-frame { width: 100%; height: 74vh; min-height: 420px; border: 0; display: block; }
+  .pp-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); pointer-events: none; }
+  #pp-status { margin: 1rem 0 .5rem; font-size: .85rem; color: var(--accent-2); }
+  #pp-err { display: none; margin-bottom: .75rem; padding: .65rem; background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 8px; color: #fecaca; font-size: .85rem; }
+  #pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: .7rem; }
+  .pp-card { background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 10px; overflow: hidden; }
+  .pp-card img { width: 100%; height: 148px; object-fit: cover; filter: blur(12px); opacity: .35; }
+  .pp-card img.ok { filter: none; opacity: 1; }
+  .pp-card button { width: 100%; padding: .5rem; border: 0; font-weight: 700; font-size: .78rem; cursor: pointer; background: #fff; color: #111; }
   .pp-card button.dl { background: #10b981; color: #fff; }
 </style>
 {% endblock %}
@@ -43,171 +29,73 @@
 {% block content %}
 <div class="pp">
   <h1>👑 Percper</h1>
-  <p class="lead">Pick a princess → Generate 10 → blurred previews below → 1 credit each to unlock.</p>
-
-  <div id="pp-credits">
+  <p class="sub">Pick a princess → Generate 10 in the studio above → previews save below · 1 credit to unlock.</p>
+  <div class="pp-frame-wrap">
+    <p class="pp-load" id="pp-load">Loading studio…</p>
+    <iframe id="pp-frame" class="pp-frame" src="/studios/princess-engine" title="Percper studio"></iframe>
+  </div>
+  <div id="pp-status">
     {% if current_user.is_authenticated %}
-    <span id="pp-credit-num">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }}</span> credits
+    {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits
     {% else %}
-    <a href="/login?next=/percper">Log in</a> required to generate
+    <a href="/login?next=/percper">Log in</a> to save previews
     {% endif %}
   </div>
-
   <div id="pp-err"></div>
-
-  <div class="pp-bar">
-    <select id="pp-princess">
-      {% for name in princess_keys %}
-      <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
-      {% endfor %}
-    </select>
-    <button type="button" id="pp-go">Generate 10</button>
-  </div>
-
   <div id="pp-grid"></div>
 </div>
-
 <script>
-(function () {
-  var COUNT = 10;
-  var grid = document.getElementById("pp-grid");
-  var btn = document.getElementById("pp-go");
-  var err = document.getElementById("pp-err");
-  var creditsEl = document.getElementById("pp-credit-num");
-  var loggedIn = {{ "true" if current_user.is_authenticated else "false" }};
-  var busy = false;
-  var cards = [];
+(function(){
+  var S=location.origin, P="/percper", seen=new Set(), grid=document.getElementById("pp-grid");
+  var status=document.getElementById("pp-status"), err=document.getElementById("pp-err");
+  var frame=document.getElementById("pp-frame"), load=document.getElementById("pp-load");
+  frame.onload=function(){ if(load) load.style.display="none"; };
+  setTimeout(function(){ if(load) load.style.display="none"; }, 120000);
 
-  function showErr(msg) { err.innerHTML = msg; err.style.display = "block"; }
-  function hideErr() { err.style.display = "none"; }
+  function session(){ return fetch(S+"/percfectstudios/session-info",{credentials:"include"}).then(function(r){return r.json();}).then(function(d){
+    if(!d.logged_in){ status.innerHTML='<a href="'+S+'/login?next='+encodeURIComponent(P)+'">Log in</a>'; return false; }
+    status.textContent=(d.picture_credits||0)+" credits"; return true;
+  }).catch(function(){return false;}); }
 
-  function refreshCredits() {
-    return fetch("/percfectstudios/session-info", { credentials: "include" })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        loggedIn = !!d.logged_in;
-        if (creditsEl && d.logged_in) creditsEl.textContent = d.picture_credits || 0;
-        return d;
-      })
-      .catch(function () { return {}; });
+  function card(previewUrl,id){
+    if(!previewUrl||!id||seen.has(String(id))) return; seen.add(String(id));
+    var el=document.createElement("div"); el.className="pp-card";
+    el.innerHTML='<img src="'+previewUrl+'"><button>Unlock · 1 credit</button>';
+    var img=el.querySelector("img"), btn=el.querySelector("button"), rec={id:id,u:0,img:img,btn:btn,url:null};
+    btn.onclick=function(){
+      if(rec.u&&rec.url){ window.open(rec.url,"_blank"); return; }
+      btn.disabled=true; btn.textContent="…";
+      var fd=new FormData(); fd.append("generation_id",rec.id);
+      fetch(S+"/percfectstudios/preview-unlock",{method:"POST",body:fd,credentials:"include"})
+        .then(function(r){return r.json().then(function(d){return{r:r,d:d};});})
+        .then(function(x){ if(!x.r.ok||x.d.error) throw new Error(x.d.error||"Unlock failed");
+          rec.u=1; rec.url=x.d.url; img.src=x.d.url; img.classList.add("ok"); btn.textContent="Download"; btn.classList.add("dl"); btn.disabled=false; session();
+        }).catch(function(e){ err.style.display="block"; err.textContent=e.message||"Unlock failed"; btn.disabled=false; btn.textContent="Unlock · 1 credit"; });
+    };
+    grid.appendChild(el);
   }
 
-  function skeletons(n) {
-    grid.innerHTML = "";
-    cards = [];
-    for (var i = 0; i < n; i++) {
-      var el = document.createElement("div");
-      el.className = "pp-card";
-      el.innerHTML = '<div class="sk">Generating…</div>';
-      grid.appendChild(el);
-    }
+  function save(key,mk){
+    if(!key||seen.has(key)) return; seen.add(key);
+    session().then(function(ok){
+      if(!ok){ seen.delete(key); err.style.display="block"; err.innerHTML='<a href="'+S+'/login?next='+encodeURIComponent(P)+'">Log in</a>'; return; }
+      fetch(S+"/percfectstudios/preview-capture",{method:"POST",body:mk(),credentials:"include"})
+        .then(function(r){return r.json().then(function(d){return{r:r,d:d};});})
+        .then(function(x){ seen.delete(key); if(!x.r.ok||x.d.error) throw new Error(x.d.error||"Save failed");
+          if(x.d.preview_url&&x.d.generation_id) card(x.d.preview_url,x.d.generation_id);
+        }).catch(function(e){ seen.delete(key); err.style.display="block"; err.textContent=e.message||"Save failed"; });
+    });
   }
 
-  function addCard(previewUrl, genId) {
-    var card = document.createElement("div");
-    card.className = "pp-card";
-    card.innerHTML = '<img src="' + previewUrl + '" alt=""><button type="button">Unlock · 1 credit</button>';
-    var img = card.querySelector("img");
-    var b = card.querySelector("button");
-    var rec = { id: genId, open: false, img: img, btn: b, url: null };
-    cards.push(rec);
-    b.onclick = function () { unlock(rec); };
-    grid.appendChild(card);
-  }
+  window.addEventListener("message",function(e){
+    if(!e.data) return;
+    if(e.data.type==="percfect-studio-image"&&e.data.url) save(e.data.url,function(){ var fd=new FormData(); fd.append("image_url",e.data.url); return fd; });
+    if(e.data.type==="percfect-studio-blob"&&e.data.data) save(String(e.data.data).slice(0,96),function(){ var fd=new FormData(); fd.append("image_data",e.data.data); return fd; });
+  });
 
-  function unlock(rec) {
-    if (!loggedIn) { location.href = "/login?next=/percper"; return; }
-    if (rec.open && rec.url) { window.open(rec.url, "_blank"); return; }
-    rec.btn.disabled = true;
-    rec.btn.textContent = "…";
-    hideErr();
-    var fd = new FormData();
-    fd.append("generation_id", rec.id);
-    fetch("/percfectstudios/preview-unlock", { method: "POST", body: fd, credentials: "include" })
-      .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
-      .then(function (x) {
-        if (!x.r.ok || x.d.error) throw new Error(x.d.error || "Unlock failed");
-        rec.open = true;
-        rec.url = x.d.url;
-        rec.img.src = x.d.url;
-        rec.img.classList.add("open");
-        rec.btn.textContent = "Download";
-        rec.btn.classList.add("dl");
-        rec.btn.disabled = false;
-        refreshCredits();
-      })
-      .catch(function (e) {
-        var m = e.message || "Unlock failed";
-        if (/credit/i.test(m)) m += ' · <a href="/buy-credits">Buy credits</a>';
-        showErr(m);
-        rec.btn.disabled = false;
-        rec.btn.textContent = "Unlock · 1 credit";
-      });
-  }
-
-  function generate() {
-    if (!loggedIn) {
-      showErr('<a href="/login?next=/percper">Log in</a> first.');
-      return;
-    }
-    if (busy) return;
-    busy = true;
-    hideErr();
-    btn.disabled = true;
-    btn.textContent = "Generating…";
-    skeletons(COUNT);
-
-    var fd = new FormData();
-    fd.append("princess", document.getElementById("pp-princess").value);
-    fd.append("count", String(COUNT));
-
-    fetch("/percfectstudios/percper-generate", {
-      method: "POST",
-      body: fd,
-      credentials: "include",
-      headers: { Accept: "application/json" }
-    })
-      .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
-      .then(function (x) {
-        if (!x.r.ok || x.d.error) {
-          if (x.r.status === 403 && x.d.needs_adult) {
-            throw new Error('18+ required — <a href="/settings">add birthday in Settings</a>');
-          }
-          throw new Error(x.d.error || "Generation failed");
-        }
-        grid.innerHTML = "";
-        cards = [];
-        (x.d.results || []).forEach(function (item) {
-          if (item.preview_url && item.generation_id) addCard(item.preview_url, item.generation_id);
-        });
-        if (!cards.length) throw new Error("No images returned");
-        if (x.d.partial_errors && x.d.partial_errors.length) {
-          showErr("Got " + cards.length + "/" + COUNT + ". Try again for the rest.");
-        }
-      })
-      .catch(function (e) {
-        grid.innerHTML = "";
-        showErr(e.message || "Failed");
-      })
-      .finally(function () {
-        busy = false;
-        btn.disabled = false;
-        btn.textContent = "Generate 10";
-      });
-  }
-
-  btn.addEventListener("click", generate);
-
-  if (loggedIn) {
-    fetch("/percfectstudios/my-previews", { credentials: "include" })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        (d.previews || []).forEach(function (p) {
-          if (p.preview_url && p.id) addCard(p.preview_url, p.id);
-        });
-      })
-      .catch(function () {});
-  }
+  session().then(function(ok){ if(ok) fetch(S+"/percfectstudios/my-previews",{credentials:"include"}).then(function(r){return r.json();}).then(function(d){
+    (d.previews||[]).forEach(function(p){ if(p.preview_url&&p.id) card(p.preview_url,p.id); });
+  }); });
 })();
 </script>
 {% endblock %}

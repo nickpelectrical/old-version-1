@@ -262,6 +262,18 @@ _ENCODE_URI_SAFE = (
 )
 
 
+def sanitize_generator_text(text: str) -> str:
+    for token in ("Grok Imagine 3D style, ", "Grok Imagine 3D style", "grok imagine", "xAI "):
+        text = text.replace(token, "")
+    return text.replace("3D disey", "3D Disney")
+
+
+def fix_output_template_bugs(ot: str, num_images: int) -> str:
+    ot = re.sub(r"for \(let i = 0; i < \d+; i\+\+\)", f"for (let i = 0; i < {num_images}; i++)", ot, count=1)
+    ot = re.sub(r"\[\.\.\.Array\(\d+\)\]", f"[...Array({num_images})]", ot, count=1)
+    return ot
+
+
 def encode_uri(s: str) -> str:
     """Match JavaScript encodeURI — required by Perchance engine decodeURI()."""
     out: list[str] = []
@@ -281,8 +293,9 @@ def patch_engine_html(model_text: str, output_template: str, page_title: str, nu
         raise RuntimeError("preloaded-generator-data not found in engine HTML")
     payload = json.loads(urllib.parse.unquote(m.group(1)))
     payload["name"] = PERCHANCE_SLUG
-    payload["modelText"] = model_text
-    ot = output_template
+    payload["modelText"] = sanitize_generator_text(model_text)
+    ot = sanitize_generator_text(output_template)
+    ot = fix_output_template_bugs(ot, num_images)
     ot = re.sub(r"Generates \d+ AI images", f"Generates {num_images} AI images", ot)
     ot = ot.replace("PERFECT PRINCESS GENERATOR", "PERCfect PRINCESS GENERATOR")
     ot = ot.replace("PERFECT PRINCESS", "PERCfect PRINCESS")

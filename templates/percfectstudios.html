@@ -193,10 +193,10 @@
   </div>
 </div>
 
-<!-- ── Perchance Free Preview Generator ─────────────────── -->
+<!-- ── Free Preview Generator ─────────────────────────── -->
 <div class="container mb-6">
   <p class="section-label" style="margin-bottom:1rem;">Free Preview Generator <span style="font-size:0.75rem;background:rgba(124,110,247,0.15);color:var(--accent);border:1px solid rgba(124,110,247,0.3);border-radius:99px;padding:2px 10px;vertical-align:middle;margin-left:8px;">FREE to try · 1 credit to download</span></p>
-  <div class="studio-panel" id="perchance-panel" style="max-width:680px;margin:0 auto;">
+  <div class="studio-panel" id="free-preview-panel" style="max-width:680px;margin:0 auto;">
     <div class="panel-label">✦&nbsp; AI Image Generator</div>
 
     <div class="mb-3">
@@ -205,7 +205,7 @@
         placeholder="A beautiful princess in a glowing enchanted forest, cinematic lighting…"></textarea>
     </div>
 
-    <button class="generate-btn" id="pch-btn" onclick="perchanceGenerate()" style="width:100%">
+    <button class="generate-btn" id="pch-btn" onclick="freePreviewGenerate()" style="width:100%">
       <span id="pch-btn-text">✦ Generate Free Preview</span>
       <span id="pch-btn-spinner" style="display:none">Generating… (~10s)</span>
     </button>
@@ -217,7 +217,7 @@
         <img id="pch-preview-img" src="" alt="Preview" style="width:100%;display:block;" />
         <div style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.75rem;">
           <div style="font-size:0.85rem;color:rgba(255,255,255,0.8);letter-spacing:0.05em;">BLURRED PREVIEW</div>
-          <button onclick="perchanceUnlock()" id="pch-unlock-btn"
+          <button onclick="freePreviewUnlock()" id="pch-unlock-btn"
             style="background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:none;border-radius:10px;padding:0.65rem 1.5rem;font-size:0.95rem;font-weight:700;cursor:pointer;letter-spacing:0.01em;">
             🔓 Unlock Full Image — 1 Credit
           </button>
@@ -709,10 +709,10 @@ loadGallery();
   setTimeout(() => document.getElementById('vid-panel').scrollIntoView({ behavior: 'smooth' }), 300);
 })();
 
-// ── Perchance / Pollinations generator ───────────────────
+// ── Free preview generator ───────────────────────────────
 let _pchGenId = null;
 
-async function perchanceGenerate() {
+async function freePreviewGenerate() {
   const prompt = document.getElementById('pch-prompt').value.trim();
   if (!prompt) { document.getElementById('pch-prompt').focus(); return; }
 
@@ -731,7 +731,7 @@ async function perchanceGenerate() {
   try {
     const fd = new FormData();
     fd.append('prompt', prompt);
-    const res = await fetch('/percfectstudios/perchance-generate', { method: 'POST', body: fd });
+    const res = await fetch('/percfectstudios/percper-generate', { method: 'POST', body: fd });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Generation failed.');
 
@@ -750,7 +750,7 @@ async function perchanceGenerate() {
   }
 }
 
-async function perchanceUnlock() {
+async function freePreviewUnlock() {
   if (!_pchGenId) return;
   const unlockBtn = document.getElementById('pch-unlock-btn');
   unlockBtn.disabled = true;
@@ -759,7 +759,7 @@ async function perchanceUnlock() {
   try {
     const fd = new FormData();
     fd.append('generation_id', _pchGenId);
-    const res = await fetch('/percfectstudios/perchance-unlock', { method: 'POST', body: fd });
+    const res = await fetch('/percfectstudios/preview-unlock', { method: 'POST', body: fd });
     const data = await res.json();
     if (!res.ok) {
       if (res.status === 402) {
