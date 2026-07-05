@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Percper{% endblock %}
+{% block title %}PERCfect PRINCESS GENERATOR{% endblock %}
 
 {% block head %}
 <style>
@@ -20,14 +20,14 @@
 
 {% block footer %}
 <footer class="footer mt-auto py-4"><div class="container text-center">
-  <span class="text-muted">© 2026 PercfectAI · Percper</span>
+  <span class="text-muted">© 2026 PercfectAI · PERCfect PRINCESS GENERATOR</span>
 </div></footer>
 {% endblock %}
 
 {% block content %}
 <div class="pp">
-  <h1>👑 Percper</h1>
-  <p class="sub">Your previews appear here after upload · 1 credit to unlock each full image.</p>
+  <h1>👑 PERCfect PRINCESS GENERATOR</h1>
+  <p class="sub">Choose your princess · Generate 10 · blurred previews below · 1 credit to unlock.</p>
   <div id="pp-status">
     {% if current_user.is_authenticated %}
     {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits
