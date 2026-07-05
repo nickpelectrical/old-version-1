@@ -354,9 +354,9 @@ def generate_character_shots(prompt: str, image_url: str = None, count: int = 4)
 
 # Credit packages: price_id -> (image_credits, video_credits)
 CREDIT_PACKAGES = {
-    "starter":   {"name": "Starter",  "price": 500,  "image_credits": 50,  "video_credits": 30,  "price_id": os.getenv("STRIPE_PRICE_STARTER")},
-    "creator":   {"name": "Creator",  "price": 1500, "image_credits": 150, "video_credits": 90,  "price_id": os.getenv("STRIPE_PRICE_CREATOR")},
-    "pro":       {"name": "Pro",      "price": 2500, "image_credits": 250, "video_credits": 150, "price_id": os.getenv("STRIPE_PRICE_PRO")},
+    "starter":   {"name": "Starter",  "price": 500,  "image_credits": 50,  "video_credits": 6,   "price_id": os.getenv("STRIPE_PRICE_STARTER")},
+    "creator":   {"name": "Creator",  "price": 1000, "image_credits": 100, "video_credits": 15,  "price_id": os.getenv("STRIPE_PRICE_CREATOR")},
+    "pro":       {"name": "Pro",      "price": 2500, "image_credits": 200, "video_credits": 40,  "price_id": os.getenv("STRIPE_PRICE_PRO")},
 }
 
 # ── Flask-Login ───────────────────────────────────────────
@@ -1071,6 +1071,53 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
     raise Exception("Video generation timed out after 3 minutes.")
 
 
+# Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
+# input clip must be 2–15s). 1 video credit = 1 second, so a pass costs 6 credits.
+EXTEND_SECONDS = 6
+
+
+def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS) -> dict:
+    """Continue an existing video from its last frame via xAI's native extend.
+
+    Schema confirmed against POST /videos/extensions:
+        {"model": "grok-imagine-video", "prompt": ..., "video": {"url": ...}, "duration": N}
+    Polls the same way as generate_video_xai.
+    """
+    import time
+    headers = {
+        "Authorization": f"Bearer {XAI_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": "grok-imagine-video",
+        "prompt": prompt,
+        "video": {"url": video_url},
+        "duration": duration,
+    }
+    resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
+    if not resp.ok:
+        raise Exception(f"xAI extend error {resp.status_code}: {resp.text}")
+
+    job = resp.json()
+    job_id = job.get("request_id") or job.get("id")
+    if not job_id:
+        return job  # already-complete synchronous response
+
+    for _ in range(36):  # up to 3 min
+        time.sleep(5)
+        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+        if not poll.ok:
+            continue
+        result = poll.json()
+        status = result.get("status", "")
+        if status in ("done", "succeeded"):
+            return result
+        if status in ("failed", "cancelled"):
+            raise Exception(f"Video extend {status}: {result.get('error', '')}")
+
+    raise Exception("Video extension timed out after 3 minutes.")
+
+
 # ── Auth Routes ───────────────────────────────────────────
 def _user_is_adult(birthday: str) -> bool:
     if not birthday:
@@ -1779,6 +1826,73 @@ def generate_video():
     except Exception as e:
         app.logger.exception("video generation failed")
         return jsonify({"error": str(e)}), 500
+
+
+@app.route("/percfectstudios/extend-video", methods=["POST"])
+@login_required
+def extend_video():
+    """Add a fixed 6-second continuation to an existing video via xAI's native
+    extend. Costs EXTEND_SECONDS video credits. Used by both the studio and the
+    character page (same cost, same behaviour)."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    video_url = (request.form.get("video_url") or "").strip()
+    prompt = (request.form.get("prompt") or "").strip() \
+        or "Continue the video naturally, keeping the same subject, motion, style and lighting."
+
+    # User picks how many seconds to add (defaults to 6); clamp to a safe range.
+    try:
+        secs = int(request.form.get("duration", EXTEND_SECONDS))
+    except (TypeError, ValueError):
+        secs = EXTEND_SECONDS
+    secs = max(2, min(15, secs))
+
+    if not video_url:
+        return jsonify({"error": "No video to extend."}), 400
+
+    # 1 credit = 1 second, so an N-second extend costs N credits.
+    if not current_user.is_admin and user_data["video_credits"] < secs:
+        return jsonify({"error": f"Extending by {secs} seconds costs {secs} video credits — "
+                                 f"you only have {user_data['video_credits']}s. "
+                                 f"Grab more credits or pick a shorter extend."}), 402
+
+    try:
+        result = extend_video_xai(prompt, video_url, secs)
+        new_url = (result.get("video") or {}).get("url") \
+            or result.get("url") \
+            or (result.get("data") or [{}])[0].get("url")
+        if not new_url:
+            raise Exception("no video url returned")
+
+        if not current_user.is_admin:
+            supabase.table("users").update({
+                "video_credits": user_data["video_credits"] - secs,
+                "videos_today": user_data["videos_today"] + 1,
+            }).eq("id", current_user.id).execute()
+
+        supabase.table("generations").insert({
+            "user_id": current_user.id,
+            "type": "video",
+            "prompt": f"[+{secs}s extend] {prompt}",
+            "output_url": new_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+
+        return jsonify({"url": new_url, "type": "video", "extended": True})
+
+    except Exception as e:
+        app.logger.exception("video extend failed")
+        msg = str(e)
+        # Give a human reason for the most likely rejection: source clip too long.
+        if any(w in msg.lower() for w in ("duration", "length", "too long", "8.7", "invalid")):
+            msg = ("This clip can't be extended — the source is likely too long. "
+                   "Extend works best on shorter clips (around 8 seconds or under). "
+                   "No credits were charged.")
+        else:
+            msg = f"Couldn't extend the video: {msg}. No credits were charged."
+        return jsonify({"error": msg}), 502
 
 
 # ── Promo / Offers ────────────────────────────────────────
