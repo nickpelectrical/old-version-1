@@ -2232,10 +2232,53 @@ def perfect_princess_private():
 
 @app.route("/percfectprincesses/generate", methods=["POST"])
 def princess_generate():
-    """Disabled — /percper uses browser Perchance only (no xAI)."""
-    return jsonify({
-        "error": "This endpoint is disabled. Use /percper and click Generate in the Perchance panel.",
-    }), 410
+    if not _princess_page_enabled():
+        return jsonify({"error": "The princess generator has been taken down."}), 503
+    if not current_user.is_authenticated:
+        remaining, used = _princess_guest_remaining()
+        if remaining <= 0:
+            return jsonify({
+                "error": f"Daily free limit reached ({GUEST_PRINCESS_DAILY_LIMIT}/day). Sign up free for unlimited princesses + studio access.",
+                "limit_reached": True,
+            }), 429
+
+    character = request.form.get("character", "ariel")
+    scene = request.form.get("scene", "castle")
+    style = request.form.get("style", "3d")
+    extra = request.form.get("prompt", "").strip()
+    if character not in PRINCESS_CHARACTERS:
+        character = "ariel"
+    if scene not in PRINCESS_SCENES:
+        scene = "castle"
+    if style not in PRINCESS_STYLES:
+        style = "3d"
+
+    full_prompt = _build_princess_prompt(character, scene, style, extra)
+
+    try:
+        result = generate_image_xai(full_prompt)
+        image_url = result["data"][0]["url"]
+
+        if not current_user.is_authenticated:
+            _increment_princess_guest_usage()
+            remaining, _ = _princess_guest_remaining()
+        else:
+            remaining = None
+            try:
+                supabase.table("generations").insert({
+                    "user_id": current_user.id,
+                    "type": "image",
+                    "prompt": full_prompt,
+                    "output_url": image_url,
+                    "created_at": datetime.datetime.utcnow().isoformat(),
+                }).execute()
+            except Exception:
+                pass
+
+        return jsonify({"url": image_url, "prompt": full_prompt, "remaining": remaining})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 # ── Percfect Characters ───────────────────────────────────
