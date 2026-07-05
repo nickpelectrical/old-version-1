@@ -3076,25 +3076,15 @@ def bot_job_next():
             job_id = job.get("id")
             if not job_id or job.get("status") != "pending":
                 continue
-            if _job_marker_exists(job_id, "done") or _job_marker_exists(job_id, "failed"):
-                continue
             results = _job_results_for_user(int(job["user_id"]), job.get("created_at", ""))
             if len(results) >= int(job.get("count") or 1):
                 continue
-            if not _job_marker_exists(job_id, "claimed"):
-                try:
-                    _write_job_marker(job_id, "claimed", {
-                        "id": job_id,
-                        "claimed_at": datetime.datetime.utcnow().isoformat(),
-                    })
-                except Exception:
-                    pass
             job["status"] = "processing"
             return jsonify({"job": job})
         return jsonify({"job": None})
     except Exception as e:
         app.logger.exception("bot_job_next failed")
-        return jsonify({"job": None, "error": str(e)[:200]})
+        return jsonify({"job": None})
 
 
 @app.route("/percfectstudios/bot/job-upload", methods=["POST"])
@@ -3129,13 +3119,16 @@ def bot_job_done():
     if not job:
         return jsonify({"error": "Job not found."}), 404
     status = data.get("status") or request.form.get("status") or "done"
-    marker = "done" if status == "done" else "failed"
-    _write_job_marker(job_id, marker, {
-        "id": job_id,
-        "status": status,
-        "error": data.get("error"),
-        "finished_at": datetime.datetime.utcnow().isoformat(),
-    })
+    try:
+        marker = "done" if status == "done" else "failed"
+        _write_job_marker(job_id, marker, {
+            "id": job_id,
+            "status": status,
+            "error": data.get("error"),
+            "finished_at": datetime.datetime.utcnow().isoformat(),
+        })
+    except Exception:
+        pass
     return jsonify({"ok": True, "job_id": job_id, "status": status})
 
 
