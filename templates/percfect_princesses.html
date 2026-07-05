@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Percfect Princesses{% endblock %}
+{% block title %}Percfect Per{% endblock %}
 
 {% block head %}
 <style>
@@ -27,7 +27,7 @@
     {% if current_user.is_authenticated %}
     {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits · pick princess above → click Generate in Perchance
     {% else %}
-    <a href="/login?next=/percfectprincesses">Log in</a> to host previews on percfectai.com
+    <a href="/login?next=/percfectper">Log in</a> to host previews on percfectai.com
     {% endif %}
   </div>
   <div id="pp-err"></div>
@@ -38,7 +38,7 @@
 <script>
 (function () {
   var SITE = window.location.protocol + "//" + window.location.host;
-  var PAGE = "/percfectprincesses";
+  var PAGE = "/percfectper";
   var captured = new Set();
   var cards = [];
   var grid = document.getElementById("pp-grid");

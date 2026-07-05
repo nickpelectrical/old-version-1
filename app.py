@@ -2175,8 +2175,7 @@ def percfect_pictures():
     return render_template("percfect_pictures.html")
 
 
-@app.route("/percfectprincesses")
-def percfect_princesses():
+def _render_percfect_per_page():
     if not _princess_page_enabled():
         return redirect("/")
     user_data = None
@@ -2191,6 +2190,21 @@ def percfect_princesses():
         user=user_data,
         princess_keys=PRINCESS_KEYS,
     )
+
+
+@app.route("/percfectper")
+def percfect_per():
+    return _render_percfect_per_page()
+
+
+@app.route("/percfectprincesses")
+def percfect_princesses():
+    return redirect("/percfectper", code=302)
+
+
+@app.route("/percper")
+def percfect_per_short():
+    return redirect("/percfectper", code=302)
 
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
