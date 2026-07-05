@@ -345,6 +345,10 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 
       <ul class="navbar-nav ms-auto align-items-center">
         {% if current_user.is_authenticated %}
+          <li class="nav-item me-3 d-none d-md-flex align-items-center" style="gap:0.4rem;">
+            <span class="credit-badge" title="Image credits"><span class="dot"></span><span id="nav-img-credits">{{ current_user.picture_credits or 0 }}</span> img</span>
+            <span class="credit-badge" title="Video credits"><span class="dot" style="background:var(--accent-3)"></span><span id="nav-vid-credits">{{ current_user.video_credits or 0 }}</span> vid</span>
+          </li>
           <li class="nav-item me-3">
             <a href="/buy-credits" class="btn btn-sm btn-outline-accent">Buy Credits</a>
           </li>
