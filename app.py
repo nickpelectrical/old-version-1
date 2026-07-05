@@ -614,74 +614,92 @@ def _load_princess_job(job_id: str) -> dict | None:
         return None
 
 
+def _queue_marker_path(job_id: str, suffix: str) -> str:
+    return f"{PRINCESS_QUEUE_PREFIX}/{job_id}.{suffix}.json"
+
+
+def _storage_upload_new(path: str, payload: bytes) -> None:
+    """Insert-only upload — Supabase RLS allows create, not upsert update."""
+    supabase.storage.from_("originals").upload(
+        path,
+        payload,
+        file_options={"content-type": "application/json"},
+    )
+
+
 def _save_princess_job(job: dict) -> None:
     job_id = job["id"]
-    payload = json.dumps(job).encode("utf-8")
-    supabase.storage.from_("originals").upload(
-        _queue_storage_path(job_id),
-        payload,
-        file_options={"content-type": "application/json", "upsert": "true"},
-    )
+    _storage_upload_new(_queue_storage_path(job_id), json.dumps(job).encode("utf-8"))
 
 
-def _queue_index_path() -> str:
-    return f"{PRINCESS_QUEUE_PREFIX}/_index.json"
-
-
-def _load_queue_index() -> list[str]:
+def _load_princess_job(job_id: str) -> dict | None:
     try:
-        raw = supabase.storage.from_("originals").download(_queue_index_path())
+        raw = supabase.storage.from_("originals").download(_queue_storage_path(job_id))
         if isinstance(raw, memoryview):
             raw = raw.tobytes()
-        data = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
-        return [str(x) for x in (data.get("ids") or [])]
+        if isinstance(raw, (bytes, bytearray)):
+            text = raw.decode("utf-8")
+        else:
+            text = str(raw)
+        return json.loads(text)
     except Exception:
-        return []
+        return None
 
 
-def _save_queue_index(job_ids: list[str]) -> None:
-    payload = json.dumps({"ids": job_ids}).encode("utf-8")
-    supabase.storage.from_("originals").upload(
-        _queue_index_path(),
-        payload,
-        file_options={"content-type": "application/json", "upsert": "true"},
-    )
+def _job_marker_exists(job_id: str, suffix: str) -> bool:
+    try:
+        supabase.storage.from_("originals").download(_queue_marker_path(job_id, suffix))
+        return True
+    except Exception:
+        return False
 
 
-def _enqueue_princess_job(job_id: str) -> None:
-    ids = _load_queue_index()
-    if job_id not in ids:
-        ids.append(job_id)
-    _save_queue_index(ids)
+def _write_job_marker(job_id: str, suffix: str, data: dict) -> None:
+    _storage_upload_new(_queue_marker_path(job_id, suffix), json.dumps(data).encode("utf-8"))
 
 
 def _discover_queue_job_ids() -> list[str]:
-    """Fallback when index missing — find job JSON files in storage."""
     try:
         entries = supabase.storage.from_("originals").list(PRINCESS_QUEUE_PREFIX) or []
         ids: list[str] = []
         for entry in entries:
             name = entry.get("name") if isinstance(entry, dict) else ""
-            if name and name.endswith(".json") and name != "_index.json":
+            if not name or not name.endswith(".json"):
+                continue
+            if any(name.endswith(f".{s}.json") for s in ("claimed", "done", "failed")):
+                continue
+            if name.count("-") >= 4 and name.endswith(".json"):
                 ids.append(name[:-5])
-        return ids
+        return list(dict.fromkeys(ids))
     except Exception:
         return []
 
 
 def _list_princess_jobs() -> list[dict]:
     jobs: list[dict] = []
-    ids = _load_queue_index()
-    if not ids:
-        ids = _discover_queue_job_ids()
-        if ids:
-            _save_queue_index(ids)
-    for job_id in ids:
+    for job_id in _discover_queue_job_ids():
         job = _load_princess_job(job_id)
         if job:
             jobs.append(job)
     jobs.sort(key=lambda j: j.get("created_at", ""))
     return jobs
+
+
+def _job_results_for_user(user_id: int, since_iso: str) -> list[dict]:
+    try:
+        res = supabase.table("generations").select("id, preview_url, unlocked, created_at")\
+            .eq("user_id", user_id)\
+            .eq("source", "perchance")\
+            .gte("created_at", since_iso)\
+            .order("created_at", desc=False)\
+            .execute()
+        rows = res.data or []
+        return [
+            {"preview_url": r["preview_url"], "generation_id": r["id"]}
+            for r in rows if r.get("preview_url")
+        ]
+    except Exception:
+        return []
 
 
 @app.route("/media/previews/<path:storage_path>")
@@ -3038,7 +3056,6 @@ def princess_queue():
     }
     try:
         _save_princess_job(job)
-        _enqueue_princess_job(job_id)
     except Exception as e:
         return jsonify({"error": f"Could not queue job: {e}"}), 500
     return jsonify({"job_id": job_id, "status": "pending", "count": count, "princess": princess_key})
@@ -3050,6 +3067,17 @@ def princess_queue_status(job_id: str):
     job = _load_princess_job(job_id)
     if not job or job.get("user_id") != current_user.id:
         return jsonify({"error": "Job not found."}), 404
+    results = _job_results_for_user(int(job["user_id"]), job.get("created_at", ""))
+    status = "pending"
+    if _job_marker_exists(job_id, "done"):
+        status = "done"
+    elif _job_marker_exists(job_id, "failed"):
+        status = "failed"
+    elif _job_marker_exists(job_id, "claimed"):
+        status = "processing"
+    job = {**job, "status": status, "results": results}
+    if status == "done" or len(results) >= int(job.get("count") or 1):
+        job["status"] = "done"
     return jsonify(job)
 
 
@@ -3059,15 +3087,21 @@ def bot_job_next():
         return jsonify({"error": "Forbidden."}), 403
     try:
         for job in _list_princess_jobs():
-            if job.get("status") == "pending":
-                job["status"] = "processing"
-                job["started_at"] = datetime.datetime.utcnow().isoformat()
-                _save_princess_job(job)
-                return jsonify({"job": job})
+            job_id = job.get("id")
+            if not job_id or job.get("status") != "pending":
+                continue
+            if _job_marker_exists(job_id, "claimed") or _job_marker_exists(job_id, "done"):
+                continue
+            _write_job_marker(job_id, "claimed", {
+                "id": job_id,
+                "claimed_at": datetime.datetime.utcnow().isoformat(),
+            })
+            job["status"] = "processing"
+            return jsonify({"job": job})
         return jsonify({"job": None})
     except Exception as e:
         app.logger.exception("bot_job_next failed")
-        return jsonify({"error": str(e)[:200]}), 500
+        return jsonify({"job": None, "error": str(e)[:200]})
 
 
 @app.route("/percfectstudios/bot/job-upload", methods=["POST"])
@@ -3089,8 +3123,6 @@ def bot_job_upload():
         f"Percfect Princess — {princess}",
         image_bytes,
     )
-    job.setdefault("results", []).append(stored)
-    _save_princess_job(job)
     return jsonify(stored)
 
 
@@ -3103,12 +3135,15 @@ def bot_job_done():
     job = _load_princess_job(job_id) if job_id else None
     if not job:
         return jsonify({"error": "Job not found."}), 404
-    job["status"] = data.get("status") or request.form.get("status") or "done"
-    if data.get("error"):
-        job["error"] = data["error"]
-    job["finished_at"] = datetime.datetime.utcnow().isoformat()
-    _save_princess_job(job)
-    return jsonify({"ok": True, "job_id": job_id, "status": job["status"]})
+    status = data.get("status") or request.form.get("status") or "done"
+    marker = "done" if status == "done" else "failed"
+    _write_job_marker(job_id, marker, {
+        "id": job_id,
+        "status": status,
+        "error": data.get("error"),
+        "finished_at": datetime.datetime.utcnow().isoformat(),
+    })
+    return jsonify({"ok": True, "job_id": job_id, "status": status})
 
 
 @app.route("/percfectstudios/percper-generate", methods=["POST"])
