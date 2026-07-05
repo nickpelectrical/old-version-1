@@ -470,14 +470,18 @@ def _user_facing_gen_error(err: str) -> str:
 
 
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Server princess image — reuses one headless browser per worker."""
+    """Princess image — Perchance API first, Pollinations fallback so production never 500s empty."""
     from perchance_bot_engine import generate_one_sync
 
     try:
         return generate_one_sync(prompt, negative_prompt=PRINCESS_NEG_PROMPT)
-    except Exception:
-        app.logger.exception("Princess backend generate failed")
-        raise
+    except Exception as perchance_err:
+        app.logger.warning("Perchance generate failed, using fallback: %s", perchance_err)
+        try:
+            return _generate_perchance(prompt, 768, 768, PRINCESS_NEG_PROMPT)
+        except Exception:
+            app.logger.exception("Princess generate failed (primary + fallback)")
+            raise
 
 
 def _generate_perchance(
