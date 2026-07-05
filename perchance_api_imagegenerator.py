@@ -67,11 +67,72 @@ async def _is_cloudflare(page) -> bool:
     return any(token in title for token in blocked)
 
 
+async def _dismiss_content_warning(page) -> bool:
+    """Click through Perchance 18+ / content gates when present."""
+    for frame in page.frames:
+        try:
+            clicked = await frame.evaluate(
+                """() => {
+                    const words = [
+                        'enter', 'continue', 'yes', 'i understand', 'accept',
+                        'proceed', 'view content', 'i am 18', '18+', 'i agree',
+                        'confirm', 'ok', 'got it', 'allow'
+                    ];
+                    for (const el of document.querySelectorAll('button, a, [role=button], input[type=button]')) {
+                        const t = (el.textContent || el.value || '').trim().toLowerCase();
+                        if (!t) continue;
+                        if (words.some(w => t.includes(w))) {
+                            el.click();
+                            return true;
+                        }
+                    }
+                    return false;
+                }"""
+            )
+            if clicked:
+                await asyncio.sleep(2)
+                return True
+        except Exception:
+            continue
+    return False
+
+
+async def _prime_adult_consent(context) -> None:
+    """Accept Perchance age gates once per browser session (required for NSFW prompts)."""
+    urls = (
+        "https://perchance.org/percfectper",
+        "https://image-generation.perchance.org/api/verifyUser?thread=0",
+    )
+    for url in urls:
+        page = None
+        try:
+            page = await context.new_page()
+            await page.goto(url, wait_until="domcontentloaded", timeout=90000)
+            for _ in range(12):
+                if await _is_cloudflare(page):
+                    await asyncio.sleep(2)
+                    continue
+                await _dismiss_content_warning(page)
+                content = await page.content()
+                if _extract_user_key(content) or "generateBtn" in content:
+                    break
+                await asyncio.sleep(1)
+        except Exception:
+            pass
+        finally:
+            if page:
+                try:
+                    await page.close()
+                except Exception:
+                    pass
+
+
 async def _wait_for_user_key(page) -> str:
     """Poll verifyUser until userKey appears (Cloudflare may need a moment)."""
     elapsed = 0
     last_title = ""
     while elapsed < CF_WAIT_SEC:
+        await _dismiss_content_warning(page)
         content = await page.content()
         key = _extract_user_key(content)
         if key:
@@ -200,6 +261,7 @@ class ImageGenerator(Generator):
     """AI image generator — Perchance image-generation.perchance.org API."""
 
     BASE_URL = "https://image-generation.perchance.org/api"
+    _adult_primed = False
 
     async def image(
         self,
@@ -220,6 +282,9 @@ class ImageGenerator(Generator):
             raise ValueError(f"Invalid shape: {shape}")
 
         await self._start()
+        if not ImageGenerator._adult_primed and self._context:
+            await _prime_adult_consent(self._context)
+            ImageGenerator._adult_primed = True
 
         async with await self._context.new_page() as page:
             await page.goto(
