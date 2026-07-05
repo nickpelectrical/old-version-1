@@ -2817,10 +2817,16 @@ def princess_batch():
 
 # ── Perchance / Pollinations free generator ───────────────
 
+@app.route("/percfectstudios/percper-generate", methods=["POST"])
+@login_required
+def percper_generate():
+    return perchance_generate()
+
+
 @app.route("/percfectstudios/perchance-generate", methods=["POST"])
 @login_required
 def perchance_generate():
-    """Princess via Perchance API — blurred previews hosted on site; unlock costs credits."""
+    """Princess image batch — blurred previews hosted on site; unlock costs credits."""
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
