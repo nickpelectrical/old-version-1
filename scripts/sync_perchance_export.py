@@ -8,7 +8,7 @@ import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPORT = Path("/Users/nickperc/princessdownloads/iwat'.txt")
+EXPORT = Path("/Users/nickperc/princessdownloads/percfectprincesses-revision-wed-jul-01-2026-16-19-45.txt")
 ENGINE_HTML = ROOT / "static/perchance/o3m0yoyo03.html"
 PY_OUT = ROOT / "perchance_princess.py"
 
