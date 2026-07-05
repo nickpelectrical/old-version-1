@@ -2199,12 +2199,12 @@ def percfect_per():
 
 @app.route("/percfectprincesses")
 def percfect_princesses():
-    return redirect("/percfectper", code=302)
+    return _render_percfect_per_page()
 
 
 @app.route("/percper")
 def percfect_per_short():
-    return redirect("/percfectper", code=302)
+    return _render_percfect_per_page()
 
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
