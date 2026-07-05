@@ -621,10 +621,19 @@ def _serve_princess_generator():
     engine_path = os.path.join(app.root_path, "static", "perchance", "o3m0yoyo03.html")
     html = Path(engine_path).read_text(encoding="utf-8")
     base = request.host_url.rstrip("/")
-    hook = f'<script src="{base}/static/perchance/capture_hooks.js"></script>'
-    if hook not in html:
-        html = html.replace("</body>", hook + "</body>", 1)
-    return Response(html, mimetype="text/html")
+    hook_src = f'<script src="{base}/static/perchance/capture_hooks.js?v=2"></script>'
+    if hook_src not in html:
+        marker = '<script src="' + base + '/static/perchance/capture_hooks.js'
+        idx = html.find(marker)
+        if idx >= 0:
+            end = html.find("</script>", idx)
+            if end >= 0:
+                html = html[:idx] + hook_src + html[end + len("</script>") :]
+            else:
+                html = html.replace("</body>", hook_src + "</body>", 1)
+        else:
+            html = html.replace("</body>", hook_src + "</body>", 1)
+    return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.route("/studios/princess-engine")
