@@ -31,7 +31,7 @@ def ensure_dependencies() -> None:
     except ImportError:
         print("Installing perchance + playwright...")
         subprocess.check_call([py, "-m", "pip", "install", "perchance", "playwright", "-q"])
-    subprocess.check_call([py, "-m", "playwright", "install", "chromium"], check=False)
+    subprocess.run([py, "-m", "playwright", "install", "chromium"], check=False)
 
 
 def _patch_perchance_module(src: Path, dest_name: str, marker: str, label: str) -> None:
