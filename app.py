@@ -2192,18 +2192,14 @@ def _render_percfect_per_page():
     )
 
 
-@app.route("/percfectper")
-def percfect_per():
-    return _render_percfect_per_page()
-
-
-@app.route("/percfectprincesses")
-def percfect_princesses():
-    return _render_percfect_per_page()
-
-
 @app.route("/percper")
-def percfect_per_short():
+def percper():
+    return _render_percfect_per_page()
+
+
+@app.route("/percfectper")
+@app.route("/percfectprincesses")
+def percper_aliases():
     return _render_percfect_per_page()
 
 

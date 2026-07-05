@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove /percfectper live: login, engine, capture pipeline."""
+"""Prove /percper live: login, engine, capture pipeline."""
 from __future__ import annotations
 
 import json
@@ -39,7 +39,7 @@ def main() -> int:
         print(f"FAIL {name}" + (f" — {detail}" if detail else ""))
 
     # 1) Page HTML
-    r = s.get(f"{BASE}/percfectper", timeout=60)
+    r = s.get(f"{BASE}/percper", timeout=60)
     if r.status_code != 200:
         fail("page_load", str(r.status_code))
     elif "princess-engine" not in r.text:
@@ -89,7 +89,7 @@ def main() -> int:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             page = browser.new_page()
-            page.goto(f"{BASE}/percfectper", wait_until="domcontentloaded", timeout=60000)
+            page.goto(f"{BASE}/percper", wait_until="domcontentloaded", timeout=60000)
             has_iframe = page.locator('iframe[src*="princess-engine"]').count() > 0
             if not has_iframe:
                 fail("playwright_iframe", "not found")
