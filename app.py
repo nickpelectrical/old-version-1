@@ -3076,12 +3076,19 @@ def bot_job_next():
             job_id = job.get("id")
             if not job_id or job.get("status") != "pending":
                 continue
-            if _job_marker_exists(job_id, "claimed") or _job_marker_exists(job_id, "done"):
+            if _job_marker_exists(job_id, "done") or _job_marker_exists(job_id, "failed"):
                 continue
-            _write_job_marker(job_id, "claimed", {
-                "id": job_id,
-                "claimed_at": datetime.datetime.utcnow().isoformat(),
-            })
+            results = _job_results_for_user(int(job["user_id"]), job.get("created_at", ""))
+            if len(results) >= int(job.get("count") or 1):
+                continue
+            if not _job_marker_exists(job_id, "claimed"):
+                try:
+                    _write_job_marker(job_id, "claimed", {
+                        "id": job_id,
+                        "claimed_at": datetime.datetime.utcnow().isoformat(),
+                    })
+                except Exception:
+                    pass
             job["status"] = "processing"
             return jsonify({"job": job})
         return jsonify({"job": None})
