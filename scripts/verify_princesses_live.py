@@ -53,8 +53,8 @@ def main() -> int:
     r = s.get(f"{BASE}/studios/princess-engine", timeout=90)
     if r.status_code != 200:
         fail("engine_load", str(r.status_code))
-    elif "capture_hooks" not in r.text:
-        fail("engine_hooks", "capture_hooks.js not injected")
+    elif "wrapGenerateImage" not in r.text:
+        fail("engine_hooks", "capture hooks not inlined in engine")
     else:
         ok("engine_load", f"{len(r.text)//1024}KB with hooks")
 

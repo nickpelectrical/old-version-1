@@ -619,20 +619,20 @@ def media_download(gen_id):
 def _serve_princess_generator():
     """Perchance engine HTML — generates in iframe; capture hooks postMessage to parent."""
     engine_path = os.path.join(app.root_path, "static", "perchance", "o3m0yoyo03.html")
+    hooks_path = os.path.join(app.root_path, "static", "perchance", "capture_hooks.js")
     html = Path(engine_path).read_text(encoding="utf-8")
-    base = request.host_url.rstrip("/")
-    hook_src = f'<script src="{base}/static/perchance/capture_hooks.js?v=2"></script>'
-    if hook_src not in html:
-        marker = '<script src="' + base + '/static/perchance/capture_hooks.js'
+    hooks_js = Path(hooks_path).read_text(encoding="utf-8")
+    hook_inline = "<script>\n" + hooks_js + "\n</script>"
+    marker = "capture_hooks.js"
+    while marker in html:
         idx = html.find(marker)
-        if idx >= 0:
-            end = html.find("</script>", idx)
-            if end >= 0:
-                html = html[:idx] + hook_src + html[end + len("</script>") :]
-            else:
-                html = html.replace("</body>", hook_src + "</body>", 1)
-        else:
-            html = html.replace("</body>", hook_src + "</body>", 1)
+        start = html.rfind("<script", 0, idx)
+        end = html.find("</script>", idx)
+        if start < 0 or end < 0:
+            break
+        html = html[:start] + html[end + len("</script>") :]
+    if "wrapGenerateImage" not in html:
+        html = html.replace("</body>", hook_inline + "</body>", 1)
     return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store"})
 
 
