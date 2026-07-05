@@ -23,15 +23,16 @@ def _python_exe() -> str:
 
 
 def ensure_dependencies() -> None:
-    """Install perchance + playwright + Chromium browser if missing."""
-    py = _python_exe()
+    """Ensure perchance + playwright are importable (Chromium installed at build time)."""
     try:
         import perchance  # noqa: F401
         import playwright  # noqa: F401
+        return
     except ImportError:
-        print("Installing perchance + playwright...")
-        subprocess.check_call([py, "-m", "pip", "install", "perchance", "playwright", "-q"])
-    subprocess.run([py, "-m", "playwright", "install", "chromium"], check=False)
+        pass
+    py = _python_exe()
+    print("Installing perchance + playwright...")
+    subprocess.check_call([py, "-m", "pip", "install", "perchance", "playwright", "-q"])
 
 
 def _patch_perchance_module(src: Path, dest_name: str, marker: str, label: str) -> None:
