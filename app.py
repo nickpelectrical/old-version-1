@@ -2271,8 +2271,9 @@ def _render_princess_generator_page():
         ).single().execute()
         user_data = res.data
     return render_template(
-        "percfect_princess.html",
+        "percfect_pictures2.html",
         user=user_data,
+        princess_keys=PRINCESS_KEYS,
         page_path=request.path,
     )
 
@@ -2284,7 +2285,6 @@ def _render_princess_generator_page():
 @app.route("/percper")
 @app.route("/percfectper")
 def princess_generator_page():
-    """Perchance generator on page — capture blurred previews, unlock with credits."""
     return _render_princess_generator_page()
 
 
