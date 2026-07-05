@@ -603,7 +603,13 @@ def _queue_storage_path(job_id: str) -> str:
 def _load_princess_job(job_id: str) -> dict | None:
     try:
         raw = supabase.storage.from_("originals").download(_queue_storage_path(job_id))
-        return json.loads(raw.decode("utf-8"))
+        if isinstance(raw, memoryview):
+            raw = raw.tobytes()
+        if isinstance(raw, (bytes, bytearray)):
+            text = raw.decode("utf-8")
+        else:
+            text = str(raw)
+        return json.loads(text)
     except Exception:
         return None
 
@@ -618,20 +624,43 @@ def _save_princess_job(job: dict) -> None:
     )
 
 
+def _queue_index_path() -> str:
+    return f"{PRINCESS_QUEUE_PREFIX}/_index.json"
+
+
+def _load_queue_index() -> list[str]:
+    try:
+        raw = supabase.storage.from_("originals").download(_queue_index_path())
+        if isinstance(raw, memoryview):
+            raw = raw.tobytes()
+        data = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
+        return [str(x) for x in (data.get("ids") or [])]
+    except Exception:
+        return []
+
+
+def _save_queue_index(job_ids: list[str]) -> None:
+    payload = json.dumps({"ids": job_ids}).encode("utf-8")
+    supabase.storage.from_("originals").upload(
+        _queue_index_path(),
+        payload,
+        file_options={"content-type": "application/json", "upsert": "true"},
+    )
+
+
+def _enqueue_princess_job(job_id: str) -> None:
+    ids = _load_queue_index()
+    if job_id not in ids:
+        ids.append(job_id)
+    _save_queue_index(ids)
+
+
 def _list_princess_jobs() -> list[dict]:
     jobs: list[dict] = []
-    try:
-        entries = supabase.storage.from_("originals").list(PRINCESS_QUEUE_PREFIX) or []
-        for entry in entries:
-            name = entry.get("name") if isinstance(entry, dict) else getattr(entry, "name", "")
-            if not name or not name.endswith(".json"):
-                continue
-            job_id = name[:-5]
-            job = _load_princess_job(job_id)
-            if job:
-                jobs.append(job)
-    except Exception:
-        pass
+    for job_id in _load_queue_index():
+        job = _load_princess_job(job_id)
+        if job:
+            jobs.append(job)
     jobs.sort(key=lambda j: j.get("created_at", ""))
     return jobs
 
@@ -2990,6 +3019,7 @@ def princess_queue():
     }
     try:
         _save_princess_job(job)
+        _enqueue_princess_job(job_id)
     except Exception as e:
         return jsonify({"error": f"Could not queue job: {e}"}), 500
     return jsonify({"job_id": job_id, "status": "pending", "count": count, "princess": princess_key})
@@ -3008,13 +3038,17 @@ def princess_queue_status(job_id: str):
 def bot_job_next():
     if not _bot_secret_ok():
         return jsonify({"error": "Forbidden."}), 403
-    for job in _list_princess_jobs():
-        if job.get("status") == "pending":
-            job["status"] = "processing"
-            job["started_at"] = datetime.datetime.utcnow().isoformat()
-            _save_princess_job(job)
-            return jsonify({"job": job})
-    return jsonify({"job": None})
+    try:
+        for job in _list_princess_jobs():
+            if job.get("status") == "pending":
+                job["status"] = "processing"
+                job["started_at"] = datetime.datetime.utcnow().isoformat()
+                _save_princess_job(job)
+                return jsonify({"job": job})
+        return jsonify({"job": None})
+    except Exception as e:
+        app.logger.exception("bot_job_next failed")
+        return jsonify({"error": str(e)[:200]}), 500
 
 
 @app.route("/percfectstudios/bot/job-upload", methods=["POST"])
