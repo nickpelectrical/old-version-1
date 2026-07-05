@@ -1,14 +1,14 @@
-"""Prompt builder for perchance.org/o3m0yoyo03 (PERCfect Princess Generator).
+"""Prompt builder for perchance.org/percfectper (PERCfect Princess Generator).
 
-Synced from export: iwat'.txt — do not hand-edit lists; re-run scripts/sync_perchance_export.py
+Synced from export: percfectper-revision-9.txt — do not hand-edit lists; re-run scripts/sync_perchance_export.py
 """
 from __future__ import annotations
 
 import random
 from typing import Optional
 
-PERCHANCE_URL = "https://perchance.org/o3m0yoyo03"
-PERCHANCE_SLUG = "o3m0yoyo03"
+PERCHANCE_URL = "https://perchance.org/percfectper"
+PERCHANCE_SLUG = "percfectper"
 DEFAULT_COUNT = 10
 DEFAULT_SIZE = 768
 

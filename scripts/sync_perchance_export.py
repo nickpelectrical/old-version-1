@@ -8,9 +8,10 @@ import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPORT = Path("/Users/nickperc/princessdownloads/percfectprincesses-revision-wed-jul-01-2026-16-19-45.txt")
+EXPORT = Path("/Users/nickperc/princessdownloads/percfectper-revision-9.txt")
 ENGINE_HTML = ROOT / "static/perchance/o3m0yoyo03.html"
 PY_OUT = ROOT / "perchance_princess.py"
+PERCHANCE_SLUG = "percfectper"
 
 
 def extract_model_text(export_path: Path) -> str:
@@ -25,6 +26,14 @@ def extract_model_text(export_path: Path) -> str:
     while out and not out[-1].strip():
         out.pop()
     return "\n".join(out).strip() + "\n"
+
+
+def extract_output_template(export_path: Path) -> str:
+    text = export_path.read_text(encoding="utf-8")
+    idx = text.find("<!--")
+    if idx < 0:
+        raise RuntimeError("output template (HTML) not found in export")
+    return text[idx:].strip()
 
 
 def parse_generate_all_js(export_text: str) -> dict | None:
@@ -146,17 +155,17 @@ def render_perchance_princess(data: dict) -> str:
     prompt_py = prompt_py.replace("[partner]", "{partner}")
     prompt_py = prompt_py.replace("3D disey", "3D Disney")
 
-    return f'''"""Prompt builder for perchance.org/o3m0yoyo03 (PERCfect Princess Generator).
+    return f'''"""Prompt builder for perchance.org/{PERCHANCE_SLUG} (PERCfect Princess Generator).
 
-Synced from export: iwat'.txt — do not hand-edit lists; re-run scripts/sync_perchance_export.py
+Synced from export: {EXPORT.name} — do not hand-edit lists; re-run scripts/sync_perchance_export.py
 """
 from __future__ import annotations
 
 import random
 from typing import Optional
 
-PERCHANCE_URL = "https://perchance.org/o3m0yoyo03"
-PERCHANCE_SLUG = "o3m0yoyo03"
+PERCHANCE_URL = "https://perchance.org/{PERCHANCE_SLUG}"
+PERCHANCE_SLUG = "{PERCHANCE_SLUG}"
 DEFAULT_COUNT = {data["num_images"]}
 DEFAULT_SIZE = {data["resolution"]}
 
@@ -265,14 +274,15 @@ def encode_uri(s: str) -> str:
     return "".join(out)
 
 
-def patch_engine_html(model_text: str, page_title: str, num_images: int) -> None:
+def patch_engine_html(model_text: str, output_template: str, page_title: str, num_images: int) -> None:
     html = ENGINE_HTML.read_text(encoding="utf-8")
     m = re.search(r'id="preloaded-generator-data"[^>]*>([^<]+)<', html)
     if not m:
         raise RuntimeError("preloaded-generator-data not found in engine HTML")
     payload = json.loads(urllib.parse.unquote(m.group(1)))
+    payload["name"] = PERCHANCE_SLUG
     payload["modelText"] = model_text
-    ot = payload.get("outputTemplate", "")
+    ot = output_template
     ot = re.sub(r"Generates \d+ AI images", f"Generates {num_images} AI images", ot)
     ot = ot.replace("PERFECT PRINCESS GENERATOR", "PERCfect PRINCESS GENERATOR")
     ot = ot.replace("PERFECT PRINCESS", "PERCfect PRINCESS")
@@ -280,6 +290,15 @@ def patch_engine_html(model_text: str, page_title: str, num_images: int) -> None
     encoded = encode_uri(json.dumps(payload, ensure_ascii=False))
     new_html = html[: m.start(1)] + encoded + html[m.end(1) :]
     new_html = new_html.replace("<title>Percfect Princess Studio</title>", f"<title>{page_title}</title>")
+    for old_slug in ("percfectprincesses", "o3m0yoyo03"):
+        new_html = new_html.replace(f"perchance.org/{old_slug}", f"perchance.org/{PERCHANCE_SLUG}")
+        new_html = new_html.replace(f"perchance.com/{old_slug}", f"perchance.org/{PERCHANCE_SLUG}")
+    new_html = re.sub(
+        r'window\.generatorName="[^"]*"',
+        f'window.generatorName="{PERCHANCE_SLUG}"',
+        new_html,
+        count=1,
+    )
     ENGINE_HTML.write_text(new_html, encoding="utf-8")
 
 
@@ -295,8 +314,9 @@ def main() -> None:
         for key in ("locations", "outfits", "positions", "partners"):
             if js.get(key):
                 data[key] = js[key]
+    output_template = extract_output_template(EXPORT)
     PY_OUT.write_text(render_perchance_princess(data), encoding="utf-8")
-    patch_engine_html(model_text, data["page_title"], data["num_images"])
+    patch_engine_html(model_text, output_template, data["page_title"], data["num_images"])
     print(f"Synced {len(data['princesses'])} princesses, numImages={data['num_images']}")
     print(f"Wrote {PY_OUT.name} and patched {ENGINE_HTML.name}")
 
