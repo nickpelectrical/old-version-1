@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Percper{% endblock %}
+
+{% block head %}
+<style>
+  .pp { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
+  .pp h1 { font-size: 1.5rem; margin: 0 0 .35rem; }
+  .pp .lead { color: var(--text-muted); margin: 0 0 1.25rem; font-size: .92rem; }
+  .pp-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: 1rem; }
+  .pp-bar select {
+    flex: 1 1 220px; padding: .75rem 1rem; border-radius: 10px;
+    border: 1px solid var(--border-2); background: var(--bg-2); color: inherit; font-size: 1rem;
+  }
+  .pp-bar button {
+    flex: 0 0 auto; padding: .75rem 1.5rem; border: 0; border-radius: 10px;
+    background: #7c3aed; color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer;
+  }
+  .pp-bar button:disabled { opacity: .45; cursor: wait; }
+  #pp-credits { font-size: .85rem; color: #6ee7b7; width: 100%; }
+  #pp-credits a { color: #a78bfa; }
+  #pp-err {
+    display: none; margin-bottom: 1rem; padding: .7rem .9rem;
+    background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 10px; color: #fecaca; font-size: .88rem;
+  }
+  #pp-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: .8rem;
+  }
+  .pp-card { background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; }
+  .pp-card img { width: 100%; height: 168px; object-fit: cover; display: block; filter: blur(12px); opacity: .35; }
+  .pp-card img.open { filter: none; opacity: 1; }
+  .pp-card .sk { height: 168px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: .8rem; }
+  .pp-card button { width: 100%; padding: .55rem; border: 0; background: #fff; color: #111; font-weight: 700; font-size: .78rem; cursor: pointer; }
+  .pp-card button.dl { background: #10b981; color: #fff; }
+</style>
+{% endblock %}
+
+{% block footer %}
+<footer class="footer mt-auto py-4"><div class="container text-center">
+  <span class="text-muted">© 2026 PercfectAI · Percper · Perchance prompts</span>
+</div></footer>
+{% endblock %}
+
+{% block content %}
+<div class="pp">
+  <h1>👑 Percper</h1>
+  <p class="lead">Pick a princess → Generate 10 → blurred previews below → 1 credit each to unlock.</p>
+
+  <div id="pp-credits">
+    {% if current_user.is_authenticated %}
+    <span id="pp-credit-num">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }}</span> credits
+    {% else %}
+    <a href="/login?next=/percper">Log in</a> required to generate
+    {% endif %}
+  </div>
+
+  <div id="pp-err"></div>
+
+  <div class="pp-bar">
+    <select id="pp-princess">
+      {% for name in princess_keys %}
+      <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <button type="button" id="pp-go">Generate 10</button>
+  </div>
+
+  <div id="pp-grid"></div>
+</div>
+
+<script>
+(function () {
+  var COUNT = 10;
+  var grid = document.getElementById("pp-grid");
+  var btn = document.getElementById("pp-go");
+  var err = document.getElementById("pp-err");
+  var creditsEl = document.getElementById("pp-credit-num");
+  var loggedIn = {{ "true" if current_user.is_authenticated else "false" }};
+  var busy = false;
+  var cards = [];
+
+  function showErr(msg) { err.innerHTML = msg; err.style.display = "block"; }
+  function hideErr() { err.style.display = "none"; }
+
+  function refreshCredits() {
+    return fetch("/percfectstudios/session-info", { credentials: "include" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        loggedIn = !!d.logged_in;
+        if (creditsEl && d.logged_in) creditsEl.textContent = d.picture_credits || 0;
+        return d;
+      })
+      .catch(function () { return {}; });
+  }
+
+  function skeletons(n) {
+    grid.innerHTML = "";
+    cards = [];
+    for (var i = 0; i < n; i++) {
+      var el = document.createElement("div");
+      el.className = "pp-card";
+      el.innerHTML = '<div class="sk">Generating…</div>';
+      grid.appendChild(el);
+    }
+  }
+
+  function addCard(previewUrl, genId) {
+    var card = document.createElement("div");
+    card.className = "pp-card";
+    card.innerHTML = '<img src="' + previewUrl + '" alt=""><button type="button">Unlock · 1 credit</button>';
+    var img = card.querySelector("img");
+    var b = card.querySelector("button");
+    var rec = { id: genId, open: false, img: img, btn: b, url: null };
+    cards.push(rec);
+    b.onclick = function () { unlock(rec); };
+    grid.appendChild(card);
+  }
+
+  function unlock(rec) {
+    if (!loggedIn) { location.href = "/login?next=/percper"; return; }
+    if (rec.open && rec.url) { window.open(rec.url, "_blank"); return; }
+    rec.btn.disabled = true;
+    rec.btn.textContent = "…";
+    hideErr();
+    var fd = new FormData();
+    fd.append("generation_id", rec.id);
+    fetch("/percfectstudios/preview-unlock", { method: "POST", body: fd, credentials: "include" })
+      .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
+      .then(function (x) {
+        if (!x.r.ok || x.d.error) throw new Error(x.d.error || "Unlock failed");
+        rec.open = true;
+        rec.url = x.d.url;
+        rec.img.src = x.d.url;
+        rec.img.classList.add("open");
+        rec.btn.textContent = "Download";
+        rec.btn.classList.add("dl");
+        rec.btn.disabled = false;
+        refreshCredits();
+      })
+      .catch(function (e) {
+        var m = e.message || "Unlock failed";
+        if (/credit/i.test(m)) m += ' · <a href="/buy-credits">Buy credits</a>';
+        showErr(m);
+        rec.btn.disabled = false;
+        rec.btn.textContent = "Unlock · 1 credit";
+      });
+  }
+
+  function generate() {
+    if (!loggedIn) {
+      showErr('<a href="/login?next=/percper">Log in</a> first.');
+      return;
+    }
+    if (busy) return;
+    busy = true;
+    hideErr();
+    btn.disabled = true;
+    btn.textContent = "Generating…";
+    skeletons(COUNT);
+
+    var fd = new FormData();
+    fd.append("princess", document.getElementById("pp-princess").value);
+    fd.append("count", String(COUNT));
+
+    fetch("/percfectstudios/perchance-generate", {
+      method: "POST",
+      body: fd,
+      credentials: "include",
+      headers: { Accept: "application/json" }
+    })
+      .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
+      .then(function (x) {
+        if (!x.r.ok || x.d.error) {
+          if (x.r.status === 403 && x.d.needs_adult) {
+            throw new Error('18+ required — <a href="/settings">add birthday in Settings</a>');
+          }
+          throw new Error(x.d.error || "Generation failed");
+        }
+        grid.innerHTML = "";
+        cards = [];
+        (x.d.results || []).forEach(function (item) {
+          if (item.preview_url && item.generation_id) addCard(item.preview_url, item.generation_id);
+        });
+        if (!cards.length) throw new Error("No images returned");
+        if (x.d.partial_errors && x.d.partial_errors.length) {
+          showErr("Got " + cards.length + "/" + COUNT + ". Try again for the rest.");
+        }
+      })
+      .catch(function (e) {
+        grid.innerHTML = "";
+        showErr(e.message || "Failed");
+      })
+      .finally(function () {
+        busy = false;
+        btn.disabled = false;
+        btn.textContent = "Generate 10";
+      });
+  }
+
+  btn.addEventListener("click", generate);
+
+  if (loggedIn) {
+    fetch("/percfectstudios/my-previews", { credentials: "include" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        (d.previews || []).forEach(function (p) {
+          if (p.preview_url && p.id) addCard(p.preview_url, p.id);
+        });
+      })
+      .catch(function () {});
+  }
+})();
+</script>
+{% endblock %}

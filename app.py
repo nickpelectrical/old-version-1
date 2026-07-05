@@ -2186,7 +2186,7 @@ def _render_percfect_per_page():
         ).single().execute()
         user_data = res.data
     return render_template(
-        "percfect_princesses.html",
+        "percfect_per.html",
         user=user_data,
         princess_keys=PRINCESS_KEYS,
     )
