@@ -632,20 +632,6 @@ def _save_princess_job(job: dict) -> None:
     _storage_upload_new(_queue_storage_path(job_id), json.dumps(job).encode("utf-8"))
 
 
-def _load_princess_job(job_id: str) -> dict | None:
-    try:
-        raw = supabase.storage.from_("originals").download(_queue_storage_path(job_id))
-        if isinstance(raw, memoryview):
-            raw = raw.tobytes()
-        if isinstance(raw, (bytes, bytearray)):
-            text = raw.decode("utf-8")
-        else:
-            text = str(raw)
-        return json.loads(text)
-    except Exception:
-        return None
-
-
 def _job_marker_exists(job_id: str, suffix: str) -> bool:
     try:
         supabase.storage.from_("originals").download(_queue_marker_path(job_id, suffix))
