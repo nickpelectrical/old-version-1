@@ -271,6 +271,29 @@ def sanitize_generator_text(text: str) -> str:
 def fix_output_template_bugs(ot: str, num_images: int) -> str:
     ot = re.sub(r"for \(let i = 0; i < \d+; i\+\+\)", f"for (let i = 0; i < {num_images}; i++)", ot, count=1)
     ot = re.sub(r"\[\.\.\.Array\(\d+\)\]", f"[...Array({num_images})]", ot, count=1)
+    return inject_capture_postmessage(ot)
+
+
+def inject_capture_postmessage(ot: str) -> str:
+    """Notify parent page when each image URL returns (nested iframes hide DOM scans)."""
+    hook = (
+        'try { window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*"); } catch (e) {}'
+    )
+    if hook in ot:
+        return ot
+    ot = ot.replace(
+        '.then(url => {\n        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n      })',
+        '.then(url => {\n        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n        '
+        + hook
+        + "\n      })",
+    )
+    if hook not in ot:
+        ot = re.sub(
+            r"(slots\[i\]\.innerHTML = `<img src=\"\$\{url\}\"[^`]+`;\s*)",
+            r"\1" + hook + "\n        ",
+            ot,
+            count=1,
+        )
     return ot
 
 
