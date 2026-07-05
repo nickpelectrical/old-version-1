@@ -2260,7 +2260,7 @@ def percfect_pictures():
     return render_template("percfect_pictures.html")
 
 
-def _render_percfect_per_page():
+def _render_percfect_princesses_page():
     if not _princess_page_enabled():
         return redirect("/")
     user_data = None
@@ -2271,20 +2271,23 @@ def _render_percfect_per_page():
         ).single().execute()
         user_data = res.data
     return render_template(
-        "percfect_per.html",
+        "percfect_princesses.html",
         user=user_data,
         princess_keys=PRINCESS_KEYS,
-        perchance_url=PRINCESS_PERCHANCE_URL,
-        page_path="/percper",
+        page_path=request.path,
     )
+
+
+@app.route("/percfectprincesses")
+def percfect_princesses_page():
+    return _render_percfect_princesses_page()
 
 
 @app.route("/percper")
 @app.route("/percfectper")
-@app.route("/percfectprincesses")
-def percfectper_page():
-    """/percper is a short typing alias — same page, your generator title unchanged."""
-    return _render_percfect_per_page()
+def percfectper_aliases():
+    """Short typing URLs — same iframe + paywall page as /percfectprincesses."""
+    return _render_percfect_princesses_page()
 
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).

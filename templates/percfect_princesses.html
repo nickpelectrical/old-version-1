@@ -35,7 +35,7 @@
     {% if current_user.is_authenticated %}
     {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits · pick princess above → click Generate
     {% else %}
-    <a href="/login?next=/percper">Log in</a> to host previews on percfectai.com
+    <a href="/login?next={{ page_path }}">Log in</a> to host previews on percfectai.com
     {% endif %}
   </div>
   <div id="pp-err"></div>
@@ -46,7 +46,7 @@
 <script>
 (function () {
   var SITE = window.location.protocol + "//" + window.location.host;
-  var PAGE = "/percper";
+  var PAGE = {{ page_path|tojson }};
   var captured = new Set();
   var cards = [];
   var grid = document.getElementById("pp-grid");
