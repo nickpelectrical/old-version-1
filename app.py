@@ -6,8 +6,11 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from supabase import create_client, Client
 from functools import wraps
 import os
+import re
+import json
 from pathlib import Path
 import base64
+import urllib.parse
 import uuid
 import datetime
 import requests
@@ -616,11 +619,76 @@ def media_download(gen_id):
         return jsonify({"error": "File not found."}), 404
 
 
+_ENCODE_URI_SAFE = (
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    "-_.!~*'();,/?:@&=+$#"
+)
+
+
+def _encode_uri(s: str) -> str:
+    out: list[str] = []
+    for byte in s.encode("utf-8"):
+        ch = chr(byte)
+        if ch in _ENCODE_URI_SAFE:
+            out.append(ch)
+        else:
+            out.append(f"%{byte:02X}")
+    return "".join(out)
+
+
+def _patch_engine_generate(html: str) -> str:
+    """Fix live-hosted Perchance engine: base target, result URLs, capture postMessage."""
+    html = html.replace('target="_parent"', 'target="_self"', 1)
+    m = re.search(r'id="preloaded-generator-data"[^>]*>([^<]+)<', html)
+    if not m:
+        return html
+    payload = json.loads(urllib.parse.unquote(m.group(1)))
+    ot = payload.get("outputTemplate", "")
+    old_then = (
+        '.then(url => {\n'
+        '        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n'
+        '        try { window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*"); } catch (e) {}\n'
+        '      }).catch(_ => {\n'
+        '        slots[i].innerHTML = `<span class="loading" style="color:red;">Error</span>`;\n'
+        '      });'
+    )
+    new_then = (
+        '.then(result => {\n'
+        '        let url = (typeof result === "string") ? result : (result && (result.dataUrl || result.evaluateItem || String(result))) || "";\n'
+        '        if (!url) throw new Error("No image returned");\n'
+        '        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n'
+        '        try {\n'
+        '          if (url.startsWith("data:")) window.parent.postMessage({ type: "percfect-studio-blob", data: url }, "*");\n'
+        '          else window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*");\n'
+        '        } catch (e) {}\n'
+        '      }).catch(err => {\n'
+        '        slots[i].innerHTML = `<span class="loading" style="color:red;">${(err && err.message) ? err.message : "Error"}</span>`;\n'
+        '      });'
+    )
+    if old_then in ot:
+        ot = ot.replace(old_then, new_then)
+    if 'typeof generateImage !== "function"' not in ot:
+        ot = ot.replace(
+            "async function generateAll() {\n    generateBtn.disabled = true;",
+            'async function generateAll() {\n'
+            '    if (typeof generateImage !== "function") {\n'
+            '      alert("Studio still loading — wait a few seconds and click Generate again.");\n'
+            '      return;\n'
+            '    }\n'
+            '    generateBtn.disabled = true;',
+            1,
+        )
+    payload["outputTemplate"] = ot
+    encoded = _encode_uri(json.dumps(payload, ensure_ascii=False))
+    return html[: m.start(1)] + encoded + html[m.end(1) :]
+
+
 def _serve_princess_generator():
     """Perchance engine HTML — generates in iframe; capture hooks postMessage to parent."""
     engine_path = os.path.join(app.root_path, "static", "perchance", "o3m0yoyo03.html")
     hooks_path = os.path.join(app.root_path, "static", "perchance", "capture_hooks.js")
     html = Path(engine_path).read_text(encoding="utf-8")
+    html = _patch_engine_generate(html)
     hooks_js = Path(hooks_path).read_text(encoding="utf-8")
     hook_inline = "<script>\n" + hooks_js + "\n</script>"
     marker = "capture_hooks.js"

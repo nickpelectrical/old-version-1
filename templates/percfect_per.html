@@ -89,7 +89,11 @@
 
   window.addEventListener("message",function(e){
     if(!e.data) return;
-    if(e.data.type==="percfect-studio-image"&&e.data.url) save(e.data.url,function(){ var fd=new FormData(); fd.append("image_url",e.data.url); return fd; });
+    if(e.data.type==="percfect-studio-image"&&e.data.url){
+      var u=String(e.data.url);
+      if(u.indexOf("data:")===0) save(u.slice(0,96),function(){ var fd=new FormData(); fd.append("image_data",u); return fd; });
+      else save(u,function(){ var fd=new FormData(); fd.append("image_url",u); return fd; });
+    }
     if(e.data.type==="percfect-studio-blob"&&e.data.data) save(String(e.data.data).slice(0,96),function(){ var fd=new FormData(); fd.append("image_data",e.data.data); return fd; });
   });
 

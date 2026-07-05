@@ -275,25 +275,39 @@ def fix_output_template_bugs(ot: str, num_images: int) -> str:
 
 
 def inject_capture_postmessage(ot: str) -> str:
-    """Notify parent page when each image URL returns (nested iframes hide DOM scans)."""
-    hook = (
-        'try { window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*"); } catch (e) {}'
+    """Notify parent page when each image returns (URL or data URL from hosted engine)."""
+    block = (
+        '.then(result => {\n'
+        '        let url = (typeof result === "string") ? result : (result && (result.dataUrl || result.evaluateItem || String(result))) || "";\n'
+        '        if (!url) throw new Error("No image returned");\n'
+        '        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n'
+        '        try {\n'
+        '          if (url.startsWith("data:")) window.parent.postMessage({ type: "percfect-studio-blob", data: url }, "*");\n'
+        '          else window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*");\n'
+        '        } catch (e) {}\n'
+        '      }).catch(err => {\n'
+        '        slots[i].innerHTML = `<span class="loading" style="color:red;">${(err && err.message) ? err.message : "Error"}</span>`;\n'
+        '      });'
     )
-    if hook in ot:
+    old = (
+        '.then(url => {\n'
+        '        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n'
+        '        try { window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*"); } catch (e) {}\n'
+        '      }).catch(_ => {\n'
+        '        slots[i].innerHTML = `<span class="loading" style="color:red;">Error</span>`;\n'
+        '      });'
+    )
+    if block.split("result.dataUrl")[0] in ot:
         return ot
+    if old in ot:
+        return ot.replace(old, block)
+    hook = 'try { window.parent.postMessage({ type: "percfect-studio-image", url: url }, "*"); } catch (e) {}'
     ot = ot.replace(
         '.then(url => {\n        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n      })',
-        '.then(url => {\n        slots[i].innerHTML = `<img src="${url}" alt="generated ${i + 1}">`;\n        '
-        + hook
-        + "\n      })",
+        block,
     )
-    if hook not in ot:
-        ot = re.sub(
-            r"(slots\[i\]\.innerHTML = `<img src=\"\$\{url\}\"[^`]+`;\s*)",
-            r"\1" + hook + "\n        ",
-            ot,
-            count=1,
-        )
+    if hook in ot:
+        ot = ot.replace(hook, "")
     return ot
 
 
