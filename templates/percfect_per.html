@@ -6,6 +6,13 @@
   .pp { max-width: 960px; margin: 0 auto; padding: 0 1rem 2rem; }
   .pp h1 { font-size: 1.35rem; margin: 1rem 0 .35rem; }
   .pp .sub { color: var(--text-muted); font-size: .9rem; margin: 0 0 1rem; }
+  .pp-gen-link {
+    display: block; text-align: center; padding: 1rem 1.25rem; margin-bottom: 1rem;
+    background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 10px;
+    color: var(--accent-2); font-weight: 700; text-decoration: none;
+  }
+  .pp-gen-link:hover { border-color: var(--accent); color: var(--text); }
+  .pp-gen-link small { display: block; font-weight: 400; color: var(--text-muted); margin-top: .35rem; font-size: .8rem; }
   #pp-status { margin: 1rem 0 .5rem; font-size: .85rem; color: var(--accent-2); }
   #pp-err { display: none; margin-bottom: .75rem; padding: .65rem; background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 8px; color: #fecaca; font-size: .85rem; }
   #pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: .7rem; margin-top: 1rem; }
@@ -27,21 +34,27 @@
 {% block content %}
 <div class="pp">
   <h1>👑 PERCfect PRINCESS GENERATOR</h1>
-  <p class="sub">Choose your princess · Generate 10 · blurred previews below · 1 credit to unlock.</p>
+  <p class="sub">Generate on your studio · blurred previews land here · 1 credit to unlock.</p>
+
+  <a class="pp-gen-link" href="{{ perchance_url }}" target="_blank" rel="noopener">
+    Open studio → perchance.org/percfectper
+    <small>Same generator you built · 10 images per Generate</small>
+  </a>
+
   <div id="pp-status">
     {% if current_user.is_authenticated %}
     {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits
     {% else %}
-    <a href="/login?next=/percper">Log in</a> to see your previews
+    <a href="/login?next={{ page_path }}">Log in</a> to see your previews
     {% endif %}
   </div>
   <div id="pp-err"></div>
   <div id="pp-grid"></div>
-  <p class="pp-empty" id="pp-empty">No previews yet.</p>
+  <p class="pp-empty" id="pp-empty">No previews yet — run the bot with <code>--upload-percfectper</code> after Generate.</p>
 </div>
 <script>
 (function(){
-  var S=location.origin, P="/percper", seen=new Set();
+  var S=location.origin, P="{{ page_path }}", seen=new Set();
   var grid=document.getElementById("pp-grid");
   var status=document.getElementById("pp-status");
   var err=document.getElementById("pp-err");
