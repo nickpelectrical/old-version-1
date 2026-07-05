@@ -2179,16 +2179,17 @@ def percfect_pictures():
 def percfect_princesses():
     if not _princess_page_enabled():
         return redirect("/")
-    guest_remaining = None
-    if not current_user.is_authenticated:
-        guest_remaining, _ = _princess_guest_remaining()
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        res = supabase.table("users").select("picture_credits,video_credits").eq(
+            "id", current_user.id
+        ).single().execute()
+        user_data = res.data
     return render_template(
         "percfect_princesses.html",
-        characters=PRINCESS_CHARACTERS,
-        scenes=PRINCESS_SCENES,
-        styles=PRINCESS_STYLES,
-        guest_remaining=guest_remaining,
-        is_logged_in=current_user.is_authenticated,
+        user=user_data,
+        princess_keys=PRINCESS_KEYS,
     )
 
 
@@ -2926,6 +2927,25 @@ def preview_capture():
 def perchance_capture_alias():
     """Legacy alias — same as preview-capture."""
     return preview_capture()
+
+
+@app.route("/percfectstudios/my-previews")
+@login_required
+def my_previews():
+    """Recent hosted perchance previews for the logged-in user."""
+    blocked = _princess_disabled_response()
+    if blocked:
+        return blocked
+    try:
+        res = supabase.table("generations").select("id, preview_url, unlocked, created_at")\
+            .eq("user_id", current_user.id)\
+            .eq("source", "perchance")\
+            .order("created_at", desc=True)\
+            .limit(50)\
+            .execute()
+        return jsonify({"previews": res.data or []})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route("/percfectstudios/preview-unlock", methods=["POST"])

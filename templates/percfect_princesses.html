@@ -1,138 +1,319 @@
 {% extends "base.html" %}
 {% block title %}Percfect Princesses — AI Princess Generator{% endblock %}
 
-{% block content %}
+{% block head %}
+<script src="https://cdn.tailwindcss.com"></script>
 <style>
-  .pp-wrap {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 3rem;
-  }
-  .pp-hero {
-    text-align: center;
-    margin-bottom: 1.25rem;
-  }
-  .pp-hero h1 {
-    font-size: 1.9rem;
-    font-weight: 800;
-    background: linear-gradient(135deg, var(--accent-2), #e040fb);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    margin-bottom: 0.25rem;
-  }
-  .pp-hero p { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
-
-  .pp-launch {
-    text-align: center;
-    background: linear-gradient(160deg, var(--bg-2), rgba(124,92,252,.08));
-    border: 1px solid var(--border-2);
-    border-radius: 18px;
-    padding: 2.25rem 1.5rem;
-  }
-  .pp-launch .pp-emoji { font-size: 2.4rem; }
-  .pp-launch h2 { font-size: 1.2rem; font-weight: 800; margin: .5rem 0 .35rem; }
-  .pp-launch p { color: var(--text-muted); font-size: .88rem; margin: 0 auto 1.25rem; max-width: 460px; }
-  .pp-launch-btn {
-    display: inline-block; padding: .85rem 2rem; border-radius: 99px;
-    background: linear-gradient(135deg, var(--accent-2, #a855f7), #e040fb);
-    color: #fff; font-weight: 700; font-size: 1rem; text-decoration: none;
-    box-shadow: 0 6px 28px rgba(192,64,251,.35); transition: transform .15s, box-shadow .15s;
-  }
-  .pp-launch-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 36px rgba(192,64,251,.5); }
-
-  .pp-actions {
-    margin-top: 1.25rem;
-    background: var(--bg-2);
-    border: 1px solid var(--border-2);
-    border-radius: 16px;
-    padding: 1.25rem 1.5rem;
-  }
-  .pp-actions p {
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    margin-bottom: 1rem;
-  }
-  .pp-url-row {
-    display: flex;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.75rem;
-  }
-  .pp-url-row input {
-    flex: 1;
-    min-width: 200px;
-    background: var(--bg-3);
-    border: 1px solid var(--border-2);
-    color: var(--text);
-    border-radius: 10px;
-    padding: 0.6rem 0.9rem;
-    font-size: 0.875rem;
-  }
-  .pp-url-row input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(124,92,252,0.15);
-  }
-  .pp-btn-row {
-    display: flex;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-  }
-  .pp-footer {
-    text-align: center;
-    margin-top: 1.5rem;
-    font-size: 0.78rem;
-    color: var(--text-muted);
-  }
-  .pp-footer a { color: var(--accent-2); text-decoration: none; }
+  .pp-preview-lock { filter: blur(12px); opacity: 0.35; }
 </style>
+{% endblock %}
 
-<div class="pp-wrap">
-  <div class="pp-hero">
-    <h1>👑 Percfect Princesses</h1>
-    <p>Free AI princess generator — powered by Perchance</p>
-  </div>
+{% block content %}
+<div class="max-w-6xl mx-auto p-8 text-white">
+  <h1 class="text-4xl font-bold text-center">👑 Percfect Princesses</h1>
+  <p class="text-center text-emerald-400 mt-2 text-sm">
+    Hosted on percfectai.com · 1 credit per unlock
+    {% if current_user.is_authenticated %}
+    · <span id="pp-credit-count">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits</span>
+    {% else %}
+    · <a href="/login?next=/percfectprincesses" class="text-violet-400 underline">Log in</a>
+    {% endif %}
+  </p>
 
-  <!-- Perchance forbids iframe embedding (X-Frame-Options: SAMEORIGIN), so we launch
-       it in a new tab instead. Change PERCHANCE_URL below if your generator slug differs. -->
-  <div class="pp-launch">
-    <div class="pp-emoji">👑✨</div>
-    <h2>Generate your princess — free</h2>
-    <p>Opens the Percfect Princesses generator in a new tab. Create your princess there, then come back and paste the image URL below to animate it or turn it into a character.</p>
-    <a class="pp-launch-btn" id="pp-launch-link" href="https://perchance.org/percfectprincesses" target="_blank" rel="noopener">Open the Princess Generator ↗</a>
-  </div>
+  <div id="pp-error" class="hidden mt-4 p-3 rounded-2xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
+  <div id="pp-status" class="mt-3 text-center text-zinc-400 text-sm">{% if current_user.is_authenticated %}Pick a princess and click Generate (2–3 min).{% else %}Log in to generate and save blurred previews on your account.{% endif %}</div>
 
-  <div class="pp-actions">
-    <p>Generated a princess you love? Paste the image URL below to animate it or use it as a character.</p>
-    <div class="pp-url-row">
-      <input type="url" id="pp-image-url" placeholder="Paste image URL here…">
-    </div>
-    <div class="pp-btn-row">
-      <button class="btn btn-accent" onclick="goAnimate()">🎬 Animate it</button>
-      <button class="btn btn-outline-accent" onclick="goCharacter()">👤 Use as Character</button>
-    </div>
-  </div>
+  <select id="princess" class="w-full p-4 mt-6 bg-zinc-900 border border-zinc-700 rounded-3xl text-white"{% if not current_user.is_authenticated %} disabled{% endif %}>
+    {% for name in princess_keys %}
+    <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
 
-  <div class="pp-footer">
-    Powered by <a href="https://perchance.org" target="_blank" rel="noopener">Perchance</a>
-    &middot; Videos by <a href="https://x.ai" target="_blank" rel="noopener">xAI</a>
+  <button type="button" id="pp-generate" onclick="generate()" class="w-full py-6 mt-4 bg-violet-600 hover:bg-violet-500 font-bold rounded-3xl disabled:opacity-50"{% if not current_user.is_authenticated %} disabled{% endif %}>
+    Generate 10 Previews
+  </button>
+
+  <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mt-8"></div>
+
+  <div class="flex flex-col sm:flex-row gap-3 mt-6">
+    <button type="button" id="pp-unlock-selected" onclick="unlockSelected()" class="flex-1 py-4 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-3xl disabled:opacity-40" disabled>
+      Unlock Selected
+    </button>
+    <button type="button" id="pp-download-zip" onclick="downloadZip()" class="flex-1 py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-3xl disabled:opacity-40" disabled>
+      Download ZIP
+    </button>
   </div>
 </div>
 
 <script>
-  function getUrl() {
-    return document.getElementById('pp-image-url').value.trim();
+  const PP_PAGE = '/percfectprincesses';
+  const PP_COUNT = 10;
+  const ppLoggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
+  let ppBusy = false;
+  let ppCards = [];
+  let ppSkeletons = [];
+  const ppSeen = new Set();
+
+  function showError(msg) {
+    document.getElementById('pp-error').innerHTML = msg;
+    document.getElementById('pp-error').classList.remove('hidden');
   }
-  function goAnimate() {
-    const url = getUrl();
-    if (!url) { alert('Paste an image URL first.'); return; }
-    window.location.href = '/percfectstudios?image_url=' + encodeURIComponent(url);
+  function hideError() { document.getElementById('pp-error').classList.add('hidden'); }
+  function setStatus(text) {
+    const el = document.getElementById('pp-status');
+    el.textContent = text;
+    el.classList.remove('hidden');
   }
-  function goCharacter() {
-    const url = getUrl();
-    if (!url) { alert('Paste an image URL first.'); return; }
-    window.location.href = '/character?image_url=' + encodeURIComponent(url);
+  function clearStatus() { document.getElementById('pp-status').classList.add('hidden'); }
+
+  async function parseJson(res) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) return res.json();
+    const text = await res.text();
+    if (res.status === 401 || text.includes('/login')) throw new Error('LOG_IN');
+    if (res.status === 502 || res.status === 504) throw new Error('Server timed out — click Generate again.');
+    throw new Error('Server error (' + res.status + ')');
   }
+
+  function addSkeletons(count) {
+    const gallery = document.getElementById('gallery');
+    ppSkeletons = [];
+    for (let i = 0; i < count; i++) {
+      const sk = document.createElement('div');
+      sk.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl overflow-hidden animate-pulse';
+      sk.innerHTML = '<div class="w-full h-48 bg-zinc-800"></div><div class="py-3 text-center text-zinc-600 text-sm">Generating…</div>';
+      gallery.appendChild(sk);
+      ppSkeletons.push(sk);
+    }
+  }
+
+  function removeSkeletons() {
+    ppSkeletons.forEach(sk => sk.remove());
+    ppSkeletons = [];
+  }
+
+  async function postGenerateBatch(princess, count) {
+    const fd = new FormData();
+    fd.append('princess', princess);
+    fd.append('count', String(count));
+    const res = await fetch('/percfectstudios/perchance-generate', {
+      method: 'POST', body: fd, credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    const data = await parseJson(res);
+    if (!res.ok || data.error) {
+      if (res.status === 403 && data.needs_adult) {
+        throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
+      }
+      throw new Error(data.error || 'Generation failed.');
+    }
+    return data;
+  }
+
+  function resultItems(data) {
+    if (data.results && data.results.length) return data.results;
+    if (data.preview_url && data.generation_id) {
+      return [{ preview_url: data.preview_url, generation_id: data.generation_id }];
+    }
+    return [];
+  }
+
+  function getSelectedCards() {
+    return ppCards.filter(c => c.checkbox && c.checkbox.checked);
+  }
+
+  function renderCard(previewUrl, genId) {
+    if (!previewUrl || !genId || ppSeen.has(String(genId))) return;
+    ppSeen.add(String(genId));
+    const gallery = document.getElementById('gallery');
+    const card = document.createElement('div');
+    card.className = 'bg-zinc-900 border border-zinc-700 rounded-3xl overflow-hidden';
+    card.innerHTML = '<div class="relative"><label class="absolute top-2 left-2 z-10 flex items-center gap-1 bg-black/60 rounded-lg px-2 py-1 cursor-pointer"><input type="checkbox" class="pp-select w-4 h-4 accent-violet-500"><span class="text-xs text-white">Select</span></label><img alt="Preview" class="w-full h-48 object-cover pp-preview-lock bg-zinc-800"></div><button type="button" class="w-full py-3 bg-white text-zinc-900 font-bold">Unlock for 1 Credit</button>';
+    const img = card.querySelector('img');
+    img.src = (previewUrl || '').startsWith('http') || (previewUrl || '').startsWith('/') ? previewUrl : '/' + previewUrl;
+    const btn = card.querySelector('button');
+    const cb = card.querySelector('.pp-select');
+    ppCards.push({ genId: genId, unlocked: false, downloadUrl: null, btn: btn, checkbox: cb });
+    btn.addEventListener('click', function () { unlock(btn, genId); });
+    cb.addEventListener('change', updateBatchButtons);
+    gallery.appendChild(card);
+    updateBatchButtons();
+  }
+
+  function updateBatchButtons() {
+    const selected = getSelectedCards();
+    const lockedSel = selected.filter(c => !c.unlocked);
+    const unlockedSel = selected.filter(c => c.unlocked && c.downloadUrl);
+    const unlockBtn = document.getElementById('pp-unlock-selected');
+    const dlBtn = document.getElementById('pp-download-zip');
+    unlockBtn.disabled = !lockedSel.length || ppBusy;
+    unlockBtn.textContent = lockedSel.length ? 'Unlock Selected (' + lockedSel.length + ' credit' + (lockedSel.length > 1 ? 's' : '') + ')' : 'Unlock Selected';
+    dlBtn.disabled = !unlockedSel.length || ppBusy;
+    dlBtn.textContent = unlockedSel.length ? 'Download ZIP (' + unlockedSel.length + ')' : 'Download ZIP';
+  }
+
+  function downloadOne(url, genId) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'princess-' + String(genId).slice(0, 8) + '.jpg';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  async function loadMyPreviews() {
+    if (!ppLoggedIn) return;
+    try {
+      const res = await fetch('/percfectstudios/my-previews', { credentials: 'same-origin' });
+      const data = await parseJson(res);
+      (data.previews || []).forEach(function (p) {
+        if (p.preview_url && p.id) renderCard(p.preview_url, p.id);
+      });
+    } catch (_) {}
+  }
+
+  async function generate() {
+    if (!ppLoggedIn) {
+      showError('Log in first. <a href="/login?next=' + encodeURIComponent(PP_PAGE) + '" class="text-violet-300 underline">Log in →</a>');
+      return;
+    }
+    if (ppBusy) return;
+    ppBusy = true;
+    const genBtn = document.getElementById('pp-generate');
+    document.getElementById('gallery').innerHTML = '';
+    ppCards = [];
+    ppSeen.clear();
+    genBtn.disabled = true;
+    hideError();
+    setStatus('Generating ' + PP_COUNT + ' previews… (2–3 min)');
+    addSkeletons(PP_COUNT);
+    updateBatchButtons();
+
+    const princess = document.getElementById('princess').value;
+    let saved = 0;
+    const batchErrors = [];
+
+    try {
+      const data = await postGenerateBatch(princess, PP_COUNT);
+      resultItems(data).forEach(function (item) {
+        if (item.preview_url && item.generation_id) {
+          const sk = ppSkeletons.shift();
+          if (sk) sk.remove();
+          renderCard(item.preview_url, item.generation_id);
+          saved++;
+        }
+      });
+      if (data.partial_errors && data.partial_errors.length) batchErrors.push.apply(batchErrors, data.partial_errors);
+      removeSkeletons();
+
+      if (!saved) {
+        document.getElementById('gallery').innerHTML = '';
+        ppCards = [];
+        ppSeen.clear();
+        clearStatus();
+        showError(batchErrors[0] || 'Generation failed — try again.');
+        return;
+      }
+      setStatus('✅ ' + saved + ' previews hosted on percfectai.com');
+      if (batchErrors.length) showError('Got ' + saved + '/' + PP_COUNT + '. Try Generate again for the rest.');
+    } catch (e) {
+      removeSkeletons();
+      document.getElementById('gallery').innerHTML = '';
+      ppCards = [];
+      ppSeen.clear();
+      clearStatus();
+      if (e.message === 'LOG_IN') {
+        showError('Session expired. <a href="/login?next=' + encodeURIComponent(PP_PAGE) + '" class="text-violet-300 underline">Log in →</a>');
+      } else {
+        showError(e.message || 'Generation failed.');
+      }
+    } finally {
+      ppBusy = false;
+      genBtn.disabled = false;
+      updateBatchButtons();
+    }
+  }
+
+  async function unlock(btn, genId) {
+    if (!ppLoggedIn) { window.location.href = '/login?next=' + encodeURIComponent(PP_PAGE); return; }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Unlocking…';
+    hideError();
+    try {
+      const fd = new FormData();
+      fd.append('generation_id', genId);
+      const res = await fetch('/percfectstudios/preview-unlock', { method: 'POST', body: fd, credentials: 'same-origin' });
+      const data = await parseJson(res);
+      if (!res.ok || data.error) {
+        var msg = data.error || 'Unlock failed.';
+        if (res.status === 402) msg += ' <a href="/buy-credits" class="text-violet-300 underline">Buy credits →</a>';
+        showError(msg);
+        btn.disabled = false;
+        btn.textContent = 'Unlock for 1 Credit';
+        return;
+      }
+      const img = btn.closest('.bg-zinc-900') && btn.closest('.bg-zinc-900').querySelector('img');
+      if (img) { img.src = data.url; img.classList.remove('pp-preview-lock'); img.style.opacity = '1'; img.style.filter = 'none'; }
+      btn.textContent = 'Download';
+      btn.style.background = '#10b981';
+      btn.style.color = 'white';
+      btn.disabled = false;
+      const card = ppCards.find(function (c) { return c.genId === genId; });
+      if (card) { card.unlocked = true; card.downloadUrl = data.url; btn.onclick = function () { downloadOne(data.url, genId); }; }
+      const countEl = document.getElementById('pp-credit-count');
+      if (countEl) {
+        const n = parseInt(countEl.textContent, 10) || 0;
+        countEl.textContent = Math.max(0, n - 1) + ' credits';
+      }
+      updateBatchButtons();
+      setStatus('Unlocked — full image from percfectai.com');
+    } catch (e) {
+      if (e.message === 'LOG_IN') window.location.href = '/login?next=' + encodeURIComponent(PP_PAGE);
+      else showError(e.message || 'Unlock failed.');
+      btn.disabled = false;
+      btn.textContent = 'Unlock for 1 Credit';
+    }
+  }
+
+  async function unlockSelected() {
+    const locked = getSelectedCards().filter(function (c) { return !c.unlocked; });
+    if (!locked.length || ppBusy) return;
+    hideError();
+    for (const card of locked) {
+      if (card.btn && !card.unlocked) await unlock(card.btn, card.genId);
+    }
+    updateBatchButtons();
+  }
+
+  async function downloadZip() {
+    const items = getSelectedCards().filter(function (c) { return c.unlocked && c.downloadUrl; });
+    if (!items.length) { showError('Unlock selected images first (1 credit each).'); return; }
+    hideError();
+    setStatus('Building ZIP…');
+    const fd = new FormData();
+    fd.append('generation_ids', items.map(function (c) { return c.genId; }).join(','));
+    try {
+      const res = await fetch('/percfectstudios/preview-download-zip', { method: 'POST', body: fd, credentials: 'same-origin' });
+      if (!res.ok) { const data = await parseJson(res); throw new Error(data.error || 'ZIP failed.'); }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'percfect-princesses.zip';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus('ZIP ready (' + items.length + ' images)');
+    } catch (e) {
+      if (e.message === 'LOG_IN') window.location.href = '/login?next=' + encodeURIComponent(PP_PAGE);
+      else showError(e.message || 'ZIP failed.');
+    }
+  }
+
+  loadMyPreviews();
 </script>
 {% endblock %}
