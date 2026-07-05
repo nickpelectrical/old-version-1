@@ -459,23 +459,19 @@ def _get_form_image_url():
 
 
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Perchance image-generation.perchance.org API — same backend as Mac bot."""
-    import asyncio
-
-    from perchance import ImageGenerator
-    from perchance_bot_engine import bootstrap, generate_one
-
-    bootstrap()
-
-    async def _run() -> bytes:
-        async with ImageGenerator() as gen:
-            return await generate_one(
-                gen,
-                prompt,
-                negative_prompt=PRINCESS_NEG_PROMPT,
-            )
-
-    return asyncio.run(_run())
+    """Server batch for other pages only — /percfectprincesses uses browser Perchance iframe."""
+    if not XAI_API_KEY:
+        raise Exception("Image backend not configured.")
+    result = generate_image_xai(prompt)
+    image_url = (result.get("data") or [{}])[0].get("url")
+    if not image_url:
+        raise Exception("Image backend returned no image.")
+    resp = requests.get(image_url, timeout=120)
+    if not resp.ok:
+        raise Exception(f"Could not download generated image ({resp.status_code}).")
+    if len(resp.content) < 10_000:
+        raise Exception("Generated image was empty or invalid.")
+    return resp.content
 
 
 def _generate_perchance(

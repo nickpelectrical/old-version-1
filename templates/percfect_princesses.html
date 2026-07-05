@@ -2,157 +2,171 @@
 {% block title %}Percfect Princesses{% endblock %}
 
 {% block head %}
-<script src="https://cdn.tailwindcss.com"></script>
 <style>
-  .pp-lock { filter: blur(12px); opacity: 0.35; }
+  .pp-engine { display: block; width: 100%; height: 78vh; min-height: 420px; border: 0; background: #111; }
+  .pp-paywall { margin: 1rem auto 2rem; max-width: 1200px; padding: 0 1rem; }
+  .pp-paywall h2 { font-size: 1.05rem; margin: 0 0 .75rem; color: var(--text-muted); }
+  #pp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .75rem; }
+  .pp-card { background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; }
+  .pp-card img { width: 100%; height: 160px; object-fit: cover; display: block; filter: blur(12px); opacity: .35; }
+  .pp-card img.pp-open { filter: none; opacity: 1; }
+  .pp-card button { width: 100%; padding: .6rem; border: 0; background: #fff; color: #111; font-weight: 700; cursor: pointer; font-size: .85rem; }
+  .pp-card button.pp-dl { background: #10b981; color: #fff; }
+  #pp-status { color: var(--accent-2); font-size: .85rem; margin-bottom: .5rem; }
+  #pp-err { display: none; margin-bottom: .5rem; padding: .6rem; background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 8px; color: #fecaca; font-size: .85rem; }
+  #pp-loading { text-align: center; padding: 1rem; color: var(--text-muted); font-size: .9rem; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto p-6 md:p-8 text-white">
-  <h1 class="text-3xl md:text-4xl font-bold text-center">👑 Percfect Princesses</h1>
-  <p class="text-center text-emerald-400 mt-2 text-sm">
-    Perchance only · hosted on percfectai.com · 1 credit per unlock
+<p id="pp-loading">Loading Perchance generator…</p>
+<iframe id="pp-engine" class="pp-engine" src="/studios/princess-engine" title="Percfect Princesses — Perchance"></iframe>
+
+<div class="pp-paywall">
+  <div id="pp-status">
     {% if current_user.is_authenticated %}
-    · <span id="pp-credits">{{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits</span>
+    {{ user.picture_credits if user and user.picture_credits is defined else (current_user.picture_credits or 0) }} credits · pick princess above → click Generate in Perchance
     {% else %}
-    · <a href="/login?next=/percfectprincesses" class="text-violet-400 underline">Log in</a>
+    <a href="/login?next=/percfectprincesses">Log in</a> to host previews on percfectai.com
     {% endif %}
-  </p>
-
-  <div id="pp-error" class="hidden mt-4 p-3 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-sm"></div>
-  <div id="pp-status" class="mt-3 text-center text-zinc-400 text-sm"></div>
-
-  <select id="princess" class="w-full p-4 mt-5 bg-zinc-900 border border-zinc-700 rounded-2xl text-white"{% if not current_user.is_authenticated %} disabled{% endif %}>
-    {% for name in princess_keys %}
-    <option value="{{ name }}"{% if name == 'Jasmine' %} selected{% endif %}>{{ name }}</option>
-    {% endfor %}
-  </select>
-
-  <button type="button" id="pp-go" onclick="generate()" class="w-full py-5 mt-3 bg-violet-600 hover:bg-violet-500 font-bold rounded-2xl disabled:opacity-50"{% if not current_user.is_authenticated %} disabled{% endif %}>
-    Generate 10 (Perchance)
-  </button>
-
-  <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mt-6"></div>
+  </div>
+  <div id="pp-err"></div>
+  <h2>Perchance generates above · blurred previews hosted below · 1 credit to unlock</h2>
+  <div id="pp-grid"></div>
 </div>
 
 <script>
-  const PAGE = '/percfectprincesses';
-  const TOTAL = 10;
-  const loggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
-  let busy = false;
-  let cards = [];
+(function () {
+  var SITE = window.location.protocol + "//" + window.location.host;
+  var PAGE = "/percfectprincesses";
+  var captured = new Set();
+  var cards = [];
+  var grid = document.getElementById("pp-grid");
+  var statusEl = document.getElementById("pp-status");
+  var errEl = document.getElementById("pp-err");
+  var engine = document.getElementById("pp-engine");
+  var loading = document.getElementById("pp-loading");
 
-  function err(msg) {
-    const el = document.getElementById('pp-error');
-    el.innerHTML = msg;
-    el.classList.remove('hidden');
-  }
-  function clearErr() { document.getElementById('pp-error').classList.add('hidden'); }
-  function status(msg) { document.getElementById('pp-status').textContent = msg; }
+  engine.addEventListener("load", function () {
+    if (loading) loading.style.display = "none";
+  });
 
-  async function parseJson(res) {
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (ct.includes('application/json')) return res.json();
-    const text = await res.text();
-    if (res.status === 401) throw new Error('LOG_IN');
-    throw new Error('Server error (' + res.status + ')');
+  function showErr(msg) { errEl.innerHTML = msg; errEl.style.display = "block"; }
+  function hideErr() { errEl.style.display = "none"; }
+
+  function refreshSession() {
+    return fetch(SITE + "/percfectstudios/session-info", { credentials: "include" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.logged_in) {
+          statusEl.innerHTML = '<a href="' + SITE + '/login?next=' + encodeURIComponent(PAGE) + '">Log in</a> to save previews on percfectai.com';
+          return { loggedIn: false };
+        }
+        statusEl.textContent = (d.picture_credits || 0) + " credits · previews appear below as Perchance generates";
+        return { loggedIn: true };
+      })
+      .catch(function () { return { loggedIn: false }; });
   }
 
   function addCard(previewUrl, genId) {
-    const gallery = document.getElementById('gallery');
-    const card = document.createElement('div');
-    card.className = 'bg-zinc-900 border border-zinc-700 rounded-2xl overflow-hidden';
-    card.innerHTML = '<img alt="" class="w-full h-40 object-cover pp-lock bg-zinc-800"><button type="button" class="w-full py-2.5 bg-white text-zinc-900 font-bold text-sm">Unlock 1 credit</button>';
-    card.querySelector('img').src = previewUrl;
-    const btn = card.querySelector('button');
-    const rec = { genId: genId, unlocked: false, btn: btn };
+    if (!previewUrl || !genId || captured.has(String(genId))) return;
+    captured.add(String(genId));
+    var card = document.createElement("div");
+    card.className = "pp-card";
+    card.innerHTML = '<img src="' + previewUrl + '" alt="preview"><button type="button">Unlock 1 credit</button>';
+    var img = card.querySelector("img");
+    var btn = card.querySelector("button");
+    var rec = { genId: genId, unlocked: false, img: img, btn: btn, downloadUrl: null };
     cards.push(rec);
-    btn.onclick = function () { unlock(rec); };
-    gallery.appendChild(card);
+    btn.addEventListener("click", function () { unlockOne(rec); });
+    grid.appendChild(card);
   }
 
-  async function generateOne(princess) {
-    const fd = new FormData();
-    fd.append('princess', princess);
-    fd.append('count', '1');
-    const res = await fetch('/percfectstudios/perchance-generate', {
-      method: 'POST', body: fd, credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    });
-    const data = await parseJson(res);
-    if (!res.ok || data.error) throw new Error(data.error || 'Failed');
-    if (data.preview_url && data.generation_id) return data;
-    if (data.results && data.results[0]) return data.results[0];
-    throw new Error('No image returned');
-  }
-
-  async function generate() {
-    if (!loggedIn) {
-      err('Log in first. <a href="/login?next=' + encodeURIComponent(PAGE) + '" class="text-violet-300 underline">Log in →</a>');
+  function unlockOne(rec) {
+    hideErr();
+    if (rec.unlocked && rec.downloadUrl) {
+      window.open(rec.downloadUrl, "_blank");
       return;
     }
-    if (busy) return;
-    busy = true;
-    clearErr();
-    document.getElementById('gallery').innerHTML = '';
-    cards = [];
-    document.getElementById('pp-go').disabled = true;
-    const princess = document.getElementById('princess').value;
-    let ok = 0;
-
-    for (let i = 1; i <= TOTAL; i++) {
-      status('Perchance image ' + i + '/' + TOTAL + '… (~10s each, shows as ready)');
-      try {
-        const item = await generateOne(princess);
-        addCard(item.preview_url, item.generation_id);
-        ok++;
-      } catch (e) {
-        if (e.message === 'LOG_IN') {
-          err('Session expired. <a href="/login?next=' + encodeURIComponent(PAGE) + '" class="text-violet-300 underline">Log in →</a>');
-          break;
-        }
-        err(e.message || 'Generation failed on image ' + i);
-      }
-    }
-
-    status(ok ? ('✅ ' + ok + ' hosted on percfectai.com') : 'No images — try again');
-    busy = false;
-    document.getElementById('pp-go').disabled = false;
-  }
-
-  async function unlock(rec) {
-    if (rec.unlocked) return;
     rec.btn.disabled = true;
-    rec.btn.textContent = 'Unlocking…';
-    clearErr();
-    try {
-      const fd = new FormData();
-      fd.append('generation_id', rec.genId);
-      const res = await fetch('/percfectstudios/preview-unlock', { method: 'POST', body: fd, credentials: 'same-origin' });
-      const data = await parseJson(res);
-      if (!res.ok || data.error) throw new Error(data.error || 'Unlock failed');
-      const img = rec.btn.closest('.bg-zinc-900').querySelector('img');
-      img.src = data.url;
-      img.classList.remove('pp-lock');
-      img.style.filter = 'none';
-      img.style.opacity = '1';
-      rec.unlocked = true;
-      rec.btn.textContent = 'Download';
-      rec.btn.style.background = '#10b981';
-      rec.btn.style.color = '#fff';
-      rec.btn.disabled = false;
-      rec.btn.onclick = function () { window.open(data.url, '_blank'); };
-      const cr = document.getElementById('pp-credits');
-      if (cr) {
-        const n = parseInt(cr.textContent, 10) || 0;
-        cr.textContent = Math.max(0, n - 1) + ' credits';
-      }
-    } catch (e) {
-      err(e.message || 'Unlock failed');
-      rec.btn.disabled = false;
-      rec.btn.textContent = 'Unlock 1 credit';
-    }
+    rec.btn.textContent = "Unlocking…";
+    var fd = new FormData();
+    fd.append("generation_id", rec.genId);
+    fetch(SITE + "/percfectstudios/preview-unlock", { method: "POST", body: fd, credentials: "include" })
+      .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
+      .then(function (x) {
+        if (!x.r.ok || x.d.error) throw new Error(x.d.error || "Unlock failed");
+        rec.unlocked = true;
+        rec.downloadUrl = x.d.url;
+        rec.img.src = x.d.url;
+        rec.img.classList.add("pp-open");
+        rec.btn.textContent = "Download";
+        rec.btn.classList.add("pp-dl");
+        rec.btn.disabled = false;
+        refreshSession();
+      })
+      .catch(function (e) {
+        var msg = e.message || "Unlock failed";
+        if (msg.indexOf("credit") >= 0) msg += ' · <a href="/buy-credits">Buy credits</a>';
+        showErr(msg);
+        rec.btn.disabled = false;
+        rec.btn.textContent = "Unlock 1 credit";
+      });
   }
+
+  function captureToPaywall(key, buildForm) {
+    if (!key || captured.has(key)) return;
+    captured.add(key);
+    refreshSession().then(function (sess) {
+      if (!sess.loggedIn) {
+        showErr('<a href="' + SITE + '/login?next=' + encodeURIComponent(PAGE) + '">Log in</a> first');
+        captured.delete(key);
+        return;
+      }
+      fetch(SITE + "/percfectstudios/preview-capture", { method: "POST", body: buildForm(), credentials: "include" })
+        .then(function (r) { return r.json().then(function (d) { return { r: r, d: d }; }); })
+        .then(function (x) {
+          captured.delete(key);
+          if (!x.r.ok || x.d.error) throw new Error(x.d.error || "Capture failed");
+          if (x.d.preview_url && x.d.generation_id) addCard(x.d.preview_url, x.d.generation_id);
+        })
+        .catch(function (e) {
+          captured.delete(key);
+          showErr(e.message || "Capture failed");
+        });
+    });
+  }
+
+  function loadMyPreviews() {
+    fetch(SITE + "/percfectstudios/my-previews", { credentials: "include" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        (data.previews || []).forEach(function (p) {
+          if (p.preview_url && p.id) addCard(p.preview_url, p.id);
+        });
+      })
+      .catch(function () {});
+  }
+
+  window.addEventListener("message", function (e) {
+    if (!e.data) return;
+    if (e.data.type === "percfect-studio-image" && e.data.url) {
+      captureToPaywall(e.data.url, function () {
+        var fd = new FormData();
+        fd.append("image_url", e.data.url);
+        return fd;
+      });
+    }
+    if (e.data.type === "percfect-studio-blob" && e.data.data) {
+      captureToPaywall(e.data.data.slice(0, 80), function () {
+        var fd = new FormData();
+        fd.append("image_data", e.data.data);
+        return fd;
+      });
+    }
+  });
+
+  refreshSession().then(function (s) { if (s.loggedIn) loadMyPreviews(); });
+})();
 </script>
 {% endblock %}
