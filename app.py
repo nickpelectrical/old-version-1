@@ -2260,7 +2260,7 @@ def percfect_pictures():
     return render_template("percfect_pictures.html")
 
 
-def _render_percfect_princesses_page():
+def _render_princess_generator_page():
     if not _princess_page_enabled():
         return redirect("/")
     user_data = None
@@ -2271,23 +2271,22 @@ def _render_percfect_princesses_page():
         ).single().execute()
         user_data = res.data
     return render_template(
-        "percfect_princesses.html",
+        "percfect_pictures2.html",
         user=user_data,
         princess_keys=PRINCESS_KEYS,
         page_path=request.path,
     )
 
 
+@app.route("/percfectprincess")
+@app.route("/percfectpictures2.0")
+@app.route("/percfectpictures2")
 @app.route("/percfectprincesses")
-def percfect_princesses_page():
-    return _render_percfect_princesses_page()
-
-
 @app.route("/percper")
 @app.route("/percfectper")
-def percfectper_aliases():
-    """Short typing URLs — same iframe + paywall page as /percfectprincesses."""
-    return _render_percfect_princesses_page()
+def princess_generator_page():
+    """One princess page — pick princess, generate 10 blurred previews, unlock with credits."""
+    return _render_princess_generator_page()
 
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
@@ -3158,29 +3157,7 @@ def preview_download_zip():
     )
 
 
-@app.route("/percfectpictures2.0")
-@app.route("/percfectpictures2")
-def percfect_pictures2():
-    if not _princess_page_enabled():
-        return (
-            "<!DOCTYPE html><html><head><title>Coming Soon</title></head>"
-            "<body style='font-family:sans-serif;text-align:center;padding:4rem'>"
-            "<h1>👑 Perfect Princess Generator</h1>"
-            "<p>Coming soon.</p></body></html>",
-            503,
-        )
-    user_data = None
-    if current_user.is_authenticated:
-        reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select("picture_credits,video_credits").eq(
-            "id", current_user.id
-        ).single().execute()
-        user_data = res.data
-    return render_template(
-        "percfect_pictures2.html",
-        user=user_data,
-        princess_keys=PRINCESS_KEYS,
-    )
+
 
 
 # ── Community chatroom ────────────────────────────────────
