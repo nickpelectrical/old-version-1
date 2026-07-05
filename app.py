@@ -548,16 +548,20 @@ def _is_allowed_perchance_image_url(url: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in allowed)
 
 
-def _perchance_store_generation(prompt: str, image_bytes: bytes, source_url: str = "") -> dict:
-    """Blur, upload, and record one Perchance generation for the current user."""
+def _perchance_store_generation_for_user(
+    user_id: int,
+    prompt: str,
+    image_bytes: bytes,
+) -> dict:
+    """Blur, upload, and record one generation for a specific user."""
     preview_bytes = _create_preview(image_bytes)
     uid = str(uuid.uuid4())
-    original_path = f"{current_user.id}/{uid}_original.jpg"
-    preview_path = f"{current_user.id}/{uid}_preview.jpg"
+    original_path = f"{user_id}/{uid}_original.jpg"
+    preview_path = f"{user_id}/{uid}_preview.jpg"
     preview_url = _upload_storage("previews", preview_path, preview_bytes)
     _upload_storage("originals", original_path, image_bytes)
     row = supabase.table("generations").insert({
-        "user_id": current_user.id,
+        "user_id": user_id,
         "type": "image",
         "prompt": prompt,
         "output_url": original_path,
@@ -571,6 +575,65 @@ def _perchance_store_generation(prompt: str, image_bytes: bytes, source_url: str
     if not gen_id:
         raise RuntimeError("Could not save generation to database.")
     return {"preview_url": preview_url, "generation_id": gen_id}
+
+
+def _perchance_store_generation(prompt: str, image_bytes: bytes, source_url: str = "") -> dict:
+    """Blur, upload, and record one Perchance generation for the current user."""
+    return _perchance_store_generation_for_user(current_user.id, prompt, image_bytes)
+
+
+PRINCESS_BOT_SECRET = os.getenv("PRINCESS_BOT_SECRET", "percfect-princess-bot")
+PRINCESS_QUEUE_PREFIX = "princess-queue"
+
+
+def _bot_secret_ok() -> bool:
+    got = (
+        request.headers.get("X-Princess-Bot-Secret")
+        or request.form.get("bot_secret")
+        or (request.get_json(silent=True) or {}).get("bot_secret")
+        or ""
+    )
+    return got == PRINCESS_BOT_SECRET
+
+
+def _queue_storage_path(job_id: str) -> str:
+    return f"{PRINCESS_QUEUE_PREFIX}/{job_id}.json"
+
+
+def _load_princess_job(job_id: str) -> dict | None:
+    try:
+        raw = supabase.storage.from_("originals").download(_queue_storage_path(job_id))
+        return json.loads(raw.decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _save_princess_job(job: dict) -> None:
+    job_id = job["id"]
+    payload = json.dumps(job).encode("utf-8")
+    supabase.storage.from_("originals").upload(
+        _queue_storage_path(job_id),
+        payload,
+        file_options={"content-type": "application/json", "upsert": "true"},
+    )
+
+
+def _list_princess_jobs() -> list[dict]:
+    jobs: list[dict] = []
+    try:
+        entries = supabase.storage.from_("originals").list(PRINCESS_QUEUE_PREFIX) or []
+        for entry in entries:
+            name = entry.get("name") if isinstance(entry, dict) else getattr(entry, "name", "")
+            if not name or not name.endswith(".json"):
+                continue
+            job_id = name[:-5]
+            job = _load_princess_job(job_id)
+            if job:
+                jobs.append(job)
+    except Exception:
+        pass
+    jobs.sort(key=lambda j: j.get("created_at", ""))
+    return jobs
 
 
 @app.route("/media/previews/<path:storage_path>")
@@ -2900,6 +2963,100 @@ def princess_batch():
 
 
 # ── Princess studio APIs ──────────────────────────────────
+
+@app.route("/percfectstudios/princess-queue", methods=["POST"])
+@login_required
+def princess_queue():
+    """Queue a Mac bot job: select princess → 18+ → Generate → blurred upload."""
+    blocked = _princess_disabled_response()
+    if blocked:
+        return blocked
+    blocked = _adult_required_response()
+    if blocked:
+        return blocked
+    princess_raw = (request.form.get("princess") or "").strip()
+    princess_key = normalize_princess_key(princess_raw) if princess_raw else "Jasmine"
+    count = min(10, max(1, int(request.form.get("count") or PRINCESS_DEFAULT_COUNT)))
+    job_id = str(uuid.uuid4())
+    job = {
+        "id": job_id,
+        "user_id": current_user.id,
+        "princess": princess_key,
+        "count": count,
+        "status": "pending",
+        "results": [],
+        "error": None,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }
+    try:
+        _save_princess_job(job)
+    except Exception as e:
+        return jsonify({"error": f"Could not queue job: {e}"}), 500
+    return jsonify({"job_id": job_id, "status": "pending", "count": count, "princess": princess_key})
+
+
+@app.route("/percfectstudios/princess-queue/<job_id>", methods=["GET"])
+@login_required
+def princess_queue_status(job_id: str):
+    job = _load_princess_job(job_id)
+    if not job or job.get("user_id") != current_user.id:
+        return jsonify({"error": "Job not found."}), 404
+    return jsonify(job)
+
+
+@app.route("/percfectstudios/bot/job-next", methods=["GET"])
+def bot_job_next():
+    if not _bot_secret_ok():
+        return jsonify({"error": "Forbidden."}), 403
+    for job in _list_princess_jobs():
+        if job.get("status") == "pending":
+            job["status"] = "processing"
+            job["started_at"] = datetime.datetime.utcnow().isoformat()
+            _save_princess_job(job)
+            return jsonify({"job": job})
+    return jsonify({"job": None})
+
+
+@app.route("/percfectstudios/bot/job-upload", methods=["POST"])
+def bot_job_upload():
+    if not _bot_secret_ok():
+        return jsonify({"error": "Forbidden."}), 403
+    job_id = (request.form.get("job_id") or "").strip()
+    job = _load_princess_job(job_id) if job_id else None
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    image_data = (request.form.get("image_data") or "").strip()
+    if not image_data.startswith("data:"):
+        return jsonify({"error": "image_data required."}), 400
+    _header, _comma, b64 = image_data.partition(",")
+    image_bytes = base64.b64decode(b64)
+    princess = job.get("princess") or "Princess"
+    stored = _perchance_store_generation_for_user(
+        int(job["user_id"]),
+        f"Percfect Princess — {princess}",
+        image_bytes,
+    )
+    job.setdefault("results", []).append(stored)
+    _save_princess_job(job)
+    return jsonify(stored)
+
+
+@app.route("/percfectstudios/bot/job-done", methods=["POST"])
+def bot_job_done():
+    if not _bot_secret_ok():
+        return jsonify({"error": "Forbidden."}), 403
+    data = request.get_json(silent=True) or {}
+    job_id = (data.get("job_id") or request.form.get("job_id") or "").strip()
+    job = _load_princess_job(job_id) if job_id else None
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    job["status"] = data.get("status") or request.form.get("status") or "done"
+    if data.get("error"):
+        job["error"] = data["error"]
+    job["finished_at"] = datetime.datetime.utcnow().isoformat()
+    _save_princess_job(job)
+    return jsonify({"ok": True, "job_id": job_id, "status": job["status"]})
+
 
 @app.route("/percfectstudios/percper-generate", methods=["POST"])
 @login_required

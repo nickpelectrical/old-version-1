@@ -87,11 +87,11 @@
     pp2Skeletons = [];
   }
 
-  async function postGenerateOne(princess) {
+  async function queuePrincessJob(princess) {
     const fd = new FormData();
     fd.append('princess', princess);
-    fd.append('count', '1');
-    const res = await fetch('/percfectstudios/percper-generate', {
+    fd.append('count', String(PP2_COUNT));
+    const res = await fetch('/percfectstudios/princess-queue', {
       method: 'POST', body: fd, credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });
@@ -100,9 +100,30 @@
       if (res.status === 403 && data.needs_adult) {
         throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
       }
-      throw new Error(data.error || 'Generation failed.');
+      throw new Error(data.error || 'Could not start generation.');
     }
     return data;
+  }
+
+  async function pollPrincessJob(jobId, onResult) {
+    const deadline = Date.now() + 600000;
+    let seen = 0;
+    while (Date.now() < deadline) {
+      const res = await fetch('/percfectstudios/princess-queue/' + encodeURIComponent(jobId), {
+        credentials: 'same-origin', headers: { Accept: 'application/json' },
+      });
+      const job = await parseJson(res);
+      if (!res.ok) throw new Error(job.error || 'Job poll failed.');
+      const results = job.results || [];
+      while (seen < results.length) {
+        onResult(results[seen]);
+        seen++;
+      }
+      if (job.status === 'done') return job;
+      if (job.status === 'failed') throw new Error(job.error || 'Studio bot failed.');
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    throw new Error('Timed out waiting for previews — check back in My Previews.');
   }
 
   function resultItems(data) {
@@ -153,48 +174,35 @@
     pp2Cards = [];
     genBtn.disabled = true;
     hideError();
-    setStatus(`Generating previews… (0/${PP2_COUNT})`);
+    setStatus('Studio bot generating… (0/' + PP2_COUNT + ')');
     addSkeletons(PP2_COUNT);
     updateUnlockAll();
 
     const princess = document.getElementById('princess').value;
     let saved = 0;
-    const batchErrors = [];
 
     try {
-      for (let i = 0; i < PP2_COUNT; i++) {
-        setStatus(`Generating previews… (${i + 1}/${PP2_COUNT})`);
-        try {
-          const data = await postGenerateOne(princess);
-          for (const item of resultItems(data)) {
-            if (item.preview_url && item.generation_id) {
-              const sk = pp2Skeletons.shift();
-              if (sk) sk.remove();
-              renderCard(item.preview_url, item.generation_id);
-              saved++;
-            }
-          }
-          if (data.partial_errors?.length) batchErrors.push(...data.partial_errors);
-        } catch (e) {
-          batchErrors.push(e.message || 'Generation failed.');
+      const queued = await queuePrincessJob(princess);
+      await pollPrincessJob(queued.job_id, (item) => {
+        if (item.preview_url && item.generation_id) {
+          const sk = pp2Skeletons.shift();
+          if (sk) sk.remove();
+          renderCard(item.preview_url, item.generation_id);
+          saved++;
+          setStatus('Studio bot generating… (' + saved + '/' + PP2_COUNT + ')');
         }
-      }
+      });
       removeSkeletons();
 
       if (!saved) {
         gallery.innerHTML = '';
         pp2Cards = [];
         clearStatus();
-        if (batchErrors.some(m => m === 'LOG_IN' || (m && m.includes('Log in')))) {
-          showError('Session expired. <a href="/login?next=' + encodeURIComponent(PP2_PAGE) + '" class="text-violet-300 underline">Log in →</a>');
-        } else {
-          showError(batchErrors[0] || 'Generation failed — try again.');
-        }
+        showError('No previews returned — make sure the studio bot is running on your Mac.');
         return;
       }
 
-      setStatus(`✅ ${saved} previews ready`);
-      if (batchErrors.length) showError(`Got ${saved}/${PP2_COUNT}. Try Generate again for the rest.`);
+      setStatus('✅ ' + saved + ' previews ready');
     } catch (e) {
       removeSkeletons();
       gallery.innerHTML = '';
