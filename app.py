@@ -482,7 +482,11 @@ def _generate_princess_backend(prompt: str) -> bytes:
         async with ImageGenerator() as gen:
             return await generate_one(gen, prompt, negative_prompt=PRINCESS_NEG_PROMPT)
 
-    return asyncio.run(_run())
+    try:
+        return asyncio.run(_run())
+    except Exception:
+        app.logger.exception("Princess backend generate failed")
+        raise
 
 
 def _generate_perchance(

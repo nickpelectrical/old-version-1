@@ -18,16 +18,20 @@ RETRY_DELAY_SEC = 5.0
 BETWEEN_IMAGES_SEC = 2.5
 
 
+def _python_exe() -> str:
+    return str(CONDA_PYTHON if CONDA_PYTHON.exists() else sys.executable)
+
+
 def ensure_dependencies() -> None:
-    """Install perchance + playwright if missing."""
+    """Install perchance + playwright + Chromium browser if missing."""
+    py = _python_exe()
     try:
         import perchance  # noqa: F401
         import playwright  # noqa: F401
     except ImportError:
-        py = str(CONDA_PYTHON if CONDA_PYTHON.exists() else sys.executable)
         print("Installing perchance + playwright...")
         subprocess.check_call([py, "-m", "pip", "install", "perchance", "playwright", "-q"])
-        subprocess.check_call([py, "-m", "playwright", "install", "chromium"], check=False)
+    subprocess.check_call([py, "-m", "playwright", "install", "chromium"], check=False)
 
 
 def _patch_perchance_module(src: Path, dest_name: str, marker: str, label: str) -> None:
