@@ -470,20 +470,11 @@ def _user_facing_gen_error(err: str) -> str:
 
 
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Server princess image via image-generation.perchance.org (same API as Mac bot)."""
-    import asyncio
-
-    from perchance_bot_engine import bootstrap, generate_one
-    from perchance import ImageGenerator
-
-    bootstrap()
-
-    async def _run() -> bytes:
-        async with ImageGenerator() as gen:
-            return await generate_one(gen, prompt, negative_prompt=PRINCESS_NEG_PROMPT)
+    """Server princess image — reuses one headless browser per worker."""
+    from perchance_bot_engine import generate_one_sync
 
     try:
-        return asyncio.run(_run())
+        return generate_one_sync(prompt, negative_prompt=PRINCESS_NEG_PROMPT)
     except Exception:
         app.logger.exception("Princess backend generate failed")
         raise

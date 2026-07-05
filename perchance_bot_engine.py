@@ -6,6 +6,8 @@ import importlib
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 STUDIOS = Path(__file__).resolve().parent
@@ -72,6 +74,72 @@ def apply_api_patch() -> None:
 def bootstrap() -> None:
     ensure_dependencies()
     apply_api_patch()
+
+
+_loop: asyncio.AbstractEventLoop | None = None
+_loop_thread: threading.Thread | None = None
+_loop_lock = threading.Lock()
+_gen = None
+_gen_lock = threading.Lock()
+
+
+def _start_async_loop() -> asyncio.AbstractEventLoop:
+    global _loop, _loop_thread
+
+    def _run() -> None:
+        global _loop
+        _loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(_loop)
+        _loop.run_forever()
+
+    _loop_thread = threading.Thread(target=_run, name="perchance-loop", daemon=True)
+    _loop_thread.start()
+    for _ in range(200):
+        if _loop is not None:
+            return _loop
+        time.sleep(0.05)
+    raise RuntimeError("Failed to start async loop for princess generate")
+
+
+def _run_coro(coro, *, timeout: float = 240.0):
+    global _loop
+    with _loop_lock:
+        if _loop is None or not _loop.is_running():
+            _start_async_loop()
+    assert _loop is not None
+    return asyncio.run_coroutine_threadsafe(coro, _loop).result(timeout=timeout)
+
+
+async def _shared_generator():
+    """One browser per worker — reused across generate requests."""
+    global _gen
+    with _gen_lock:
+        if _gen is not None:
+            return _gen
+        bootstrap()
+        from perchance import ImageGenerator
+        from perchance.imagegenerator import ImageGenerator as IG, _prime_adult_consent
+
+        gen = ImageGenerator()
+        await gen._start()
+        if gen._context and not IG._adult_primed:
+            await _prime_adult_consent(gen._context)
+            IG._adult_primed = True
+        _gen = gen
+        return _gen
+
+
+def generate_one_sync(
+    prompt: str,
+    *,
+    negative_prompt: str,
+    shape: str = "square",
+) -> bytes:
+    async def _do() -> bytes:
+        gen = await _shared_generator()
+        return await generate_one(gen, prompt, negative_prompt=negative_prompt, shape=shape)
+
+    return _run_coro(_do())
 
 
 async def generate_one(
