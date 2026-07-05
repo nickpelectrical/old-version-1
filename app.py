@@ -459,19 +459,23 @@ def _get_form_image_url():
 
 
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Generate via site backend (xAI Grok Imagine) — not Pollinations."""
-    if not XAI_API_KEY:
-        raise Exception("Image backend not configured.")
-    result = generate_image_xai(prompt)
-    image_url = (result.get("data") or [{}])[0].get("url")
-    if not image_url:
-        raise Exception("Image backend returned no image.")
-    resp = requests.get(image_url, timeout=120)
-    if not resp.ok:
-        raise Exception(f"Could not download generated image ({resp.status_code}).")
-    if len(resp.content) < 10_000:
-        raise Exception("Generated image was empty or invalid.")
-    return resp.content
+    """Perchance image-generation.perchance.org API — same backend as Mac bot."""
+    import asyncio
+
+    from perchance import ImageGenerator
+    from perchance_bot_engine import bootstrap, generate_one
+
+    bootstrap()
+
+    async def _run() -> bytes:
+        async with ImageGenerator() as gen:
+            return await generate_one(
+                gen,
+                prompt,
+                negative_prompt=PRINCESS_NEG_PROMPT,
+            )
+
+    return asyncio.run(_run())
 
 
 def _generate_perchance(
@@ -2810,7 +2814,7 @@ def princess_batch():
 @app.route("/percfectstudios/perchance-generate", methods=["POST"])
 @login_required
 def perchance_generate():
-    """Princess batch via site backend (xAI). Returns blurred previews; unlock costs credits."""
+    """Princess via Perchance API — blurred previews hosted on site; unlock costs credits."""
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
@@ -2842,10 +2846,7 @@ def perchance_generate():
         errors = []
         downloaded: list[tuple[str, bytes]] = []
 
-        import time as _time
         for idx, item_prompt in enumerate(prompts):
-            if idx > 0:
-                _time.sleep(2.5)
             try:
                 if princess_raw:
                     image_bytes = _generate_princess_backend(item_prompt)

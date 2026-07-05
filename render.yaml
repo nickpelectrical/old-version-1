@@ -2,12 +2,14 @@ services:
   - type: web
     name: percfectstudios
     runtime: python
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.txt && playwright install chromium
     startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 200
     envVars:
       - key: SECRET_KEY
         generateValue: true
       - key: PRINCESS_PAGE_ENABLED
+        value: "1"
+      - key: PERCHANCE_HEADLESS
         value: "1"
       - key: SITE_URL
         value: "https://percfectai.com"
