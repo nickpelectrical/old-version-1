@@ -18,6 +18,14 @@
 </style>
 {% endblock %}
 
+{% block footer %}
+<footer class="footer mt-auto py-4">
+  <div class="container text-center">
+    <span class="text-muted">© 2026 PercfectAI · Images generated in your browser via Perchance</span>
+  </div>
+</footer>
+{% endblock %}
+
 {% block content %}
 <p id="pp-loading">Loading Perchance generator… (first load can take 1–2 min)</p>
 <iframe id="pp-engine" class="pp-engine" src="/studios/princess-engine" title="Percfect Per — Perchance"></iframe>
