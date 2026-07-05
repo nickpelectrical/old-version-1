@@ -2275,19 +2275,15 @@ def _render_percfect_per_page():
         user=user_data,
         princess_keys=PRINCESS_KEYS,
         perchance_url=PRINCESS_PERCHANCE_URL,
-        page_path="/percfectper",
+        page_path="/percper",
     )
 
 
 @app.route("/percper")
-def percper_redirect():
-    """Legacy short URL → canonical /percfectper (matches perchance.org/percfectper)."""
-    return redirect("/percfectper", code=301)
-
-
 @app.route("/percfectper")
 @app.route("/percfectprincesses")
 def percfectper_page():
+    """/percper is a short typing alias — same page, your generator title unchanged."""
     return _render_percfect_per_page()
 
 
