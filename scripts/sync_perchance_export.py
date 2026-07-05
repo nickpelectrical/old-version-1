@@ -247,6 +247,24 @@ def build_princess_prompts(princess_key: str, count: int = DEFAULT_COUNT) -> lis
 '''
 
 
+_ENCODE_URI_SAFE = (
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    "-_.!~*'();,/?:@&=+$#"
+)
+
+
+def encode_uri(s: str) -> str:
+    """Match JavaScript encodeURI — required by Perchance engine decodeURI()."""
+    out: list[str] = []
+    for byte in s.encode("utf-8"):
+        ch = chr(byte)
+        if ch in _ENCODE_URI_SAFE:
+            out.append(ch)
+        else:
+            out.append(f"%{byte:02X}")
+    return "".join(out)
+
+
 def patch_engine_html(model_text: str, page_title: str, num_images: int) -> None:
     html = ENGINE_HTML.read_text(encoding="utf-8")
     m = re.search(r'id="preloaded-generator-data"[^>]*>([^<]+)<', html)
@@ -259,7 +277,7 @@ def patch_engine_html(model_text: str, page_title: str, num_images: int) -> None
     ot = ot.replace("PERFECT PRINCESS GENERATOR", "PERCfect PRINCESS GENERATOR")
     ot = ot.replace("PERFECT PRINCESS", "PERCfect PRINCESS")
     payload["outputTemplate"] = ot
-    encoded = urllib.parse.quote(json.dumps(payload, ensure_ascii=False), safe="")
+    encoded = encode_uri(json.dumps(payload, ensure_ascii=False))
     new_html = html[: m.start(1)] + encoded + html[m.end(1) :]
     new_html = new_html.replace("<title>Percfect Princess Studio</title>", f"<title>{page_title}</title>")
     ENGINE_HTML.write_text(new_html, encoding="utf-8")
