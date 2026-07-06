@@ -925,6 +925,32 @@ def _persist_image(src_url: str) -> str:
         return src_url
 
 
+def _persist_video(src_url: str) -> str:
+    """Download a (possibly ephemeral xAI) video and rehost it permanently in the
+    public Supabase 'previews' bucket, returning an ABSOLUTE public URL — so a
+    generated/arena/extended video survives past xAI's ~1-day URL expiry instead of
+    silently dying. Falls back to the original URL on any failure so generation never
+    breaks on a storage hiccup."""
+    if not src_url:
+        return src_url
+    if src_url.startswith("data:") or src_url.startswith("/media/"):
+        return src_url
+    if SUPABASE_URL and src_url.startswith(f"{SUPABASE_URL}/storage/"):
+        return src_url  # already ours
+    try:
+        r = requests.get(src_url, timeout=120)
+        r.raise_for_status()
+        path = f"vid/{uuid.uuid4().hex}.mp4"
+        supabase.storage.from_("previews").upload(
+            path, r.content,
+            file_options={"content-type": "video/mp4", "upsert": "true"},
+        )
+        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    except Exception as e:
+        print(f"[persist_video] failed for {src_url[:80]}: {e}", flush=True)
+        return src_url
+
+
 # ── Hidden prompt engine ("secret sauce") ─────────────────
 # Users only see the short style label; the site invisibly wraps their prompt
 # with the rich descriptor below + the base boost. Tweak this wording anytime —
@@ -1806,6 +1832,7 @@ def generate_video():
         video_url = (result.get("video") or {}).get("url") \
             or result.get("url") \
             or (result.get("data") or [{}])[0].get("url")
+        video_url = _persist_video(video_url)  # rehost so the clip doesn't expire
 
         if not current_user.is_admin:
             supabase.table("users").update({
@@ -1865,6 +1892,7 @@ def extend_video():
             or (result.get("data") or [{}])[0].get("url")
         if not new_url:
             raise Exception("no video url returned")
+        new_url = _persist_video(new_url)  # rehost so the extended clip doesn't expire
 
         if not current_user.is_admin:
             supabase.table("users").update({
@@ -3101,6 +3129,7 @@ def arena_generate():
         video_url = (result.get("video") or {}).get("url") \
             or result.get("url") \
             or (result.get("data") or [{}])[0].get("url")
+        video_url = _persist_video(video_url)  # rehost so arena clips don't expire
 
         if not current_user.is_admin:
             supabase.table("users").update({
