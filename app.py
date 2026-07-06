@@ -2546,7 +2546,8 @@ def _render_princess_generator_page():
 @app.route("/percper")
 @app.route("/percfectper")
 def princess_generator_page():
-    return _render_princess_generator_page()
+    # Princess + Pictures 2.0 taken down → coming soon (files kept in repo).
+    return render_template("coming_soon.html")
 
 
 # Unlisted subpage only — not linked from nav/homepage (iwat Perchance UI + paywall).
