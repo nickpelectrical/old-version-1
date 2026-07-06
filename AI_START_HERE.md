@@ -1,0 +1,35 @@
+# ⚠️ EVERY AI: READ THIS ENTIRE FILE BEFORE TOUCHING ANYTHING. THEN LOG YOUR WORK IN `AI_LOGBOOK.md`.
+
+Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused broken confusion, duplicated features, and downtime. These rules exist to stop it. **No exceptions.**
+
+## THE RULES
+1. **Read this whole file first.** Then skim `AI_LOGBOOK.md` to see what was already done and by whom.
+2. **Log EVERY change** you make in `AI_LOGBOOK.md` — newest entry at the top. Date, which AI, what you changed, which files, and whether you deployed. If it's not logged, it didn't happen.
+3. **Stay in your lane.** Only edit the product/files you were assigned. Do NOT touch another AI's area (see ownership map). If you must edit a SHARED file (`base.html`, `app.py`), log it loudly and assume someone else may be in it.
+4. **Deploying restarts the LIVE app.** A `git push origin main` triggers a Render auto-deploy that restarts the whole app for ~30–60s — every page blips. Batch your changes into ONE push. Don't push 6 times in a row.
+5. **NEVER paste secrets** (API keys, tokens) into chat — they get logged. Keys live in `/Users/nickperc/claude/keys.txt` and in memory. Never commit keys to a repo.
+6. **Don't guess where something lives — check the map below.** The marketing homepage is NOT in this repo (see map). Editing the wrong repo wastes everyone's time and money.
+
+## THE ECOSYSTEM MAP (what lives where)
+| Thing | Repo / location | Host | Notes |
+|---|---|---|---|
+| **PercfectStudios app** (image/video/character/arena/buy-credits) | THIS repo `~/percfectstudios` | Render (auto-deploys `origin/main`) | Flask. Live at percfectai.com (proxied) + percfectstudios.onrender.com |
+| **Marketing homepage** (the landing page, "free" copy, hero) | `~/percfectai-site` (separate repo) | Vercel (auto-deploys its `origin/main`) | Static HTML. This is what percfectai.com/ serves. NOT in this repo. |
+| **Picture Percfect** (watermark/upscale/split) | in THIS repo, `/studios/picturepercfect` | Render | Distinct product, same app |
+| **Percfect Protect** (bot defense) | `~/PercfectShield` | NOT deployed yet | Standalone Flask; has a business plan + logo (typo'd "PERCPECT") |
+| **Kodi / Fire Stick app** ("Cody") | `~/percfectai-site/kodi/` | Vercel | Grok/other handles it — leave alone unless assigned |
+
+## DEPLOY FACTS
+- This app: remote `origin` = `github.com/nickpelectrical/percfectstudios`. `deploy` remote (herecumsyagirl) is NOT pushable — ignore it. Render service `srv-d8tpb5n7f7vs73fdvur0`, autoDeploy ON.
+- Marketing site: `~/percfectai-site`, origin = `github.com/nickpelectrical/percfectai-site`, Vercel auto-deploys on push.
+- **Push = live restart.** Verify after: `curl -s -o /dev/null -w "%{http_code}" https://percfectai.com/`.
+
+## PRICING / PRODUCT TRUTH (as of 2026-07-06)
+- Credit packs: Starter $5 = 50 img / 6 vid · Creator $10 = 100 img / 15 vid · Pro $25 = 200 img / 40 vid. **1 credit = 1 image or 1 second of video.**
+- **Nothing is free.** New signups get 0 credits. Do not write "free" anywhere unless it's literally true (coupon codes give free credits; that's it).
+- Coupons: `LAUNCH`, `SULTANSPECIAL`, `DEVIANTVIP` (exact spelling, uppercase).
+
+## WHERE THE DETAIL IS
+- Full feature plan: `/Users/nickperc/.claude/plans/serene-foraging-wirth.md`
+- Character section deep-dive: `/Users/nickperc/CHARACTER_SECTION_HANDOFF.md`
+- Change history: `AI_LOGBOOK.md` (right next to this file)

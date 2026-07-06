@@ -1,0 +1,26 @@
+# AI LOGBOOK — every AI logs every change here
+
+**Read `AI_START_HERE.md` first.** Then add your entry. **Newest at the TOP.**
+
+Format per entry:
+```
+## YYYY-MM-DD · <which AI> · <deployed? yes/no>
+- what you changed (files) — why
+```
+
+---
+
+## 2026-07-06 · Claude (Opus 4.8) · deployed: yes
+- `percfectai-site/index.html` (SEPARATE repo, Vercel) — removed false "free" claims from the marketing homepage: "Start free", "Start creating free", "5 free images / 2 free videos on signup", "no card needed". Replaced with true selling points (10 images per prompt, 360° characters, no subscription). Reason: new signups get 0 credits, so the page was promising free stuff that doesn't exist.
+- `app.py` — added `_persist_video()`; arena/studio/extend videos now rehost to Supabase `previews` bucket so they don't expire (raw xAI URLs die in ~1 day → videos were vanishing). ⚠️ Verify the `previews` bucket allows `video/mp4` MIME or persistence silently falls back.
+- `app.py` — added extend-video: `extend_video_xai()` + `POST /percfectstudios/extend-video` (params video_url, duration 2–15, prompt; 1 credit/sec; no charge on failure). Uses xAI native `POST /videos/extensions`.
+- `templates/percfectstudios.html` — added the extend UI (6/10/15 picker + button) under generated video, wired to the endpoint. Also fixed the video cost label (was flat "1 credit", now shows N credits for N seconds). Removed "free" wording from the preview generator.
+- `templates/base.html`, `templates/percfect_pictures.html` — removed "Free AI Image Generator" wording. Fixed invisible form-validation errors (`.field-err` was display:none; JS used `''` which fell back to hidden → auth errors were silent). Added a credit badge to the nav so balance shows on every page.
+- `app.py` + Stripe — rebalanced credit packs: Starter $5 = 50/6, Creator $10 = 100/15 (price dropped from $15; new Stripe price `price_1TpvXDBERYAsj2fvFSU8c5Q9`, env `STRIPE_PRICE_CREATOR` updated), Pro $25 = 200/40. Updated Stripe product descriptions to match.
+- Stripe webhook registered + verified (`we_1TpqKbBERYAsj2fvnFR35k5W` → /webhook). First real purchase confirmed working end-to-end.
+- Commits: 7a6411b, 6d26d89, 09da53c, 8648b68, 0be7e71, 037da9a, 77c14c2 (this repo); d931010 (percfectai-site).
+
+### Still OPEN / handed off (not done):
+- Extend UI on the CHARACTER page (studio done, character not).
+- Video storage panel, image zoom on approval shots, arena Download fix (opens instead of saves), use-saved-media-as-reference. See the plan file.
+- Percfect Protect: still no page on the site, not deployed.
