@@ -3672,5 +3672,116 @@ def chatroom_delete():
     return jsonify({"ok": True})
 
 
+# ══════════════════════════════════════════════════════════════════
+# PICTURE PERCFECT — watermark + upscale + split, all in one (2026-07-06)
+# Engine ported from Nick's proven local pipeline (SPLIT_SMART.py).
+# ══════════════════════════════════════════════════════════════════
+from picture_percfect import process_photo as _pp_process
+
+PP_MAX_UPLOAD_MB = 25
+
+
+@app.route("/studios/picturepercfect")
+def picture_percfect_page():
+    return render_template("picture_percfect.html",
+                           user=current_user if current_user.is_authenticated else None)
+
+
+@app.route("/studios/picturepercfect/process", methods=["POST"])
+@login_required
+def picture_percfect_process():
+    """Process ONE photo (1 image credit): optional smart split, upscale, watermark.
+    Returns finished JPEGs as data URIs — nothing is stored server-side."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+    if not current_user.is_admin and user_data["picture_credits"] <= 0:
+        return jsonify({"error": "No image credits remaining. Buy credits or redeem a coupon code."}), 402
+
+    photo = request.files.get("photo")
+    logo = request.files.get("logo")
+    logo_url = request.form.get("logo_url", "").strip()
+    if not photo:
+        return jsonify({"error": "No photo uploaded."}), 400
+    photo_bytes = photo.read()
+    if len(photo_bytes) > PP_MAX_UPLOAD_MB * 1024 * 1024:
+        return jsonify({"error": f"Photo too large (max {PP_MAX_UPLOAD_MB}MB)."}), 400
+
+    if logo:
+        logo_bytes = logo.read()
+    elif logo_url:
+        # a logo the user just generated with us — only fetch our own rehosted copy
+        if not logo_url.startswith(_site_base_url()):
+            return jsonify({"error": "Bad logo URL."}), 400
+        r = requests.get(logo_url, timeout=30)
+        if not r.ok:
+            return jsonify({"error": "Could not load the generated logo."}), 400
+        logo_bytes = r.content
+    else:
+        return jsonify({"error": "Upload a logo or generate one first."}), 400
+
+    try:
+        results = _pp_process(
+            photo_bytes, logo_bytes,
+            do_split=request.form.get("split", "1") == "1",
+            do_upscale=request.form.get("upscale", "1") == "1",
+            opacity=float(request.form.get("opacity", "0.75")),
+            position=request.form.get("position", "bottom_right"),
+            size_percent=int(request.form.get("size_percent", "25")),
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception:
+        return jsonify({"error": "Processing failed — is the photo a valid image?"}), 422
+
+    if not current_user.is_admin:
+        supabase.table("users").update({
+            "picture_credits": user_data["picture_credits"] - 1,
+            "images_today": user_data["images_today"] + 1,
+        }).eq("id", current_user.id).execute()
+
+    images = ["data:image/jpeg;base64," + base64.b64encode(b).decode() for b in results]
+    return jsonify({"ok": True, "count": len(images), "images": images,
+                    "split_detected": len(images) > 1})
+
+
+@app.route("/studios/picturepercfect/generate-logo", methods=["POST"])
+@login_required
+def picture_percfect_generate_logo():
+    """Generate a watermark logo with AI (1 image credit) — same engine as image gen."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+    if not current_user.is_admin and user_data["picture_credits"] <= 0:
+        return jsonify({"error": "No image credits remaining."}), 402
+
+    brand = request.form.get("brand", "").strip()
+    style = request.form.get("logo_style", "clean minimal").strip()
+    if not brand:
+        return jsonify({"error": "Tell us the brand/name for the logo."}), 400
+
+    prompt = (f"professional watermark logo for '{brand}', {style} style, "
+              f"high contrast, legible text, simple shapes, "
+              f"designed to overlay on photos, plain solid background")
+    try:
+        result = generate_image_xai(prompt)
+        data = (result or {}).get("data") or []
+        image_url = data[0].get("url") if data else None
+        if not image_url:
+            return jsonify({"error": "No logo was returned — try rewording. You were NOT charged.",
+                            "charged": False}), 422
+        image_url = _persist_image(image_url)
+    except Exception as e:
+        return jsonify({"error": _user_facing_gen_error(str(e))}), 502
+
+    if not current_user.is_admin:
+        supabase.table("users").update({
+            "picture_credits": user_data["picture_credits"] - 1,
+            "images_today": user_data["images_today"] + 1,
+        }).eq("id", current_user.id).execute()
+
+    return jsonify({"ok": True, "logo_url": image_url})
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

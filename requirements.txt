@@ -13,3 +13,5 @@ pillow-heif==0.18.0
 perchance==0.1.0
 playwright>=1.57.0,<2.0.0
 aiofiles>=25.1.0,<26.0.0
+opencv-python-headless==4.10.0.84
+numpy<2
