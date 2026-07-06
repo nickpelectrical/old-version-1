@@ -10,6 +10,11 @@ Format per entry:
 
 ---
 
+## 2026-07-06 (later) · Claude (Opus 4.8) · deployed: yes
+- NEW PAGE: `templates/percfectprotect.html` + route `/percfectprotect` (app.py) — Percfect Protect (bot-defense) sales landing page: hero, LIVE Motion Lock dot demo (playable), lifetime pricing $67/$147/$297, malware framed as roadmap (NOT for sale — it isn't built; selling it = refund/legal risk). Buy buttons are placeholders (`href="#"`) — NOT wired to Stripe yet.
+- `percfectai-site/vercel.json` — added rewrite so percfectai.com/percfectprotect proxies to the Render app. Deployed via `python3 deploy.py`. (percfectai.com routes are EXPLICIT per-path rewrites — any new app page needs one added here + a deploy.py run.)
+- STILL PENDING (started, not finished): take down Princess + Pictures 2.0 → "coming soon", Kodi → coming soon. Keep: Studios, Character, Pictures 1.0 (→ pipeline). Active products going forward: Percfect Protect, Percfect Pics (pipeline), Percfect Character, Percfect Studios.
+
 ## 2026-07-06 · Claude (Opus 4.8) · deployed: yes
 - `percfectai-site/index.html` (SEPARATE repo, Vercel) — removed false "free" claims from the marketing homepage: "Start free", "Start creating free", "5 free images / 2 free videos on signup", "no card needed". Replaced with true selling points (10 images per prompt, 360° characters, no subscription). Reason: new signups get 0 credits, so the page was promising free stuff that doesn't exist.
 - `app.py` — added `_persist_video()`; arena/studio/extend videos now rehost to Supabase `previews` bucket so they don't expire (raw xAI URLs die in ~1 day → videos were vanishing). ⚠️ Verify the `previews` bucket allows `video/mp4` MIME or persistence silently falls back.
