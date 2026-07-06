@@ -14,14 +14,14 @@ Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused brok
 | Thing | Repo / location | Host | Notes |
 |---|---|---|---|
 | **PercfectStudios app** (image/video/character/arena/buy-credits) | THIS repo `~/percfectstudios` | Render (auto-deploys `origin/main`) | Flask. Live at percfectai.com (proxied) + percfectstudios.onrender.com |
-| **Marketing homepage** (the landing page, "free" copy, hero) | `~/percfectai-site` (separate repo) | Vercel (auto-deploys its `origin/main`) | Static HTML. This is what percfectai.com/ serves. NOT in this repo. |
+| **Marketing homepage** (the landing page, "free" copy, hero) | `~/percfectai-site` (separate repo) | Vercel — **deploy with `python3 deploy.py`, NOT git push** | Static HTML. This is what percfectai.com/ serves. NOT in this repo. |
 | **Picture Percfect** (watermark/upscale/split) | in THIS repo, `/studios/picturepercfect` | Render | Distinct product, same app |
 | **Percfect Protect** (bot defense) | `~/PercfectShield` | NOT deployed yet | Standalone Flask; has a business plan + logo (typo'd "PERCPECT") |
 | **Kodi / Fire Stick app** ("Cody") | `~/percfectai-site/kodi/` | Vercel | Grok/other handles it — leave alone unless assigned |
 
 ## DEPLOY FACTS
 - This app: remote `origin` = `github.com/nickpelectrical/percfectstudios`. `deploy` remote (herecumsyagirl) is NOT pushable — ignore it. Render service `srv-d8tpb5n7f7vs73fdvur0`, autoDeploy ON.
-- Marketing site: `~/percfectai-site`, origin = `github.com/nickpelectrical/percfectai-site`, Vercel auto-deploys on push.
+- Marketing site (`~/percfectai-site`): **git push does NOT deploy it.** You MUST run `python3 deploy.py` (it pushes files to the Vercel API). This is why homepage "fixes" appeared to do nothing for days — nobody ran the deploy script. (Note: `deploy.py` has a Vercel token hardcoded in it — should be moved to an env var; don't leak it.)
 - **Push = live restart.** Verify after: `curl -s -o /dev/null -w "%{http_code}" https://percfectai.com/`.
 
 ## PRICING / PRODUCT TRUTH (as of 2026-07-06)
