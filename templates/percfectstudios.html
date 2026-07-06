@@ -186,6 +186,17 @@
           <a id="vid-download" href="#" onclick="downloadFile(this.dataset.url,'percfect-video.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('vid-result').src,'video',document.getElementById('vid-prompt').value)">𝕏 Post to X</button>
         </div>
+        <div id="vid-extend" style="display:none;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
+          <p class="credit-note" style="text-align:left;margin-bottom:0.4rem;">Extend this video — adds seamless footage to the end · 1 credit per second</p>
+          <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;">
+            <div class="duration-chips" id="ext-chips">
+              <span class="style-chip active" onclick="setExtend(this,6)">+6 sec</span>
+              <span class="style-chip" onclick="setExtend(this,10)">+10 sec</span>
+              <span class="style-chip" onclick="setExtend(this,15)">+15 sec</span>
+            </div>
+            <button type="button" class="btn-accent btn-sm" id="ext-btn" onclick="extendVideo()">⤢ Extend (<span id="ext-cost">6</span> credits)</button>
+          </div>
+        </div>
         <div id="vid-error" class="gen-error" style="display:none"></div>
       </div>
     </div>
@@ -575,6 +586,7 @@ async function _generateVideo() {
     document.getElementById('vid-progress-wrap').style.display = 'none';
     document.getElementById('vid-download').dataset.url = data.url;
     document.getElementById('vid-actions').style.display = 'flex';
+    document.getElementById('vid-extend').style.display = 'block';
     const el = document.getElementById('vid-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (_duration||5));
   } catch(e) { showError('vid','Network error — please try again.'); }
@@ -638,6 +650,48 @@ function setDuration(chip, secs) {
   _duration = secs;
   document.getElementById('duration-note').textContent = `Uses ${secs} seconds of your video balance`;
   const vc = document.getElementById('vid-cost'); if (vc) vc.textContent = secs;
+}
+
+var _extend = 6;
+function setExtend(chip, secs) {
+  document.querySelectorAll('#ext-chips .style-chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  _extend = secs;
+  document.getElementById('ext-cost').textContent = secs;
+}
+
+async function extendVideo() {
+  const url = document.getElementById('vid-download').dataset.url || document.getElementById('vid-result').src;
+  if (!url) return;
+  const btn = document.getElementById('ext-btn');
+  btn.disabled = true;
+  startVideoProgress();
+  document.getElementById('vid-progress-label').textContent = 'Extending your video…';
+  const fd = new FormData();
+  fd.append('video_url', url);
+  fd.append('duration', _extend || 6);
+  fd.append('prompt', document.getElementById('vid-prompt').value || '');
+  try {
+    const res = await fetch('/percfectstudios/extend-video', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.url) {
+      document.getElementById('vid-progress-wrap').style.display = 'none';
+      showError('vid', data.error || 'Extend failed. You were not charged.');
+      return;
+    }
+    const vid = document.getElementById('vid-result');
+    vid.src = data.url;
+    document.getElementById('vid-download').dataset.url = data.url;
+    document.getElementById('vid-progress-wrap').style.display = 'none';
+    const el = document.getElementById('vid-credits');
+    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (_extend || 6));
+  } catch (e) {
+    document.getElementById('vid-progress-wrap').style.display = 'none';
+    showError('vid', 'Network error — please try again.');
+  } finally {
+    stopVideoProgress();
+    btn.disabled = false;
+  }
 }
 
 /* ── Drag & drop ───────────────────────────────── */
