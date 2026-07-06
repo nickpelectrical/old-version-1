@@ -1393,6 +1393,11 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/percfectprotect")
+def percfect_protect():
+    return render_template("percfectprotect.html")
+
+
 @app.route("/dashboard")
 @login_required
 def dashboard():
