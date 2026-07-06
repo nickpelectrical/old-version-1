@@ -1,3 +1,15 @@
+# 🛑 STOP — IF YOU ARE AN AI, READ THIS BEFORE TOUCHING ANYTHING
+
+**You are not the only AI working on this project. To stop breaking things:**
+
+1. **READ [`AI_START_HERE.md`](AI_START_HERE.md) IN FULL.** It is the rulebook — the ecosystem map, what lives in which repo, deploy process, ownership, and what's true (nothing on the site is "free").
+2. **READ [`AI_LOGBOOK.md`](AI_LOGBOOK.md).** It is the running record of every change every AI has made. Nick changes things daily — the logbook is how you stay current.
+3. **AFTER you make ANY change, LOG IT in `AI_LOGBOOK.md`** (newest at top). If it's not logged, it didn't happen.
+
+Do not skip this. Editing blind is what caused days of broken, duplicated, undeployed work.
+
+---
+
 # PercfectStudios
 
 Image & video generation powered by xAI, deployed on Render, with Supabase for database + storage.
