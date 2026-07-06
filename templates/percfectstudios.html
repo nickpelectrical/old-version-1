@@ -154,7 +154,7 @@
           <span id="vid-btn-text">▶ Generate video</span>
           <span id="vid-btn-spinner" style="display:none">Generating… (~60s)</span>
         </button>
-        <p class="credit-note">1 credit · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
+        <p class="credit-note"><span id="vid-cost">5</span> credits (1 per second) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
 
         <!-- Video progress bar — visible between button and output -->
         <div id="vid-progress-wrap" style="display:none;margin:1rem 0;padding:1rem 1.25rem;background:var(--bg-3);border:1px solid var(--border);border-radius:14px;">
@@ -637,6 +637,7 @@ function setDuration(chip, secs) {
   chip.classList.add('active');
   _duration = secs;
   document.getElementById('duration-note').textContent = `Uses ${secs} seconds of your video balance`;
+  const vc = document.getElementById('vid-cost'); if (vc) vc.textContent = secs;
 }
 
 /* ── Drag & drop ───────────────────────────────── */
