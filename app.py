@@ -938,7 +938,7 @@ def _persist_video(src_url: str) -> str:
     if SUPABASE_URL and src_url.startswith(f"{SUPABASE_URL}/storage/"):
         return src_url  # already ours
     try:
-        r = requests.get(src_url, timeout=120)
+        r = requests.get(src_url, timeout=90)
         r.raise_for_status()
         path = f"vid/{uuid.uuid4().hex}.mp4"
         supabase.storage.from_("previews").upload(
@@ -1081,8 +1081,8 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         # Synchronous response with URL already
         return job
 
-    # Poll until complete (max 3 min)
-    for _ in range(36):
+    # Poll until complete (max 5 min — xAI's video queue routinely exceeds 3 min)
+    for _ in range(60):
         time.sleep(5)
         poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
         if not poll.ok:
@@ -1094,7 +1094,7 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         if status in ("failed", "cancelled"):
             raise Exception(f"Video generation {status}: {result.get('error', '')}")
 
-    raise Exception("Video generation timed out after 3 minutes.")
+    raise Exception("Video generation timed out after 5 minutes.")
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
@@ -1129,7 +1129,7 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
     if not job_id:
         return job  # already-complete synchronous response
 
-    for _ in range(36):  # up to 3 min
+    for _ in range(60):  # up to 5 min
         time.sleep(5)
         poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
         if not poll.ok:
@@ -1141,7 +1141,7 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
         if status in ("failed", "cancelled"):
             raise Exception(f"Video extend {status}: {result.get('error', '')}")
 
-    raise Exception("Video extension timed out after 3 minutes.")
+    raise Exception("Video extension timed out after 5 minutes.")
 
 
 # ── Auth Routes ───────────────────────────────────────────
