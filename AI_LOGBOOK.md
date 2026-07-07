@@ -10,6 +10,18 @@ Format per entry:
 
 ---
 
+## 2026-07-07 (Motion v1) · Claude (Opus 4.8) · deployed: yes
+- NEW: Percfect Motion v1 at `/studios/percfectmotion` (LIVE, percfectai.com routed). Pick 2
+  roster characters + a curated scene (Fencing Duel/Boxing/Sword Fight/Dance-Off/Standoff/
+  Kung-Fu) + background → video. REUSES the Arena engine: `MOTION_SCENARIOS` (app.py) resolves
+  through `character_action_prompt`, page posts to existing `/studios/percfectcharacter/arena/
+  generate`. Files: `templates/percfectmotion.html`, `percfect_motion` route, MOTION_SCENARIOS.
+- Hoisted `downloadFile()` into `base.html` (global) — fixes downloads on Motion AND the Arena
+  page bug (Feature A) at once. Added Motion to studios nav. Added vercel.json rewrite + deployed.
+- NOT yet done: real end-to-end generation test (needs a logged-in user w/ 2 characters + credits);
+  premium pricing for Motion; "My Motions" gallery; bounty growth loop. Next: 1-character scenes
+  (arena requires 2), scene thumbnails, the green-coordinate-stage backgrounds.
+
 ## 2026-07-07 · Claude (Opus 4.8) · deployed: yes
 - Video timeout fix: poll widened 3→5 min in generate + extend (`app.py`), `_persist_video` download trimmed to 90s, gunicorn `--timeout` raised to 600s. NOTE: the Render dashboard start-command override was cleared via API PATCH, so the **Dockerfile CMD now applies** (was overridden before).
 - Diagnosed but NOT fixed (hand-off priorities):
