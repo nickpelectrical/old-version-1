@@ -10,6 +10,15 @@ Format per entry:
 
 ---
 
+## 2026-07-07 · Claude (Opus 4.8) · deployed: yes
+- Video timeout fix: poll widened 3→5 min in generate + extend (`app.py`), `_persist_video` download trimmed to 90s, gunicorn `--timeout` raised to 600s. NOTE: the Render dashboard start-command override was cleared via API PATCH, so the **Dockerfile CMD now applies** (was overridden before).
+- Diagnosed but NOT fixed (hand-off priorities):
+  1. **Architecture: video generation is synchronous on `--workers 1` (free plan).** So (a) it can't run image + video concurrently — a video BLOCKS the whole app for minutes, and (b) it won't scale to longer videos (holding the HTTP connection open). REAL FIX = background jobs (fire + poll) + a paid Render plan for more workers/RAM. Bumping timeouts is only a band-aid.
+  2. **15-second video likely needs a different model.** xAI has BOTH `grok-imagine-video` (what we use) and `grok-imagine-video-1.5`. The app only calls the base model; 15s may need 1.5 (costs more/sec → charge more credits). Verify + add model-switch-by-duration.
+  3. **Trim / video editing NOT built** (extend UI is done on studio page only). Trim needs ffmpeg in the Dockerfile — now doable since deploy path is understood.
+  4. Percfect Protect Buy buttons = placeholders, not wired to Stripe.
+  5. Resolution CONFIRMED `480p` (cheapest) — good.
+
 ## 2026-07-06 (later) · Claude (Opus 4.8) · deployed: yes
 - NEW PAGE: `templates/percfectprotect.html` + route `/percfectprotect` (app.py) — Percfect Protect (bot-defense) sales landing page: hero, LIVE Motion Lock dot demo (playable), lifetime pricing $67/$147/$297, malware framed as roadmap (NOT for sale — it isn't built; selling it = refund/legal risk). Buy buttons are placeholders (`href="#"`) — NOT wired to Stripe yet.
 - `percfectai-site/vercel.json` — added rewrite so percfectai.com/percfectprotect proxies to the Render app. Deployed via `python3 deploy.py`. (percfectai.com routes are EXPLICIT per-path rewrites — any new app page needs one added here + a deploy.py run.)
