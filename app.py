@@ -171,9 +171,27 @@ CHARACTER_ACTIONS = {
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
 
+# Percfect Motion — curated cinematic 2-character motion scenarios. These keys resolve
+# through character_action_prompt (below), so they reuse the whole Arena engine. Each has
+# a default background key so picking a scene auto-suggests the right backdrop.
+MOTION_SCENARIOS = {
+    "fencing":   {"label": "Fencing Duel", "emoji": "🤺", "bg": "arena",
+                  "action": "The two characters fight an intense fencing duel — advancing and retreating footwork, blades clashing, lunges, parries and quick ripostes, dramatic sword-fighting motion."},
+    "boxing":    {"label": "Boxing Match", "emoji": "🥊", "bg": "ring",
+                  "action": "The two characters box in an intense match — bobbing and weaving, throwing jabs, hooks and uppercuts, dodging and countering with explosive movement."},
+    "swordfight":{"label": "Sword Fight",  "emoji": "⚔️", "bg": "throne",
+                  "action": "The two characters clash in an epic sword fight — swinging heavy blades, blocking, spinning strikes and dramatic slow-motion parries."},
+    "danceoff":  {"label": "Dance-Off",    "emoji": "🕺", "bg": "neon",
+                  "action": "The two characters battle in a high-energy dance-off — synced then competing moves, spins, freezes and rhythmic flowing motion."},
+    "standoff":  {"label": "Standoff",     "emoji": "😤", "bg": "neon",
+                  "action": "The two characters hold a tense cinematic standoff — slow circling, locked eyes, dramatic wind and rising tension before an explosive clash."},
+    "kungfu":    {"label": "Kung-Fu",      "emoji": "🥋", "bg": "forest",
+                  "action": "The two characters spar in a fluid kung-fu battle — spinning kicks, blocks, sweeps and acrobatic martial-arts choreography."},
+}
+
 
 def character_action_prompt(action_key: str, scene: str = None) -> str:
-    act = CHARACTER_ACTIONS.get(action_key)
+    act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
     if not act:
         return ""
     bg = scene.strip() if scene and scene.strip() else "on a clean background"
@@ -3067,6 +3085,21 @@ def percfect_arena():
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
     return render_template("percfect_arena.html", user=user_data, actions=CHARACTER_ACTIONS, backgrounds=ARENA_BACKGROUNDS)
+
+
+@app.route("/studios/percfectmotion")
+def percfect_motion():
+    """Percfect Motion — curated cinematic scenes. Same engine as The Arena
+    (posts to /arena/generate), but with baked motion scenarios instead of freeform."""
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,has_purchased"
+        ).eq("id", current_user.id).single().execute()
+        user_data = res.data
+    return render_template("percfectmotion.html", user=user_data,
+                           scenarios=MOTION_SCENARIOS, backgrounds=ARENA_BACKGROUNDS)
 
 
 @app.route("/studios/percfectcharacter/arena/generate", methods=["POST"])

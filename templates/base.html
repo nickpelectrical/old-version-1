@@ -311,6 +311,13 @@ textarea.form-control { resize: vertical; min-height: 96px; }
               </a>
             </li>
             <li>
+              <a class="dropdown-item" href="/studios/percfectmotion">
+                <span class="dropdown-icon">🎬</span>
+                Percfect Motion
+                <small class="d-block text-muted">Your characters in cinematic scenes</small>
+              </a>
+            </li>
+            <li>
               <a class="dropdown-item" href="/percfectpictures">
                 <span class="dropdown-icon">✦</span>
                 Percfect Pictures
@@ -679,6 +686,22 @@ textarea.form-control { resize: vertical; min-height: 96px; }
     const intent = 'https://x.com/intent/tweet?text=' + encodeURIComponent(tweetText);
     window.open(intent, '_blank', 'noopener,noreferrer,width=580,height=520');
     alert(hint);
+  }
+
+  // Shared cross-origin download (via same-origin /share/fetch proxy). Global so every
+  // page can use it — studio, motion, arena, character.
+  async function downloadFile(url, filename) {
+    if (!url || url === '#') return;
+    try {
+      const res = await fetch('/share/fetch?url=' + encodeURIComponent(url));
+      if (!res.ok) throw new Error('proxy failed');
+      const blob = await res.blob();
+      const obj = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = obj; a.download = filename || 'percfect.mp4';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(obj), 8000);
+    } catch (e) { window.open(url, '_blank'); }
   }
 </script>
 
