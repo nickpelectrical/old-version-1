@@ -19,4 +19,4 @@ ENV PERCHANCE_HEADLESS=1
 ENV PERCHANCE_PROFILE_DIR=/tmp/perchance_chrome
 ENV PRINCESS_PAGE_ENABLED=1
 
-CMD gunicorn app:app --bind 0.0.0.0:${PORT} --workers 1 --timeout 300
+CMD gunicorn app:app --bind 0.0.0.0:${PORT} --workers 1 --timeout 600
