@@ -2297,8 +2297,12 @@ def extend_video():
     user_data = res.data
 
     video_url = (request.form.get("video_url") or "").strip()
-    prompt = (request.form.get("prompt") or "").strip() \
-        or "Continue the video naturally, keeping the same subject, motion, style and lighting."
+    source = (request.form.get("source") or "").strip().lower()
+    prompt = (request.form.get("prompt") or "").strip()
+    if source == "arena" and not prompt:
+        return jsonify({"error": "Describe what should happen next before extending."}), 400
+    if not prompt:
+        prompt = "Continue the video naturally, keeping the same subject, motion, style and lighting."
 
     # User picks how many seconds to add (defaults to 6); clamp to a safe range.
     try:
@@ -3677,10 +3681,8 @@ def arena_generate():
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
     action = request.form.get("action", "")
-    if len(ids) < 2:
-        return jsonify({"error": "Pick at least 2 characters."}), 400
-    if len(ids) > 3:
-        return jsonify({"error": "The Arena supports up to 3 characters."}), 400
+    if len(ids) != 2:
+        return jsonify({"error": "Pick exactly 2 characters."}), 400
 
     # Background: dropdown preset, free-text scene, or an uploaded image. Image-backed
     # backgrounds (uploads, or presets with a static/backgrounds/<key>.jpg) get the
@@ -3735,6 +3737,9 @@ def arena_generate():
     prompt, picked_action = arena_action_prompt(action, scene, rows=rows, ids=ids)
     if not prompt:
         return jsonify({"error": "Pick an interaction."}), 400
+    custom_prompt = (request.form.get("custom_prompt") or "").strip()
+    if custom_prompt:
+        prompt = f"{prompt} Additional direction: {custom_prompt}"
 
     try:
         composite = composite_on_background(primaries, bg_image) if bg_image is not None \
