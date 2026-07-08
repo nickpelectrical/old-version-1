@@ -139,6 +139,17 @@
     <a id="arena-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-motion.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
     <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','My characters in a Percfect Motion scene')">𝕏 Post to X</button>
   </div>
+  <div id="arena-extend" style="display:none;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
+    <p class="credit-note" style="text-align:left;margin-bottom:0.4rem;">Extend this video — adds seamless footage to the end · 1 credit per second</p>
+    <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;">
+      <div class="dur-chips" id="arena-ext-chips">
+        <button type="button" class="dur-chip selected" onclick="setArenaExtend(6,this)">+6s</button>
+        <button type="button" class="dur-chip" onclick="setArenaExtend(10,this)">+10s</button>
+        <button type="button" class="dur-chip" onclick="setArenaExtend(15,this)">+15s</button>
+      </div>
+      <button type="button" class="btn-accent btn-sm" id="arena-ext-btn" onclick="extendArenaVideo()">⤢ Extend (<span id="arena-ext-cost">6</span> credits)</button>
+    </div>
+  </div>
   <div id="arena-err" class="gen-error" style="display:none"></div>
 </div>
 
@@ -162,9 +173,10 @@
 .cat-label { font-family:var(--font-mono); font-size:.75rem; font-weight:700; letter-spacing:.1em; color:var(--accent-3); text-transform:uppercase; margin:.2rem 0 .6rem; }
 .roster-empty { color:var(--text-muted); font-size:.9rem; padding:2rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); }
 .roster-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:1rem; }
-.acard { background:var(--bg-2); border:2px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; cursor:pointer; transition:all .15s; position:relative; }
-.acard:hover { border-color:var(--accent-2); }
+.acard { background:var(--bg-2); border:2px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; transition:all .15s; position:relative; }
+.acard.viewable:hover { border-color:var(--accent-2); }
 .acard.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+.acard.selected .acard-check { display:flex !important; }
 .acard-img { aspect-ratio:1; background:var(--bg-3); }
 .acard-img img { width:100%; height:100%; object-fit:cover; }
 .acard-name { padding:.6rem; font-weight:700; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -235,6 +247,7 @@ let selectedAction = null;
 let chars = [];
 let motionSelectedBundles = [];
 let arenaTimer = null;
+let arenaExtendSec = 6;
 
 function motionCharBundle(c){
   if(!c) return null;
@@ -269,17 +282,13 @@ async function loadChars(){
     const res=await fetch('/studios/percfectcharacter/characters');
     const data=await res.json();
     chars=data.characters;
+    CharProfile.setChars(chars, data.can_download);
     syncMotionRosterData();
     const grid=document.getElementById('char-grid');
     if(!chars.length){ show('arena-empty'); grid.innerHTML=''; return; }
     hide('arena-empty');
-    grid.innerHTML=chars.map(c=>`
-      <div class="acard" id="ac-${c.id}" onclick="toggleChar(${c.id})">
-        <div class="acard-order" id="ord-${c.id}" style="display:none"></div>
-        <div class="acard-check">✓</div>
-        <div class="acard-img"><img src="${c.primary_image_url}" alt=""></div>
-        <div class="acard-name">${escapeHtml(c.name||'Unnamed')}</div>
-      </div>`).join('');
+    CharProfile.fillGrid('char-grid', chars, { picker: true });
+    refreshSelection();
     populateMotionCharSelects();
   }catch(e){}
 }
@@ -359,6 +368,7 @@ async function _generateArena(){
   document.getElementById('arena-ph').style.display='';
   document.getElementById('arena-vid').style.display='none';
   document.getElementById('arena-actions').style.display='none';
+  hide('arena-extend');
   startProgress();
   const fd=new FormData();
   fd.append('character_ids',selected.join(','));
@@ -376,6 +386,7 @@ async function _generateArena(){
     document.getElementById('arena-ph').style.display='none';
     document.getElementById('arena-dl').dataset.url=data.url;
     document.getElementById('arena-actions').style.display='flex';
+    show('arena-extend');
     v.play().catch(()=>{});
     const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-selectedDuration); }
   }catch(e){ err('Network error — please try again.'); }
@@ -558,6 +569,41 @@ function initMotionUpload(){
   });
 }
 
+function setArenaExtend(sec, el){
+  arenaExtendSec = sec;
+  document.querySelectorAll('#arena-ext-chips .dur-chip').forEach(c=>c.classList.remove('selected'));
+  if(el) el.classList.add('selected');
+  const cost=document.getElementById('arena-ext-cost');
+  if(cost) cost.textContent=sec;
+}
+async function extendArenaVideo(){
+  const v=document.getElementById('arena-vid');
+  const url=v && v.src;
+  if(!url) return;
+  const btn=document.getElementById('arena-ext-btn');
+  if(btn) btn.disabled=true;
+  const fd=new FormData();
+  fd.append('video_url', url);
+  fd.append('duration', arenaExtendSec || 6);
+  fd.append('prompt', 'Continue the scene naturally with the same characters and motion.');
+  try{
+    const res=await fetch('/percfectstudios/extend-video',{method:'POST',body:fd});
+    const data=await res.json();
+    if(!res.ok||!data.url){ err(data.error||'Extend failed. You were not charged.'); return; }
+    v.src=data.url;
+    document.getElementById('arena-dl').dataset.url=data.url;
+    const vc=document.getElementById('vid-credits');
+    if(vc){ const n=parseInt(vc.textContent,10); if(!isNaN(n)) vc.textContent=Math.max(0,n-(arenaExtendSec||6)); }
+  }catch(e){ err('Network error — please try again.'); }
+  finally{ if(btn) btn.disabled=false; }
+}
+
+CharProfile.init({
+  picker: true,
+  onToggleSelect: toggleChar,
+  isSelected: id => selected.includes(id),
+  onReload: loadChars,
+});
 loadChars();
 initMotionUpload();
 </script>

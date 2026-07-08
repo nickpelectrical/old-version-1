@@ -1,0 +1,117 @@
+<!-- Shared character profile + edit modals (roster, arena, motion) -->
+<style>
+.profile-modal { background:var(--bg-2); border:1px solid var(--border-2); border-radius:22px; overflow:hidden; }
+.profile-close { filter:invert(1); opacity:.55; position:absolute; top:1rem; right:1rem; z-index:3; }
+.profile-layout { display:grid; grid-template-columns:92px 1fr; min-height:520px; }
+.profile-shots { display:flex; flex-direction:column; gap:.45rem; padding:.85rem .55rem; background:var(--bg-3); border-right:1px solid var(--border); overflow-y:auto; }
+.profile-shot { width:72px; height:72px; border-radius:10px; overflow:hidden; border:2px solid transparent; cursor:pointer; flex-shrink:0; transition:border-color .15s,transform .15s; background:var(--bg-2); padding:0; }
+.profile-shot img { width:100%; height:100%; object-fit:cover; display:block; }
+.profile-shot.active { border-color:var(--accent); box-shadow:0 0 0 1px rgba(124,92,252,.35); }
+.profile-shot:hover { transform:scale(1.03); }
+.profile-main { display:grid; grid-template-rows:auto 1fr; min-width:0; }
+.profile-hero { background:var(--bg-3); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:center; min-height:280px; max-height:46vh; padding:1rem; }
+.profile-hero img { max-width:100%; max-height:42vh; object-fit:contain; border-radius:12px; cursor:zoom-in; }
+.profile-info { padding:1.25rem 1.5rem 1.5rem; overflow-y:auto; max-height:42vh; }
+.profile-kicker { font-family:var(--font-mono); font-size:.68rem; text-transform:uppercase; letter-spacing:.12em; color:var(--accent-3); margin-bottom:.35rem; }
+.profile-name-input { font-size:1.35rem; font-weight:800; letter-spacing:-.03em; margin-bottom:.25rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:.45rem .65rem; width:100%; }
+.profile-meta { color:var(--text-muted); font-size:.82rem; margin:0 0 1rem; }
+.profile-label { font-family:var(--font-mono); font-size:.66rem; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin-bottom:.35rem; }
+.profile-desc { color:var(--text); font-size:.9rem; line-height:1.55; margin:0 0 1rem; white-space:pre-wrap; }
+.profile-desc.empty { color:var(--text-muted); font-style:italic; }
+.profile-panel { margin-bottom:1rem; padding:.85rem .95rem; border:1px solid var(--border); border-radius:12px; background:rgba(124,92,252,.04); }
+.profile-panel .form-control { margin-bottom:.5rem; font-size:.88rem; }
+.profile-panel .rbtn { margin-top:.15rem; }
+.profile-spin-wrap { margin-bottom:1rem; }
+.profile-spin { background:var(--bg-3); border:1px solid var(--border); border-radius:14px; overflow:hidden; min-height:120px; display:flex; align-items:center; justify-content:center; }
+.profile-spin video { width:100%; max-height:220px; display:none; object-fit:contain; }
+.profile-spin-ph { margin:0; padding:1.25rem; color:var(--text-muted); font-size:.82rem; text-align:center; }
+.profile-actions { display:flex; flex-wrap:wrap; gap:.45rem; }
+.profile-actions .rbtn { flex:0 1 auto; padding:.45rem .75rem; font-size:.78rem; }
+.profile-err { display:none; font-size:.8rem; color:var(--danger); margin-top:.35rem; }
+.rbtn { padding:.35rem .65rem; border-radius:9px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.78rem; cursor:pointer; transition:all .15s; text-decoration:none; text-align:center; white-space:nowrap; display:inline-block; }
+.rbtn:hover { border-color:var(--accent); color:var(--accent-3); }
+.rbtn.locked { opacity:.55; }
+.rchar.clickable, .acard.viewable { cursor:pointer; }
+.rchar.clickable:hover, .acard.viewable:hover { border-color:rgba(124,92,252,.45); box-shadow:0 12px 40px rgba(124,92,252,.12); transform:translateY(-2px); }
+.rchar-tap, .acard-tap { position:absolute; inset:auto .55rem .55rem auto; background:rgba(0,0,0,.72); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.2rem .5rem; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .2s; }
+.rchar.clickable:hover .rchar-tap, .acard.viewable:hover .acard-tap { opacity:1; }
+@media(max-width:720px){
+  .profile-layout { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+  .profile-shots { flex-direction:row; border-right:none; border-bottom:1px solid var(--border); overflow-x:auto; padding:.65rem; }
+  .profile-shot { width:64px; height:64px; }
+  .profile-info { max-height:none; }
+}
+</style>
+
+<div class="modal fade" id="profileModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content profile-modal">
+      <div class="modal-body p-0">
+        <button type="button" class="btn-close profile-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="profile-layout">
+          <div class="profile-shots" id="profile-shots"></div>
+          <div class="profile-main">
+            <div class="profile-hero">
+              <img id="profile-hero-img" src="" alt="" onclick="openLightbox(this.src)" />
+            </div>
+            <div class="profile-info">
+              <div class="profile-kicker">Character profile</div>
+              <input class="profile-name-input" id="profile-name-input" maxlength="80" placeholder="Character name" />
+              <p class="profile-meta" id="profile-meta"></p>
+              <div class="profile-desc-wrap">
+                <div class="profile-label">Description</div>
+                <p class="profile-desc" id="profile-desc"></p>
+              </div>
+              <div class="profile-panel">
+                <div class="profile-label">Accessories &amp; outfit</div>
+                <input class="form-control" id="profile-accessories-input" placeholder='e.g. "golden crown", "knight armor", "red cape"' />
+                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">👗 Apply accessories (4 credits)</button>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">Creates a new roster character with the outfit applied.</p>
+              </div>
+              <div class="profile-panel">
+                <div class="profile-label">Edit selected shot <span id="profile-shot-label" style="font-weight:400;text-transform:none;letter-spacing:0"></span></div>
+                <input class="form-control" id="profile-shot-fix" placeholder='e.g. "ponytail not hair down", "add sword in right hand"' />
+                <button type="button" class="rbtn" id="profile-shot-btn" onclick="CharProfile.applyShotFix()">✎ Fix this shot (1 credit)</button>
+              </div>
+              <div class="profile-spin-wrap">
+                <div class="profile-label">360° spin</div>
+                <div class="profile-spin" id="profile-spin-box">
+                  <p class="profile-spin-ph" id="profile-spin-ph">No 360° spin yet.</p>
+                  <video id="profile-spin" controls loop muted playsinline></video>
+                </div>
+              </div>
+              <div id="profile-err" class="profile-err gen-error"></div>
+              <div class="profile-actions" id="profile-actions"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:460px">
+    <div class="modal-content" style="background:var(--bg-2);border:1px solid var(--border-2);border-radius:20px;">
+      <div class="modal-body p-4">
+        <button type="button" class="btn-close" data-bs-dismiss="modal" style="filter:invert(1);opacity:.5;position:absolute;top:1.25rem;right:1.25rem;"></button>
+        <h5 style="font-weight:700;margin-bottom:1.25rem;">Edit character</h5>
+        <input type="hidden" id="edit-id" />
+        <label class="form-label">Name</label>
+        <input class="form-control mb-3" id="edit-name" maxlength="80" />
+        <label class="form-label">Gender</label>
+        <div class="mode-toggle" style="margin-bottom:1rem;display:flex;background:var(--bg-3);border:1px solid var(--border);border-radius:12px;padding:4px;">
+          <button type="button" class="mode-btn" id="edit-gender-male" onclick="CharProfile.setEditGender('male')" style="flex:1;padding:.55rem;border:none;border-radius:9px;background:transparent;color:var(--text-muted);font-weight:600;cursor:pointer;">♂ Male</button>
+          <button type="button" class="mode-btn" id="edit-gender-female" onclick="CharProfile.setEditGender('female')" style="flex:1;padding:.55rem;border:none;border-radius:9px;background:transparent;color:var(--text-muted);font-weight:600;cursor:pointer;">♀ Female</button>
+        </div>
+        <label class="form-label">Adjust the picture <span style="font-size:.72rem;color:var(--text-muted)">optional · 1 image credit</span></label>
+        <input class="form-control mb-3" id="edit-adjust" placeholder="e.g. give them golden armor and a blue cape" />
+        <div id="edit-err" class="gen-error" style="display:none;margin-bottom:.75rem"></div>
+        <button type="button" class="generate-btn" id="edit-save-btn" onclick="CharProfile.saveEdit()" style="width:100%;padding:.75rem;border-radius:14px;border:none;cursor:pointer;background:linear-gradient(135deg,var(--accent),#5a3fcf);color:#fff;font-weight:700;">
+          <span class="btn-text">Save changes</span>
+          <span class="btn-spinner" style="display:none">Saving…</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

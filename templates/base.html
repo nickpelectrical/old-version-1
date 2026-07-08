@@ -705,6 +705,9 @@ textarea.form-control { resize: vertical; min-height: 96px; }
   }
 </script>
 
+{% include 'partials/char_profile_modal.html' %}
+<script src="{{ url_for('static', filename='js/character_profile.js') }}"></script>
+
 {% block scripts %}{% endblock %}
 </body>
 </html>
