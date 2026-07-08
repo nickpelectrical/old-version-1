@@ -3224,7 +3224,7 @@ def analyze_motion_proxy():
             f"{MOTION_ANALYZER_URL}/analyze-motion",
             files=files,
             data=data,
-            timeout=300,
+            timeout=600,
         )
         try:
             body = resp.json()
