@@ -1,53 +1,23 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Percfect Characters | PercfectAI</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Percfect Characters</title>
   <style>
-    :root {
-      --bg: #050508;
-      --bg-2: #0d0d18;
-      --bg-3: #13131f;
-      --border: #1c1c30;
-      --accent: #7c5cfc;
-      --accent-2: #9b7bff;
-      --text: #f4f4ff;
-      --text-muted: #6b6b9a;
-      --cyan: #00f0ff;
-      --yellow: #ffeb3b;
-    }
-    body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; }
-    .studio-hero { padding: 2.5rem 0 1.5rem; text-align: center; }
-    .studio-hero h1 { font-size: 2.8rem; font-weight: 800; letter-spacing: -0.04em; }
-    .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.25rem; margin-top: 2rem; }
-    .roster-card {
-      background: var(--bg-2);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      overflow: hidden;
-      transition: all 0.2s ease;
-      cursor: pointer;
-      position: relative;
-    }
-    .roster-card:hover { border-color: var(--cyan); transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0,240,255,0.1); }
-    .roster-card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; }
-    .roster-card .card-body { padding: 1rem; }
-    .roster-card .name { font-weight: 700; font-size: 1.05rem; margin-bottom: 0.25rem; }
-    .roster-card .meta { font-size: 0.8rem; color: var(--text-muted); }
-    .action-bar { display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
-    .btn-neon { background: linear-gradient(90deg, var(--cyan), #00b8cc); color: #000; font-weight: 700; border: none; border-radius: 999px; padding: 0.45rem 1.1rem; font-size: 0.85rem; }
-    .btn-extend { background: #222; color: var(--yellow); border: 1px solid #444; border-radius: 999px; padding: 0.45rem 1rem; font-size: 0.85rem; }
-    .modal-custom {
-      background: #111;
-      border: 3px solid var(--cyan);
-      border-radius: 20px;
-      box-shadow: 0 0 80px rgba(0,240,255,0.25);
-      color: white;
-    }
-    .modal-custom .modal-header { border-bottom: 1px solid #222; }
-    .spin-video { border: 2px solid var(--yellow); border-radius: 14px; width: 100%; }
+    body { background: #050508; color: #f4f4ff; font-family: Inter, system-ui, sans-serif; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+    h1 { color: #00f0ff; }
+    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.5rem; margin-top: 2rem; }
+    .card { background: #0d0d18; border: 1px solid #1c1c30; border-radius: 16px; overflow: hidden; cursor: pointer; transition: transform 0.2s, border-color 0.2s; }
+    .card:hover { transform: translateY(-4px); border-color: #00f0ff; }
+    .card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; }
+    .card-body { padding: 1rem; }
+    .card-name { font-weight: 700; color: #00f0ff; }
+    .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); }
+    .modal-content { background: #111; margin: 5% auto; padding: 2rem; width: 90%; max-width: 500px; border-radius: 20px; border: 3px solid #00f0ff; }
+    .close { color: #fff; float: right; font-size: 28px; cursor: pointer; }
+    video { width: 100%; border-radius: 12px; border: 2px solid #ffeb3b; }
   </style>
 </head>
 <body>
@@ -56,90 +26,29 @@
 
 {% block content %}
 <div class="container">
-  <div class="studio-hero">
-    <h1>🎭 Your <span style="color:var(--cyan)">Percfect Characters</span></h1>
-    <p class="subtitle" style="color:var(--text-muted); max-width:620px; margin:0.75rem auto 0;">
-      Click any character to open their full card, spin the 360° video, add accessories, then send them straight into Percfect Motion.
-    </p>
-  </div>
+  <h1>🎭 Your Percfect Characters</h1>
+  <p>Click any card to open full view + spin video + send to Motion.</p>
 
-  <!-- Central Action Bar (the one you loved) -->
-  <div class="d-flex justify-content-center gap-3 mb-4 flex-wrap">
-    <a href="/studios/percfectmotion" class="btn-neon px-4 py-2" style="font-size:1rem;">
-      🚀 Send to Percfect Motion
-    </a>
-    <button onclick="extendSelected()" class="btn-extend px-4 py-2">
-      ⤴️ Extend Selected
-    </button>
-  </div>
-
-  <!-- Roster Grid -->
-  <div class="roster-grid" id="rosterGrid">
-    {% if characters %}
-      {% for char in characters %}
-      <div class="roster-card" 
-           data-char='{{ char | tojson }}'
-           onclick="openCharacterModal({{ char | tojson }})">
-        <img src="{{ char.primary_image_url or char.image_url or 'https://via.placeholder.com/400x400/13131f/00f0ff?text=No+Image' }}" alt="{{ char.name }}">
-        <div class="card-body">
-          <div class="name">{{ char.name or 'Unnamed Character' }}</div>
-          <div class="meta">{{ char.prompt[:80] + '...' if char.prompt else 'Created with PercfectAI' }}</div>
-          
-          <div class="action-bar">
-            <button onclick="event.stopImmediatePropagation(); sendToMotion('{{ char.id }}')" class="btn-neon">Send to Motion</button>
-            <button onclick="event.stopImmediatePropagation(); extendChar('{{ char.id }}')" class="btn-extend">Extend</button>
-          </div>
-        </div>
-      </div>
-      {% endfor %}
-    {% else %}
-      <div class="col-12 text-center py-5">
-        <h4 style="color:var(--text-muted)">No characters yet</h4>
-        <p style="color:var(--text-muted)">Go create some in the studio and they will appear here.</p>
-        <a href="/percfectstudios" class="btn btn-accent mt-3">Create Your First Character →</a>
-      </div>
-    {% endif %}
-  </div>
+  <div id="roster" class="roster"></div>
 </div>
 
-<!-- ============================================================
-     RICH CHARACTER MODAL (percfect-character-modal-expert)
-     Clean placement — never breaks the grid
-============================================================= -->
-<div class="modal fade" id="charModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
-    <div class="modal-content modal-custom">
-      <div class="modal-header border-0 pb-0">
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body pt-0">
-        <img id="modalPic" style="width:100%; border-radius:14px; border:2px solid var(--cyan); margin-bottom:1rem; min-height:280px; object-fit:cover;" alt="Full character">
-        
-        <h3 id="modalName" style="color:var(--cyan); font-weight:800; margin-bottom:0.25rem;"></h3>
-        <p id="modalDesc" style="color:#ccc; font-size:0.95rem; line-height:1.5; min-height:60px;"></p>
-
-        <!-- Accessories Section -->
-        <div style="background:#1a1a1a; border-radius:12px; padding:14px; margin:1rem 0;">
-          <div style="font-weight:700; color:var(--cyan); font-size:0.9rem; margin-bottom:0.5rem;">🎒 Accessories</div>
-          <div class="d-flex gap-2">
-            <input id="accInput" type="text" class="form-control" placeholder="crown, laser sword, cape, glowing eyes..." style="background:#222; border:1px solid #333; color:white;">
-            <button onclick="saveAccessories()" class="btn btn-sm" style="background:#222; color:var(--yellow); border:1px solid #444; white-space:nowrap;">Save</button>
-          </div>
-        </div>
-
-        <!-- 6-second 360° Spin Video -->
-        <video id="modalSpin" autoplay loop muted playsinline class="spin-video" style="display:none; margin-bottom:1rem;"></video>
-
-        <div class="d-grid gap-2 mt-3">
-          <button onclick="sendThisCharToMotion()" 
-                  class="btn-neon py-2" style="font-size:1.05rem; font-weight:800;">
-            🚀 Send THIS Character to Percfect Motion
-          </button>
-          <button onclick="extendThisChar()" class="btn-extend py-2">
-            ⤴️ Extend / Restyle This Character
-          </button>
-        </div>
-      </div>
+<!-- Modal -->
+<div id="charModal" class="modal">
+  <div class="modal-content">
+    <span class="close" onclick="closeModal()">&times;</span>
+    <img id="modalImg" style="width:100%; border-radius:12px; margin-bottom:1rem;" />
+    <h2 id="modalName" style="color:#00f0ff;"></h2>
+    <p id="modalDesc"></p>
+    
+    <video id="modalSpin" autoplay loop muted style="display:none; margin:1rem 0;"></video>
+    
+    <div style="margin-top:1.5rem; display:flex; gap:1rem; flex-wrap:wrap;">
+      <button onclick="sendToMotion()" style="background:#00f0ff; color:black; padding:12px 24px; border:none; border-radius:999px; font-weight:700; cursor:pointer;">
+        🚀 Send THIS Character to Percfect Motion
+      </button>
+      <button onclick="extendChar()" style="background:#222; color:#ffeb3b; padding:12px 24px; border:1px solid #444; border-radius:999px; cursor:pointer;">
+        ⤴️ Extend / Restyle
+      </button>
     </div>
   </div>
 </div>
@@ -147,87 +56,75 @@
 <script>
 let currentChar = null;
 
-const modalEl = document.getElementById('charModal');
-const bsModal = new bootstrap.Modal(modalEl);
+async function loadCharacters() {
+  try {
+    const res = await fetch('/studios/percfectcharacter/characters');
+    const data = await res.json();
+    const roster = document.getElementById('roster');
+    roster.innerHTML = '';
+    
+    if (!data.characters || data.characters.length === 0) {
+      roster.innerHTML = '<p style="color:#888; grid-column:1/-1;">No characters yet. Create some in the studio.</p>';
+      return;
+    }
+    
+    data.characters.forEach(char => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <img src="${char.primary_image_url || 'https://via.placeholder.com/300x300/111/00f0ff?text=Character'}" alt="${char.name}">
+        <div class="card-body">
+          <div class="card-name">${char.name || 'Unnamed'}</div>
+        </div>
+      `;
+      card.onclick = () => openModal(char);
+      roster.appendChild(card);
+    });
+  } catch(e) {
+    console.error(e);
+    document.getElementById('roster').innerHTML = '<p style="color:red;">Failed to load characters. Try refreshing.</p>';
+  }
+}
 
-function openCharacterModal(char) {
+function openModal(char) {
   currentChar = char;
+  document.getElementById('modalImg').src = char.primary_image_url || '';
+  document.getElementById('modalName').textContent = char.name || 'Character';
+  document.getElementById('modalDesc').textContent = char.prompt || '';
   
-  // Image
-  const img = document.getElementById('modalPic');
-  img.src = char.primary_image_url || char.image_url || char.front_shot || 'https://via.placeholder.com/600x600/111/00f0ff?text=' + encodeURIComponent(char.name || 'Character');
-  
-  // Name & Desc
-  document.getElementById('modalName').textContent = char.name || 'My Character';
-  const desc = char.prompt || char.description || 'Created with PercfectAI — ready for Motion. ';
-  document.getElementById('modalDesc').textContent = desc.length > 180 ? desc.substring(0, 177) + '...' : desc;
-  
-  // Spin Video (6s 360°)
   const video = document.getElementById('modalSpin');
-  const spinUrl = char.spin_video_url || char.spin_url || char.video_url || '';
-  if (spinUrl) {
-    video.src = spinUrl;
+  if (char.spin_video_url) {
+    video.src = char.spin_video_url;
     video.style.display = 'block';
-    video.play().catch(() => {});
+    video.play().catch(()=>{});
   } else {
     video.style.display = 'none';
   }
   
-  // Accessories prefill
-  document.getElementById('accInput').value = char.accessories || '';
-  
-  bsModal.show();
+  document.getElementById('charModal').style.display = 'block';
 }
 
-function closeCharacterModal() {
+function closeModal() {
   const video = document.getElementById('modalSpin');
   video.pause();
   video.src = '';
-  bsModal.hide();
+  document.getElementById('charModal').style.display = 'none';
 }
 
-function sendThisCharToMotion() {
+function sendToMotion() {
   if (!currentChar) return;
-  const id = currentChar.id || currentChar.character_id || '';
-  window.location.href = `/studios/percfectmotion?char=${id}&preset=fencing`;
+  window.location.href = `/studios/percfectmotion?char=${currentChar.id}&preset=fencing`;
 }
 
-function extendThisChar() {
+function extendChar() {
   if (!currentChar) return;
-  const id = currentChar.id || '';
-  window.location.href = `/extend?char=${id}`;  // adjust route if needed
+  alert('Extend feature coming in next small update. For now use the studio.');
 }
 
-function saveAccessories() {
-  if (!currentChar) return;
-  const val = document.getElementById('accInput').value.trim();
-  // TODO: POST to backend to save accessories on the character
-  alert('✅ Accessories saved for ' + (currentChar.name || 'character') + '!\n(Backend save coming in next push)');
-  // You can add fetch('/api/character/' + currentChar.id + '/accessories', {method:'POST', body: JSON.stringify({accessories: val})})
-}
-
-function sendToMotion(charId) {
-  window.location.href = `/studios/percfectmotion?char=${charId}&preset=fencing`;
-}
-
-function extendChar(charId) {
-  window.location.href = `/extend?char=${charId}`;
-}
-
-function extendSelected() {
-  alert('Select characters from the roster first, then click Extend on their card. (Multi-select coming soon)');
-}
-
-// Keyboard support
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape' && modalEl.classList.contains('show')) {
-    closeCharacterModal();
-  }
-});
-
-// Make sure all cards are properly wired (in case of dynamic load)
-console.log('%c[Percfect Character] Modal system loaded — roster cards are clickable', 'color:#00f0ff');
+// Load on page ready
+window.onload = loadCharacters;
 </script>
+
 {% endblock %}
 </body>
 </html>
