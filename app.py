@@ -219,7 +219,7 @@ ARENA_ACTIONS_OTHER = {
 
 LEWD_ACTION_KEY = "lewd"
 LEWD_EXTRA_CREDITS = 2
-# Lewd random + exactly two male characters → fixed scene (not a random other-action pick).
+# Any lustful action (Lewd random or Other interactions) + exactly two males → fixed smack scene.
 ARENA_TWO_MALE_LEWD_ACTION = (
     "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
     "and then suddenly the more dominant character smacks the other, and says, "
@@ -231,6 +231,11 @@ CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
 def is_lewd_random_action(action_key: str) -> bool:
     """Lewd (or legacy brandon) = random pick from lewd/other interactions only."""
     return action_key in (LEWD_ACTION_KEY, "brandon")
+
+
+def is_lustful_arena_action(action_key: str) -> bool:
+    """Lewd random or any Other interactions chip — all use the lustful prompt set."""
+    return is_lewd_random_action(action_key) or action_key in ARENA_ACTIONS_OTHER
 
 
 def resolve_arena_action(action_key: str) -> str:
@@ -344,8 +349,8 @@ def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
 
 
 def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None) -> tuple:
-    """Return (prompt, resolved_action_key). Lewd + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
-    if is_lewd_random_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
+    """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
+    if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
         bg = scene.strip() if scene and scene.strip() else "on a clean background"
         return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
     picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
