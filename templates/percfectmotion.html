@@ -70,6 +70,7 @@
     You have no characters yet. <a href="/studios/percfectcharacter">Build some first →</a>
   </div>
   <div class="roster-grid" id="char-grid"></div>
+  <div id="motion-roster-data" hidden aria-hidden="true"></div>
 </div>
 
 <div class="container mb-4">
@@ -232,7 +233,30 @@ const LOGGED_IN = {{ 'true' if user else 'false' }};
 let selected = [];
 let selectedAction = null;
 let chars = [];
+let motionSelectedBundles = [];
 let arenaTimer = null;
+
+function motionCharBundle(c){
+  if(!c) return null;
+  return {
+    id: c.id,
+    name: c.name,
+    images: c.images || [],
+    primary_image_url: c.primary_image_url,
+    spin_video_url: c.spin_video_url || null,
+    motion_profile: c.motion_profile || {},
+  };
+}
+
+function syncMotionRosterData(){
+  const el=document.getElementById('motion-roster-data');
+  if(!el) return;
+  el.textContent=JSON.stringify(chars.map(motionCharBundle));
+}
+
+function refreshMotionSelectedBundles(){
+  motionSelectedBundles=selected.map(id=>motionCharBundle(chars.find(c=>c.id===id))).filter(Boolean);
+}
 
 function show(id){ const e=document.getElementById(id); if(e) e.style.display=''; }
 function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
@@ -245,6 +269,7 @@ async function loadChars(){
     const res=await fetch('/studios/percfectcharacter/characters');
     const data=await res.json();
     chars=data.characters;
+    syncMotionRosterData();
     const grid=document.getElementById('char-grid');
     if(!chars.length){ show('arena-empty'); grid.innerHTML=''; return; }
     hide('arena-empty');
@@ -279,6 +304,7 @@ function refreshSelection(){
   });
   const n=selected.length;
   document.getElementById('sel-count').textContent = n? `(${n} selected)` : '';
+  refreshMotionSelectedBundles();
   updateCost();
 }
 function selectAction(key){
@@ -382,8 +408,14 @@ function populateMotionCharSelects(){
     .join('');
   const s1=document.getElementById('motion-char-1-select');
   const s2=document.getElementById('motion-char-2-select');
-  if(s1) s1.innerHTML=opts;
-  if(s2) s2.innerHTML=opts;
+  if(s1){ s1.innerHTML=opts; s1.onchange=syncMotionAssignBundles; }
+  if(s2){ s2.innerHTML=opts; s2.onchange=syncMotionAssignBundles; }
+}
+
+function syncMotionAssignBundles(){
+  const ids=[document.getElementById('motion-char-1-select'), document.getElementById('motion-char-2-select')]
+    .map(s=>s&&s.value?parseInt(s.value,10):null).filter(Boolean);
+  motionSelectedBundles=ids.map(id=>motionCharBundle(chars.find(c=>c.id===id))).filter(Boolean);
 }
 
 function showMotionCharAssign(dualAnalysisOk){
