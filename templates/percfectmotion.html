@@ -385,11 +385,12 @@ function populateMotionCharSelects(){
   if(s2) s2.innerHTML=opts;
 }
 
-function showMotionCharAssign(){
-  if(getMotionMode()!=='2'){ hide('motion-char-assign'); return; }
+function showMotionCharAssign(dualAnalysisOk){
+  if(!dualAnalysisOk){ hide('motion-char-assign'); return; }
   populateMotionCharSelects();
   if(!chars.length){
     motionErr('You need saved characters to assign. Build some first.');
+    hide('motion-char-assign');
     return;
   }
   show('motion-char-assign');
@@ -434,27 +435,37 @@ async function analyzeUploadedVideo(file){
     hide('motion-analysis-status');
     const links=document.getElementById('motion-output-links');
     const base=MOTION_API_URL;
-    const isDual=mode==='2' || data.character_count===2;
+    const dualOk = data.character_count === 2
+      && data.character_1_video
+      && data.character_2_video
+      && data.motion_data_1
+      && data.motion_data_2;
+
+    if(mode==='2' && !dualOk){
+      motionErr('Dual-character analysis did not complete. Try a clearer two-person clip or switch to 1 Character.');
+      return;
+    }
+
     let outputHtml=`
-      <div>Mode: <strong>${isDual?'2 Characters':'1 Character'}</strong></div>
+      <div>Mode: <strong>${dualOk?'2 Characters':'1 Character'}</strong></div>
       <div>Job: <strong>${escapeHtml(data.job_id||'')}</strong></div>
       <div>Frames: ${data.motion_frames||0} motion · ${data.fps||'?'} fps · ${escapeHtml(data.resolution||'')}</div>`;
-    if(isDual && data.character_1_video){
+    if(dualOk){
       outputHtml+=`
       <div><a href="${base}${data.character_1_video}" target="_blank" rel="noopener">Character 1 video</a></div>
       <div><a href="${base}${data.character_2_video}" target="_blank" rel="noopener">Character 2 video</a></div>
-      <div><a href="${base}${data.motion_data_1||data.motion_data}" target="_blank" rel="noopener">Character 1 motion data</a></div>
-      <div><a href="${base}${data.motion_data_2||''}" target="_blank" rel="noopener">Character 2 motion data</a></div>`;
+      <div><a href="${base}${data.motion_data_1}" target="_blank" rel="noopener">Character 1 motion data</a></div>
+      <div><a href="${base}${data.motion_data_2}" target="_blank" rel="noopener">Character 2 motion data</a></div>
+      <div><a href="${base}${data.background_video}" target="_blank" rel="noopener">Background video</a></div>`;
     } else {
       outputHtml+=`
-      <div><a href="${base}${data.character_video}" target="_blank" rel="noopener">Character video</a></div>`;
-    }
-    outputHtml+=`
+      <div><a href="${base}${data.character_video}" target="_blank" rel="noopener">Character video</a></div>
       <div><a href="${base}${data.background_video}" target="_blank" rel="noopener">Background video</a></div>
       <div><a href="${base}${data.motion_data}" target="_blank" rel="noopener">Motion data (JSON)</a></div>`;
+    }
     links.innerHTML=outputHtml;
     show('motion-analysis-results');
-    showMotionCharAssign();
+    showMotionCharAssign(dualOk);
   }catch(e){
     motionErr('Network error — could not reach the motion analyzer. Please try again.');
   }finally{
