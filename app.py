@@ -3159,6 +3159,61 @@ def percfect_arena():
     return render_template("percfect_arena.html", user=user_data, actions=CHARACTER_ACTIONS, backgrounds=ARENA_BACKGROUNDS)
 
 
+MOTION_ANALYZER_URL = os.getenv(
+    "MOTION_ANALYZER_URL", "https://percfect-motion-analyzer.onrender.com"
+).rstrip("/")
+
+
+@app.route("/api/motion-health")
+def motion_health():
+    """Wake / health-check the motion analyzer before a long upload."""
+    try:
+        resp = requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=90)
+        return jsonify(resp.json()), resp.status_code
+    except requests.exceptions.Timeout:
+        return jsonify({"error": "Motion analyzer is waking up — try again shortly."}), 504
+    except requests.exceptions.RequestException:
+        return jsonify({"error": "Motion analyzer unreachable."}), 502
+
+
+@app.route("/api/analyze-motion", methods=["POST"])
+def analyze_motion_proxy():
+    """Same-origin proxy: browser → Flask → Render motion microservice."""
+    video = request.files.get("video")
+    if not video:
+        return jsonify({"detail": "No video file uploaded."}), 400
+    try:
+        video_bytes = video.read()
+        files = {
+            "video": (
+                video.filename or "upload.mp4",
+                BytesIO(video_bytes),
+                video.content_type or "video/mp4",
+            )
+        }
+        data = {
+            "character_count": request.form.get("character_count", "1"),
+            "sample_every_n": request.form.get("sample_every_n", "1"),
+        }
+        resp = requests.post(
+            f"{MOTION_ANALYZER_URL}/analyze-motion",
+            files=files,
+            data=data,
+            timeout=300,
+        )
+        try:
+            body = resp.json()
+        except ValueError:
+            return jsonify({"detail": "Motion analyzer returned an invalid response."}), 502
+        return jsonify(body), resp.status_code
+    except requests.exceptions.Timeout:
+        return jsonify({
+            "detail": "Motion analysis timed out — try a shorter clip or wait and retry.",
+        }), 504
+    except requests.exceptions.RequestException:
+        return jsonify({"detail": "Could not reach the motion analyzer."}), 502
+
+
 @app.route("/studios/percfectmotion")
 def percfect_motion():
     """Percfect Motion — curated cinematic scenes. Same engine as The Arena

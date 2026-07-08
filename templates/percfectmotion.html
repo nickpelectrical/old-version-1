@@ -226,7 +226,7 @@
 </style>
 
 <script>
-const MOTION_API_URL = "https://percfect-motion-analyzer.onrender.com";
+const MOTION_OUTPUT_BASE = "https://percfect-motion-analyzer.onrender.com";
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 let selected = [];
 let selectedAction = null;
@@ -396,6 +396,17 @@ function showMotionCharAssign(dualAnalysisOk){
   show('motion-char-assign');
 }
 
+async function wakeMotionService(){
+  for(let i=0; i<12; i++){
+    try{
+      const r=await fetch('/api/motion-health');
+      if(r.ok) return true;
+    }catch(_){}
+    await new Promise(res=>setTimeout(res, 5000));
+  }
+  return false;
+}
+
 async function analyzeUploadedVideo(file){
   if(!file){ motionErr('No video file selected.'); return; }
   if(!file.type.startsWith('video/') && !/\.(mp4|mov|webm|mkv)$/i.test(file.name)){
@@ -410,18 +421,30 @@ async function analyzeUploadedVideo(file){
   const zone=document.getElementById('motion-upload-zone');
   const status=document.getElementById('motion-analysis-status');
   zone.classList.add('analyzing');
-  status.textContent=mode==='2'
-    ? 'Analyzing dual-character motion… this may take a minute.'
-    : 'Analyzing motion… this may take a minute.';
+  status.textContent='Waking motion service… first upload may take up to a minute.';
   show('motion-analysis-status');
+
+  const awake=await wakeMotionService();
+  if(!awake){
+    motionErr('Motion analyzer is still waking up (free tier cold start). Wait 30 seconds and try again.');
+    zone.classList.remove('analyzing');
+    document.getElementById('motion-video-input').value='';
+    return;
+  }
+
+  status.textContent=mode==='2'
+    ? 'Analyzing dual-character motion… this may take a few minutes.'
+    : 'Analyzing motion… this may take a few minutes.';
 
   const formData=new FormData();
   formData.append('video', file);
   formData.append('character_count', mode);
 
   try{
-    const response=await fetch(`${MOTION_API_URL}/analyze-motion`, { method:'POST', body:formData });
-    const data=await response.json();
+    const response=await fetch('/api/analyze-motion', { method:'POST', body:formData });
+    let data;
+    try{ data=await response.json(); }
+    catch(_){ motionErr('Motion analyzer returned an unexpected response. Please try again.'); return; }
     if(!response.ok){
       const detail=typeof data.detail==='string'?data.detail:(Array.isArray(data.detail)?data.detail.map(d=>d.msg||d).join(' '):'Motion analysis failed.');
       motionErr(detail);
@@ -434,7 +457,7 @@ async function analyzeUploadedVideo(file){
 
     hide('motion-analysis-status');
     const links=document.getElementById('motion-output-links');
-    const base=MOTION_API_URL;
+    const base=MOTION_OUTPUT_BASE;
     const dualOk = data.character_count === 2
       && data.character_1_video
       && data.character_2_video
@@ -467,7 +490,7 @@ async function analyzeUploadedVideo(file){
     show('motion-analysis-results');
     showMotionCharAssign(dualOk);
   }catch(e){
-    motionErr('Network error — could not reach the motion analyzer. Please try again.');
+    motionErr('Upload failed — connection dropped. Wait a moment and try again.');
   }finally{
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
