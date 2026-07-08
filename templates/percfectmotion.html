@@ -133,7 +133,7 @@
   <div class="progress-wrap" id="arena-wrap" style="display:none">
     <div class="progress-top"><span id="arena-progress-label">Creating your scene…</span><span class="progress-time"><span id="arena-elapsed">0</span>s</span></div>
     <div class="progress-track"><div class="progress-bar" id="arena-bar"></div></div>
-    <div class="progress-hint">Usually 60–120 seconds · do not refresh</div>
+    <div class="progress-hint" id="arena-progress-hint">6s clips ~2–5 min · 15s clips ~5–20 min · do not refresh</div>
   </div>
 
   <div class="output-area" id="arena-out">
@@ -381,7 +381,7 @@ async function _generateArena(){
   document.getElementById('arena-vid').style.display='none';
   document.getElementById('arena-actions').style.display='none';
   hide('arena-extend');
-  startProgress();
+  startProgress('Creating your scene…', arenaProgressMaxSec(selectedDuration));
   const fd=new FormData();
   fd.append('character_ids',selected.join(','));
   fd.append('action',selectedAction);
@@ -401,11 +401,15 @@ async function _generateArena(){
     show('arena-extend');
     v.play().catch(()=>{});
     const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-selectedDuration); }
-  }catch(e){ err(e&&e.message&&/abort|timeout|network/i.test(e.message)?'Generation timed out — the server may still be waking up. Wait 30s and try again.':'Network error — please try again.'); }
+  }catch(e){ err('Connection lost — longer clips (10–15s) can take up to 20 min. Wait 30s and try again (not charged if it failed before completion).'); }
   finally{ btn.disabled=false; btn.querySelector('.btn-text').style.display=''; btn.querySelector('.btn-spinner').style.display='none'; stopProgress(); updateCost(); }
 }
+function arenaProgressMaxSec(dur){
+  const d=parseInt(dur,10)||6;
+  return 180 + d * 60;
+}
 function startProgress(label, maxSec){
-  let el=0; const MAX=maxSec||120;
+  let el=0; const MAX=maxSec||arenaProgressMaxSec(selectedDuration);
   const lbl=document.getElementById('arena-progress-label');
   if(lbl) lbl.textContent=label||'Creating your scene…';
   show('arena-wrap');
@@ -534,7 +538,7 @@ async function analyzeUploadedVideo(file){
   zone.classList.add('analyzing');
   startMotionProgress(
     mode==='2' ? 'Analyzing dual-character motion…' : 'Analyzing motion…',
-    300
+    1200
   );
 
   const awake=await wakeMotionService();
@@ -668,7 +672,7 @@ async function extendArenaVideo(){
   hide('arena-err');
   const btn=document.getElementById('arena-ext-btn');
   if(btn){ btn.disabled=true; btn.textContent='Extending…'; }
-  startProgress('Extending your video…', 180);
+  startProgress('Extending your video…', 600);
   const fd=new FormData();
   fd.append('video_url', url);
   fd.append('duration', arenaExtendSec || 6);

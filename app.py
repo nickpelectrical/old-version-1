@@ -96,6 +96,11 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # ── xAI ───────────────────────────────────────────────────
 XAI_BASE_URL = "https://api.x.ai/v1"
+# Wall-clock budget for a single video job (poll + composite + rehost). 15s clips can
+# take many minutes on xAI; keep gunicorn timeout >= this value on Render.
+XAI_VIDEO_POLL_SLEEP_SEC = 5
+XAI_VIDEO_MAX_WALL_SEC = int(os.getenv("XAI_VIDEO_MAX_WALL_SEC", "1200"))
+MOTION_ANALYZER_PROXY_TIMEOUT_SEC = int(os.getenv("MOTION_ANALYZER_PROXY_TIMEOUT_SEC", "1200"))
 _xai_key_lock = threading.Lock()
 _xai_key_index = 0
 _xai_keys_in_use = set()
@@ -1510,9 +1515,10 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         if not job_id:
             return job
 
-        for _ in range(60):
-            time.sleep(5)
-            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+        max_polls = max(1, XAI_VIDEO_MAX_WALL_SEC // XAI_VIDEO_POLL_SLEEP_SEC)
+        for _ in range(max_polls):
+            time.sleep(XAI_VIDEO_POLL_SLEEP_SEC)
+            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=30)
             if not poll.ok:
                 continue
             result = poll.json()
@@ -1522,7 +1528,9 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
             if status in ("failed", "cancelled"):
                 raise Exception(f"Video generation {status}: {result.get('error', '')}")
 
-        raise Exception("Video generation timed out after 5 minutes.")
+        raise Exception(
+            f"Video generation timed out after {XAI_VIDEO_MAX_WALL_SEC // 60} minutes."
+        )
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
@@ -1555,9 +1563,10 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
         if not job_id:
             return job
 
-        for _ in range(60):
-            time.sleep(5)
-            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+        max_polls = max(1, XAI_VIDEO_MAX_WALL_SEC // XAI_VIDEO_POLL_SLEEP_SEC)
+        for _ in range(max_polls):
+            time.sleep(XAI_VIDEO_POLL_SLEEP_SEC)
+            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=30)
             if not poll.ok:
                 continue
             result = poll.json()
@@ -1567,7 +1576,9 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
             if status in ("failed", "cancelled"):
                 raise Exception(f"Video extend {status}: {result.get('error', '')}")
 
-        raise Exception("Video extension timed out after 5 minutes.")
+        raise Exception(
+            f"Video extension timed out after {XAI_VIDEO_MAX_WALL_SEC // 60} minutes."
+        )
 
 
 # ── Auth Routes ───────────────────────────────────────────
@@ -3637,7 +3648,7 @@ def analyze_motion_proxy():
             f"{MOTION_ANALYZER_URL}/analyze-motion",
             files=files,
             data=data,
-            timeout=600,
+            timeout=MOTION_ANALYZER_PROXY_TIMEOUT_SEC,
         )
         try:
             body = resp.json()
