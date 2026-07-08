@@ -34,6 +34,7 @@
     opts: {},
     celebrateMode: false,
     celebrateDownloadUrl: '',
+    celebratePackCharged: 0,
 
     init(options) {
       this.opts = options || {};
@@ -237,6 +238,7 @@
     clearCelebrateMode() {
       this.celebrateMode = false;
       this.celebrateDownloadUrl = '';
+      this.celebratePackCharged = 0;
       const root = document.querySelector('#profileModal .profile-modal');
       if (root) root.classList.remove('profile-celebrate');
       const bar = $('profile-celebrate-bar');
@@ -286,6 +288,10 @@
       }
       if (desc) desc.style.display = 'none';
 
+      const pill = $('profile-celebrate-pill');
+      if (pill && this.celebratePackCharged) {
+        pill.textContent = `✓ Profile complete — ${this.celebratePackCharged} credits charged`;
+      }
       const bar = $('profile-celebrate-bar');
       if (bar) bar.style.display = '';
       const dl = $('profile-celebrate-dl');
@@ -336,6 +342,7 @@
       openOpts = openOpts || {};
       this.celebrateMode = !!openOpts.celebrate;
       this.celebrateDownloadUrl = openOpts.downloadUrl || '';
+      this.celebratePackCharged = openOpts.packCharged || 0;
       const c = this.chars[id];
       if (!c) return;
       this.profileId = id;

@@ -3111,8 +3111,8 @@ def character_generate_one():
 @login_required
 def character_finalize():
     """Step 2 (after approval): generate the other 3 shots and save the character to the
-    roster. Costs CHARACTER_PACK_CREDIT_COST image credits (full profile incl. 360° spin).
-    The 360 spin is a separate request (generate-spin) so neither call exceeds the proxy timeout."""
+    roster. Requires CHARACTER_PACK_CREDIT_COST balance; credits are deducted when the
+    pack 360° spin completes (generate-spin with pack_included)."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,images_today"
@@ -3156,12 +3156,6 @@ def character_finalize():
             images = list(ex.map(_persist_image, images))
         primary = images[0]
 
-        if not current_user.is_admin:
-            supabase.table("users").update({
-                "picture_credits": max(0, u["picture_credits"] - pack_cost),
-                "images_today": u["images_today"] + len(images),
-            }).eq("id", current_user.id).execute()
-
         row_payload = {
             "user_id": current_user.id, "name": name, "gender": gender,
             "images": images, "primary_image_url": primary,
@@ -3173,7 +3167,8 @@ def character_finalize():
             "ok": True,
             "character": _serialize_character(row.data[0]),
             "images": images,
-            "charged": pack_cost,
+            "charged": 0,
+            "pack_cost": pack_cost,
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -3318,8 +3313,18 @@ def character_generate_spin():
     duration = 6
     pack_included = request.form.get("pack_included", "").lower() in ("1", "true", "yes")
     regen_cost = CHARACTER_REGEN_CREDIT_COST
-    if not pack_included and not current_user.is_admin:
-        if user_data["picture_credits"] < regen_cost:
+    pack_cost = CHARACTER_PACK_CREDIT_COST
+    if not current_user.is_admin:
+        if pack_included and user_data["picture_credits"] < pack_cost:
+            return jsonify({
+                "error": (
+                    f"You need {pack_cost} image credits for the complete character profile. "
+                    "Buy credits or redeem a coupon code."
+                ),
+                "needed": pack_cost,
+                "have": user_data["picture_credits"],
+            }), 402
+        if not pack_included and user_data["picture_credits"] < regen_cost:
             return jsonify({
                 "error": f"You need {regen_cost} image credit to re-render the 360° spin.",
                 "needed": regen_cost,
@@ -3333,9 +3338,15 @@ def character_generate_spin():
             or (result.get("data") or [{}])[0].get("url")
         video_url = _persist_video(video_url)
 
+        charged = 0
         if not current_user.is_admin:
             spin_update = {"videos_today": user_data["videos_today"] + 1}
-            if not pack_included:
+            if pack_included:
+                charged = pack_cost
+                spin_update["picture_credits"] = max(0, user_data["picture_credits"] - pack_cost)
+                spin_update["images_today"] = user_data["images_today"] + len(char.get("images") or [1])
+            else:
+                charged = regen_cost
                 spin_update["picture_credits"] = max(0, user_data["picture_credits"] - regen_cost)
                 spin_update["images_today"] = user_data["images_today"] + regen_cost
             supabase.table("users").update(spin_update).eq("id", current_user.id).execute()
@@ -3356,6 +3367,8 @@ def character_generate_spin():
             "url": video_url,
             "images": images,
             "download_url": f"/studios/percfectcharacter/download/{char_id}",
+            "charged": charged,
+            "picture_credits": max(0, user_data["picture_credits"] - charged) if not current_user.is_admin else user_data["picture_credits"],
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500

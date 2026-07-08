@@ -439,7 +439,6 @@ async function _approveOne(){
     show('final-section');
     hide('char-pack-actions'); hide('refine-section'); hide('editprompt-section');
     document.getElementById('final-section').scrollIntoView({behavior:'smooth',block:'start'});
-    adjCredit('img-credits',-(data.charged||PACK_COST));
     state.savedId = data.character.id;
     state.shots = data.images || [];
     loadRoster();
@@ -477,21 +476,31 @@ async function runCharacterSpin(packIncluded){
     const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
     let d2; try { d2 = await res2.json(); } catch(_e) { d2 = {}; }
     if(res2.status===402){
-      openCreditPayModal({needed:d2.needed||REGEN_COST,onPaid:()=>runCharacterSpin(false)});
+      const need=d2.needed||(packIncluded?PACK_COST:REGEN_COST);
+      openCreditPayModal({needed:need,onPaid:()=>runCharacterSpin(!!packIncluded)});
       show('approval-row');
       return;
     }
     if(res2.ok && d2.url){
       if(v){ v.src=d2.url; v.style.display='block'; v.play().catch(()=>{}); }
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
-      if(!packIncluded) adjCredit('img-credits',-REGEN_COST);
+      if(d2.charged){
+        adjCredit('img-credits',-d2.charged);
+        if(d2.picture_credits!=null){
+          const el=document.getElementById('img-credits');
+          if(el) el.textContent=d2.picture_credits;
+        }
+      } else if(!packIncluded) {
+        adjCredit('img-credits',-REGEN_COST);
+      }
+      await refreshCredits();
       await loadRoster();
       const dlUrl=d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId);
       showCharacterPack(dlUrl);
       if(packIncluded && state.savedId && CharProfile.chars[state.savedId]){
         CharProfile.chars[state.savedId].spin_video_url=d2.url;
         if(d2.images&&d2.images.length) CharProfile.chars[state.savedId].images=d2.images;
-        CharProfile.open(state.savedId,{celebrate:true,downloadUrl:dlUrl});
+        CharProfile.open(state.savedId,{celebrate:true,downloadUrl:dlUrl,packCharged:d2.charged||PACK_COST});
       }
     } else {
       loudErr('fin-err',(d2.error||'The 360° spin failed — your 4 angles are saved. Retry below or from your roster.'));
