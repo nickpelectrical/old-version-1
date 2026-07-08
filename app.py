@@ -214,6 +214,7 @@ ARENA_ACTIONS_OTHER = {
     "photoshoot":{"label": "Photoshoot",   "emoji": "📸", "action": "A flirty photoshoot — suggestive poses, come-hither glances, one adjusting the other's outfit with hands that stay too long, chemistry obvious between shutter clicks."},
     "sleepover":{"label": "Sleepover",    "emoji": "🛏️", "action": "Pillow fight escalates to wrestling on the bed, tangled limbs, breathless giggling settling into stillness face-to-face, neither rolling away."},
     "wine":     {"label": "After the wine", "emoji": "🍷", "action": "After the wine, the female attacks the male with animalistic arousal, hypnotized and in an immensely determined state, unable to stop herself."},
+    "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
 }
 
 BRANDON_ACTION_KEY = "brandon"
