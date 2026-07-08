@@ -508,7 +508,7 @@ async function loadRoster(){
   }catch(e){}
 }
 
-CharProfile.init({ onReload: loadRoster });
+CharProfile.init({ onReload: loadRoster, showDelete: true });
 loadRoster();
 </script>
 {% endblock %}
