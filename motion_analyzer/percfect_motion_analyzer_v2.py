@@ -33,6 +33,9 @@ MAX_FILE_SIZE_MB = 50
 MAX_PROCESS_WIDTH = 1280
 MAX_PROCESS_HEIGHT = 720
 DEFAULT_SAMPLE_EVERY_N = 2
+COLOR_REFINE_LAB_TOLERANCE = 28.0
+COLOR_REFINE_MAX_ITERATIONS = 35
+COLOR_REFINE_LOCAL_WINDOW = 5
 VALIDATION_JOINTS = (11, 12, 15, 16, 23, 24)
 RECHECK_DRIFT_THRESHOLD = 0.08
 LOW_VISIBILITY_THRESHOLD = 0.45
@@ -70,7 +73,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.4.0",
+    version="2.5.0",
     lifespan=lifespan,
 )
 
@@ -135,6 +138,47 @@ def _foreground_mask_from_segmentation(seg_result, threshold: float = 0.5) -> Op
         return None
     mask = seg_result.confidence_masks[0].numpy_view()
     return (mask > threshold).astype(np.uint8)
+
+
+def _refine_mask_with_color_similarity(
+    frame_bgr: np.ndarray,
+    mask: np.ndarray,
+    *,
+    lab_tolerance: float = COLOR_REFINE_LAB_TOLERANCE,
+    max_iterations: int = COLOR_REFINE_MAX_ITERATIONS,
+    local_window: int = COLOR_REFINE_LOCAL_WINDOW,
+) -> np.ndarray:
+    """Grow segmentation mask into adjacent pixels that match nearby foreground color.
+
+    Keeps static same-colored clothing/body parts attached when pose joints are still.
+    Uses LAB distance against a local mean color from the current mask neighborhood.
+    """
+    refined = (mask > 0).astype(np.uint8)
+    if refined.sum() == 0:
+        return refined
+
+    lab = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+    kernel = np.ones((3, 3), np.uint8)
+    window = max(3, local_window | 1)
+
+    for _ in range(max_iterations):
+        dilated = cv2.dilate(refined, kernel, iterations=1)
+        candidates = (dilated > 0) & (refined == 0)
+        if not np.any(candidates):
+            break
+
+        refined_f = refined.astype(np.float32)
+        neighbor_w = cv2.blur(refined_f, (window, window))
+        local_lab = np.zeros_like(lab)
+        for channel in range(3):
+            local_lab[..., channel] = cv2.blur(
+                lab[..., channel] * refined_f, (window, window)
+            ) / (neighbor_w + 1e-6)
+
+        dist = np.linalg.norm(lab - local_lab, axis=2)
+        refined[candidates & (dist <= lab_tolerance)] = 1
+
+    return refined.astype(np.uint8)
 
 
 def _processing_dimensions(width: int, height: int) -> Tuple[int, int]:
@@ -473,6 +517,7 @@ class PercfectMotionAnalyzer:
                 if mask is None:
                     frame_idx += 1
                     continue
+                mask = _refine_mask_with_color_similarity(frame, mask)
                 char_writer.write(cv2.bitwise_and(frame, frame, mask=mask))
                 bg_writer.write(
                     cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
@@ -520,6 +565,12 @@ class PercfectMotionAnalyzer:
             "duration_sec": round(duration_sec, 2),
             "sample_every_n": sample_every_n,
             "coordinate_validation": validation_report,
+            "color_mask_refinement": {
+                "enabled": True,
+                "lab_tolerance": COLOR_REFINE_LAB_TOLERANCE,
+                "max_grow_iterations": COLOR_REFINE_MAX_ITERATIONS,
+                "local_window": COLOR_REFINE_LOCAL_WINDOW,
+            },
             "has_pose_data": len(motion_data) > 0,
             "character_video": str(char_path.name),
             "background_video": str(bg_path.name),
@@ -593,6 +644,8 @@ class PercfectMotionAnalyzer:
                     poses = [poses[1], poses[0]]
                     centers = [centers[1], centers[0]]
                 mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
+                mask1 = _refine_mask_with_color_similarity(frame, mask1)
+                mask2 = _refine_mask_with_color_similarity(frame, mask2)
                 both_people = (mask1 | mask2).astype(np.uint8)
                 bg_mask = (1 - both_people).astype(np.uint8)
                 char1_writer.write(cv2.bitwise_and(frame, frame, mask=mask1))
@@ -653,6 +706,13 @@ class PercfectMotionAnalyzer:
             "duration_sec": round(duration_sec, 2),
             "sample_every_n": sample_every_n,
             "coordinate_validation": validation_report,
+            "color_mask_refinement": {
+                "enabled": True,
+                "lab_tolerance": COLOR_REFINE_LAB_TOLERANCE,
+                "max_grow_iterations": COLOR_REFINE_MAX_ITERATIONS,
+                "local_window": COLOR_REFINE_LOCAL_WINDOW,
+                "per_character": True,
+            },
             "character_1_video": str(char1_path.name),
             "character_2_video": str(char2_path.name),
             "background_video": str(bg_path.name),
@@ -743,7 +803,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.4.0",
+        "version": "2.5.0",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }
