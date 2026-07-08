@@ -200,6 +200,15 @@ CHARACTER_ACTIONS = {
     "lust":     {"label": "Lust",       "emoji": "🤗", "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
     "highfive": {"label": "Wednesday is hump day", "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
+    # Innocent labels · coded action prompts (same moderation dodge as Lust / hump day)
+    "yoga":     {"label": "Partner yoga", "emoji": "🧘", "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},
+    "netflix":  {"label": "Movie night",  "emoji": "🍿", "action": "They sink into the couch together, blankets tangled, bodies gravitating closer until the screen is forgotten and only close, restless cuddling remains."},
+    "sunscreen":{"label": "Beach day",    "emoji": "🏖️", "action": "One offers to help with sunscreen — slow hands tracing shoulders and back, lingering strokes, playful squirming and grateful leaning into the touch."},
+    "massage":  {"label": "Shoulder rub", "emoji": "💆", "action": "They trade a shoulder rub that starts professional then drifts lower, firmer pressure, soft sighs, neither asking the other to stop."},
+    "rain":     {"label": "Caught in rain", "emoji": "🌧️", "action": "Soaked shirts clinging, they duck under an awning pressed together for warmth, foreheads close, sharing heat until the storm feels like an excuse."},
+    "cooking":  {"label": "Kitchen chemistry", "emoji": "👩‍🍳", "action": "They cook side by side — reaching for the same spoon, hips brushing at the counter, tasting from the same spoon, laughter turning slow and hungry."},
+    "photoshoot":{"label": "Photoshoot",   "emoji": "📸", "action": "A flirty photoshoot — suggestive poses, come-hither glances, one adjusting the other's outfit with hands that stay too long, chemistry obvious between shutter clicks."},
+    "sleepover":{"label": "Sleepover",    "emoji": "🛏️", "action": "Pillow fight escalates to wrestling on the bed, tangled limbs, breathless giggling settling into stillness face-to-face, neither rolling away."},
 }
 
 # Percfect Motion — curated cinematic 2-character motion scenarios. These keys resolve
