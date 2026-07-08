@@ -8,6 +8,7 @@ from functools import wraps
 import os
 import re
 import json
+import random
 from pathlib import Path
 import base64
 import urllib.parse
@@ -193,14 +194,17 @@ ARENA_BACKGROUNDS = [
     {"key": "rooftop","label": "City Rooftop",       "scene": "on a city rooftop at night with the skyline glowing behind"},
 ]
 ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS}
-CHARACTER_ACTIONS = {
+ARENA_ACTIONS_MAIN = {
     "fight":    {"label": "Fight",      "emoji": "🥊", "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
     "romance":  {"label": "Romance",    "emoji": "💕", "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
     "dance":    {"label": "Dance",      "emoji": "💃", "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
     "lust":     {"label": "Lust",       "emoji": "🤗", "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
     "highfive": {"label": "Wednesday is hump day", "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
-    # Innocent labels · coded action prompts (same moderation dodge as Lust / hump day)
+}
+
+# Innocent chip labels · coded prompts — Arena "Other interactions" dropdown + Brandon random
+ARENA_ACTIONS_OTHER = {
     "yoga":     {"label": "Partner yoga", "emoji": "🧘", "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},
     "netflix":  {"label": "Movie night",  "emoji": "🍿", "action": "They sink into the couch together, blankets tangled, bodies gravitating closer until the screen is forgotten and only close, restless cuddling remains."},
     "sunscreen":{"label": "Beach day",    "emoji": "🏖️", "action": "One offers to help with sunscreen — slow hands tracing shoulders and back, lingering strokes, playful squirming and grateful leaning into the touch."},
@@ -210,6 +214,16 @@ CHARACTER_ACTIONS = {
     "photoshoot":{"label": "Photoshoot",   "emoji": "📸", "action": "A flirty photoshoot — suggestive poses, come-hither glances, one adjusting the other's outfit with hands that stay too long, chemistry obvious between shutter clicks."},
     "sleepover":{"label": "Sleepover",    "emoji": "🛏️", "action": "Pillow fight escalates to wrestling on the bed, tangled limbs, breathless giggling settling into stillness face-to-face, neither rolling away."},
 }
+
+BRANDON_ACTION_KEY = "brandon"
+CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
+
+
+def resolve_arena_action(action_key: str) -> str:
+    """Brandon = random pick from ARENA_ACTIONS_OTHER (server-side at generate time)."""
+    if action_key == BRANDON_ACTION_KEY:
+        return random.choice(list(ARENA_ACTIONS_OTHER.keys()))
+    return action_key
 
 # Percfect Motion — curated cinematic 2-character motion scenarios. These keys resolve
 # through character_action_prompt (below), so they reuse the whole Arena engine. Each has
@@ -291,6 +305,7 @@ MOTION_SCENARIOS = {
 
 
 def character_action_prompt(action_key: str, scene: str = None) -> str:
+    action_key = resolve_arena_action(action_key)
     act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
     if not act:
         return ""
@@ -3340,7 +3355,13 @@ def percfect_arena():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template("percfect_arena.html", user=user_data, actions=CHARACTER_ACTIONS, backgrounds=ARENA_BACKGROUNDS)
+    return render_template(
+        "percfect_arena.html",
+        user=user_data,
+        actions=ARENA_ACTIONS_MAIN,
+        other_actions=ARENA_ACTIONS_OTHER,
+        backgrounds=ARENA_BACKGROUNDS,
+    )
 
 
 MOTION_ANALYZER_URL = os.getenv(

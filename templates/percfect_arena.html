@@ -33,10 +33,20 @@
   <p class="section-label">2 · Choose the interaction</p>
   <div class="action-grid">
     {% for key, a in actions.items() %}
-    <button class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
+    <button type="button" class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
       <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
     </button>
     {% endfor %}
+  </div>
+  <div class="other-interactions-row">
+    <label class="other-interactions-label" for="arena-other-action">Other interactions</label>
+    <select id="arena-other-action" class="form-control other-interactions-select" onchange="selectOtherAction()">
+      <option value="">— pick one —</option>
+      <option value="brandon">🎲 Brandon (random)</option>
+      {% for key, a in other_actions.items() %}
+      <option value="{{ key }}">{{ a.emoji }} {{ a.label }}</option>
+      {% endfor %}
+    </select>
   </div>
 </div>
 
@@ -141,6 +151,9 @@
 .action-chip:hover { border-color:var(--accent); transform:translateY(-2px); }
 .action-chip.selected { border-color:var(--accent); background:var(--accent); color:#fff; }
 .action-emoji { font-size:1.5rem; }
+.other-interactions-row { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
+.other-interactions-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin:0; white-space:nowrap; }
+.other-interactions-select { flex:1; min-width:200px; max-width:420px; font-size:.9rem; }
 .bg-modes { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.6rem; }
 .bg-mode { padding:.5rem 1rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.85rem; font-weight:600; cursor:pointer; transition:all .15s; }
 .bg-mode:hover { border-color:var(--accent); }
@@ -222,7 +235,20 @@ function refreshSelection(){
 function selectAction(key){
   selectedAction=key;
   document.querySelectorAll('.action-chip').forEach(c=>c.classList.remove('selected'));
-  document.getElementById('action-'+key).classList.add('selected');
+  const chip=document.getElementById('action-'+key);
+  if(chip) chip.classList.add('selected');
+  const other=document.getElementById('arena-other-action');
+  if(other) other.value='';
+  hide('arena-err');
+  updateCost();
+}
+function selectOtherAction(){
+  const sel=document.getElementById('arena-other-action');
+  const key=sel&&sel.value;
+  if(!key){ selectedAction=null; updateCost(); return; }
+  selectedAction=key;
+  document.querySelectorAll('.action-chip').forEach(c=>c.classList.remove('selected'));
+  hide('arena-err');
   updateCost();
 }
 let selectedDuration = 6;
