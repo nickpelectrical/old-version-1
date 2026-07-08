@@ -334,7 +334,7 @@ async function _generateArena(){
     v.play().catch(()=>{});
     const charged = data.charged || selectedDuration;
     const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-charged); }
-  }catch(e){ err('Network error — please try again.'); }
+  }catch(e){ err('Generation timed out or lost connection — video can take 2–5 min. Wait 30s and try again (you were not charged if it failed early).'); }
   finally{ btn.disabled=false; btn.querySelector('.btn-text').style.display=''; btn.querySelector('.btn-spinner').style.display='none'; stopProgress(); updateCost(); }
 }
 function startProgress(label, maxSec){
