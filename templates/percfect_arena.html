@@ -30,23 +30,27 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">2 · Choose the interaction</p>
-  <div class="action-grid">
-    {% for key, a in actions.items() %}
-    <button type="button" class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
-      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
-    </button>
-    {% endfor %}
-  </div>
-  <div class="other-interactions-row">
-    <label class="other-interactions-label" for="arena-other-action">Other interactions <span style="font-weight:400;text-transform:none;letter-spacing:0">(1 credit/sec)</span></label>
-    <select id="arena-other-action" class="form-control other-interactions-select" onchange="selectOtherAction()">
-      <option value="">— pick one —</option>
-      <option value="brandon">🎲 Brandon (random)</option>
-      {% for key, a in other_actions.items() %}
-      <option value="{{ key }}">{{ a.emoji }} {{ a.label }}</option>
-      {% endfor %}
-    </select>
+  <p class="section-label">2 · Choose the interaction <span style="font-weight:400;color:var(--text-muted)">(1 credit/sec)</span></p>
+  <div class="interaction-dropdowns">
+    <div class="interaction-dropdown-wrap">
+      <label class="interaction-dropdown-label" for="arena-main-action">Their interactions</label>
+      <select id="arena-main-action" class="form-control interaction-select" onchange="selectMainAction()">
+        <option value="">— pick one —</option>
+        {% for key, a in actions.items() %}
+        <option value="{{ key }}">{{ a.emoji }} {{ a.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="interaction-dropdown-wrap">
+      <label class="interaction-dropdown-label" for="arena-other-action">Other interactions</label>
+      <select id="arena-other-action" class="form-control interaction-select" onchange="selectOtherAction()">
+        <option value="">— pick one —</option>
+        <option value="brandon">🎲 Brandon (random)</option>
+        {% for key, a in other_actions.items() %}
+        <option value="{{ key }}">{{ a.emoji }} {{ a.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
   </div>
 </div>
 
@@ -146,14 +150,10 @@
 .acard.selected .acard-check { display:flex; }
 .acard-order { position:absolute; top:.5rem; left:.5rem; background:rgba(0,0,0,.7); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.15rem .5rem; border-radius:6px; }
 
-.action-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:.6rem; }
-.action-chip { display:flex; flex-direction:column; align-items:center; gap:.35rem; padding:1rem .5rem; border-radius:14px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.85rem; font-weight:600; cursor:pointer; transition:all .15s; }
-.action-chip:hover { border-color:var(--accent); transform:translateY(-2px); }
-.action-chip.selected { border-color:var(--accent); background:var(--accent); color:#fff; }
-.action-emoji { font-size:1.5rem; }
-.other-interactions-row { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
-.other-interactions-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin:0; white-space:nowrap; }
-.other-interactions-select { flex:1; min-width:200px; max-width:420px; font-size:.9rem; }
+.interaction-dropdowns { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1rem; }
+.interaction-dropdown-wrap { display:flex; flex-direction:column; gap:.4rem; }
+.interaction-dropdown-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin:0; }
+.interaction-select { font-size:.9rem; }
 .bg-modes { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.6rem; }
 .bg-mode { padding:.5rem 1rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.85rem; font-weight:600; cursor:pointer; transition:all .15s; }
 .bg-mode:hover { border-color:var(--accent); }
@@ -232,24 +232,24 @@ function refreshSelection(){
   document.getElementById('sel-count').textContent = n? `(${n} selected)` : '';
   updateCost();
 }
-function selectAction(key){
-  selectedAction=key;
-  document.querySelectorAll('.action-chip').forEach(c=>c.classList.remove('selected'));
-  const chip=document.getElementById('action-'+key);
-  if(chip) chip.classList.add('selected');
+function syncSelectedAction(){
+  const main=document.getElementById('arena-main-action');
   const other=document.getElementById('arena-other-action');
-  if(other) other.value='';
+  selectedAction=(main&&main.value)||(other&&other.value)||null;
   hide('arena-err');
   updateCost();
 }
+function selectMainAction(){
+  const main=document.getElementById('arena-main-action');
+  const other=document.getElementById('arena-other-action');
+  if(main&&main.value&&other) other.value='';
+  syncSelectedAction();
+}
 function selectOtherAction(){
-  const sel=document.getElementById('arena-other-action');
-  const key=sel&&sel.value;
-  if(!key){ selectedAction=null; updateCost(); return; }
-  selectedAction=key;
-  document.querySelectorAll('.action-chip').forEach(c=>c.classList.remove('selected'));
-  hide('arena-err');
-  updateCost();
+  const main=document.getElementById('arena-main-action');
+  const other=document.getElementById('arena-other-action');
+  if(other&&other.value&&main) main.value='';
+  syncSelectedAction();
 }
 let selectedDuration = 6;
 function setDuration(sec, el){
