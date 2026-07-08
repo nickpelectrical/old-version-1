@@ -2308,12 +2308,11 @@ def extend_video():
     user_data = res.data
 
     video_url = (request.form.get("video_url") or "").strip()
-    source = (request.form.get("source") or "").strip().lower()
     prompt = (request.form.get("prompt") or "").strip()
-    if source == "arena" and not prompt:
-        return jsonify({"error": "Describe what should happen next before extending."}), 400
     if not prompt:
-        prompt = "Continue the video naturally, keeping the same subject, motion, style and lighting."
+        prompt = "extend this video"
+    elif not prompt.lower().startswith("extend this video"):
+        prompt = f"extend this video {prompt}"
 
     # User picks how many seconds to add (defaults to 6); clamp to a safe range.
     try:

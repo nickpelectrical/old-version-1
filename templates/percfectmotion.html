@@ -146,13 +146,24 @@
   </div>
   <div id="arena-extend" style="display:none;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
     <p class="credit-note" style="text-align:left;margin-bottom:0.4rem;">Extend this video — adds seamless footage to the end · 1 credit per second</p>
-    <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;">
+    <label class="interaction-dropdown-label" for="arena-extend-prompt" style="display:block;margin-bottom:0.35rem;">Extend prompt</label>
+    <div class="extend-prompt-row">
+      <span class="extend-prompt-prefix">extend this video</span>
+      <textarea id="arena-extend-prompt" class="form-control extend-prompt-extra" rows="2" maxlength="360" placeholder="(optional — e.g. they keep fighting until one bows)"></textarea>
+    </div>
+    <p class="extend-prompt-note">Leave blank to just extend · add text after <strong>extend this video</strong> for direction</p>
+    <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.65rem;">
       <div class="dur-chips" id="arena-ext-chips">
         <button type="button" class="dur-chip selected" onclick="setArenaExtend(6,this)">+6s</button>
         <button type="button" class="dur-chip" onclick="setArenaExtend(10,this)">+10s</button>
         <button type="button" class="dur-chip" onclick="setArenaExtend(15,this)">+15s</button>
       </div>
       <button type="button" class="btn-accent btn-sm" id="arena-ext-btn" onclick="extendArenaVideo()">⤢ Extend (<span id="arena-ext-cost">6</span> credits)</button>
+    </div>
+    <div class="progress-wrap" id="arena-extend-wrap" style="display:none;margin-top:0.75rem;">
+      <div class="progress-top"><span id="arena-extend-progress-label">Extending your video…</span><span class="progress-time"><span id="arena-extend-elapsed">0</span>s</span></div>
+      <div class="progress-track"><div class="progress-bar" id="arena-extend-bar"></div></div>
+      <div class="progress-hint">Extension can take several minutes · do not refresh</div>
     </div>
   </div>
   <div id="arena-err" class="gen-error" style="display:none"></div>
@@ -219,6 +230,10 @@
 .progress-track { background:var(--bg-2); border-radius:99px; height:8px; overflow:hidden; }
 .progress-bar { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent-2)); border-radius:99px; transition:width 1s linear; }
 .progress-hint { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; text-align:center; }
+.extend-prompt-row { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.5rem; margin-bottom:.35rem; }
+.extend-prompt-prefix { font-family:var(--font-mono); font-size:.82rem; color:var(--accent-2); background:var(--bg-3); border:1px solid var(--border); border-radius:10px; padding:.55rem .75rem; white-space:nowrap; margin-top:.15rem; }
+.extend-prompt-extra { flex:1; min-width:200px; margin:0; }
+.extend-prompt-note { font-size:.75rem; color:var(--text-muted); margin:0 0 .25rem; text-align:left; }
 .mb-6 { margin-bottom:4rem; }
 .custom-motion-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-lg); padding:1.25rem; }
 .custom-motion-hint { color:var(--text-muted); font-size:.88rem; margin:0 0 1rem; }
@@ -255,6 +270,7 @@ let selectedAction = null;
 let chars = [];
 let motionSelectedBundles = [];
 let arenaTimer = null;
+let arenaExtendTimer = null;
 let motionTimer = null;
 let arenaExtendSec = 6;
 
@@ -658,6 +674,34 @@ function initMotionUpload(){
   });
 }
 
+function buildExtendPrompt(){
+  const extra=(document.getElementById('arena-extend-prompt')?.value||'').trim();
+  return extra ? ('extend this video ' + extra) : 'extend this video';
+}
+function extendProgressMaxSec(sec){
+  const s=parseInt(sec,10)||6;
+  return 180 + s * 45;
+}
+function startExtendProgress(maxSec){
+  let el=0; const MAX=maxSec||extendProgressMaxSec(arenaExtendSec);
+  show('arena-extend-wrap');
+  const bar=document.getElementById('arena-extend-bar');
+  const elapsed=document.getElementById('arena-extend-elapsed');
+  if(bar) bar.style.width='0%';
+  if(elapsed) elapsed.textContent='0';
+  if(arenaExtendTimer) clearInterval(arenaExtendTimer);
+  arenaExtendTimer=setInterval(()=>{
+    el++;
+    if(elapsed) elapsed.textContent=el;
+    if(bar) bar.style.width=Math.min(95,(el/MAX)*100)+'%';
+  },1000);
+}
+function stopExtendProgress(){
+  if(arenaExtendTimer){ clearInterval(arenaExtendTimer); arenaExtendTimer=null; }
+  const bar=document.getElementById('arena-extend-bar');
+  if(bar) bar.style.width='100%';
+  setTimeout(()=>hide('arena-extend-wrap'),400);
+}
 function setArenaExtend(sec, el){
   arenaExtendSec = sec;
   document.querySelectorAll('#arena-ext-chips .dur-chip').forEach(c=>c.classList.remove('selected'));
@@ -672,11 +716,11 @@ async function extendArenaVideo(){
   hide('arena-err');
   const btn=document.getElementById('arena-ext-btn');
   if(btn){ btn.disabled=true; btn.textContent='Extending…'; }
-  startProgress('Extending your video…', 600);
+  startExtendProgress(extendProgressMaxSec(arenaExtendSec));
   const fd=new FormData();
   fd.append('video_url', url);
   fd.append('duration', arenaExtendSec || 6);
-  fd.append('prompt', 'Continue the scene naturally with the same characters and motion.');
+  fd.append('prompt', buildExtendPrompt());
   try{
     const res=await fetch('/percfectstudios/extend-video',{method:'POST',body:fd});
     const data=await res.json();
@@ -687,9 +731,9 @@ async function extendArenaVideo(){
     document.getElementById('arena-dl').dataset.url=data.url;
     const vc=document.getElementById('vid-credits');
     if(vc){ const n=parseInt(vc.textContent,10); if(!isNaN(n)) vc.textContent=Math.max(0,n-(arenaExtendSec||6)); }
-  }catch(e){ err('Network error — please try again.'); }
+  }catch(e){ err('Connection lost during extend — wait 30s and try again (not charged if it failed early).'); }
   finally{
-    stopProgress();
+    stopExtendProgress();
     if(btn){
       btn.disabled=false;
       btn.innerHTML='⤢ Extend (<span id="arena-ext-cost">'+(arenaExtendSec||6)+'</span> credits)';
