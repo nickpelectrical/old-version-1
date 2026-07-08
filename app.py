@@ -136,7 +136,7 @@ PRINCESS_STYLES = {
 # ── Percfect Characters ───────────────────────────────────
 # Suffix appended to a user's text description (text → character image).
 CHARACTER_TEXT_SUFFIX = (
-    ", full body front view facing the camera, relaxed standing pose, plain white background, "
+    ", full body view, casual standing pose, facing forward, plain white background, "
     "high quality 3D animated Pixar-style character, smooth shading, "
     "professional 3D render, clean character design"
 )
@@ -144,7 +144,7 @@ CHARACTER_TEXT_SUFFIX = (
 # Prompt used when the user uploads a reference photo (image → character image).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Show full body facing the camera, relaxed standing pose. Keep the "
+    "pure white background. Show full body, standing straight in casual pose, facing forward. Keep the "
     "exact face, hairstyle, clothing, colors, and proportions as the original character. "
     "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
     "character design like a modern animated video game render."
@@ -333,7 +333,7 @@ def _gender_word(gender: str) -> str:
 # The 4 profile shots, in order. Index 0 (front) is the approved shot; the rest are
 # image-edits of it so the character stays identical from every angle.
 CHARACTER_POSES = [
-    ("front", "full front view, facing the camera head-on, face and chest toward viewer, relaxed standing pose"),
+    ("front", "full front view, facing the camera, facing forward"),
     ("left",  "full left-side profile view"),
     ("right", "full right-side profile view"),
     ("back",  "full back view, turned around facing directly away from the camera, showing the back of the head and body"),
@@ -3163,7 +3163,7 @@ def character_restyle():
     try:
         front_prompt = (
             f"Show the EXACT same character — identical face, hairstyle, body and proportions — "
-            f"but now wearing {outfit}. Full front view facing the camera, relaxed standing pose, plain white background, clean "
+            f"but now wearing {outfit}. Full front view, standing, facing forward, plain white background, clean "
             f"high-quality 3D animated style, consistent lighting, no distortion."
         )
         new_front = generate_image_xai(front_prompt, src)["data"][0]["url"]

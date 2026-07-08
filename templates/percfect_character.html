@@ -44,8 +44,7 @@
 
       <div class="mode-pane" id="describe-pane">
         <label class="form-label">Describe your character</label>
-        <textarea class="form-control" id="desc" rows="3"
-          placeholder="A brave young knight with silver armor, short brown hair, a red cape and a kind smile…"></textarea>
+        <textarea class="form-control" id="desc" rows="3" placeholder=""></textarea>
       </div>
 
       <div class="mode-pane" id="upload-pane" style="display:none">
@@ -72,12 +71,12 @@
         </div>
 
         <div id="review-prompt-wrap" class="mt-3" style="display:none">
-          <label class="form-label">Tweak the prompt &amp; regenerate <span class="form-hint">edit this before building the other 3 shots</span></label>
-          <textarea class="form-control" id="review-prompt" rows="3" placeholder="Describe your character…"></textarea>
+          <label class="form-label">Tweak the prompt &amp; regenerate</label>
+          <textarea class="form-control" id="review-prompt" rows="3" placeholder=""></textarea>
         </div>
 
         <label class="form-label mt-3">Name your character</label>
-        <input class="form-control" id="char-name" placeholder="e.g. Sir Galahad" maxlength="80" />
+        <input class="form-control" id="char-name" placeholder="" maxlength="80" />
 
         <div class="review-row">
           <button class="btn-accent" style="flex:1" onclick="approveOne()">✓ Approve &amp; build all 4 shots</button>
@@ -101,7 +100,7 @@
         <div class="shots-grid" id="final-grid"></div>
         <p class="section-label" style="margin:1rem 0 .5rem">360° spin</p>
         <div class="output-area spin-out" id="final-spin-out" style="min-height:auto;">
-          <div class="output-placeholder" id="final-spin-ph"><p class="ph-text">Approve below to create your 360° spin</p></div>
+          <div class="output-placeholder" id="final-spin-ph" style="display:none"><p class="ph-text"></p></div>
           <video id="final-spin" controls loop muted playsinline style="display:none"></video>
         </div>
 
@@ -118,7 +117,7 @@
         <!-- Not approved → edit the prompt and regenerate from scratch -->
         <div id="editprompt-section" style="display:none" class="mt-3">
           <label class="form-label">Edit your prompt and regenerate</label>
-          <textarea class="form-control" id="editprompt-text" rows="3" placeholder="Describe your character…"></textarea>
+          <textarea class="form-control" id="editprompt-text" rows="3" placeholder=""></textarea>
           <div class="review-row">
             <button class="btn-accent" style="flex:1" onclick="redoFromPrompt()">↻ Regenerate from this prompt (1 image credit)</button>
             <button class="btn-outline-accent" onclick="hide('editprompt-section')">Cancel</button>
@@ -131,8 +130,8 @@
           <p class="section-label">What's wrong with one of the photos?</p>
           <label class="form-label">Pick which photo to fix</label>
           <div class="shots-grid" id="refine-picker"></div>
-          <label class="form-label mt-2">Describe the change <span class="form-hint">e.g. "ponytail not hair down"</span></label>
-          <input class="form-control" id="refine-text" placeholder='e.g. "ponytail not hair down"' />
+          <label class="form-label mt-2">Describe the change</label>
+          <input class="form-control" id="refine-text" placeholder="" />
           <div class="review-row">
             <button class="btn-accent" style="flex:1" onclick="applyRefine()">Apply fix &amp; re-render 360° (1 image credit + 6 video sec)</button>
             <button class="btn-outline-accent" onclick="hide('refine-section')">Cancel</button>
@@ -359,8 +358,7 @@ async function _approveOne(){
 function approveSpin(){
   if(!state.savedId){ return; }
   hide('approval-row'); hide('editprompt-section'); hide('refine-section');
-  const ph=document.getElementById('final-spin-ph');
-  ph.style.display=''; ph.querySelector('.ph-text').textContent='360° will appear here';
+  hide('final-spin-ph');
   const v=document.getElementById('final-spin'); v.style.display='none'; v.removeAttribute('src');
   startFinProgress('Creating the 360° spin…');
   (async()=>{
