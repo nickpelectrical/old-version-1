@@ -73,7 +73,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.5.1",
+    version="2.5.2",
     lifespan=lifespan,
 )
 
@@ -134,13 +134,18 @@ def _pose_center(landmarks, width: int, height: int) -> Tuple[float, float]:
 
 
 def _as_2d_mask(mask: np.ndarray) -> np.ndarray:
-    """MediaPipe confidence masks are (H, W, 1); OpenCV/numpy ops need (H, W)."""
+    """Force masks to (H, W). NumPy 2.x cannot broadcast (H, W) with (H, W, 1)."""
     arr = np.asarray(mask)
-    if arr.ndim == 3 and arr.shape[2] == 1:
-        arr = arr[:, :, 0]
-    elif arr.ndim > 2:
-        arr = np.squeeze(arr)
-    return (arr > 0).astype(np.uint8)
+    while arr.ndim > 2:
+        if arr.shape[-1] == 1:
+            arr = arr[..., 0]
+        else:
+            arr = np.squeeze(arr)
+            if arr.ndim > 2:
+                arr = arr[..., 0]
+    if arr.ndim != 2:
+        raise ValueError(f"Expected 2D mask, got {np.asarray(mask).shape}")
+    return np.ascontiguousarray((arr > 0).astype(np.uint8))
 
 
 def _foreground_mask_from_segmentation(seg_result, threshold: float = 0.5) -> Optional[np.ndarray]:
@@ -172,8 +177,8 @@ def _refine_mask_with_color_similarity(
     window = max(3, local_window | 1)
 
     for _ in range(max_iterations):
-        dilated = cv2.dilate(refined, kernel, iterations=1)
-        candidates = (dilated > 0) & (refined == 0)
+        dilated = _as_2d_mask(cv2.dilate(refined, kernel, iterations=1))
+        candidates = np.logical_and(dilated > 0, refined == 0)
         if not np.any(candidates):
             break
 
@@ -181,14 +186,14 @@ def _refine_mask_with_color_similarity(
         neighbor_w = cv2.blur(refined_f, (window, window))
         local_lab = np.zeros_like(lab)
         for channel in range(3):
-            local_lab[..., channel] = cv2.blur(
-                lab[..., channel] * refined_f, (window, window)
-            ) / (neighbor_w + 1e-6)
+            lab_ch = lab[:, :, channel]
+            blurred = cv2.blur(lab_ch * refined_f, (window, window))
+            local_lab[:, :, channel] = blurred / (neighbor_w + 1e-6)
 
         dist = np.linalg.norm(lab - local_lab, axis=2)
-        refined[candidates & (dist <= lab_tolerance)] = 1
+        refined[np.logical_and(candidates, dist <= lab_tolerance)] = 1
 
-    return refined.astype(np.uint8)
+    return _as_2d_mask(refined)
 
 
 def _processing_dimensions(width: int, height: int) -> Tuple[int, int]:
@@ -531,7 +536,7 @@ class PercfectMotionAnalyzer:
                 mask = _refine_mask_with_color_similarity(frame, mask)
                 char_writer.write(cv2.bitwise_and(frame, frame, mask=mask))
                 bg_writer.write(
-                    cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
+                    cv2.bitwise_and(frame, frame, mask=_as_2d_mask(1 - mask))
                 )
                 if poses:
                     motion_data.append({
@@ -657,8 +662,8 @@ class PercfectMotionAnalyzer:
                 mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
                 mask1 = _refine_mask_with_color_similarity(frame, mask1)
                 mask2 = _refine_mask_with_color_similarity(frame, mask2)
-                both_people = (mask1 | mask2).astype(np.uint8)
-                bg_mask = (1 - both_people).astype(np.uint8)
+                both_people = _as_2d_mask(mask1 | mask2)
+                bg_mask = _as_2d_mask(1 - both_people)
                 char1_writer.write(cv2.bitwise_and(frame, frame, mask=mask1))
                 char2_writer.write(cv2.bitwise_and(frame, frame, mask=mask2))
                 bg_writer.write(cv2.bitwise_and(frame, frame, mask=bg_mask))
@@ -814,7 +819,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.5.1",
+        "version": "2.5.2",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }
