@@ -45,7 +45,7 @@
       <label class="interaction-dropdown-label" for="arena-other-action">Other interactions</label>
       <select id="arena-other-action" class="form-control interaction-select" onchange="selectOtherAction()">
         <option value="">— pick one —</option>
-        <option value="brandon">🎲 Brandon (random)</option>
+        <option value="lewd">🎲 Lewd (random · +{{ lewd_extra }} credits)</option>
         {% for key, a in other_actions.items() %}
         <option value="{{ key }}">{{ a.emoji }} {{ a.label }}</option>
         {% endfor %}
@@ -184,6 +184,7 @@
 
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
+const LEWD_EXTRA = {{ lewd_extra }};
 let selected = [];          // ordered character ids
 let selectedAction = null;
 let chars = [];
@@ -265,7 +266,10 @@ function updateCost(){
   const ready = n>=2 && n<=3 && selectedAction;
   btn.disabled=!ready;
   if(n<2){ note.textContent='Pick 2–3 characters and an interaction'; return; }
-  note.innerHTML = `<strong>${selectedDuration} credits</strong> · ${selectedDuration}s clip (1 credit/sec)`;
+  const lewd = selectedAction === 'lewd';
+  const total = selectedDuration + (lewd ? LEWD_EXTRA : 0);
+  const extra = lewd ? ` · +${LEWD_EXTRA} Lewd` : '';
+  note.innerHTML = `<strong>${total} credits</strong> · ${selectedDuration}s clip (1 credit/sec${extra})`;
 }
 
 let bgMode='none', bgFile=null;

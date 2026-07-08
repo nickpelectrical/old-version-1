@@ -203,7 +203,7 @@ ARENA_ACTIONS_MAIN = {
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
 
-# Innocent chip labels · coded prompts — Arena "Other interactions" dropdown + Brandon random
+# Innocent chip labels · coded prompts — Arena "Other interactions" dropdown + Lewd random
 ARENA_ACTIONS_OTHER = {
     "yoga":     {"label": "Partner yoga", "emoji": "🧘", "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},
     "netflix":  {"label": "Movie night",  "emoji": "🍿", "action": "They sink into the couch together, blankets tangled, bodies gravitating closer until the screen is forgotten and only close, restless cuddling remains."},
@@ -217,13 +217,19 @@ ARENA_ACTIONS_OTHER = {
     "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
 }
 
-BRANDON_ACTION_KEY = "brandon"
+LEWD_ACTION_KEY = "lewd"
+LEWD_EXTRA_CREDITS = 2
 CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
 
 
+def is_lewd_random_action(action_key: str) -> bool:
+    """Lewd (or legacy brandon) = random pick from lewd/other interactions only."""
+    return action_key in (LEWD_ACTION_KEY, "brandon")
+
+
 def resolve_arena_action(action_key: str) -> str:
-    """Brandon = random pick from ARENA_ACTIONS_OTHER (server-side at generate time)."""
-    if action_key == BRANDON_ACTION_KEY:
+    """Lewd = random pick from ARENA_ACTIONS_OTHER (server-side at generate time)."""
+    if is_lewd_random_action(action_key):
         return random.choice(list(ARENA_ACTIONS_OTHER.keys()))
     return action_key
 
@@ -3362,6 +3368,7 @@ def percfect_arena():
         user=user_data,
         actions=ARENA_ACTIONS_MAIN,
         other_actions=ARENA_ACTIONS_OTHER,
+        lewd_extra=LEWD_EXTRA_CREDITS,
         backgrounds=ARENA_BACKGROUNDS,
     )
 
@@ -3487,7 +3494,7 @@ def arena_generate():
             except Exception:
                 return jsonify({"error": "Couldn't read that background image."}), 400
 
-    picked_action = resolve_arena_action(action) if action == BRANDON_ACTION_KEY else action
+    picked_action = resolve_arena_action(action) if is_lewd_random_action(action) else action
     prompt = character_action_prompt(picked_action, scene)
     if not prompt:
         return jsonify({"error": "Pick an interaction."}), 400
@@ -3498,10 +3505,12 @@ def arena_generate():
     except (TypeError, ValueError):
         duration = 6
     duration = max(5, min(15, duration))
-    charge = duration  # 1 video credit per second of clip length
+    lewd_surcharge = LEWD_EXTRA_CREDITS if is_lewd_random_action(action) else 0
+    charge = duration + lewd_surcharge  # 1 credit/sec + Lewd random surcharge
     if not current_user.is_admin and user_data["video_credits"] < charge:
+        err_extra = f" (+{lewd_surcharge} Lewd)" if lewd_surcharge else ""
         return jsonify({
-            "error": f"This needs {charge} video credits (1 per second) — you have "
+            "error": f"This needs {charge} video credits ({duration}s{err_extra}) — you have "
                      f"{user_data['video_credits']}. Buy credits or redeem a coupon code.",
         }), 402
 
@@ -3533,8 +3542,8 @@ def arena_generate():
         }).execute()
 
         resp = {"url": video_url, "charged": charge}
-        if action == BRANDON_ACTION_KEY:
-            resp["brandon_pick"] = picked_action
+        if is_lewd_random_action(action):
+            resp["lewd_pick"] = picked_action
         return jsonify(resp)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
