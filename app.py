@@ -219,6 +219,12 @@ ARENA_ACTIONS_OTHER = {
 
 LEWD_ACTION_KEY = "lewd"
 LEWD_EXTRA_CREDITS = 2
+# Lewd random + exactly two male characters → fixed scene (not a random other-action pick).
+ARENA_TWO_MALE_LEWD_ACTION = (
+    "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
+    "and then suddenly the more dominant character smacks the other, and says, "
+    "do I look like I go that way ??"
+)
 CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
 
 
@@ -328,6 +334,22 @@ def _gender_word(gender: str) -> str:
     if g in ("female", "f", "woman", "girl"):
         return "female"
     return ""
+
+
+def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    return len(genders) == 2 and all(g == "male" for g in genders)
+
+
+def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None) -> tuple:
+    """Return (prompt, resolved_action_key). Lewd + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
+    if is_lewd_random_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
+        bg = scene.strip() if scene and scene.strip() else "on a clean background"
+        return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
+    picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
+    return character_action_prompt(picked, scene), picked
 
 
 # The 4 profile shots, in order. Index 0 (front) is the approved shot; the rest are
@@ -3616,9 +3638,7 @@ def arena_generate():
             except Exception:
                 return jsonify({"error": "Couldn't read that background image."}), 400
 
-    picked_action = resolve_arena_action(action) if is_lewd_random_action(action) else action
-    prompt = character_action_prompt(picked_action, scene)
-    if not prompt:
+    if not action:
         return jsonify({"error": "Pick an interaction."}), 400
 
     # User-chosen length (paid per second). xAI caps a single clip at 15s.
@@ -3641,6 +3661,10 @@ def arena_generate():
     primaries = [rows[i]["primary_image_url"] for i in ids if i in rows and rows[i].get("primary_image_url")]
     if len(primaries) != len(ids):
         return jsonify({"error": "One or more characters could not be loaded."}), 400
+
+    prompt, picked_action = arena_action_prompt(action, scene, rows=rows, ids=ids)
+    if not prompt:
+        return jsonify({"error": "Pick an interaction."}), 400
 
     try:
         composite = composite_on_background(primaries, bg_image) if bg_image is not None \
