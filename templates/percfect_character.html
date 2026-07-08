@@ -1,130 +1,27 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Percfect Characters</title>
-  <style>
-    body { background: #050508; color: #f4f4ff; font-family: Inter, system-ui, sans-serif; }
-    .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
-    h1 { color: #00f0ff; }
-    .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.5rem; margin-top: 2rem; }
-    .card { background: #0d0d18; border: 1px solid #1c1c30; border-radius: 16px; overflow: hidden; cursor: pointer; transition: transform 0.2s, border-color 0.2s; }
-    .card:hover { transform: translateY(-4px); border-color: #00f0ff; }
-    .card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; }
-    .card-body { padding: 1rem; }
-    .card-name { font-weight: 700; color: #00f0ff; }
-    .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); }
-    .modal-content { background: #111; margin: 5% auto; padding: 2rem; width: 90%; max-width: 500px; border-radius: 20px; border: 3px solid #00f0ff; }
-    .close { color: #fff; float: right; font-size: 28px; cursor: pointer; }
-    video { width: 100%; border-radius: 12px; border: 2px solid #ffeb3b; }
-  </style>
-</head>
-<body>
-
 {% extends "base.html" %}
 
 {% block content %}
-<div class="container">
-  <h1>🎭 Your Percfect Characters</h1>
-  <p>Click any card to open full view + spin video + send to Motion.</p>
+<div class="container py-5">
+  <h1 class="text-center mb-4" style="color: #00f0ff;">🎨 Build Your Percfect Character</h1>
+  <p class="text-center lead">Create, customize, and manage your AI characters. The original way.</p>
 
-  <div id="roster" class="roster"></div>
-</div>
+  <div class="text-center mb-5">
+    <a href="/studios/create-character" class="btn btn-lg" style="background:#ff00ff; color:white; padding:15px 40px; font-size:1.2rem;">🚀 CREATE NEW CHARACTER</a>
+  </div>
 
-<!-- Modal -->
-<div id="charModal" class="modal">
-  <div class="modal-content">
-    <span class="close" onclick="closeModal()">&times;</span>
-    <img id="modalImg" style="width:100%; border-radius:12px; margin-bottom:1rem;" />
-    <h2 id="modalName" style="color:#00f0ff;"></h2>
-    <p id="modalDesc"></p>
-    
-    <video id="modalSpin" autoplay loop muted style="display:none; margin:1rem 0;"></video>
-    
-    <div style="margin-top:1.5rem; display:flex; gap:1rem; flex-wrap:wrap;">
-      <button onclick="sendToMotion()" style="background:#00f0ff; color:black; padding:12px 24px; border:none; border-radius:999px; font-weight:700; cursor:pointer;">
-        🚀 Send THIS Character to Percfect Motion
-      </button>
-      <button onclick="extendChar()" style="background:#222; color:#ffeb3b; padding:12px 24px; border:1px solid #444; border-radius:999px; cursor:pointer;">
-        ⤴️ Extend / Restyle
-      </button>
-    </div>
+  <h3>Your Characters</h3>
+  <div id="character-roster" class="row">
+    <!-- Characters load here via JS or backend -->
+    <p class="col-12 text-center text-muted">Your created characters will appear here. Start by creating one above.</p>
+  </div>
+
+  <div class="mt-5 text-center">
+    <button onclick="window.location.reload()" class="btn btn-outline-light">Refresh Roster</button>
   </div>
 </div>
 
 <script>
-let currentChar = null;
-
-async function loadCharacters() {
-  try {
-    const res = await fetch('/studios/percfectcharacter/characters');
-    const data = await res.json();
-    const roster = document.getElementById('roster');
-    roster.innerHTML = '';
-    
-    if (!data.characters || data.characters.length === 0) {
-      roster.innerHTML = '<p style="color:#888; grid-column:1/-1;">No characters yet. Create some in the studio.</p>';
-      return;
-    }
-    
-    data.characters.forEach(char => {
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.innerHTML = `
-        <img src="${char.primary_image_url || 'https://via.placeholder.com/300x300/111/00f0ff?text=Character'}" alt="${char.name}">
-        <div class="card-body">
-          <div class="card-name">${char.name || 'Unnamed'}</div>
-        </div>
-      `;
-      card.onclick = () => openModal(char);
-      roster.appendChild(card);
-    });
-  } catch(e) {
-    console.error(e);
-    document.getElementById('roster').innerHTML = '<p style="color:red;">Failed to load characters. Try refreshing.</p>';
-  }
-}
-
-function openModal(char) {
-  currentChar = char;
-  document.getElementById('modalImg').src = char.primary_image_url || '';
-  document.getElementById('modalName').textContent = char.name || 'Character';
-  document.getElementById('modalDesc').textContent = char.prompt || '';
-  
-  const video = document.getElementById('modalSpin');
-  if (char.spin_video_url) {
-    video.src = char.spin_video_url;
-    video.style.display = 'block';
-    video.play().catch(()=>{});
-  } else {
-    video.style.display = 'none';
-  }
-  
-  document.getElementById('charModal').style.display = 'block';
-}
-
-function closeModal() {
-  const video = document.getElementById('modalSpin');
-  video.pause();
-  video.src = '';
-  document.getElementById('charModal').style.display = 'none';
-}
-
-function sendToMotion() {
-  if (!currentChar) return;
-  window.location.href = `/studios/percfectmotion?char=${currentChar.id}&preset=fencing`;
-}
-
-function extendChar() {
-  if (!currentChar) return;
-  alert('Extend feature coming in next small update. For now use the studio.');
-}
-
-// Load on page ready
-window.onload = loadCharacters;
+  // Minimal script - no extra modal bullshit
+  console.log("Percfect Character page restored to clean state");
 </script>
-
 {% endblock %}
-</body>
-</html>
