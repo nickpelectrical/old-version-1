@@ -1,11 +1,11 @@
 services:
   - type: web
     name: percfect-motion-analyzer
-    env: python
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     region: oregon
-    plan: free   # upgrade to starter/standard when you have heavy usage
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn percfect_motion_analyzer_v2:app --host 0.0.0.0 --port $PORT --workers 1
+    plan: free
     envVars:
       - key: PYTHONUNBUFFERED
         value: "1"

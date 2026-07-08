@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Percfect Motion Analyzer v2 — requires mediapipe==0.10.21 (mp.solutions).
+Percfect Motion Analyzer v2 — MediaPipe Tasks API (no mp.solutions).
 Supports 1 or 2 characters.
 """
 
@@ -37,10 +37,16 @@ POSE_MODEL_URL = (
     "pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task"
 )
 
+SEG_MODEL_PATH = Path("/tmp/selfie_segmenter.tflite")
+SEG_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/image_segmenter/"
+    "selfie_segmenter/float16/latest/selfie_segmenter.tflite"
+)
+
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.1.1",
+    version="2.2.0",
 )
 
 app.add_middleware(
@@ -61,10 +67,18 @@ app.add_middleware(
 app.mount("/outputs", StaticFiles(directory=str(OUTPUT_BASE)), name="outputs")
 
 
+def _ensure_model(path: Path, url: str) -> str:
+    if not path.exists():
+        urllib.request.urlretrieve(url, path)
+    return str(path)
+
+
 def _ensure_pose_model() -> str:
-    if not POSE_MODEL_PATH.exists():
-        urllib.request.urlretrieve(POSE_MODEL_URL, POSE_MODEL_PATH)
-    return str(POSE_MODEL_PATH)
+    return _ensure_model(POSE_MODEL_PATH, POSE_MODEL_URL)
+
+
+def _ensure_seg_model() -> str:
+    return _ensure_model(SEG_MODEL_PATH, SEG_MODEL_URL)
 
 
 def _landmarks_to_dict(landmarks) -> List[Dict[str, float]]:
@@ -91,6 +105,13 @@ def _pose_center(landmarks, width: int, height: int) -> Tuple[float, float]:
     return float(cx), float(cy)
 
 
+def _foreground_mask_from_segmentation(seg_result, threshold: float = 0.5) -> Optional[np.ndarray]:
+    if not seg_result.confidence_masks:
+        return None
+    mask = seg_result.confidence_masks[0].numpy_view()
+    return (mask > threshold).astype(np.uint8)
+
+
 def _split_foreground_mask(
     foreground: np.ndarray,
     center_a: Tuple[float, float],
@@ -108,16 +129,34 @@ def _split_foreground_mask(
 
 class PercfectMotionAnalyzer:
     def __init__(self):
-        self.mp_selfie = mp.solutions.selfie_segmentation
-        self.mp_pose = mp.solutions.pose
-        self.selfie_segmenter = self.mp_selfie.SelfieSegmentation(model_selection=1)
-        self.pose_detector = self.mp_pose.Pose(
-            model_complexity=2,
-            min_detection_confidence=0.65,
-            min_tracking_confidence=0.65,
-            smooth_landmarks=True,
-        )
+        self._segmenter = None
+        self._single_landmarker = None
         self._dual_landmarker = None
+
+    def _get_segmenter(self):
+        if self._segmenter is None:
+            base_options = mp_tasks.BaseOptions(model_asset_path=_ensure_seg_model())
+            options = vision.ImageSegmenterOptions(
+                base_options=base_options,
+                running_mode=vision.RunningMode.VIDEO,
+                output_confidence_masks=True,
+            )
+            self._segmenter = vision.ImageSegmenter.create_from_options(options)
+        return self._segmenter
+
+    def _get_single_landmarker(self):
+        if self._single_landmarker is None:
+            base_options = mp_tasks.BaseOptions(model_asset_path=_ensure_pose_model())
+            options = vision.PoseLandmarkerOptions(
+                base_options=base_options,
+                running_mode=vision.RunningMode.VIDEO,
+                num_poses=1,
+                min_pose_detection_confidence=0.65,
+                min_pose_presence_confidence=0.65,
+                min_tracking_confidence=0.65,
+            )
+            self._single_landmarker = vision.PoseLandmarker.create_from_options(options)
+        return self._single_landmarker
 
     def _get_dual_landmarker(self):
         if self._dual_landmarker is None:
@@ -134,17 +173,14 @@ class PercfectMotionAnalyzer:
         return self._dual_landmarker
 
     def close(self):
-        try:
-            self.selfie_segmenter.close()
-            self.pose_detector.close()
-        except Exception:
-            pass
-        if self._dual_landmarker is not None:
-            try:
-                self._dual_landmarker.close()
-            except Exception:
-                pass
-            self._dual_landmarker = None
+        for attr in ("_segmenter", "_single_landmarker", "_dual_landmarker"):
+            obj = getattr(self, attr)
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
+                setattr(self, attr, None)
 
     def process_video(
         self,
@@ -183,6 +219,8 @@ class PercfectMotionAnalyzer:
         cap, fps, width, height, total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
+        segmenter = self._get_segmenter()
+        landmarker = self._get_single_landmarker()
         motion_data = []
         clean_character_frames = []
         clean_background_frames = []
@@ -197,20 +235,22 @@ class PercfectMotionAnalyzer:
                 frame_idx += 1
                 continue
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            seg_results = self.selfie_segmenter.process(rgb_frame)
-            if seg_results.segmentation_mask is None:
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+            timestamp_ms = int((frame_idx / fps) * 1000)
+            seg_results = segmenter.segment_for_video(mp_image, timestamp_ms)
+            mask = _foreground_mask_from_segmentation(seg_results)
+            if mask is None:
                 frame_idx += 1
                 continue
-            mask = (seg_results.segmentation_mask > 0.5).astype(np.uint8)
             clean_character_frames.append(cv2.bitwise_and(frame, frame, mask=mask))
             clean_background_frames.append(
                 cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
             )
-            pose_results = self.pose_detector.process(rgb_frame)
-            if pose_results.pose_landmarks:
+            pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
+            if pose_result.pose_landmarks:
                 motion_data.append({
                     "frame": frame_idx,
-                    "landmarks": _landmarks_to_dict(pose_results.pose_landmarks.landmark),
+                    "landmarks": _landmarks_to_dict(pose_result.pose_landmarks[0]),
                 })
             processed_count += 1
             frame_idx += 1
@@ -264,6 +304,7 @@ class PercfectMotionAnalyzer:
         cap, fps, width, height, total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
+        segmenter = self._get_segmenter()
         landmarker = self._get_dual_landmarker()
         motion_data_1, motion_data_2 = [], []
         char1_frames, char2_frames, clean_background_frames = [], [], []
@@ -277,13 +318,14 @@ class PercfectMotionAnalyzer:
                 frame_idx += 1
                 continue
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            seg_results = self.selfie_segmenter.process(rgb_frame)
-            if seg_results.segmentation_mask is None:
-                frame_idx += 1
-                continue
-            foreground = (seg_results.segmentation_mask > 0.5).astype(np.uint8)
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
             timestamp_ms = int((frame_idx / fps) * 1000)
+            seg_results = segmenter.segment_for_video(mp_image, timestamp_ms)
+            mask = _foreground_mask_from_segmentation(seg_results)
+            if mask is None:
+                frame_idx += 1
+                continue
+            foreground = mask
             pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
             if not pose_result.pose_landmarks or len(pose_result.pose_landmarks) < 2:
                 char1_frames.append(np.zeros_like(frame))
@@ -451,8 +493,9 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.1.1",
-        "mediapipe": "0.10.21",
+        "version": "2.2.0",
+        "mediapipe": mp.__version__,
+        "api": "tasks",
     }
 
 
