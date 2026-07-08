@@ -68,7 +68,7 @@
       <div id="review-section" style="display:none">
         <div class="output-area" id="one-out" style="margin-top:1rem">
           <div class="loading-overlay" id="one-loading"><div class="spinner"></div><p>Generating your character…<br><small>5–15 seconds</small></p></div>
-          <img id="one-img" src="" alt="" />
+          <img id="one-img" src="" alt="" onclick="if(this.src)openLightbox(this.src)" style="cursor:zoom-in" />
         </div>
 
         <div id="review-prompt-wrap" class="mt-3" style="display:none">
@@ -437,7 +437,19 @@ function redoFromPrompt(){
 const POSE_LABELS = ['Front','Back','Left side','Right side'];
 function renderFinalShots(images){
   document.getElementById('final-grid').innerHTML = images.map((u,i)=>`
-    <div class="shot"><img src="${u}" alt="${POSE_LABELS[i]||''}"><div class="shot-label">${POSE_LABELS[i]||('Shot '+(i+1))}</div></div>`).join('');
+    <div class="shot"><img src="${u}" alt="${POSE_LABELS[i]||''}" onclick="openLightbox('${u}')" style="cursor:zoom-in"><div class="shot-label">${POSE_LABELS[i]||('Shot '+(i+1))}</div></div>`).join('');
+}
+
+// Click any shot to view it full-size (click or Esc to close).
+function openLightbox(src){
+  if(!src) return;
+  const o=document.createElement('div');
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+  const img=document.createElement('img'); img.src=src;
+  img.style.cssText='max-width:92vw;max-height:92vh;border-radius:10px;box-shadow:0 0 50px rgba(0,0,0,.7)';
+  o.appendChild(img); o.onclick=()=>o.remove();
+  document.addEventListener('keydown',function esc(e){ if(e.key==='Escape'){ o.remove(); document.removeEventListener('keydown',esc); } });
+  document.body.appendChild(o);
 }
 
 /* ── Looks good? / Refine ── */
