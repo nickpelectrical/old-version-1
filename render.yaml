@@ -2,7 +2,7 @@ services:
   - type: web
     name: percfectstudios
     runtime: docker
-    plan: starter
+    plan: standard
     dockerfilePath: ./Dockerfile
     envVars:
       - key: SECRET_KEY
