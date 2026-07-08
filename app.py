@@ -3246,6 +3246,7 @@ def character_generate_spin():
         video_url = (result.get("video") or {}).get("url") \
             or result.get("url") \
             or (result.get("data") or [{}])[0].get("url")
+        video_url = _persist_video(video_url)
 
         if not current_user.is_admin:
             supabase.table("users").update({
@@ -3264,7 +3265,12 @@ def character_generate_spin():
             "created_at": datetime.datetime.utcnow().isoformat(),
         }).execute()
 
-        return jsonify({"url": video_url})
+        images = char.get("images") or []
+        return jsonify({
+            "url": video_url,
+            "images": images,
+            "download_url": f"/studios/percfectcharacter/download/{char_id}",
+        })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -3346,20 +3352,22 @@ def character_download(char_id):
     name = (char.get("name") or "character").strip() or "character"
     safe = re.sub(r"[^A-Za-z0-9 _-]", "", name).strip().replace(" ", "_") or "character"
     images = char.get("images") or []
+    angle_names = ("front", "left", "right", "back")
 
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(f"{safe}/info.txt",
                    f"Name: {name}\nGender: {char.get('gender','')}\nPrompt: {char.get('prompt','')}\n")
-        for i, url in enumerate(images, 1):
+        for i, url in enumerate(images):
             try:
-                z.writestr(f"{safe}/shot{i}.jpg", _load_bytes(url))
+                label = angle_names[i] if i < len(angle_names) else f"shot{i + 1}"
+                z.writestr(f"{safe}/{label}.jpg", _load_bytes(url))
             except Exception:
                 pass
         spin = char.get("spin_video_url")
         if spin:
             try:
-                z.writestr(f"{safe}/{safe}_360.mp4", _load_bytes(spin))
+                z.writestr(f"{safe}/360_spin.mp4", _load_bytes(spin))
             except Exception:
                 pass
     buf.seek(0)
