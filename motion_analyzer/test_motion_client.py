@@ -4,11 +4,13 @@ Quick test client for the Percfect Motion Analyzer v2
 Run after you deploy to Render or locally with uvicorn.
 """
 
+import os
 import requests
 from pathlib import Path
 
-API_BASE = "http://localhost:8000"   # change to your Render URL when deployed
-# API_BASE = "https://percfect-motion-analyzer.onrender.com"
+API_BASE = os.environ.get(
+    "MOTION_API_URL", "https://percfect-motion-analyzer.onrender.com"
+)
 
 def test_analyze(video_path: str):
     video_path = Path(video_path)

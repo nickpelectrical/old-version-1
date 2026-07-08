@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Percfect Motion Analyzer v2 — MediaPipe Tasks API (no mp.solutions).
-Supports 1 or 2 characters.
+Supports 1 or 2 characters. One analyzer instance per request (VIDEO mode state).
 """
 
 import os
@@ -12,6 +12,7 @@ import uuid
 import json
 import shutil
 import urllib.request
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
@@ -46,23 +47,31 @@ SEG_MODEL_URL = (
     "selfie_segmenter/float16/latest/selfie_segmenter.tflite"
 )
 
+CORS_ORIGINS = [
+    "https://percfectai.com",
+    "https://www.percfectai.com",
+    "https://percfectai-site.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+
+
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.2.2",
+    version="2.2.3",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://percfectai.com",
-        "https://*.percfectai.com",
-        "https://percfectai-site.vercel.app",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "*",
-    ],
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -138,12 +147,13 @@ def _split_foreground_mask(
 
 
 class PercfectMotionAnalyzer:
+    """Fresh instance per request — MediaPipe VIDEO mode tracks timestamps per object."""
+
     def __init__(self):
         self._segmenter = None
-        self._single_landmarker = None
-        self._dual_landmarker = None
+        self._landmarkers: Dict[int, vision.PoseLandmarker] = {}
 
-    def _get_segmenter(self):
+    def _get_segmenter(self) -> vision.ImageSegmenter:
         if self._segmenter is None:
             base_options = _cpu_base_options(_ensure_seg_model())
             options = vision.ImageSegmenterOptions(
@@ -154,43 +164,34 @@ class PercfectMotionAnalyzer:
             self._segmenter = vision.ImageSegmenter.create_from_options(options)
         return self._segmenter
 
-    def _get_single_landmarker(self):
-        if self._single_landmarker is None:
+    def _get_landmarker(self, num_poses: int) -> vision.PoseLandmarker:
+        if num_poses not in self._landmarkers:
+            confidence = 0.65 if num_poses == 1 else 0.5
             base_options = _cpu_base_options(_ensure_pose_model())
             options = vision.PoseLandmarkerOptions(
                 base_options=base_options,
                 running_mode=vision.RunningMode.VIDEO,
-                num_poses=1,
-                min_pose_detection_confidence=0.65,
-                min_pose_presence_confidence=0.65,
-                min_tracking_confidence=0.65,
+                num_poses=num_poses,
+                min_pose_detection_confidence=confidence,
+                min_pose_presence_confidence=confidence,
+                min_tracking_confidence=confidence,
             )
-            self._single_landmarker = vision.PoseLandmarker.create_from_options(options)
-        return self._single_landmarker
-
-    def _get_dual_landmarker(self):
-        if self._dual_landmarker is None:
-            base_options = _cpu_base_options(_ensure_pose_model())
-            options = vision.PoseLandmarkerOptions(
-                base_options=base_options,
-                running_mode=vision.RunningMode.VIDEO,
-                num_poses=2,
-                min_pose_detection_confidence=0.5,
-                min_pose_presence_confidence=0.5,
-                min_tracking_confidence=0.5,
-            )
-            self._dual_landmarker = vision.PoseLandmarker.create_from_options(options)
-        return self._dual_landmarker
+            self._landmarkers[num_poses] = vision.PoseLandmarker.create_from_options(options)
+        return self._landmarkers[num_poses]
 
     def close(self):
-        for attr in ("_segmenter", "_single_landmarker", "_dual_landmarker"):
-            obj = getattr(self, attr)
-            if obj is not None:
-                try:
-                    obj.close()
-                except Exception:
-                    pass
-                setattr(self, attr, None)
+        if self._segmenter is not None:
+            try:
+                self._segmenter.close()
+            except Exception:
+                pass
+            self._segmenter = None
+        for landmarker in self._landmarkers.values():
+            try:
+                landmarker.close()
+            except Exception:
+                pass
+        self._landmarkers.clear()
 
     def process_video(
         self,
@@ -223,19 +224,37 @@ class PercfectMotionAnalyzer:
             )
         return cap, fps, width, height, total_frames, duration_sec
 
+    def _detect_frame(
+        self,
+        segmenter: vision.ImageSegmenter,
+        landmarker: vision.PoseLandmarker,
+        frame: np.ndarray,
+        frame_idx: int,
+        fps: float,
+    ) -> Tuple[Optional[np.ndarray], Optional[List]]:
+        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+        timestamp_ms = int((frame_idx / fps) * 1000)
+        seg_results = segmenter.segment_for_video(mp_image, timestamp_ms)
+        mask = _foreground_mask_from_segmentation(seg_results)
+        if mask is None:
+            return None, None
+        pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
+        poses = list(pose_result.pose_landmarks) if pose_result.pose_landmarks else None
+        return mask, poses
+
     def _process_single(self, video_path, output_dir, sample_every_n, max_seconds):
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        cap, fps, width, height, total_frames, duration_sec = self._read_video_meta(
+        cap, fps, width, height, _total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
         segmenter = self._get_segmenter()
-        landmarker = self._get_single_landmarker()
+        landmarker = self._get_landmarker(1)
         motion_data = []
         clean_character_frames = []
         clean_background_frames = []
-        frame_idx = 0
-        processed_count = 0
+        frame_idx = processed_count = 0
 
         while cap.isOpened():
             ret, frame = cap.read()
@@ -244,11 +263,7 @@ class PercfectMotionAnalyzer:
             if frame_idx % sample_every_n != 0 and sample_every_n > 1:
                 frame_idx += 1
                 continue
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-            timestamp_ms = int((frame_idx / fps) * 1000)
-            seg_results = segmenter.segment_for_video(mp_image, timestamp_ms)
-            mask = _foreground_mask_from_segmentation(seg_results)
+            mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
             if mask is None:
                 frame_idx += 1
                 continue
@@ -256,11 +271,10 @@ class PercfectMotionAnalyzer:
             clean_background_frames.append(
                 cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
             )
-            pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
-            if pose_result.pose_landmarks:
+            if poses:
                 motion_data.append({
                     "frame": frame_idx,
-                    "landmarks": _landmarks_to_dict(pose_result.pose_landmarks[0]),
+                    "landmarks": _landmarks_to_dict(poses[0]),
                 })
             processed_count += 1
             frame_idx += 1
@@ -293,14 +307,15 @@ class PercfectMotionAnalyzer:
         }
         with open(meta_path, "w") as f:
             json.dump(metadata, f, indent=2)
+        job = output_dir.name
         return {
             "status": "success",
             "character_count": 1,
-            "job_id": output_dir.name,
-            "character_video": f"/outputs/{output_dir.name}/character.mp4",
-            "background_video": f"/outputs/{output_dir.name}/background.mp4",
-            "motion_data": f"/outputs/{output_dir.name}/motion_data.json",
-            "metadata": f"/outputs/{output_dir.name}/metadata.json",
+            "job_id": job,
+            "character_video": f"/outputs/{job}/character.mp4",
+            "background_video": f"/outputs/{job}/background.mp4",
+            "motion_data": f"/outputs/{job}/motion_data.json",
+            "metadata": f"/outputs/{job}/metadata.json",
             "total_frames": frame_idx,
             "motion_frames": len(motion_data),
             "fps": round(fps, 3),
@@ -311,11 +326,11 @@ class PercfectMotionAnalyzer:
     def _process_dual(self, video_path, output_dir, sample_every_n, max_seconds):
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        cap, fps, width, height, total_frames, duration_sec = self._read_video_meta(
+        cap, fps, width, height, _total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
         segmenter = self._get_segmenter()
-        landmarker = self._get_dual_landmarker()
+        landmarker = self._get_landmarker(2)
         motion_data_1, motion_data_2 = [], []
         char1_frames, char2_frames, clean_background_frames = [], [], []
         frame_idx = processed_count = frames_with_two_poses = 0
@@ -327,29 +342,23 @@ class PercfectMotionAnalyzer:
             if frame_idx % sample_every_n != 0 and sample_every_n > 1:
                 frame_idx += 1
                 continue
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-            timestamp_ms = int((frame_idx / fps) * 1000)
-            seg_results = segmenter.segment_for_video(mp_image, timestamp_ms)
-            mask = _foreground_mask_from_segmentation(seg_results)
+            mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
             if mask is None:
                 frame_idx += 1
                 continue
-            foreground = mask
-            pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
-            if not pose_result.pose_landmarks or len(pose_result.pose_landmarks) < 2:
+            if not poses or len(poses) < 2:
                 char1_frames.append(np.zeros_like(frame))
                 char2_frames.append(np.zeros_like(frame))
                 clean_background_frames.append(frame.copy())
                 frame_idx += 1
                 processed_count += 1
                 continue
-            poses = list(pose_result.pose_landmarks[:2])
+            poses = list(poses[:2])
             centers = [_pose_center(p, width, height) for p in poses]
             if centers[0][0] > centers[1][0]:
                 poses = [poses[1], poses[0]]
                 centers = [centers[1], centers[0]]
-            mask1, mask2 = _split_foreground_mask(foreground, centers[0], centers[1])
+            mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
             both_people = (mask1 | mask2).astype(np.uint8)
             bg_mask = (1 - both_people).astype(np.uint8)
             char1_frames.append(cv2.bitwise_and(frame, frame, mask=mask1))
@@ -402,17 +411,18 @@ class PercfectMotionAnalyzer:
         }
         with open(meta_path, "w") as f:
             json.dump(metadata, f, indent=2)
+        job = output_dir.name
         return {
             "status": "success",
             "character_count": 2,
-            "job_id": output_dir.name,
-            "character_1_video": f"/outputs/{output_dir.name}/character_1.mp4",
-            "character_2_video": f"/outputs/{output_dir.name}/character_2.mp4",
-            "background_video": f"/outputs/{output_dir.name}/background.mp4",
-            "motion_data_1": f"/outputs/{output_dir.name}/motion_data_1.json",
-            "motion_data_2": f"/outputs/{output_dir.name}/motion_data_2.json",
-            "motion_data": f"/outputs/{output_dir.name}/motion_data_1.json",
-            "metadata": f"/outputs/{output_dir.name}/metadata.json",
+            "job_id": job,
+            "character_1_video": f"/outputs/{job}/character_1.mp4",
+            "character_2_video": f"/outputs/{job}/character_2.mp4",
+            "background_video": f"/outputs/{job}/background.mp4",
+            "motion_data_1": f"/outputs/{job}/motion_data_1.json",
+            "motion_data_2": f"/outputs/{job}/motion_data_2.json",
+            "motion_data": f"/outputs/{job}/motion_data_1.json",
+            "metadata": f"/outputs/{job}/metadata.json",
             "total_frames": frame_idx,
             "motion_frames": len(motion_data_1),
             "motion_frames_1": len(motion_data_1),
@@ -439,23 +449,6 @@ class PercfectMotionAnalyzer:
         out.release()
 
 
-analyzer_instance: Optional[PercfectMotionAnalyzer] = None
-
-
-def get_analyzer() -> PercfectMotionAnalyzer:
-    global analyzer_instance
-    if analyzer_instance is None:
-        analyzer_instance = PercfectMotionAnalyzer()
-    return analyzer_instance
-
-
-@app.on_event("shutdown")
-def shutdown_event():
-    global analyzer_instance
-    if analyzer_instance:
-        analyzer_instance.close()
-
-
 @app.post("/analyze-motion")
 async def analyze_motion_endpoint(
     video: UploadFile = File(...),
@@ -479,8 +472,10 @@ async def analyze_motion_endpoint(
     input_path = job_dir / f"input_{video.filename}"
     with open(input_path, "wb") as f:
         f.write(contents)
+
+    analyzer = PercfectMotionAnalyzer()
     try:
-        result = get_analyzer().process_video(
+        result = analyzer.process_video(
             str(input_path),
             output_dir=str(job_dir),
             sample_every_n=max(1, min(sample_every_n, 5)),
@@ -496,6 +491,8 @@ async def analyze_motion_endpoint(
     except Exception as e:
         shutil.rmtree(job_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Motion analysis failed: {str(e)}")
+    finally:
+        analyzer.close()
 
 
 @app.get("/health")
@@ -503,7 +500,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.2.2",
+        "version": "2.2.3",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }
