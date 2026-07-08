@@ -503,7 +503,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.2.1",
+        "version": "2.2.2",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }
