@@ -226,6 +226,7 @@
 </style>
 
 <script>
+const MOTION_API_BASE = "https://percfectstudios.onrender.com";
 const MOTION_OUTPUT_BASE = "https://percfect-motion-analyzer.onrender.com";
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 let selected = [];
@@ -397,14 +398,12 @@ function showMotionCharAssign(dualAnalysisOk){
 }
 
 async function wakeMotionService(){
-  for(let i=0; i<12; i++){
-    try{
-      const r=await fetch('/api/motion-health');
-      if(r.ok) return true;
-    }catch(_){}
-    await new Promise(res=>setTimeout(res, 5000));
+  try{
+    const r=await fetch(`${MOTION_API_BASE}/api/motion-health`);
+    return r.ok;
+  }catch(_){
+    return false;
   }
-  return false;
 }
 
 async function analyzeUploadedVideo(file){
@@ -421,27 +420,25 @@ async function analyzeUploadedVideo(file){
   const zone=document.getElementById('motion-upload-zone');
   const status=document.getElementById('motion-analysis-status');
   zone.classList.add('analyzing');
-  status.textContent='Waking motion service… first upload may take up to a minute.';
+  status.textContent=mode==='2'
+    ? 'Analyzing dual-character motion… this may take several minutes.'
+    : 'Analyzing motion… this may take several minutes. Do not close the page.';
   show('motion-analysis-status');
 
   const awake=await wakeMotionService();
   if(!awake){
-    motionErr('Motion analyzer is still waking up (free tier cold start). Wait 30 seconds and try again.');
+    motionErr('Motion service unavailable. Wait a moment and try again.');
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
     return;
   }
-
-  status.textContent=mode==='2'
-    ? 'Analyzing dual-character motion… this may take a few minutes.'
-    : 'Analyzing motion… this may take a few minutes.';
 
   const formData=new FormData();
   formData.append('video', file);
   formData.append('character_count', mode);
 
   try{
-    const response=await fetch('/api/analyze-motion', { method:'POST', body:formData });
+    const response=await fetch(`${MOTION_API_BASE}/api/analyze-motion`, { method:'POST', body:formData });
     let data;
     try{ data=await response.json(); }
     catch(_){ motionErr('Motion analyzer returned an unexpected response. Please try again.'); return; }

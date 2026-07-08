@@ -67,6 +67,25 @@ from whitenoise import WhiteNoise
 app.wsgi_app = WhiteNoise(app.wsgi_app, root=os.path.join(os.path.dirname(__file__), 'static'), prefix='static')
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
+MOTION_CORS_ORIGINS = {
+    "https://percfectai.com",
+    "https://www.percfectai.com",
+    "https://percfectai-site.vercel.app",
+}
+
+
+@app.after_request
+def motion_cors_headers(response):
+    origin = request.headers.get("Origin")
+    if origin in MOTION_CORS_ORIGINS and (
+        request.path in ("/api/analyze-motion", "/api/motion-health")
+    ):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return response
+
+
 # ── Supabase ──────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
@@ -3164,6 +3183,12 @@ MOTION_ANALYZER_URL = os.getenv(
 ).rstrip("/")
 
 
+@app.route("/api/motion-health", methods=["OPTIONS"])
+@app.route("/api/analyze-motion", methods=["OPTIONS"])
+def motion_api_options():
+    return "", 204
+
+
 @app.route("/api/motion-health")
 def motion_health():
     """Wake / health-check the motion analyzer before a long upload."""
@@ -3204,7 +3229,12 @@ def analyze_motion_proxy():
         try:
             body = resp.json()
         except ValueError:
-            return jsonify({"detail": "Motion analyzer returned an invalid response."}), 502
+            return jsonify({
+                "detail": (
+                    f"Motion analyzer failed (HTTP {resp.status_code}). "
+                    "Try a shorter clip or retry in a minute."
+                ),
+            }), 502
         return jsonify(body), resp.status_code
     except requests.exceptions.Timeout:
         return jsonify({
