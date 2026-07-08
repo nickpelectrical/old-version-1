@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
 """
-Percfect Motion Analyzer v2 — Production FastAPI Service
-Part of PercfectAI.com/studio/motionV2
-
-Supports:
-  • 1 character — single-person segmentation + pose track
-  • 2 characters — dual-person detection, separate masks + pose tracks
-
-Outputs:
-  Single: character.mp4, background.mp4, motion_data.json
-  Dual:   character_1.mp4, character_2.mp4, background.mp4,
-          motion_data_1.json, motion_data_2.json
+Percfect Motion Analyzer v2 — requires mediapipe==0.10.21 (mp.solutions).
+Supports 1 or 2 characters.
 """
 
 import os
@@ -33,9 +24,6 @@ import uvicorn
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
-# ============================================================
-# CONFIG
-# ============================================================
 MAX_VIDEO_SECONDS = 45
 MAX_FILE_SIZE_MB = 50
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska"}
@@ -51,8 +39,8 @@ POSE_MODEL_URL = (
 
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
-    description="Precise motion extraction for PercfectAI Studio. Upload performance video → clean character(s) + background + 3D pose track.",
-    version="2.1.0"
+    description="Precise motion extraction for PercfectAI Studio.",
+    version="2.1.1",
 )
 
 app.add_middleware(
@@ -63,7 +51,7 @@ app.add_middleware(
         "https://percfectai-site.vercel.app",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
-        "*"
+        "*",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -92,7 +80,6 @@ def _landmarks_to_dict(landmarks) -> List[Dict[str, float]]:
 
 
 def _pose_center(landmarks, width: int, height: int) -> Tuple[float, float]:
-    """Hip midpoint in pixel coordinates (stable torso anchor)."""
     if len(landmarks) < 25:
         xs = [lm.x * width for lm in landmarks]
         ys = [lm.y * height for lm in landmarks]
@@ -109,7 +96,6 @@ def _split_foreground_mask(
     center_a: Tuple[float, float],
     center_b: Tuple[float, float],
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Assign foreground pixels to the nearer pose center."""
     h, w = foreground.shape
     yy, xx = np.mgrid[0:h, 0:w]
     fg = foreground > 0
@@ -120,20 +106,16 @@ def _split_foreground_mask(
     return mask_a, mask_b
 
 
-# ============================================================
-# CORE CLASS
-# ============================================================
 class PercfectMotionAnalyzer:
     def __init__(self):
         self.mp_selfie = mp.solutions.selfie_segmentation
         self.mp_pose = mp.solutions.pose
-
         self.selfie_segmenter = self.mp_selfie.SelfieSegmentation(model_selection=1)
         self.pose_detector = self.mp_pose.Pose(
             model_complexity=2,
             min_detection_confidence=0.65,
             min_tracking_confidence=0.65,
-            smooth_landmarks=True
+            smooth_landmarks=True,
         )
         self._dual_landmarker = None
 
@@ -174,18 +156,13 @@ class PercfectMotionAnalyzer:
     ) -> Dict[str, Any]:
         character_count = 2 if character_count == 2 else 1
         if character_count == 2:
-            return self._process_dual(
-                video_path, output_dir, sample_every_n, max_seconds
-            )
-        return self._process_single(
-            video_path, output_dir, sample_every_n, max_seconds
-        )
+            return self._process_dual(video_path, output_dir, sample_every_n, max_seconds)
+        return self._process_single(video_path, output_dir, sample_every_n, max_seconds)
 
     def _read_video_meta(self, video_path: str, max_seconds: int):
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
             raise ValueError(f"Cannot open video file: {video_path}")
-
         fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
         if fps <= 0:
             fps = 30.0
@@ -193,7 +170,6 @@ class PercfectMotionAnalyzer:
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
         duration_sec = total_frames / fps if fps > 0 else 0
-
         if duration_sec > max_seconds:
             cap.release()
             raise ValueError(
@@ -201,20 +177,12 @@ class PercfectMotionAnalyzer:
             )
         return cap, fps, width, height, total_frames, duration_sec
 
-    def _process_single(
-        self,
-        video_path: str,
-        output_dir: str,
-        sample_every_n: int,
-        max_seconds: int,
-    ) -> Dict[str, Any]:
+    def _process_single(self, video_path, output_dir, sample_every_n, max_seconds):
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-
         cap, fps, width, height, total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
-
         motion_data = []
         clean_character_frames = []
         clean_background_frames = []
@@ -225,56 +193,45 @@ class PercfectMotionAnalyzer:
             ret, frame = cap.read()
             if not ret:
                 break
-
             if frame_idx % sample_every_n != 0 and sample_every_n > 1:
                 frame_idx += 1
                 continue
-
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
             seg_results = self.selfie_segmenter.process(rgb_frame)
             if seg_results.segmentation_mask is None:
                 frame_idx += 1
                 continue
-
             mask = (seg_results.segmentation_mask > 0.5).astype(np.uint8)
-            clean_character = cv2.bitwise_and(frame, frame, mask=mask)
-            mask_inv = (1 - mask).astype(np.uint8)
-            clean_background = cv2.bitwise_and(frame, frame, mask=mask_inv)
-
-            clean_character_frames.append(clean_character)
-            clean_background_frames.append(clean_background)
-
+            clean_character_frames.append(cv2.bitwise_and(frame, frame, mask=mask))
+            clean_background_frames.append(
+                cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
+            )
             pose_results = self.pose_detector.process(rgb_frame)
             if pose_results.pose_landmarks:
-                landmarks = _landmarks_to_dict(pose_results.pose_landmarks.landmark)
-                motion_data.append({"frame": frame_idx, "landmarks": landmarks})
-
+                motion_data.append({
+                    "frame": frame_idx,
+                    "landmarks": _landmarks_to_dict(pose_results.pose_landmarks.landmark),
+                })
             processed_count += 1
             frame_idx += 1
             if processed_count > (max_seconds * fps * 1.5):
                 break
 
         cap.release()
-        actual_total_frames = frame_idx
-
         char_path = output_dir / "character.mp4"
         bg_path = output_dir / "background.mp4"
         json_path = output_dir / "motion_data.json"
         meta_path = output_dir / "metadata.json"
-
         self._save_video(clean_character_frames, char_path, width, height, fps)
         self._save_video(clean_background_frames, bg_path, width, height, fps)
-
         with open(json_path, "w") as f:
             json.dump(motion_data, f, indent=2)
-
         metadata = {
             "character_count": 1,
             "fps": round(fps, 3),
             "width": width,
             "height": height,
-            "total_frames": actual_total_frames,
+            "total_frames": frame_idx,
             "processed_frames": len(clean_character_frames),
             "motion_frames": len(motion_data),
             "duration_sec": round(duration_sec, 2),
@@ -286,7 +243,6 @@ class PercfectMotionAnalyzer:
         }
         with open(meta_path, "w") as f:
             json.dump(metadata, f, indent=2)
-
         return {
             "status": "success",
             "character_count": 1,
@@ -295,129 +251,91 @@ class PercfectMotionAnalyzer:
             "background_video": f"/outputs/{output_dir.name}/background.mp4",
             "motion_data": f"/outputs/{output_dir.name}/motion_data.json",
             "metadata": f"/outputs/{output_dir.name}/metadata.json",
-            "total_frames": actual_total_frames,
+            "total_frames": frame_idx,
             "motion_frames": len(motion_data),
             "fps": round(fps, 3),
             "resolution": f"{width}x{height}",
             "duration_sec": round(duration_sec, 2),
         }
 
-    def _process_dual(
-        self,
-        video_path: str,
-        output_dir: str,
-        sample_every_n: int,
-        max_seconds: int,
-    ) -> Dict[str, Any]:
+    def _process_dual(self, video_path, output_dir, sample_every_n, max_seconds):
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-
         cap, fps, width, height, total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
         landmarker = self._get_dual_landmarker()
-
-        motion_data_1 = []
-        motion_data_2 = []
-        char1_frames = []
-        char2_frames = []
-        clean_background_frames = []
-        frame_idx = 0
-        processed_count = 0
-        frames_with_two_poses = 0
+        motion_data_1, motion_data_2 = [], []
+        char1_frames, char2_frames, clean_background_frames = [], [], []
+        frame_idx = processed_count = frames_with_two_poses = 0
 
         while cap.isOpened():
             ret, frame = cap.read()
             if not ret:
                 break
-
             if frame_idx % sample_every_n != 0 and sample_every_n > 1:
                 frame_idx += 1
                 continue
-
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
             seg_results = self.selfie_segmenter.process(rgb_frame)
             if seg_results.segmentation_mask is None:
                 frame_idx += 1
                 continue
-
             foreground = (seg_results.segmentation_mask > 0.5).astype(np.uint8)
-
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
             timestamp_ms = int((frame_idx / fps) * 1000)
             pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
-
             if not pose_result.pose_landmarks or len(pose_result.pose_landmarks) < 2:
-                # Keep frame alignment — black chars, full background
                 char1_frames.append(np.zeros_like(frame))
                 char2_frames.append(np.zeros_like(frame))
                 clean_background_frames.append(frame.copy())
                 frame_idx += 1
                 processed_count += 1
                 continue
-
             poses = list(pose_result.pose_landmarks[:2])
             centers = [_pose_center(p, width, height) for p in poses]
-            # Left person = character 1, right person = character 2
             if centers[0][0] > centers[1][0]:
                 poses = [poses[1], poses[0]]
                 centers = [centers[1], centers[0]]
-
             mask1, mask2 = _split_foreground_mask(foreground, centers[0], centers[1])
             both_people = (mask1 | mask2).astype(np.uint8)
             bg_mask = (1 - both_people).astype(np.uint8)
-
             char1_frames.append(cv2.bitwise_and(frame, frame, mask=mask1))
             char2_frames.append(cv2.bitwise_and(frame, frame, mask=mask2))
             clean_background_frames.append(cv2.bitwise_and(frame, frame, mask=bg_mask))
-
-            motion_data_1.append({
-                "frame": frame_idx,
-                "landmarks": _landmarks_to_dict(poses[0]),
-            })
-            motion_data_2.append({
-                "frame": frame_idx,
-                "landmarks": _landmarks_to_dict(poses[1]),
-            })
+            motion_data_1.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[0])})
+            motion_data_2.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[1])})
             frames_with_two_poses += 1
-
             processed_count += 1
             frame_idx += 1
             if processed_count > (max_seconds * fps * 1.5):
                 break
 
         cap.release()
-        actual_total_frames = frame_idx
-
         if frames_with_two_poses < 3:
             raise ValueError(
                 "Could not detect two people consistently in this video. "
                 "Try a clearer side-by-side or duel clip, or switch to 1 Character mode."
             )
-
         char1_path = output_dir / "character_1.mp4"
         char2_path = output_dir / "character_2.mp4"
         bg_path = output_dir / "background.mp4"
         json1_path = output_dir / "motion_data_1.json"
         json2_path = output_dir / "motion_data_2.json"
         meta_path = output_dir / "metadata.json"
-
         self._save_video(char1_frames, char1_path, width, height, fps)
         self._save_video(char2_frames, char2_path, width, height, fps)
         self._save_video(clean_background_frames, bg_path, width, height, fps)
-
         with open(json1_path, "w") as f:
             json.dump(motion_data_1, f, indent=2)
         with open(json2_path, "w") as f:
             json.dump(motion_data_2, f, indent=2)
-
         metadata = {
             "character_count": 2,
             "fps": round(fps, 3),
             "width": width,
             "height": height,
-            "total_frames": actual_total_frames,
+            "total_frames": frame_idx,
             "processed_frames": len(char1_frames),
             "motion_frames_1": len(motion_data_1),
             "motion_frames_2": len(motion_data_2),
@@ -432,7 +350,6 @@ class PercfectMotionAnalyzer:
         }
         with open(meta_path, "w") as f:
             json.dump(metadata, f, indent=2)
-
         return {
             "status": "success",
             "character_count": 2,
@@ -444,7 +361,7 @@ class PercfectMotionAnalyzer:
             "motion_data_2": f"/outputs/{output_dir.name}/motion_data_2.json",
             "motion_data": f"/outputs/{output_dir.name}/motion_data_1.json",
             "metadata": f"/outputs/{output_dir.name}/metadata.json",
-            "total_frames": actual_total_frames,
+            "total_frames": frame_idx,
             "motion_frames": len(motion_data_1),
             "motion_frames_1": len(motion_data_1),
             "motion_frames_2": len(motion_data_2),
@@ -453,27 +370,23 @@ class PercfectMotionAnalyzer:
             "duration_sec": round(duration_sec, 2),
         }
 
-    def _save_video(self, frames: list, output_path: Path, width: int, height: int, fps: float):
+    def _save_video(self, frames, output_path, width, height, fps):
         if not frames:
-            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
             out = cv2.VideoWriter(
                 str(output_path), fourcc, max(fps, 24),
-                (max(width, 640), max(height, 360))
+                (max(width, 640), max(height, 360)),
             )
             out.write(np.zeros((max(height, 360), max(width, 640), 3), dtype=np.uint8))
             out.release()
             return
-
-        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
         out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
         for frame in frames:
             out.write(frame)
         out.release()
 
 
-# ============================================================
-# FASTAPI ENDPOINTS
-# ============================================================
 analyzer_instance: Optional[PercfectMotionAnalyzer] = None
 
 
@@ -493,50 +406,38 @@ def shutdown_event():
 
 @app.post("/analyze-motion")
 async def analyze_motion_endpoint(
-    video: UploadFile = File(..., description="Performance video (mp4/webm/mov, max ~45s recommended)"),
-    character_count: int = Form(1, description="1 for single person, 2 for dual person"),
+    video: UploadFile = File(...),
+    character_count: int = Form(1),
     sample_every_n: int = Form(1),
     background_tasks: BackgroundTasks = None,
 ):
     if character_count not in (1, 2):
         raise HTTPException(status_code=400, detail="character_count must be 1 or 2.")
-
     if video.content_type not in ALLOWED_VIDEO_TYPES and not video.filename.lower().endswith(
-        ('.mp4', '.mov', '.webm', '.mkv')
+        (".mp4", ".mov", ".webm", ".mkv")
     ):
-        raise HTTPException(status_code=400, detail="Unsupported video format. Use MP4, MOV, or WebM.")
-
+        raise HTTPException(status_code=400, detail="Unsupported video format.")
     contents = await video.read()
     size_mb = len(contents) / (1024 * 1024)
     if size_mb > MAX_FILE_SIZE_MB:
-        raise HTTPException(
-            status_code=413,
-            detail=f"Video too large ({size_mb:.1f}MB). Max {MAX_FILE_SIZE_MB}MB.",
-        )
-
+        raise HTTPException(status_code=413, detail=f"Video too large ({size_mb:.1f}MB).")
     job_id = str(uuid.uuid4())[:8]
     job_dir = OUTPUT_BASE / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
-
     input_path = job_dir / f"input_{video.filename}"
     with open(input_path, "wb") as f:
         f.write(contents)
-
     try:
-        analyzer = get_analyzer()
-        result = analyzer.process_video(
+        result = get_analyzer().process_video(
             str(input_path),
             output_dir=str(job_dir),
             sample_every_n=max(1, min(sample_every_n, 5)),
             max_seconds=MAX_VIDEO_SECONDS,
             character_count=character_count,
         )
-
         if background_tasks:
             background_tasks.add_task(os.unlink, input_path)
-
         return JSONResponse(content=result)
-
     except ValueError as ve:
         shutil.rmtree(job_dir, ignore_errors=True)
         raise HTTPException(status_code=400, detail=str(ve))
@@ -547,19 +448,13 @@ async def analyze_motion_endpoint(
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "percfect-motion-analyzer-v2", "version": "2.1.0"}
-
-
-@app.get("/")
-async def root():
     return {
-        "message": "Percfect Motion Analyzer v2",
-        "docs": "/docs",
-        "endpoint": "POST /analyze-motion (multipart: video, character_count=1|2)",
-        "outputs_served_at": "/outputs/{job_id}/...",
+        "status": "ok",
+        "service": "percfect-motion-analyzer-v2",
+        "version": "2.1.1",
+        "mediapipe": "0.10.21",
     }
 
 
 if __name__ == "__main__":
-    print("Starting Percfect Motion Analyzer v2 on http://0.0.0.0:8000")
     uvicorn.run(app, host="0.0.0.0", port=8000, reload=False)
