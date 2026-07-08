@@ -9,6 +9,7 @@ import os
 import re
 import json
 import random
+import threading
 from pathlib import Path
 import base64
 import urllib.parse
@@ -93,8 +94,58 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # ── xAI ───────────────────────────────────────────────────
-XAI_API_KEY = os.getenv("XAI_API_KEY")
 XAI_BASE_URL = "https://api.x.ai/v1"
+_xai_key_lock = threading.Lock()
+_xai_key_index = 0
+
+
+def _load_xai_api_keys() -> list:
+    """Collect keys from XAI_API_KEYS (comma/newline), XAI_API_KEY_1..N, or XAI_API_KEY."""
+    keys = []
+    bulk = (os.getenv("XAI_API_KEYS") or "").strip()
+    if bulk:
+        for part in bulk.replace("\n", ",").split(","):
+            k = part.strip()
+            if k and k not in keys:
+                keys.append(k)
+    for i in range(1, 11):
+        k = (os.getenv(f"XAI_API_KEY_{i}") or "").strip()
+        if k and k not in keys:
+            keys.append(k)
+    single = (os.getenv("XAI_API_KEY") or "").strip()
+    if single and single not in keys:
+        keys.insert(0, single)
+    return keys
+
+
+XAI_API_KEYS = _load_xai_api_keys()
+if len(XAI_API_KEYS) > 1:
+    random.shuffle(XAI_API_KEYS)
+# Back-compat for anything still reading a single key.
+XAI_API_KEY = XAI_API_KEYS[0] if XAI_API_KEYS else os.getenv("XAI_API_KEY")
+
+
+def acquire_xai_api_key() -> str:
+    """Round-robin across the shuffled key pool so concurrent jobs use different keys."""
+    global _xai_key_index
+    if not XAI_API_KEYS:
+        k = (os.getenv("XAI_API_KEY") or "").strip()
+        if not k:
+            raise Exception("No xAI API keys configured (set XAI_API_KEYS or XAI_API_KEY).")
+        return k
+    with _xai_key_lock:
+        key = XAI_API_KEYS[_xai_key_index % len(XAI_API_KEYS)]
+        _xai_key_index += 1
+    return key
+
+
+def xai_auth_headers(api_key: str = None) -> dict:
+    return {
+        "Authorization": f"Bearer {api_key or acquire_xai_api_key()}",
+        "Content-Type": "application/json",
+    }
+
+
 FAL_KEY = os.getenv("FAL_KEY")
 FAL_MODEL = "fal-ai/flux/schnell"
 
@@ -1344,10 +1395,8 @@ def _apply_style(prompt: str, style: str) -> str:
 
 
 def generate_image_xai(prompt: str, image_url: str = None, n: int = 1) -> dict:
-    headers = {
-        "Authorization": f"Bearer {XAI_API_KEY}",
-        "Content-Type": "application/json"
-    }
+    api_key = acquire_xai_api_key()
+    headers = xai_auth_headers(api_key)
     if image_url:
         payload = {
             "model": "grok-imagine-image",
@@ -1418,10 +1467,8 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
 
 def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
     import time
-    headers = {
-        "Authorization": f"Bearer {XAI_API_KEY}",
-        "Content-Type": "application/json"
-    }
+    api_key = acquire_xai_api_key()
+    headers = xai_auth_headers(api_key)
     payload = {
         "model": "grok-imagine-video",
         "prompt": prompt,
@@ -1471,10 +1518,8 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
     Polls the same way as generate_video_xai.
     """
     import time
-    headers = {
-        "Authorization": f"Bearer {XAI_API_KEY}",
-        "Content-Type": "application/json",
-    }
+    api_key = acquire_xai_api_key()
+    headers = xai_auth_headers(api_key)
     payload = {
         "model": "grok-imagine-video",
         "prompt": prompt,
