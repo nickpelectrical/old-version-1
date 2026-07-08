@@ -21,6 +21,50 @@
 </div>
 
 <div class="container mb-4">
+  <p class="section-label">Custom Motion · Upload your performance</p>
+  <div class="custom-motion-panel">
+    <p class="custom-motion-hint">Upload a short reference video (fencing, dance, fight choreography). We extract clean character + background + 3D motion data.</p>
+    <div class="motion-mode-row">
+      <label class="motion-mode-label" for="motion-character-mode">How many people are in the video?</label>
+      <select id="motion-character-mode" class="form-control motion-mode-select" onchange="onMotionModeChange()">
+        <option value="1" selected>1 Character</option>
+        <option value="2">2 Characters</option>
+      </select>
+    </div>
+    <div class="upload-zone" id="motion-upload-zone">
+      <input type="file" id="motion-video-input" accept="video/*" hidden>
+      <div class="upload-zone-inner" id="motion-upload-inner">
+        <span class="upload-zone-icon">🎬</span>
+        <p class="upload-zone-title">Drag &amp; drop your reference video here</p>
+        <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse files</button></p>
+        <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45 seconds</p>
+      </div>
+    </div>
+    <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
+    <div class="motion-analysis-results" id="motion-analysis-results" style="display:none">
+      <p class="motion-analysis-done">✅ Analysis complete</p>
+      <div class="motion-output-links" id="motion-output-links"></div>
+      <div class="motion-char-assign" id="motion-char-assign" style="display:none">
+        <p class="motion-char-assign-label">Assign your roster characters</p>
+        <div class="motion-char-assign-row">
+          <label for="motion-char-1-select">Character 1</label>
+          <select id="motion-char-1-select" class="form-control">
+            <option value="">— Select character —</option>
+          </select>
+        </div>
+        <div class="motion-char-assign-row">
+          <label for="motion-char-2-select">Character 2</label>
+          <select id="motion-char-2-select" class="form-control">
+            <option value="">— Select character —</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
+  </div>
+</div>
+
+<div class="container mb-4">
   <p class="section-label">1 · Pick your two characters <span id="sel-count" class="sel-count"></span></p>
   <div id="arena-empty" class="roster-empty" style="display:none">
     You have no characters yet. <a href="/studios/percfectcharacter">Build some first →</a>
@@ -156,9 +200,33 @@
 .progress-bar { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent-2)); border-radius:99px; transition:width 1s linear; }
 .progress-hint { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; text-align:center; }
 .mb-6 { margin-bottom:4rem; }
+.custom-motion-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-lg); padding:1.25rem; }
+.custom-motion-hint { color:var(--text-muted); font-size:.88rem; margin:0 0 1rem; }
+.motion-mode-row { margin-bottom:1rem; }
+.motion-mode-label { display:block; font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin-bottom:.45rem; }
+.motion-mode-select { max-width:280px; }
+.motion-char-assign { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
+.motion-char-assign-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin:0 0 .75rem; }
+.motion-char-assign-row { margin-bottom:.65rem; }
+.motion-char-assign-row label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.3rem; }
+.upload-zone { border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2.5rem 1.5rem; text-align:center; transition:border-color .15s, background .15s; cursor:pointer; }
+.upload-zone.dragover { border-color:var(--accent); background:rgba(124,92,252,.06); }
+.upload-zone.analyzing { opacity:.7; pointer-events:none; cursor:wait; }
+.upload-zone-inner { pointer-events:none; }
+.upload-zone-icon { font-size:2.2rem; display:block; margin-bottom:.6rem; }
+.upload-zone-title { font-weight:700; font-size:1rem; margin:0 0 .35rem; }
+.upload-zone-sub { color:var(--text-muted); font-size:.88rem; margin:0 0 .5rem; }
+.upload-zone-btn { background:none; border:none; color:var(--accent-2); font-weight:700; cursor:pointer; text-decoration:underline; padding:0; font-size:inherit; font-family:inherit; pointer-events:auto; }
+.upload-zone-limit { font-family:var(--font-mono); font-size:.7rem; color:var(--text-muted); margin:0; letter-spacing:.04em; }
+.motion-analysis-status { margin-top:1rem; padding:.85rem 1rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; font-size:.85rem; color:var(--accent-2); }
+.motion-analysis-results { margin-top:1rem; padding:1rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; }
+.motion-analysis-done { font-weight:700; font-size:.9rem; margin:0 0 .6rem; }
+.motion-output-links { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; }
+.motion-output-links a { color:var(--accent-2); word-break:break-all; }
 </style>
 
 <script>
+const MOTION_API_URL = "https://percfect-motion-analyzer.onrender.com";
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 let selected = [];
 let selectedAction = null;
@@ -186,6 +254,7 @@ async function loadChars(){
         <div class="acard-img"><img src="${c.primary_image_url}" alt=""></div>
         <div class="acard-name">${escapeHtml(c.name||'Unnamed')}</div>
       </div>`).join('');
+    populateMotionCharSelects();
   }catch(e){}
 }
 
@@ -288,6 +357,144 @@ async function _generateArena(){
 function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
 function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
 
+function motionErr(msg){
+  const e=document.getElementById('motion-analysis-err');
+  e.textContent=msg;
+  e.style.display='block';
+}
+function hideMotionErr(){ hide('motion-analysis-err'); }
+
+function getMotionMode(){
+  const sel=document.getElementById('motion-character-mode');
+  return sel ? sel.value : '1';
+}
+
+function onMotionModeChange(){
+  hide('motion-analysis-results');
+  hide('motion-char-assign');
+  hideMotionErr();
+}
+
+function populateMotionCharSelects(){
+  const opts=['<option value="">— Select character —</option>']
+    .concat(chars.map(c=>`<option value="${c.id}">${escapeHtml(c.name||'Unnamed')}</option>`))
+    .join('');
+  const s1=document.getElementById('motion-char-1-select');
+  const s2=document.getElementById('motion-char-2-select');
+  if(s1) s1.innerHTML=opts;
+  if(s2) s2.innerHTML=opts;
+}
+
+function showMotionCharAssign(){
+  if(getMotionMode()!=='2'){ hide('motion-char-assign'); return; }
+  populateMotionCharSelects();
+  if(!chars.length){
+    motionErr('You need saved characters to assign. Build some first.');
+    return;
+  }
+  show('motion-char-assign');
+}
+
+async function analyzeUploadedVideo(file){
+  if(!file){ motionErr('No video file selected.'); return; }
+  if(!file.type.startsWith('video/') && !/\.(mp4|mov|webm|mkv)$/i.test(file.name)){
+    motionErr('Please upload a video file (MP4, MOV, or WebM).');
+    return;
+  }
+
+  hideMotionErr();
+  hide('motion-analysis-results');
+  hide('motion-char-assign');
+  const mode=getMotionMode();
+  const zone=document.getElementById('motion-upload-zone');
+  const status=document.getElementById('motion-analysis-status');
+  zone.classList.add('analyzing');
+  status.textContent=mode==='2'
+    ? 'Analyzing dual-character motion… this may take a minute.'
+    : 'Analyzing motion… this may take a minute.';
+  show('motion-analysis-status');
+
+  const formData=new FormData();
+  formData.append('video', file);
+  formData.append('character_count', mode);
+
+  try{
+    const response=await fetch(`${MOTION_API_URL}/analyze-motion`, { method:'POST', body:formData });
+    const data=await response.json();
+    if(!response.ok){
+      const detail=typeof data.detail==='string'?data.detail:(Array.isArray(data.detail)?data.detail.map(d=>d.msg||d).join(' '):'Motion analysis failed.');
+      motionErr(detail);
+      return;
+    }
+    if(data.status!=='success'){
+      motionErr('Motion analysis did not return success.');
+      return;
+    }
+
+    hide('motion-analysis-status');
+    const links=document.getElementById('motion-output-links');
+    const base=MOTION_API_URL;
+    const isDual=mode==='2' || data.character_count===2;
+    let outputHtml=`
+      <div>Mode: <strong>${isDual?'2 Characters':'1 Character'}</strong></div>
+      <div>Job: <strong>${escapeHtml(data.job_id||'')}</strong></div>
+      <div>Frames: ${data.motion_frames||0} motion · ${data.fps||'?'} fps · ${escapeHtml(data.resolution||'')}</div>`;
+    if(isDual && data.character_1_video){
+      outputHtml+=`
+      <div><a href="${base}${data.character_1_video}" target="_blank" rel="noopener">Character 1 video</a></div>
+      <div><a href="${base}${data.character_2_video}" target="_blank" rel="noopener">Character 2 video</a></div>
+      <div><a href="${base}${data.motion_data_1||data.motion_data}" target="_blank" rel="noopener">Character 1 motion data</a></div>
+      <div><a href="${base}${data.motion_data_2||''}" target="_blank" rel="noopener">Character 2 motion data</a></div>`;
+    } else {
+      outputHtml+=`
+      <div><a href="${base}${data.character_video}" target="_blank" rel="noopener">Character video</a></div>`;
+    }
+    outputHtml+=`
+      <div><a href="${base}${data.background_video}" target="_blank" rel="noopener">Background video</a></div>
+      <div><a href="${base}${data.motion_data}" target="_blank" rel="noopener">Motion data (JSON)</a></div>`;
+    links.innerHTML=outputHtml;
+    show('motion-analysis-results');
+    showMotionCharAssign();
+  }catch(e){
+    motionErr('Network error — could not reach the motion analyzer. Please try again.');
+  }finally{
+    zone.classList.remove('analyzing');
+    document.getElementById('motion-video-input').value='';
+  }
+}
+
+function initMotionUpload(){
+  const zone=document.getElementById('motion-upload-zone');
+  const input=document.getElementById('motion-video-input');
+  if(!zone||!input) return;
+
+  zone.addEventListener('click', ()=>{ if(!zone.classList.contains('analyzing')) input.click(); });
+  input.addEventListener('change', ()=>{
+    const file=input.files&&input.files[0];
+    if(file) analyzeUploadedVideo(file);
+  });
+
+  ['dragenter','dragover'].forEach(evt=>{
+    zone.addEventListener(evt, e=>{
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.add('dragover');
+    });
+  });
+  ['dragleave','drop'].forEach(evt=>{
+    zone.addEventListener(evt, e=>{
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.remove('dragover');
+    });
+  });
+  zone.addEventListener('drop', e=>{
+    const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(file) analyzeUploadedVideo(file);
+  });
+}
+
 loadChars();
+initMotionUpload();
 </script>
 {% endblock %}
