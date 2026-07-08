@@ -40,6 +40,11 @@
         <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45 seconds</p>
       </div>
     </div>
+    <div class="progress-wrap" id="motion-progress-wrap" style="display:none;margin-top:1rem;">
+      <div class="progress-top"><span id="motion-progress-label">Analyzing motion…</span><span class="progress-time"><span id="motion-elapsed">0</span>s</span></div>
+      <div class="progress-track"><div class="progress-bar" id="motion-bar"></div></div>
+      <div class="progress-hint" id="motion-progress-hint">This can take several minutes · do not refresh</div>
+    </div>
     <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
     <div class="motion-analysis-results" id="motion-analysis-results" style="display:none">
       <p class="motion-analysis-done">✅ Analysis complete</p>
@@ -126,7 +131,7 @@
   <p class="credit-note" id="arena-cost">Pick two characters and a scene</p>
 
   <div class="progress-wrap" id="arena-wrap" style="display:none">
-    <div class="progress-top"><span>Creating your scene…</span><span class="progress-time"><span id="arena-elapsed">0</span>s</span></div>
+    <div class="progress-top"><span id="arena-progress-label">Creating your scene…</span><span class="progress-time"><span id="arena-elapsed">0</span>s</span></div>
     <div class="progress-track"><div class="progress-bar" id="arena-bar"></div></div>
     <div class="progress-hint">Usually 60–120 seconds · do not refresh</div>
   </div>
@@ -249,6 +254,7 @@ let selectedAction = null;
 let chars = [];
 let motionSelectedBundles = [];
 let arenaTimer = null;
+let motionTimer = null;
 let arenaExtendSec = 6;
 
 function motionCharBundle(c){
@@ -396,8 +402,46 @@ async function _generateArena(){
   }catch(e){ err('Network error — please try again.'); }
   finally{ btn.disabled=false; btn.querySelector('.btn-text').style.display=''; btn.querySelector('.btn-spinner').style.display='none'; stopProgress(); updateCost(); }
 }
-function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
-function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
+function startProgress(label, maxSec){
+  let el=0; const MAX=maxSec||120;
+  const lbl=document.getElementById('arena-progress-label');
+  if(lbl) lbl.textContent=label||'Creating your scene…';
+  show('arena-wrap');
+  document.getElementById('arena-bar').style.width='0%';
+  document.getElementById('arena-elapsed').textContent='0';
+  if(arenaTimer) clearInterval(arenaTimer);
+  arenaTimer=setInterval(()=>{
+    el++;
+    document.getElementById('arena-elapsed').textContent=el;
+    document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%';
+  },1000);
+}
+function stopProgress(){
+  if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;}
+  document.getElementById('arena-bar').style.width='100%';
+  setTimeout(()=>hide('arena-wrap'),400);
+}
+function startMotionProgress(label, maxSec){
+  let el=0; const MAX=maxSec||300;
+  const lbl=document.getElementById('motion-progress-label');
+  const hint=document.getElementById('motion-progress-hint');
+  if(lbl) lbl.textContent=label||'Analyzing motion…';
+  if(hint) hint.textContent='This can take several minutes · do not refresh';
+  show('motion-progress-wrap');
+  document.getElementById('motion-bar').style.width='0%';
+  document.getElementById('motion-elapsed').textContent='0';
+  if(motionTimer) clearInterval(motionTimer);
+  motionTimer=setInterval(()=>{
+    el++;
+    document.getElementById('motion-elapsed').textContent=el;
+    document.getElementById('motion-bar').style.width=Math.min(95,(el/MAX)*100)+'%';
+  },1000);
+}
+function stopMotionProgress(){
+  if(motionTimer){clearInterval(motionTimer);motionTimer=null;}
+  document.getElementById('motion-bar').style.width='100%';
+  setTimeout(()=>hide('motion-progress-wrap'),400);
+}
 
 function motionErr(msg){
   const e=document.getElementById('motion-analysis-err');
@@ -463,17 +507,18 @@ async function analyzeUploadedVideo(file){
   hideMotionErr();
   hide('motion-analysis-results');
   hide('motion-char-assign');
+  hide('motion-analysis-status');
   const mode=getMotionMode();
   const zone=document.getElementById('motion-upload-zone');
-  const status=document.getElementById('motion-analysis-status');
   zone.classList.add('analyzing');
-  status.textContent=mode==='2'
-    ? 'Analyzing dual-character motion… this may take several minutes.'
-    : 'Analyzing motion… this may take several minutes. Do not close the page.';
-  show('motion-analysis-status');
+  startMotionProgress(
+    mode==='2' ? 'Analyzing dual-character motion…' : 'Analyzing motion…',
+    300
+  );
 
   const awake=await wakeMotionService();
   if(!awake){
+    stopMotionProgress();
     motionErr('Motion service unavailable. Wait a moment and try again.');
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
@@ -489,18 +534,24 @@ async function analyzeUploadedVideo(file){
     const response=await fetch(`${MOTION_API_BASE}/api/analyze-motion`, { method:'POST', body:formData });
     let data;
     try{ data=await response.json(); }
-    catch(_){ motionErr('Motion analyzer returned an unexpected response. Please try again.'); return; }
+    catch(_){
+      stopMotionProgress();
+      motionErr('Motion analyzer returned an unexpected response. Please try again.');
+      return;
+    }
     if(!response.ok){
+      stopMotionProgress();
       const detail=typeof data.detail==='string'?data.detail:(Array.isArray(data.detail)?data.detail.map(d=>d.msg||d).join(' '):'Motion analysis failed.');
       motionErr(detail);
       return;
     }
     if(data.status!=='success'){
+      stopMotionProgress();
       motionErr('Motion analysis did not return success.');
       return;
     }
 
-    hide('motion-analysis-status');
+    stopMotionProgress();
     const links=document.getElementById('motion-output-links');
     const base=MOTION_OUTPUT_BASE;
     const dualOk = data.character_count === 2
@@ -535,6 +586,7 @@ async function analyzeUploadedVideo(file){
     show('motion-analysis-results');
     showMotionCharAssign(dualOk);
   }catch(e){
+    stopMotionProgress();
     motionErr('Upload failed — connection dropped. Wait a moment and try again.');
   }finally{
     zone.classList.remove('analyzing');
@@ -583,9 +635,11 @@ function setArenaExtend(sec, el){
 async function extendArenaVideo(){
   const v=document.getElementById('arena-vid');
   const url=v && v.src;
-  if(!url) return;
+  if(!url){ err('No video to extend yet.'); return; }
+  hide('arena-err');
   const btn=document.getElementById('arena-ext-btn');
-  if(btn) btn.disabled=true;
+  if(btn){ btn.disabled=true; btn.textContent='Extending…'; }
+  startProgress('Extending your video…', 180);
   const fd=new FormData();
   fd.append('video_url', url);
   fd.append('duration', arenaExtendSec || 6);
@@ -595,11 +649,19 @@ async function extendArenaVideo(){
     const data=await res.json();
     if(!res.ok||!data.url){ err(data.error||'Extend failed. You were not charged.'); return; }
     v.src=data.url;
+    v.style.display='block';
+    v.play().catch(()=>{});
     document.getElementById('arena-dl').dataset.url=data.url;
     const vc=document.getElementById('vid-credits');
     if(vc){ const n=parseInt(vc.textContent,10); if(!isNaN(n)) vc.textContent=Math.max(0,n-(arenaExtendSec||6)); }
   }catch(e){ err('Network error — please try again.'); }
-  finally{ if(btn) btn.disabled=false; }
+  finally{
+    stopProgress();
+    if(btn){
+      btn.disabled=false;
+      btn.innerHTML='⤢ Extend (<span id="arena-ext-cost">'+(arenaExtendSec||6)+'</span> credits)';
+    }
+  }
 }
 
 CharProfile.init({

@@ -36,9 +36,11 @@
     celebrateDownloadUrl: '',
     celebratePackCharged: 0,
     _rosterHoverId: null,
+    _rosterHoverPlayer: null,
 
     init(options) {
       this.opts = options || {};
+      this._bindRosterHoverTracking();
       const el = $('profileModal');
       if (el && !el._cpInit) {
         el._cpInit = true;
@@ -600,46 +602,76 @@
       }
     },
 
-    _releaseRosterVideo(id) {
-      const vid = $('rchar-vid-' + id);
+    _ensureRosterHoverPlayer() {
+      if (!this._rosterHoverPlayer) {
+        const v = document.createElement('video');
+        v.id = 'roster-shared-spin';
+        v.loop = true;
+        v.muted = true;
+        v.playsInline = true;
+        v.setAttribute('playsinline', '');
+        v.preload = 'none';
+        v.style.cssText = 'position:fixed;z-index:40;object-fit:cover;pointer-events:none;display:none;border-radius:inherit;';
+        document.body.appendChild(v);
+        this._rosterHoverPlayer = v;
+      }
+      return this._rosterHoverPlayer;
+    },
+
+    _bindRosterHoverTracking() {
+      if (this._rosterHoverTracking) return;
+      this._rosterHoverTracking = true;
+      const reposition = () => {
+        if (this._rosterHoverId != null) this._positionRosterHoverPlayer(this._rosterHoverId);
+      };
+      window.addEventListener('scroll', reposition, true);
+      window.addEventListener('resize', reposition);
+    },
+
+    _positionRosterHoverPlayer(id) {
       const img = $('rchar-img-' + id);
-      if (!vid) return;
-      vid.pause();
-      vid.removeAttribute('src');
-      try { vid.load(); } catch (e) { /* ignore */ }
-      vid.style.display = 'none';
-      if (img) img.style.display = 'block';
+      const v = this._rosterHoverPlayer;
+      if (!img || !v) return;
+      const rect = img.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
+      v.style.left = rect.left + 'px';
+      v.style.top = rect.top + 'px';
+      v.style.width = rect.width + 'px';
+      v.style.height = rect.height + 'px';
+    },
+
+    _hideRosterHoverPlayer() {
+      const v = this._rosterHoverPlayer;
+      if (!v) return;
+      v.pause();
+      v.removeAttribute('src');
+      try { v.load(); } catch (e) { /* ignore */ }
+      v.style.display = 'none';
     },
 
     rosterHoverSpin(id, enter) {
-      const img = $('rchar-img-' + id);
-      const vid = $('rchar-vid-' + id);
       const c = this.charById(id);
-      if (!img) return;
+      if (! $('rchar-img-' + id)) return;
 
       if (enter) {
-        if (!vid || !c?.spin_video_url) return;
-        if (this._rosterHoverId != null && this._rosterHoverId !== id) {
-          this._releaseRosterVideo(this._rosterHoverId);
-        }
+        if (!c?.spin_video_url) return;
+        const v = this._ensureRosterHoverPlayer();
         this._rosterHoverId = id;
+        this._positionRosterHoverPlayer(id);
+        v.style.display = 'block';
         const url = c.spin_video_url;
-        if (vid.getAttribute('src') !== url) {
-          vid.setAttribute('src', url);
-        }
-        img.style.display = 'none';
-        vid.style.display = 'block';
-        vid.currentTime = 0;
+        if (v.getAttribute('src') !== url) v.setAttribute('src', url);
+        v.currentTime = 0;
         const onErr = () => {
-          vid.removeEventListener('error', onErr);
-          this._releaseRosterVideo(id);
+          v.removeEventListener('error', onErr);
+          this._hideRosterHoverPlayer();
           if (this._rosterHoverId === id) this._rosterHoverId = null;
         };
-        vid.addEventListener('error', onErr, { once: true });
-        vid.play().catch(() => onErr());
-      } else {
-        this._releaseRosterVideo(id);
-        if (this._rosterHoverId === id) this._rosterHoverId = null;
+        v.addEventListener('error', onErr, { once: true });
+        v.play().catch(() => onErr());
+      } else if (this._rosterHoverId === id) {
+        this._hideRosterHoverPlayer();
+        this._rosterHoverId = null;
       }
     },
 
@@ -665,7 +697,6 @@
         <div class="${options.picker ? 'acard-img' : 'rchar-img'}" style="position:relative;aspect-ratio:1;background:var(--bg-3);overflow:hidden;"
           onmouseenter="CharProfile.rosterHoverSpin(${c.id},true)" onmouseleave="CharProfile.rosterHoverSpin(${c.id},false)">
           <img id="rchar-img-${c.id}" src="${c.primary_image_url}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">
-          ${c.spin_video_url ? `<video id="rchar-vid-${c.id}" loop muted playsinline preload="none" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"></video>` : ''}
           ${spin}
           ${profileTap}
         </div>
