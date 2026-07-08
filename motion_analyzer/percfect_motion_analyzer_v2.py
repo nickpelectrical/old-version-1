@@ -49,7 +49,7 @@ SEG_MODEL_URL = (
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.2.1",
+    version="2.2.2",
 )
 
 app.add_middleware(
