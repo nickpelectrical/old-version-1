@@ -39,10 +39,10 @@
     {% endfor %}
   </div>
   <div class="other-interactions-row">
-    <label class="other-interactions-label" for="arena-other-action">Other interactions</label>
+    <label class="other-interactions-label" for="arena-other-action">Other interactions <span style="font-weight:400;text-transform:none;letter-spacing:0">(1 credit/sec)</span></label>
     <select id="arena-other-action" class="form-control other-interactions-select" onchange="selectOtherAction()">
       <option value="">— pick one —</option>
-      <option value="brandon">🎲 Brandon (random · +{{ brandon_extra }} credits)</option>
+      <option value="brandon">🎲 Brandon (random)</option>
       {% for key, a in other_actions.items() %}
       <option value="{{ key }}">{{ a.emoji }} {{ a.label }}</option>
       {% endfor %}
@@ -73,7 +73,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">4 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
+  <p class="section-label">4 · Video length <span style="font-weight:400;color:var(--text-muted)">(1 credit per second)</span></p>
   <div class="dur-chips">
     <button class="dur-chip selected" data-sec="6" onclick="setDuration(6,this)">6s</button>
     <button class="dur-chip" data-sec="10" onclick="setDuration(10,this)">10s</button>
@@ -184,7 +184,6 @@
 
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
-const BRANDON_EXTRA = {{ brandon_extra }};
 let selected = [];          // ordered character ids
 let selectedAction = null;
 let chars = [];
@@ -259,10 +258,6 @@ function setDuration(sec, el){
   if(el) el.classList.add('selected');
   updateCost();
 }
-function arenaCharge(){
-  const extra = (selectedAction === 'brandon') ? BRANDON_EXTRA : 0;
-  return selectedDuration + extra;
-}
 function updateCost(){
   const btn=document.getElementById('arena-btn');
   const note=document.getElementById('arena-cost');
@@ -270,12 +265,7 @@ function updateCost(){
   const ready = n>=2 && n<=3 && selectedAction;
   btn.disabled=!ready;
   if(n<2){ note.textContent='Pick 2–3 characters and an interaction'; return; }
-  const charge = arenaCharge();
-  if(selectedAction === 'brandon'){
-    note.innerHTML = `<strong>${charge} credits</strong> (${selectedDuration}s + ${BRANDON_EXTRA} Brandon)`;
-  } else {
-    note.innerHTML = `<strong>${charge} video seconds</strong>`;
-  }
+  note.innerHTML = `<strong>${selectedDuration} credits</strong> · ${selectedDuration}s clip (1 credit/sec)`;
 }
 
 let bgMode='none', bgFile=null;
@@ -324,7 +314,7 @@ async function _generateArena(){
     document.getElementById('arena-actions').style.display='flex';
     show('arena-extend');
     v.play().catch(()=>{});
-    const charged = data.charged || arenaCharge();
+    const charged = data.charged || selectedDuration;
     const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-charged); }
   }catch(e){ err('Network error — please try again.'); }
   finally{ btn.disabled=false; btn.querySelector('.btn-text').style.display=''; btn.querySelector('.btn-spinner').style.display='none'; stopProgress(); updateCost(); }

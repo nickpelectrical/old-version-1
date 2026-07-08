@@ -218,14 +218,7 @@ ARENA_ACTIONS_OTHER = {
 }
 
 BRANDON_ACTION_KEY = "brandon"
-BRANDON_EXTRA_CREDITS = 2  # premium on top of video length for random Other interaction
 CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
-
-
-def arena_video_credits(action_key: str, duration: int) -> int:
-    """Total video credits: seconds chosen + Brandon surcharge when applicable."""
-    extra = BRANDON_EXTRA_CREDITS if action_key == BRANDON_ACTION_KEY else 0
-    return duration + extra
 
 
 def resolve_arena_action(action_key: str) -> str:
@@ -3369,7 +3362,6 @@ def percfect_arena():
         user=user_data,
         actions=ARENA_ACTIONS_MAIN,
         other_actions=ARENA_ACTIONS_OTHER,
-        brandon_extra=BRANDON_EXTRA_CREDITS,
         backgrounds=ARENA_BACKGROUNDS,
     )
 
@@ -3506,14 +3498,12 @@ def arena_generate():
     except (TypeError, ValueError):
         duration = 6
     duration = max(5, min(15, duration))
-    charge = arena_video_credits(action, duration)
+    charge = duration  # 1 video credit per second of clip length
     if not current_user.is_admin and user_data["video_credits"] < charge:
-        if action == BRANDON_ACTION_KEY:
-            msg = (f"Brandon needs {charge} video credits ({duration}s + {BRANDON_EXTRA_CREDITS} "
-                   f"random surcharge) — you have {user_data['video_credits']}.")
-        else:
-            msg = f"This needs {charge} video seconds — you have {user_data['video_credits']}."
-        return jsonify({"error": msg + " Buy credits or redeem a coupon code."}), 402
+        return jsonify({
+            "error": f"This needs {charge} video credits (1 per second) — you have "
+                     f"{user_data['video_credits']}. Buy credits or redeem a coupon code.",
+        }), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
