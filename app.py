@@ -348,6 +348,44 @@ def pose_edit_prompt(pose_desc: str) -> str:
     )
 
 
+def _generate_extra_character_shots(primary_url: str) -> tuple[list, list]:
+    """Build left / right / back from the approved front. Persist front first so xAI
+    edits hit a stable public URL; retry failures sequentially after parallel pass."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    edit_source = _persist_image(primary_url)
+    extras = CHARACTER_POSES[1:]
+    results = [None] * len(extras)
+    shot_errors = []
+
+    def _make_shot(desc):
+        rr = generate_image_xai(pose_edit_prompt(desc), edit_source)
+        return rr["data"][0]["url"]
+
+    with ThreadPoolExecutor(max_workers=len(extras)) as ex:
+        futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
+        for fut in futs:
+            i, key = futs[fut]
+            try:
+                results[i] = fut.result()
+            except Exception as e:
+                shot_errors.append(f"{key}: {e}")
+
+    for i, (key, desc) in enumerate(extras):
+        if results[i]:
+            continue
+        for attempt in range(2):
+            try:
+                results[i] = _make_shot(desc)
+                shot_errors = [e for e in shot_errors if not e.startswith(f"{key}:")]
+                break
+            except Exception as e:
+                if attempt == 1:
+                    shot_errors.append(f"{key}: {e}")
+
+    return results, shot_errors, edit_source
+
+
 def build_character_prompt(description: str, gender: str, has_image: bool) -> str:
     """Compose the image prompt from gender + (description | uploaded photo)."""
     g = _gender_word(gender)
@@ -2984,7 +3022,7 @@ def character_generate_one():
     prompt = build_character_prompt(description, gender, bool(source_image))
     try:
         r = generate_image_xai(prompt, source_image)
-        url = r["data"][0]["url"]
+        url = _persist_image(r["data"][0]["url"])
         if not current_user.is_admin:
             supabase.table("users").update({
                 "picture_credits": max(0, u["picture_credits"] - 1),
@@ -3020,34 +3058,19 @@ def character_finalize():
         return jsonify({"error": f"You need {extra_n} image credits to build the full character. Buy credits or redeem a coupon code."}), 402
 
     try:
-        # other 3 shots — back / left / right, image-edits of the approved front shot.
-        # Generate them CONCURRENTLY: running these xAI edits one after another blew
-        # past the gunicorn worker timeout, so the worker was killed and every extra
-        # shot was lost (you'd get only the front shot). In parallel the request
-        # finishes in roughly the time of a single edit.
         from concurrent.futures import ThreadPoolExecutor
-        extras = CHARACTER_POSES[1:]
 
-        def _make_shot(desc):
-            rr = generate_image_xai(pose_edit_prompt(desc), primary)
-            return rr["data"][0]["url"]
+        results, shot_errors, primary = _generate_extra_character_shots(primary)
+        if not all(results):
+            return jsonify({
+                "error": (
+                    f"Only {sum(1 for r in results if r)} of 3 extra angles were generated. "
+                    "Your front shot is fine — try Approve again in a moment."
+                ),
+                "shot_errors": shot_errors,
+            }), 502
 
-        results = [None] * len(extras)
-        shot_errors = []
-        with ThreadPoolExecutor(max_workers=len(extras)) as ex:
-            futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
-            for fut in futs:
-                i, key = futs[fut]
-                try:
-                    results[i] = fut.result()
-                except Exception as e:
-                    shot_errors.append(f"{key}: {e}")
-        images = [primary] + [r for r in results if r]
-        # Rehost every shot to permanent storage. xAI image URLs expire in ~a day —
-        # that expiry is exactly why saved characters were vanishing from the roster.
-        # Persist AFTER the pose edits above (they need the live temp URL as their edit
-        # source) but before we save anything to the DB. Do it concurrently so the extra
-        # download+upload doesn't push this route past the worker timeout.
+        images = [primary] + results
         with ThreadPoolExecutor(max_workers=len(images)) as ex:
             images = list(ex.map(_persist_image, images))
         primary = images[0]
@@ -3067,11 +3090,7 @@ def character_finalize():
             "motion_profile": motion_profile,
         }).execute()
 
-        resp = {"ok": True, "character": _serialize_character(row.data[0]), "images": images}
-        if shot_errors:
-            resp["warning"] = f"{len(shot_errors)} of {len(extras)} extra shots failed."
-            resp["shot_errors"] = shot_errors
-        return jsonify(resp)
+        return jsonify({"ok": True, "character": _serialize_character(row.data[0]), "images": images})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -3166,22 +3185,8 @@ def character_restyle():
             f"but now wearing {outfit}. Full front view, standing, facing forward, plain white background, clean "
             f"high-quality 3D animated style, consistent lighting, no distortion."
         )
-        new_front = generate_image_xai(front_prompt, src)["data"][0]["url"]
-
-        from concurrent.futures import ThreadPoolExecutor
-        extras = CHARACTER_POSES[1:]
-
-        def _mk(desc):
-            return generate_image_xai(pose_edit_prompt(desc), new_front)["data"][0]["url"]
-
-        results = [None] * len(extras)
-        with ThreadPoolExecutor(max_workers=len(extras)) as ex:
-            futs = {ex.submit(_mk, desc): i for i, (k, desc) in enumerate(extras)}
-            for f in futs:
-                try:
-                    results[futs[f]] = f.result()
-                except Exception:
-                    pass
+        new_front = _persist_image(generate_image_xai(front_prompt, src)["data"][0]["url"])
+        results, _, new_front = _generate_extra_character_shots(new_front)
         images = [new_front] + [r for r in results if r]
         # Rehost to permanent storage (persist after the pose edits that use new_front
         # as their source, before saving) so the restyled character never expires.

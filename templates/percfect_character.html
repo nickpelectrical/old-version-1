@@ -333,7 +333,15 @@ async function _approveOne(){
   try{
     const res=await fetch('/studios/percfectcharacter/finalize',{method:'POST',body:fd});
     let data; try { data = await res.json(); } catch(_e) { data = {}; }
-    if(!res.ok){ loudErr('fin-err',data.error||('Build failed (HTTP '+res.status+').')); endApprove(); return; }
+    if(!res.ok){
+      let msg=data.error||('Build failed (HTTP '+res.status+').');
+      if(data.shot_errors&&data.shot_errors.length) msg+=' '+data.shot_errors.join(' · ');
+      loudErr('fin-err',msg); endApprove(); return;
+    }
+    if((data.images||[]).length<4){
+      loudErr('fin-err',data.warning||'Not all 4 angles were generated — try Approve again.');
+      endApprove(); return;
+    }
     hide('review-section');
     renderFinalShots(data.images||[]);
     show('final-section');
