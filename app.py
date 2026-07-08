@@ -5,6 +5,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from supabase import create_client, Client
 from functools import wraps
+from contextlib import contextmanager
 import os
 import re
 import json
@@ -97,6 +98,7 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 XAI_BASE_URL = "https://api.x.ai/v1"
 _xai_key_lock = threading.Lock()
 _xai_key_index = 0
+_xai_keys_in_use = set()
 
 
 def _load_xai_api_keys() -> list:
@@ -125,8 +127,8 @@ if len(XAI_API_KEYS) > 1:
 XAI_API_KEY = XAI_API_KEYS[0] if XAI_API_KEYS else os.getenv("XAI_API_KEY")
 
 
-def acquire_xai_api_key() -> str:
-    """Round-robin across the shuffled key pool so concurrent jobs use different keys."""
+def _reserve_xai_api_key() -> str:
+    """Pick a free key from the pool; shuffle among idle keys before falling back."""
     global _xai_key_index
     if not XAI_API_KEYS:
         k = (os.getenv("XAI_API_KEY") or "").strip()
@@ -134,14 +136,35 @@ def acquire_xai_api_key() -> str:
             raise Exception("No xAI API keys configured (set XAI_API_KEYS or XAI_API_KEY).")
         return k
     with _xai_key_lock:
-        key = XAI_API_KEYS[_xai_key_index % len(XAI_API_KEYS)]
-        _xai_key_index += 1
-    return key
+        idle = [k for k in XAI_API_KEYS if k not in _xai_keys_in_use]
+        if idle:
+            random.shuffle(idle)
+            key = idle[0]
+        else:
+            key = XAI_API_KEYS[_xai_key_index % len(XAI_API_KEYS)]
+            _xai_key_index += 1
+        _xai_keys_in_use.add(key)
+        return key
 
 
-def xai_auth_headers(api_key: str = None) -> dict:
+def _release_xai_api_key(key: str) -> None:
+    with _xai_key_lock:
+        _xai_keys_in_use.discard(key)
+
+
+@contextmanager
+def xai_key_lease():
+    """Hold a key for the full xAI job (submit + poll); released when the job ends."""
+    key = _reserve_xai_api_key()
+    try:
+        yield key
+    finally:
+        _release_xai_api_key(key)
+
+
+def xai_auth_headers(api_key: str) -> dict:
     return {
-        "Authorization": f"Bearer {api_key or acquire_xai_api_key()}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
 
@@ -1395,26 +1418,26 @@ def _apply_style(prompt: str, style: str) -> str:
 
 
 def generate_image_xai(prompt: str, image_url: str = None, n: int = 1) -> dict:
-    api_key = acquire_xai_api_key()
-    headers = xai_auth_headers(api_key)
-    if image_url:
-        payload = {
-            "model": "grok-imagine-image",
-            "prompt": prompt,
-            "image": {"url": image_url},
-        }
-        endpoint = f"{XAI_BASE_URL}/images/edits"
-    else:
-        payload = {
-            "model": "grok-imagine-image",
-            "prompt": prompt,
-            "n": n,
-        }
-        endpoint = f"{XAI_BASE_URL}/images/generations"
-    resp = requests.post(endpoint, json=payload, headers=headers, timeout=90)
-    if not resp.ok:
-        raise Exception(f"xAI image error {resp.status_code}: {resp.text}")
-    return resp.json()
+    with xai_key_lease() as api_key:
+        headers = xai_auth_headers(api_key)
+        if image_url:
+            payload = {
+                "model": "grok-imagine-image",
+                "prompt": prompt,
+                "image": {"url": image_url},
+            }
+            endpoint = f"{XAI_BASE_URL}/images/edits"
+        else:
+            payload = {
+                "model": "grok-imagine-image",
+                "prompt": prompt,
+                "n": n,
+            }
+            endpoint = f"{XAI_BASE_URL}/images/generations"
+        resp = requests.post(endpoint, json=payload, headers=headers, timeout=90)
+        if not resp.ok:
+            raise Exception(f"xAI image error {resp.status_code}: {resp.text}")
+        return resp.json()
 
 
 def generate_image_fal(prompt: str, num_images: int = 10) -> list:
@@ -1467,42 +1490,39 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
 
 def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
     import time
-    api_key = acquire_xai_api_key()
-    headers = xai_auth_headers(api_key)
-    payload = {
-        "model": "grok-imagine-video",
-        "prompt": prompt,
-        "duration": duration,
-        "resolution": "480p",
-    }
-    if image_url:
-        payload["image"] = {"url": image_url}
+    with xai_key_lease() as api_key:
+        headers = xai_auth_headers(api_key)
+        payload = {
+            "model": "grok-imagine-video",
+            "prompt": prompt,
+            "duration": duration,
+            "resolution": "480p",
+        }
+        if image_url:
+            payload["image"] = {"url": image_url}
 
-    # Submit job
-    resp = requests.post(f"{XAI_BASE_URL}/videos/generations", json=payload, headers=headers, timeout=30)
-    if not resp.ok:
-        raise Exception(f"xAI video error {resp.status_code}: {resp.text}")
+        resp = requests.post(f"{XAI_BASE_URL}/videos/generations", json=payload, headers=headers, timeout=30)
+        if not resp.ok:
+            raise Exception(f"xAI video error {resp.status_code}: {resp.text}")
 
-    job = resp.json()
-    job_id = job.get("request_id") or job.get("id")
-    if not job_id:
-        # Synchronous response with URL already
-        return job
+        job = resp.json()
+        job_id = job.get("request_id") or job.get("id")
+        if not job_id:
+            return job
 
-    # Poll until complete (max 5 min — xAI's video queue routinely exceeds 3 min)
-    for _ in range(60):
-        time.sleep(5)
-        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
-        if not poll.ok:
-            continue
-        result = poll.json()
-        status = result.get("status", "")
-        if status in ("done", "succeeded"):
-            return result
-        if status in ("failed", "cancelled"):
-            raise Exception(f"Video generation {status}: {result.get('error', '')}")
+        for _ in range(60):
+            time.sleep(5)
+            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+            if not poll.ok:
+                continue
+            result = poll.json()
+            status = result.get("status", "")
+            if status in ("done", "succeeded"):
+                return result
+            if status in ("failed", "cancelled"):
+                raise Exception(f"Video generation {status}: {result.get('error', '')}")
 
-    raise Exception("Video generation timed out after 5 minutes.")
+        raise Exception("Video generation timed out after 5 minutes.")
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
@@ -1518,36 +1538,36 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
     Polls the same way as generate_video_xai.
     """
     import time
-    api_key = acquire_xai_api_key()
-    headers = xai_auth_headers(api_key)
-    payload = {
-        "model": "grok-imagine-video",
-        "prompt": prompt,
-        "video": {"url": video_url},
-        "duration": duration,
-    }
-    resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
-    if not resp.ok:
-        raise Exception(f"xAI extend error {resp.status_code}: {resp.text}")
+    with xai_key_lease() as api_key:
+        headers = xai_auth_headers(api_key)
+        payload = {
+            "model": "grok-imagine-video",
+            "prompt": prompt,
+            "video": {"url": video_url},
+            "duration": duration,
+        }
+        resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
+        if not resp.ok:
+            raise Exception(f"xAI extend error {resp.status_code}: {resp.text}")
 
-    job = resp.json()
-    job_id = job.get("request_id") or job.get("id")
-    if not job_id:
-        return job  # already-complete synchronous response
+        job = resp.json()
+        job_id = job.get("request_id") or job.get("id")
+        if not job_id:
+            return job
 
-    for _ in range(60):  # up to 5 min
-        time.sleep(5)
-        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
-        if not poll.ok:
-            continue
-        result = poll.json()
-        status = result.get("status", "")
-        if status in ("done", "succeeded"):
-            return result
-        if status in ("failed", "cancelled"):
-            raise Exception(f"Video extend {status}: {result.get('error', '')}")
+        for _ in range(60):
+            time.sleep(5)
+            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+            if not poll.ok:
+                continue
+            result = poll.json()
+            status = result.get("status", "")
+            if status in ("done", "succeeded"):
+                return result
+            if status in ("failed", "cancelled"):
+                raise Exception(f"Video extend {status}: {result.get('error', '')}")
 
-    raise Exception("Video extension timed out after 5 minutes.")
+        raise Exception("Video extension timed out after 5 minutes.")
 
 
 # ── Auth Routes ───────────────────────────────────────────
