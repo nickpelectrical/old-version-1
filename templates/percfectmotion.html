@@ -30,13 +30,16 @@
 
 <div class="container mb-4">
   <p class="section-label">2 · Choose your scene</p>
-  <div class="action-grid">
-    {% for key, a in scenarios.items() %}
+  {% for cat in ['Combat','Sports','Dance','Racing'] %}
+  <p class="cat-label">{{ cat }}</p>
+  <div class="action-grid" style="margin-bottom:1.4rem;">
+    {% for key, a in scenarios.items() if a.category == cat %}
     <button class="action-chip" id="action-{{ key }}" data-bg="{{ a.bg }}" onclick="selectAction('{{ key }}')">
       <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
     </button>
     {% endfor %}
   </div>
+  {% endfor %}
 </div>
 
 <div class="container mb-4">
@@ -111,6 +114,7 @@
 .free-badge { border-color:rgba(124,92,252,.4)!important; color:var(--accent-2)!important; }
 .section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.9rem; }
 .sel-count { color:var(--accent-2); margin-left:.5rem; }
+.cat-label { font-family:var(--font-mono); font-size:.75rem; font-weight:700; letter-spacing:.1em; color:var(--accent-3); text-transform:uppercase; margin:.2rem 0 .6rem; }
 .roster-empty { color:var(--text-muted); font-size:.9rem; padding:2rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); }
 .roster-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:1rem; }
 .acard { background:var(--bg-2); border:2px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; cursor:pointer; transition:all .15s; position:relative; }
