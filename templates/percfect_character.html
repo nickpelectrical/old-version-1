@@ -97,7 +97,7 @@
       <!-- Step 3: final result -->
       <div id="final-section" style="display:none">
         <div class="approved-pill">✓ Character built</div>
-        <p class="section-label" style="margin-bottom:.5rem">Front · Back · Left · Right</p>
+        <p class="section-label" style="margin-bottom:.5rem">Front · Left · Right · Back</p>
         <div class="shots-grid" id="final-grid"></div>
         <p class="section-label" style="margin:1rem 0 .5rem">360° spin</p>
         <div class="output-area spin-out" id="final-spin-out" style="min-height:auto;">
@@ -399,7 +399,7 @@ function redoFromPrompt(){
   _generateOne();   // back to the front shot → re-approve → rebuild
 }
 
-const POSE_LABELS = ['Front','Back','Left side','Right side'];
+const POSE_LABELS = ['Front','Left side','Right side','Back'];
 function renderFinalShots(images){
   document.getElementById('final-grid').innerHTML = images.map((u,i)=>`
     <div class="shot"><img src="${u}" alt="${POSE_LABELS[i]||''}" onclick="openLightbox('${u}')" style="cursor:zoom-in"><div class="shot-label">${POSE_LABELS[i]||('Shot '+(i+1))}</div></div>`).join('');

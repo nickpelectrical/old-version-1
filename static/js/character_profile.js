@@ -1,6 +1,6 @@
 /* Shared character roster cards + profile modal (builder, arena, motion). */
 (function () {
-  const POSE = ['Front', 'Back', 'Left side', 'Right side'];
+  const POSE = ['Front', 'Left side', 'Right side', 'Back'];
 
   function $(id) { return document.getElementById(id); }
 
