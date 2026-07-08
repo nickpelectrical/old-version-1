@@ -3082,13 +3082,21 @@ def character_finalize():
                 "images_today": u["images_today"] + spent_img,
             }).eq("id", current_user.id).execute()
 
-        motion_profile = build_motion_profile(images)
-        row = supabase.table("characters").insert({
+        row_payload = {
             "user_id": current_user.id, "name": name, "gender": gender,
             "images": images, "primary_image_url": primary,
             "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
-            "motion_profile": motion_profile,
-        }).execute()
+            "motion_profile": {},
+        }
+        try:
+            row = supabase.table("characters").insert(row_payload).execute()
+        except Exception as db_err:
+            # Older DBs may not have motion_profile yet — don't block the 4-shot build.
+            if "motion_profile" in str(db_err).lower():
+                row_payload.pop("motion_profile", None)
+                row = supabase.table("characters").insert(row_payload).execute()
+            else:
+                raise db_err
 
         return jsonify({"ok": True, "character": _serialize_character(row.data[0]), "images": images})
     except Exception as e:
