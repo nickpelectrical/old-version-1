@@ -30,6 +30,8 @@ from mediapipe.tasks.python import vision
 
 MAX_VIDEO_SECONDS = 45
 MAX_FILE_SIZE_MB = 50
+MAX_PROCESS_WIDTH = 1280
+MAX_PROCESS_HEIGHT = 720
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska"}
 
 OUTPUT_BASE = Path("/tmp/percfect_motion_outputs")
@@ -64,7 +66,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.2.3",
+    version="2.3.0",
     lifespan=lifespan,
 )
 
@@ -129,6 +131,22 @@ def _foreground_mask_from_segmentation(seg_result, threshold: float = 0.5) -> Op
         return None
     mask = seg_result.confidence_masks[0].numpy_view()
     return (mask > threshold).astype(np.uint8)
+
+
+def _processing_dimensions(width: int, height: int) -> Tuple[int, int]:
+    if width <= MAX_PROCESS_WIDTH and height <= MAX_PROCESS_HEIGHT:
+        return width, height
+    scale = min(MAX_PROCESS_WIDTH / width, MAX_PROCESS_HEIGHT / height)
+    proc_w = max(2, int(width * scale) // 2 * 2)
+    proc_h = max(2, int(height * scale) // 2 * 2)
+    return proc_w, proc_h
+
+
+def _resize_for_processing(frame: np.ndarray, proc_w: int, proc_h: int) -> np.ndarray:
+    h, w = frame.shape[:2]
+    if w == proc_w and h == proc_h:
+        return frame
+    return cv2.resize(frame, (proc_w, proc_h), interpolation=cv2.INTER_AREA)
 
 
 def _split_foreground_mask(
@@ -249,54 +267,64 @@ class PercfectMotionAnalyzer:
         cap, fps, width, height, _total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
+        proc_w, proc_h = _processing_dimensions(width, height)
         segmenter = self._get_segmenter()
         landmarker = self._get_landmarker(1)
         motion_data = []
-        clean_character_frames = []
-        clean_background_frames = []
         frame_idx = processed_count = 0
 
-        while cap.isOpened():
-            ret, frame = cap.read()
-            if not ret:
-                break
-            if frame_idx % sample_every_n != 0 and sample_every_n > 1:
-                frame_idx += 1
-                continue
-            mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
-            if mask is None:
-                frame_idx += 1
-                continue
-            clean_character_frames.append(cv2.bitwise_and(frame, frame, mask=mask))
-            clean_background_frames.append(
-                cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
-            )
-            if poses:
-                motion_data.append({
-                    "frame": frame_idx,
-                    "landmarks": _landmarks_to_dict(poses[0]),
-                })
-            processed_count += 1
-            frame_idx += 1
-            if processed_count > (max_seconds * fps * 1.5):
-                break
-
-        cap.release()
         char_path = output_dir / "character.mp4"
         bg_path = output_dir / "background.mp4"
         json_path = output_dir / "motion_data.json"
         meta_path = output_dir / "metadata.json"
-        self._save_video(clean_character_frames, char_path, width, height, fps)
-        self._save_video(clean_background_frames, bg_path, width, height, fps)
+        char_writer = self._open_video_writer(char_path, proc_w, proc_h, fps)
+        bg_writer = self._open_video_writer(bg_path, proc_w, proc_h, fps)
+
+        try:
+            while cap.isOpened():
+                ret, frame = cap.read()
+                if not ret:
+                    break
+                if frame_idx % sample_every_n != 0 and sample_every_n > 1:
+                    frame_idx += 1
+                    continue
+                frame = _resize_for_processing(frame, proc_w, proc_h)
+                mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
+                if mask is None:
+                    frame_idx += 1
+                    continue
+                char_writer.write(cv2.bitwise_and(frame, frame, mask=mask))
+                bg_writer.write(
+                    cv2.bitwise_and(frame, frame, mask=(1 - mask).astype(np.uint8))
+                )
+                if poses:
+                    motion_data.append({
+                        "frame": frame_idx,
+                        "landmarks": _landmarks_to_dict(poses[0]),
+                    })
+                processed_count += 1
+                frame_idx += 1
+                if processed_count > (max_seconds * fps * 1.5):
+                    break
+        finally:
+            cap.release()
+            if processed_count == 0:
+                self._write_empty_video(char_writer, proc_w, proc_h)
+                self._write_empty_video(bg_writer, proc_w, proc_h)
+            char_writer.release()
+            bg_writer.release()
+
         with open(json_path, "w") as f:
             json.dump(motion_data, f, indent=2)
         metadata = {
             "character_count": 1,
             "fps": round(fps, 3),
-            "width": width,
-            "height": height,
+            "source_width": width,
+            "source_height": height,
+            "width": proc_w,
+            "height": proc_h,
             "total_frames": frame_idx,
-            "processed_frames": len(clean_character_frames),
+            "processed_frames": processed_count,
             "motion_frames": len(motion_data),
             "duration_sec": round(duration_sec, 2),
             "sample_every_n": sample_every_n,
@@ -319,7 +347,8 @@ class PercfectMotionAnalyzer:
             "total_frames": frame_idx,
             "motion_frames": len(motion_data),
             "fps": round(fps, 3),
-            "resolution": f"{width}x{height}",
+            "resolution": f"{proc_w}x{proc_h}",
+            "source_resolution": f"{width}x{height}",
             "duration_sec": round(duration_sec, 2),
         }
 
@@ -329,64 +358,75 @@ class PercfectMotionAnalyzer:
         cap, fps, width, height, _total_frames, duration_sec = self._read_video_meta(
             video_path, max_seconds
         )
+        proc_w, proc_h = _processing_dimensions(width, height)
         segmenter = self._get_segmenter()
         landmarker = self._get_landmarker(2)
         motion_data_1, motion_data_2 = [], []
-        char1_frames, char2_frames, clean_background_frames = [], [], []
         frame_idx = processed_count = frames_with_two_poses = 0
 
-        while cap.isOpened():
-            ret, frame = cap.read()
-            if not ret:
-                break
-            if frame_idx % sample_every_n != 0 and sample_every_n > 1:
-                frame_idx += 1
-                continue
-            mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
-            if mask is None:
-                frame_idx += 1
-                continue
-            if not poses or len(poses) < 2:
-                char1_frames.append(np.zeros_like(frame))
-                char2_frames.append(np.zeros_like(frame))
-                clean_background_frames.append(frame.copy())
-                frame_idx += 1
-                processed_count += 1
-                continue
-            poses = list(poses[:2])
-            centers = [_pose_center(p, width, height) for p in poses]
-            if centers[0][0] > centers[1][0]:
-                poses = [poses[1], poses[0]]
-                centers = [centers[1], centers[0]]
-            mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
-            both_people = (mask1 | mask2).astype(np.uint8)
-            bg_mask = (1 - both_people).astype(np.uint8)
-            char1_frames.append(cv2.bitwise_and(frame, frame, mask=mask1))
-            char2_frames.append(cv2.bitwise_and(frame, frame, mask=mask2))
-            clean_background_frames.append(cv2.bitwise_and(frame, frame, mask=bg_mask))
-            motion_data_1.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[0])})
-            motion_data_2.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[1])})
-            frames_with_two_poses += 1
-            processed_count += 1
-            frame_idx += 1
-            if processed_count > (max_seconds * fps * 1.5):
-                break
-
-        cap.release()
-        if frames_with_two_poses < 3:
-            raise ValueError(
-                "Could not detect two people consistently in this video. "
-                "Try a clearer side-by-side or duel clip, or switch to 1 Character mode."
-            )
         char1_path = output_dir / "character_1.mp4"
         char2_path = output_dir / "character_2.mp4"
         bg_path = output_dir / "background.mp4"
         json1_path = output_dir / "motion_data_1.json"
         json2_path = output_dir / "motion_data_2.json"
         meta_path = output_dir / "metadata.json"
-        self._save_video(char1_frames, char1_path, width, height, fps)
-        self._save_video(char2_frames, char2_path, width, height, fps)
-        self._save_video(clean_background_frames, bg_path, width, height, fps)
+        char1_writer = self._open_video_writer(char1_path, proc_w, proc_h, fps)
+        char2_writer = self._open_video_writer(char2_path, proc_w, proc_h, fps)
+        bg_writer = self._open_video_writer(bg_path, proc_w, proc_h, fps)
+
+        try:
+            while cap.isOpened():
+                ret, frame = cap.read()
+                if not ret:
+                    break
+                if frame_idx % sample_every_n != 0 and sample_every_n > 1:
+                    frame_idx += 1
+                    continue
+                frame = _resize_for_processing(frame, proc_w, proc_h)
+                mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
+                if mask is None:
+                    frame_idx += 1
+                    continue
+                if not poses or len(poses) < 2:
+                    char1_writer.write(np.zeros_like(frame))
+                    char2_writer.write(np.zeros_like(frame))
+                    bg_writer.write(frame)
+                    frame_idx += 1
+                    processed_count += 1
+                    continue
+                poses = list(poses[:2])
+                centers = [_pose_center(p, proc_w, proc_h) for p in poses]
+                if centers[0][0] > centers[1][0]:
+                    poses = [poses[1], poses[0]]
+                    centers = [centers[1], centers[0]]
+                mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
+                both_people = (mask1 | mask2).astype(np.uint8)
+                bg_mask = (1 - both_people).astype(np.uint8)
+                char1_writer.write(cv2.bitwise_and(frame, frame, mask=mask1))
+                char2_writer.write(cv2.bitwise_and(frame, frame, mask=mask2))
+                bg_writer.write(cv2.bitwise_and(frame, frame, mask=bg_mask))
+                motion_data_1.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[0])})
+                motion_data_2.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[1])})
+                frames_with_two_poses += 1
+                processed_count += 1
+                frame_idx += 1
+                if processed_count > (max_seconds * fps * 1.5):
+                    break
+        finally:
+            cap.release()
+            if processed_count == 0:
+                self._write_empty_video(char1_writer, proc_w, proc_h)
+                self._write_empty_video(char2_writer, proc_w, proc_h)
+                self._write_empty_video(bg_writer, proc_w, proc_h)
+            char1_writer.release()
+            char2_writer.release()
+            bg_writer.release()
+
+        if frames_with_two_poses < 3:
+            raise ValueError(
+                "Could not detect two people consistently in this video. "
+                "Try a clearer side-by-side or duel clip, or switch to 1 Character mode."
+            )
         with open(json1_path, "w") as f:
             json.dump(motion_data_1, f, indent=2)
         with open(json2_path, "w") as f:
@@ -394,10 +434,12 @@ class PercfectMotionAnalyzer:
         metadata = {
             "character_count": 2,
             "fps": round(fps, 3),
-            "width": width,
-            "height": height,
+            "source_width": width,
+            "source_height": height,
+            "width": proc_w,
+            "height": proc_h,
             "total_frames": frame_idx,
-            "processed_frames": len(char1_frames),
+            "processed_frames": processed_count,
             "motion_frames_1": len(motion_data_1),
             "motion_frames_2": len(motion_data_2),
             "frames_with_two_poses": frames_with_two_poses,
@@ -428,25 +470,17 @@ class PercfectMotionAnalyzer:
             "motion_frames_1": len(motion_data_1),
             "motion_frames_2": len(motion_data_2),
             "fps": round(fps, 3),
-            "resolution": f"{width}x{height}",
+            "resolution": f"{proc_w}x{proc_h}",
+            "source_resolution": f"{width}x{height}",
             "duration_sec": round(duration_sec, 2),
         }
 
-    def _save_video(self, frames, output_path, width, height, fps):
-        if not frames:
-            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-            out = cv2.VideoWriter(
-                str(output_path), fourcc, max(fps, 24),
-                (max(width, 640), max(height, 360)),
-            )
-            out.write(np.zeros((max(height, 360), max(width, 640), 3), dtype=np.uint8))
-            out.release()
-            return
+    def _open_video_writer(self, output_path, width, height, fps):
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-        out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
-        for frame in frames:
-            out.write(frame)
-        out.release()
+        return cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
+
+    def _write_empty_video(self, writer, width, height):
+        writer.write(np.zeros((height, width, 3), dtype=np.uint8))
 
 
 @app.post("/analyze-motion")
@@ -500,7 +534,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.2.3",
+        "version": "2.3.0",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }
