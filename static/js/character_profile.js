@@ -35,6 +35,7 @@
     celebrateMode: false,
     celebrateDownloadUrl: '',
     celebratePackCharged: 0,
+    _rosterHoverId: null,
 
     init(options) {
       this.opts = options || {};
@@ -57,9 +58,16 @@
       }
     },
 
+    charById(id) {
+      return this.chars[id] || this.chars[String(id)] || null;
+    },
+
     setChars(chars, canDownload) {
       this.chars = {};
-      (chars || []).forEach(c => { this.chars[c.id] = c; });
+      (chars || []).forEach(c => {
+        this.chars[c.id] = c;
+        this.chars[String(c.id)] = c;
+      });
       this.canDownload = !!canDownload;
     },
 
@@ -580,19 +588,46 @@
       }
     },
 
-    rosterHoverSpin(id, enter) {
+    _releaseRosterVideo(id) {
       const vid = $('rchar-vid-' + id);
       const img = $('rchar-img-' + id);
-      if (!vid || !img) return;
+      if (!vid) return;
+      vid.pause();
+      vid.removeAttribute('src');
+      try { vid.load(); } catch (e) { /* ignore */ }
+      vid.style.display = 'none';
+      if (img) img.style.display = 'block';
+    },
+
+    rosterHoverSpin(id, enter) {
+      const img = $('rchar-img-' + id);
+      const vid = $('rchar-vid-' + id);
+      const c = this.charById(id);
+      if (!img) return;
+
       if (enter) {
+        if (!vid || !c?.spin_video_url) return;
+        if (this._rosterHoverId != null && this._rosterHoverId !== id) {
+          this._releaseRosterVideo(this._rosterHoverId);
+        }
+        this._rosterHoverId = id;
+        const url = c.spin_video_url;
+        if (vid.getAttribute('src') !== url) {
+          vid.setAttribute('src', url);
+        }
         img.style.display = 'none';
         vid.style.display = 'block';
         vid.currentTime = 0;
-        vid.play().catch(() => {});
+        const onErr = () => {
+          vid.removeEventListener('error', onErr);
+          this._releaseRosterVideo(id);
+          if (this._rosterHoverId === id) this._rosterHoverId = null;
+        };
+        vid.addEventListener('error', onErr, { once: true });
+        vid.play().catch(() => onErr());
       } else {
-        vid.pause();
-        vid.style.display = 'none';
-        img.style.display = 'block';
+        this._releaseRosterVideo(id);
+        if (this._rosterHoverId === id) this._rosterHoverId = null;
       }
     },
 
@@ -612,7 +647,7 @@
         <div class="${options.picker ? 'acard-img' : 'rchar-img'}" style="position:relative;aspect-ratio:1;background:var(--bg-3);overflow:hidden;"
           onmouseenter="CharProfile.rosterHoverSpin(${c.id},true)" onmouseleave="CharProfile.rosterHoverSpin(${c.id},false)">
           <img id="rchar-img-${c.id}" src="${c.primary_image_url}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">
-          ${c.spin_video_url ? `<video id="rchar-vid-${c.id}" src="${c.spin_video_url}" loop muted playsinline style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"></video>` : ''}
+          ${c.spin_video_url ? `<video id="rchar-vid-${c.id}" loop muted playsinline preload="none" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"></video>` : ''}
           ${spin}
           <span class="${options.picker ? 'acard-tap' : 'rchar-tap'}">View profile</span>
         </div>
