@@ -37,6 +37,20 @@
 .profile-actions { display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.5rem; }
 .profile-actions .rbtn { flex:0 1 auto; padding:.45rem .75rem; font-size:.78rem; }
 .profile-err { display:none; font-size:.8rem; color:var(--danger); margin-top:.35rem; }
+.profile-celebrate-pill { display:inline-flex; align-items:center; gap:.35rem; color:var(--success); background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.25); border-radius:99px; padding:.35rem .9rem; font-size:.78rem; font-weight:600; margin-bottom:1rem; }
+.profile-celebrate .profile-hero { min-height:340px; }
+.profile-celebrate .profile-hero video { max-height:52vh; }
+.profile-celebrate .profile-panel { display:none !important; }
+.profile-celebrate .profile-name-display,
+.profile-celebrate .profile-name-edit-btn { display:none !important; }
+.profile-celebrate .profile-name-input { display:block !important; flex:1; min-width:0; }
+.profile-celebrate .profile-name-save,
+.profile-celebrate .profile-name-cancel { display:none !important; }
+.profile-celebrate .profile-desc { display:none !important; }
+.profile-celebrate #profile-desc-input { display:block !important; }
+.profile-celebrate .profile-actions { display:none !important; }
+.profile-celebrate #profile-celebrate-bar { display:block !important; }
+.profile-celebrate #profile-shot-panel { display:none !important; }
 .rbtn { padding:.35rem .65rem; border-radius:9px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.78rem; cursor:pointer; transition:all .15s; text-decoration:none; text-align:center; white-space:nowrap; display:inline-block; }
 .rbtn:hover { border-color:var(--accent); color:var(--accent-3); }
 .rbtn.locked { opacity:.55; }
@@ -95,6 +109,17 @@
               <div class="profile-desc-wrap">
                 <div class="profile-label">Description</div>
                 <p class="profile-desc" id="profile-desc"></p>
+                <textarea class="form-control" id="profile-desc-input" rows="3" placeholder="Describe your character…" style="display:none"></textarea>
+              </div>
+
+              <div id="profile-celebrate-bar" style="display:none">
+                <div class="profile-celebrate-pill">✓ Complete character profile — 4 angles + 360°</div>
+                <div class="profile-gender-toggle" style="margin-bottom:.75rem">
+                  <button type="button" class="profile-gender-btn" id="profile-celebrate-gender-male" onclick="CharProfile.setProfileGender('male')">♂ Male</button>
+                  <button type="button" class="profile-gender-btn" id="profile-celebrate-gender-female" onclick="CharProfile.setProfileGender('female')">♀ Female</button>
+                </div>
+                <button type="button" class="btn-accent w-100 py-2 mb-2" style="border-radius:10px;border:none" onclick="CharProfile.saveCelebrate()">Save profile &amp; done</button>
+                <a id="profile-celebrate-dl" class="rbtn w-100 d-block text-center" href="#" style="display:none">↓ Download pack (4 angles + 360°)</a>
               </div>
 
               <div class="profile-panel">

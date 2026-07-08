@@ -3378,6 +3378,8 @@ def character_edit():
         updates["name"] = name[:80]
     if gender:
         updates["gender"] = gender
+    if "prompt" in request.form:
+        updates["prompt"] = request.form.get("prompt", "").strip()
 
     if adjust:
         # Re-generate the primary image with an edit prompt (costs 1 image credit)

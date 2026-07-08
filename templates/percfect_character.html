@@ -485,8 +485,14 @@ async function runCharacterSpin(packIncluded){
       if(v){ v.src=d2.url; v.style.display='block'; v.play().catch(()=>{}); }
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
       if(!packIncluded) adjCredit('img-credits',-REGEN_COST);
-      loadRoster();
-      showCharacterPack(d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId));
+      await loadRoster();
+      const dlUrl=d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId);
+      showCharacterPack(dlUrl);
+      if(packIncluded && state.savedId && CharProfile.chars[state.savedId]){
+        CharProfile.chars[state.savedId].spin_video_url=d2.url;
+        if(d2.images&&d2.images.length) CharProfile.chars[state.savedId].images=d2.images;
+        CharProfile.open(state.savedId,{celebrate:true,downloadUrl:dlUrl});
+      }
     } else {
       loudErr('fin-err',(d2.error||'The 360° spin failed — your 4 angles are saved. Retry below or from your roster.'));
       show('approval-row');

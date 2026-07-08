@@ -32,6 +32,8 @@
     profileGender: null,
     modal: null,
     opts: {},
+    celebrateMode: false,
+    celebrateDownloadUrl: '',
 
     init(options) {
       this.opts = options || {};
@@ -43,6 +45,7 @@
           if (v) { v.pause(); v.removeAttribute('src'); v.style.display = 'none'; }
           this.profileId = null;
           this.cancelNameEdit(true);
+          this.clearCelebrateMode();
         });
       }
       const hero = $('profile-hero');
@@ -85,10 +88,14 @@
 
     setProfileGenderUI(g) {
       this.profileGender = g;
-      const m = $('profile-gender-male');
-      const f = $('profile-gender-female');
-      if (m) m.classList.toggle('active', g === 'male');
-      if (f) f.classList.toggle('active', g === 'female');
+      ['profile-gender-male', 'profile-celebrate-gender-male'].forEach(id => {
+        const el = $(id);
+        if (el) el.classList.toggle('active', g === 'male');
+      });
+      ['profile-gender-female', 'profile-celebrate-gender-female'].forEach(id => {
+        const el = $(id);
+        if (el) el.classList.toggle('active', g === 'female');
+      });
     },
 
     setProfileGender(g) {
@@ -227,7 +234,108 @@
       this.renderSideShots(c, shots);
     },
 
-    open(id) {
+    clearCelebrateMode() {
+      this.celebrateMode = false;
+      this.celebrateDownloadUrl = '';
+      const root = document.querySelector('#profileModal .profile-modal');
+      if (root) root.classList.remove('profile-celebrate');
+      const bar = $('profile-celebrate-bar');
+      if (bar) bar.style.display = 'none';
+      const descIn = $('profile-desc-input');
+      if (descIn) descIn.style.display = 'none';
+      const v = $('profile-hero-spin');
+      if (v) v.setAttribute('controls', '');
+    },
+
+    applyCelebrateMode() {
+      const c = this.chars[this.profileId];
+      if (!c) return;
+      const root = document.querySelector('#profileModal .profile-modal');
+      if (root) root.classList.add('profile-celebrate');
+
+      this.profileView = 'spin';
+      this.profileErr('');
+      this.showHeroSpin(c);
+      const shots = this.shots(c);
+      this.renderSideShots(c, shots);
+
+      const v = $('profile-hero-spin');
+      if (v) {
+        v.removeAttribute('controls');
+        v.loop = true;
+        v.muted = true;
+        v.play().catch(() => {});
+      }
+
+      const nameIn = $('profile-name-input');
+      const display = $('profile-name-display');
+      if (nameIn) {
+        const n = (c.name || '').trim();
+        nameIn.value = (n && n !== 'Unnamed Character') ? n : '';
+        nameIn.style.display = '';
+      }
+      if (display) display.style.display = 'none';
+      const editBtn = $('profile-name-edit-btn');
+      if (editBtn) editBtn.style.display = 'none';
+
+      const descIn = $('profile-desc-input');
+      const desc = $('profile-desc');
+      if (descIn) {
+        descIn.value = (c.prompt || '').trim();
+        descIn.style.display = '';
+      }
+      if (desc) desc.style.display = 'none';
+
+      const bar = $('profile-celebrate-bar');
+      if (bar) bar.style.display = '';
+      const dl = $('profile-celebrate-dl');
+      if (dl && this.celebrateDownloadUrl) {
+        dl.href = this.celebrateDownloadUrl;
+        dl.style.display = '';
+      } else if (dl) {
+        dl.style.display = 'none';
+      }
+
+      setTimeout(() => { if (nameIn) nameIn.focus(); }, 300);
+    },
+
+    async saveCelebrate() {
+      const id = this.profileId;
+      if (!id) return;
+      const name = ($('profile-name-input')?.value || '').trim();
+      const prompt = ($('profile-desc-input')?.value || '').trim();
+      if (!name) {
+        this.profileErr('Enter a name for your character.');
+        return;
+      }
+      this.profileErr('');
+      const fd = new FormData();
+      fd.append('character_id', id);
+      fd.append('name', name);
+      fd.append('prompt', prompt);
+      if (this.profileGender) fd.append('gender', this.profileGender);
+      try {
+        const res = await fetch('/studios/percfectcharacter/edit', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          this.profileErr(data.error || 'Save failed.');
+          return;
+        }
+        if (data.character) {
+          this.chars[id] = data.character;
+        }
+        this.clearCelebrateMode();
+        if (this.modal) this.modal.hide();
+        if (this.opts.onReload) await this.opts.onReload();
+      } catch (e) {
+        this.profileErr('Network error — please try again.');
+      }
+    },
+
+    open(id, openOpts) {
+      openOpts = openOpts || {};
+      this.celebrateMode = !!openOpts.celebrate;
+      this.celebrateDownloadUrl = openOpts.downloadUrl || '';
       const c = this.chars[id];
       if (!c) return;
       this.profileId = id;
@@ -264,7 +372,11 @@
       this.renderProfileActions(c);
 
       if (!this.modal) this.modal = new bootstrap.Modal($('profileModal'));
+      if (!this.celebrateMode) this.clearCelebrateMode();
       this.modal.show();
+      if (this.celebrateMode) {
+        requestAnimationFrame(() => this.applyCelebrateMode());
+      }
     },
 
     renderProfileActions(c) {
