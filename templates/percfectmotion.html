@@ -23,7 +23,7 @@
 <div class="container mb-4">
   <p class="section-label">Custom Motion · Upload your performance</p>
   <div class="custom-motion-panel">
-    <p class="custom-motion-hint">Upload a short reference video (fencing, dance, fight choreography). We extract clean character + background + 3D motion data.</p>
+    <p class="custom-motion-hint">Upload a reference video — or <strong>drag a character's 360° spin</strong> from their profile (double-click a roster card) into the box below to test motion extraction.</p>
     <div class="motion-mode-row">
       <label class="motion-mode-label" for="motion-character-mode">How many people are in the video?</label>
       <select id="motion-character-mode" class="form-control motion-mode-select" onchange="onMotionModeChange()">
@@ -35,9 +35,9 @@
       <input type="file" id="motion-video-input" accept="video/*" hidden>
       <div class="upload-zone-inner" id="motion-upload-inner">
         <span class="upload-zone-icon">🎬</span>
-        <p class="upload-zone-title">Drag &amp; drop your reference video here</p>
+        <p class="upload-zone-title">Drag &amp; drop a video or 360° spin here</p>
         <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse files</button></p>
-        <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45 seconds</p>
+        <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45s · spin videos from profile work too</p>
       </div>
     </div>
     <div class="progress-wrap" id="motion-progress-wrap" style="display:none;margin-top:1rem;">
@@ -70,7 +70,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">1 · Pick your two characters <span id="sel-count" class="sel-count"></span></p>
+  <p class="section-label">1 · Pick your two characters <span id="sel-count" class="sel-count"></span> <span style="font-weight:400;color:var(--text-muted)">· click to select · double-click for profile</span></p>
   <div id="arena-empty" class="roster-empty" style="display:none">
     You have no characters yet. <a href="/studios/percfectcharacter">Build some first →</a>
   </div>
@@ -316,10 +316,11 @@ function toggleChar(id){
 function refreshSelection(){
   chars.forEach(c=>{
     const card=document.getElementById('ac-'+c.id);
+    if(!card) return;
     const ord=document.getElementById('ord-'+c.id);
     const pos=selected.findIndex(s=>normId(s)===normId(c.id));
-    if(pos>=0){ card.classList.add('selected'); ord.style.display='block'; ord.textContent='#'+(pos+1); }
-    else { card.classList.remove('selected'); ord.style.display='none'; }
+    if(pos>=0){ card.classList.add('selected'); if(ord){ ord.style.display='block'; ord.textContent='#'+(pos+1); } }
+    else { card.classList.remove('selected'); if(ord) ord.style.display='none'; }
   });
   const n=selected.length;
   document.getElementById('sel-count').textContent = n? `(${n} selected)` : '';
@@ -497,6 +498,20 @@ async function wakeMotionService(){
   }
 }
 
+async function analyzeVideoFromUrl(url, label){
+  if(!url){ motionErr('No spin video URL.'); return; }
+  try{
+    const res=await fetch(url);
+    if(!res.ok) throw new Error('fetch failed');
+    const blob=await res.blob();
+    const safe=(label||'character-spin').replace(/[^\w.-]+/g,'-').slice(0,40);
+    const file=new File([blob], safe+'.mp4', { type: blob.type || 'video/mp4' });
+    await analyzeUploadedVideo(file);
+  }catch(e){
+    motionErr('Could not load that 360° spin — open the profile and try dragging again.');
+  }
+}
+
 async function analyzeUploadedVideo(file){
   if(!file){ motionErr('No video file selected.'); return; }
   if(!file.type.startsWith('video/') && !/\.(mp4|mov|webm|mkv)$/i.test(file.name)){
@@ -620,6 +635,14 @@ function initMotionUpload(){
     });
   });
   zone.addEventListener('drop', e=>{
+    const spinRaw=e.dataTransfer&&e.dataTransfer.getData('application/x-percfect-spin');
+    if(spinRaw){
+      try{
+        const data=JSON.parse(spinRaw);
+        analyzeVideoFromUrl(data.url, data.name);
+      }catch(_){ motionErr('Could not read that 360° spin.'); }
+      return;
+    }
     const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
     if(file) analyzeUploadedVideo(file);
   });
@@ -666,6 +689,7 @@ async function extendArenaVideo(){
 
 CharProfile.init({
   picker: true,
+  pickerDblClickOpensProfile: true,
   onToggleSelect: toggleChar,
   isSelected: id => selected.some(s => normId(s) === normId(id)),
   onReload: loadChars,

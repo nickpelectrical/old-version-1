@@ -37,6 +37,7 @@
     celebratePackCharged: 0,
     _rosterHoverId: null,
     _rosterHoverPlayer: null,
+    _pickerClickTimer: null,
 
     init(options) {
       this.opts = options || {};
@@ -194,10 +195,14 @@
         heroSpin.src = c.spin_video_url;
         heroSpin.style.display = 'block';
         heroSpin.play().catch(() => {});
+        this._bindSpinDrag(heroSpin, c);
+        const spinThumb = $('profile-spin-thumb');
+        if (spinThumb) this._bindSpinDrag(spinThumb, c);
       } else {
         heroSpin.pause();
         heroSpin.removeAttribute('src');
         heroSpin.style.display = 'none';
+        heroSpin.draggable = false;
         heroPh.style.display = '';
         heroPh.textContent = 'No 360° spin yet — create one below.';
       }
@@ -432,6 +437,60 @@
       } else {
         this.open(id);
       }
+    },
+
+    pickerCardClick(id, ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      if (this.opts.pickerDblClickOpensProfile) {
+        if (this._pickerClickTimer) clearTimeout(this._pickerClickTimer);
+        this._pickerClickTimer = setTimeout(() => {
+          this._pickerClickTimer = null;
+          this.togglePickerSelect(id, ev);
+        }, 260);
+        return;
+      }
+      this.togglePickerSelect(id, ev);
+    },
+
+    pickerCardDblClick(id, ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      if (this._pickerClickTimer) {
+        clearTimeout(this._pickerClickTimer);
+        this._pickerClickTimer = null;
+      }
+      this.open(id);
+    },
+
+    _bindSpinDrag(el, c) {
+      if (!el || !c?.spin_video_url) {
+        if (el) el.draggable = false;
+        return;
+      }
+      el.draggable = true;
+      el.title = 'Drag this 360° spin to the Motion upload zone';
+      el.dataset.spinUrl = c.spin_video_url;
+      el.dataset.spinName = c.name || 'character';
+      el.dataset.spinCharId = String(c.id);
+      if (el._spinDragBound) return;
+      el._spinDragBound = true;
+      el.addEventListener('dragstart', (e) => {
+        const url = el.dataset.spinUrl;
+        if (!url) return;
+        const payload = JSON.stringify({
+          url,
+          name: el.dataset.spinName || 'character',
+          id: el.dataset.spinCharId,
+        });
+        e.dataTransfer.setData('application/x-percfect-spin', payload);
+        e.dataTransfer.setData('text/uri-list', url);
+        e.dataTransfer.effectAllowed = 'copy';
+      });
     },
 
     async saveName() {
@@ -685,14 +744,21 @@
             <div class="rchar-name" style="font-weight:700;font-size:.95rem;margin-bottom:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name || 'Unnamed')}</div>
             <div class="rchar-meta" style="color:var(--text-muted);font-size:.72rem;margin-bottom:.5rem;">${c.gender || ''}${c.spin_video_url ? ' · 360°' : ''}</div>
           </div>`;
+      const pickerDbl = options.picker && options.pickerDblClickOpensProfile;
       const cardClick = options.picker
-        ? `CharProfile.togglePickerSelect(${c.id}, event)`
+        ? (pickerDbl
+          ? `CharProfile.pickerCardClick(${c.id}, event)`
+          : `CharProfile.togglePickerSelect(${c.id}, event)`)
         : `CharProfile.open(${c.id})`;
+      const cardDblClick = pickerDbl ? ` ondblclick="CharProfile.pickerCardDblClick(${c.id}, event)"` : '';
       const profileTap = options.picker
-        ? `<button type="button" class="acard-tap acard-profile-btn" onclick="event.stopPropagation();CharProfile.open(${c.id})" title="View full profile">Profile</button>`
+        ? (pickerDbl
+          ? `<span class="acard-tap acard-hint">Click · select · double-click · profile</span>`
+          : `<button type="button" class="acard-tap acard-profile-btn" onclick="event.stopPropagation();CharProfile.open(${c.id})" title="View full profile">Profile</button>`)
         : `<span class="rchar-tap">View profile</span>`;
-      return `<div class="${cls}" id="ac-${c.id}" onclick="${cardClick}" role="button" tabindex="0"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${options.picker ? `CharProfile.togglePickerSelect(${c.id}, event)` : `CharProfile.open(${c.id})`};}">
+      const keyPicker = pickerDbl ? `CharProfile.pickerCardClick(${c.id}, event)` : `CharProfile.togglePickerSelect(${c.id}, event)`;
+      return `<div class="${cls}" id="ac-${c.id}" onclick="${cardClick}"${cardDblClick} role="button" tabindex="0"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${options.picker ? keyPicker : `CharProfile.open(${c.id})`};}">
         ${order}
         <div class="${options.picker ? 'acard-img' : 'rchar-img'}" style="position:relative;aspect-ratio:1;background:var(--bg-3);overflow:hidden;"
           onmouseenter="CharProfile.rosterHoverSpin(${c.id},true)" onmouseleave="CharProfile.rosterHoverSpin(${c.id},false)">
@@ -707,7 +773,8 @@
     fillGrid(gridId, chars, options) {
       const grid = $(gridId);
       if (!grid) return;
-      grid.innerHTML = (chars || []).map(c => this.rosterCardHtml(c, options || {})).join('');
+      const opts = { ...this.opts, ...(options || {}) };
+      grid.innerHTML = (chars || []).map(c => this.rosterCardHtml(c, opts)).join('');
     },
 
     async deleteChar(id) {
