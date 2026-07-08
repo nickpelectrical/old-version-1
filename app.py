@@ -197,8 +197,8 @@ CHARACTER_ACTIONS = {
     "fight":    {"label": "Fight",      "emoji": "🥊", "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
     "romance":  {"label": "Romance",    "emoji": "💕", "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
     "dance":    {"label": "Dance",      "emoji": "💃", "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
-    "lust":     {"label": "Lust",       "emoji": "🤗", "action": "They walk towards each other and are immediately overcome with animalistic arousal."},
-    "highfive": {"label": "Wednesday is hump day", "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affair, bouncy movement."},
+    "lust":     {"label": "Lust",       "emoji": "🤗", "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
+    "highfive": {"label": "Wednesday is hump day", "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
 
