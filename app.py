@@ -690,6 +690,9 @@ CREDIT_PACKAGES = {
     "pro":       {"name": "Pro",      "price": 2500, "image_credits": 200, "video_credits": 40,  "price_id": os.getenv("STRIPE_PRICE_PRO")},
 }
 
+CHARACTER_PACK_CREDIT_COST = 50
+CHARACTER_REGEN_CREDIT_COST = 1
+
 # ── Flask-Login ───────────────────────────────────────────
 login_manager = LoginManager(app)
 login_manager.login_view = "login"
@@ -2447,6 +2450,71 @@ def create_checkout_session():
     return redirect(session_stripe.url, code=303)
 
 
+@app.route("/create-embedded-checkout-session", methods=["POST"])
+@login_required
+def create_embedded_checkout_session():
+    """Stripe Embedded Checkout — pay in-page without losing builder state."""
+    payload = request.get_json(silent=True) or {}
+    package_key = request.form.get("package") or payload.get("package")
+    pkg = CREDIT_PACKAGES.get(package_key)
+    if not pkg or not pkg.get("price_id"):
+        return jsonify({"error": "Invalid package."}), 400
+    if not stripe.api_key:
+        return jsonify({"error": "Payments are not configured."}), 503
+
+    user_data = _load_settings_user(current_user.id)
+    customer_id = _ensure_stripe_customer(user_data)
+    base_url = request.host_url.rstrip("/")
+    return_flow = request.form.get("return_flow") or payload.get("return_flow") or ""
+    return_path = "/studios/percfectcharacter" if return_flow == "character_pack" else "/buy-credits"
+    checkout_kwargs = {
+        "payment_method_types": ["card"],
+        "line_items": [{"price": pkg["price_id"], "quantity": 1}],
+        "mode": "payment",
+        "ui_mode": "embedded",
+        "return_url": f"{base_url}{return_path}?payment=complete&session_id={{CHECKOUT_SESSION_ID}}",
+        "metadata": {
+            "user_id": str(current_user.id),
+            "package": package_key,
+            "return_flow": return_flow,
+        },
+    }
+    if customer_id:
+        checkout_kwargs["customer"] = customer_id
+    elif user_data.get("email"):
+        checkout_kwargs["customer_email"] = user_data["email"]
+
+    promo_id = session.get("stripe_promo_id")
+    if promo_id:
+        checkout_kwargs["discounts"] = [{"promotion_code": promo_id}]
+    else:
+        code = request.form.get("promo_code") or payload.get("promo_code")
+        if code:
+            stripe_id = _lookup_stripe_promo(code)
+            if stripe_id:
+                checkout_kwargs["discounts"] = [{"promotion_code": stripe_id}]
+
+    try:
+        session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
+        return jsonify({"client_secret": session_stripe.client_secret})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/user-credits")
+@login_required
+def api_user_credits():
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,video_credits").eq(
+        "id", current_user.id
+    ).single().execute()
+    u = res.data or {}
+    return jsonify({
+        "picture_credits": u.get("picture_credits", 0),
+        "video_credits": u.get("video_credits", 0),
+    })
+
+
 def _grant_purchase(session_id, user_id, package_key) -> bool:
     """Grant a purchase's credits EXACTLY ONCE, keyed on the Stripe checkout session id.
 
@@ -2999,7 +3067,13 @@ def percfect_character():
             "picture_credits,video_credits,images_today,videos_today,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template("percfect_character.html", user=user_data)
+    return render_template(
+        "percfect_character.html",
+        user=user_data,
+        packages=CREDIT_PACKAGES,
+        stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
+        pack_cost=CHARACTER_PACK_CREDIT_COST,
+    )
 
 
 @app.route("/studios/percfectcharacter/generate-one", methods=["POST"])
@@ -3037,8 +3111,8 @@ def character_generate_one():
 @login_required
 def character_finalize():
     """Step 2 (after approval): generate the other 3 shots and save the character to the
-    roster. Costs 3 image credits. The 360 spin is a separate request (generate-spin) so
-    neither call exceeds the proxy timeout."""
+    roster. Costs CHARACTER_PACK_CREDIT_COST image credits (full profile incl. 360° spin).
+    The 360 spin is a separate request (generate-spin) so neither call exceeds the proxy timeout."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,images_today"
@@ -3053,9 +3127,16 @@ def character_finalize():
     if not primary:
         return jsonify({"error": "Approve a shot first."}), 400
 
-    extra_n = 3
-    if not current_user.is_admin and u["picture_credits"] < extra_n:
-        return jsonify({"error": f"You need {extra_n} image credits to build the full character. Buy credits or redeem a coupon code."}), 402
+    pack_cost = CHARACTER_PACK_CREDIT_COST
+    if not current_user.is_admin and u["picture_credits"] < pack_cost:
+        return jsonify({
+            "error": (
+                f"You need {pack_cost} image credits for the complete character profile. "
+                "Buy credits or redeem a coupon code."
+            ),
+            "needed": pack_cost,
+            "have": u["picture_credits"],
+        }), 402
 
     try:
         from concurrent.futures import ThreadPoolExecutor
@@ -3076,29 +3157,24 @@ def character_finalize():
         primary = images[0]
 
         if not current_user.is_admin:
-            spent_img = len(images) - 1
             supabase.table("users").update({
-                "picture_credits": max(0, u["picture_credits"] - spent_img),
-                "images_today": u["images_today"] + spent_img,
+                "picture_credits": max(0, u["picture_credits"] - pack_cost),
+                "images_today": u["images_today"] + len(images),
             }).eq("id", current_user.id).execute()
 
         row_payload = {
             "user_id": current_user.id, "name": name, "gender": gender,
             "images": images, "primary_image_url": primary,
             "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
-            "motion_profile": {},
         }
-        try:
-            row = supabase.table("characters").insert(row_payload).execute()
-        except Exception as db_err:
-            # Older DBs may not have motion_profile yet — don't block the 4-shot build.
-            if "motion_profile" in str(db_err).lower():
-                row_payload.pop("motion_profile", None)
-                row = supabase.table("characters").insert(row_payload).execute()
-            else:
-                raise db_err
+        row = supabase.table("characters").insert(row_payload).execute()
 
-        return jsonify({"ok": True, "character": _serialize_character(row.data[0]), "images": images})
+        return jsonify({
+            "ok": True,
+            "character": _serialize_character(row.data[0]),
+            "images": images,
+            "charged": pack_cost,
+        })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -3225,7 +3301,9 @@ def character_restyle():
 @login_required
 def character_generate_spin():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today,images_today"
+    ).eq("id", current_user.id).single().execute()
     user_data = res.data
 
     char_id = request.form.get("character_id", "").strip()
@@ -3238,8 +3316,15 @@ def character_generate_spin():
         return jsonify({"error": "This character has no image."}), 400
 
     duration = 6
-    if not current_user.is_admin and user_data["video_credits"] < duration:
-        return jsonify({"error": f"Not enough video seconds. Buy credits or redeem a coupon code."}), 402
+    pack_included = request.form.get("pack_included", "").lower() in ("1", "true", "yes")
+    regen_cost = CHARACTER_REGEN_CREDIT_COST
+    if not pack_included and not current_user.is_admin:
+        if user_data["picture_credits"] < regen_cost:
+            return jsonify({
+                "error": f"You need {regen_cost} image credit to re-render the 360° spin.",
+                "needed": regen_cost,
+                "have": user_data["picture_credits"],
+            }), 402
 
     try:
         result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
@@ -3249,10 +3334,11 @@ def character_generate_spin():
         video_url = _persist_video(video_url)
 
         if not current_user.is_admin:
-            supabase.table("users").update({
-                "video_credits": user_data["video_credits"] - duration,
-                "videos_today": user_data["videos_today"] + 1,
-            }).eq("id", current_user.id).execute()
+            spin_update = {"videos_today": user_data["videos_today"] + 1}
+            if not pack_included:
+                spin_update["picture_credits"] = max(0, user_data["picture_credits"] - regen_cost)
+                spin_update["images_today"] = user_data["images_today"] + regen_cost
+            supabase.table("users").update(spin_update).eq("id", current_user.id).execute()
 
         supabase.table("characters").update({
             "spin_video_url": video_url,
