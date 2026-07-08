@@ -73,7 +73,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.5.0",
+    version="2.5.1",
     lifespan=lifespan,
 )
 
@@ -133,11 +133,21 @@ def _pose_center(landmarks, width: int, height: int) -> Tuple[float, float]:
     return float(cx), float(cy)
 
 
+def _as_2d_mask(mask: np.ndarray) -> np.ndarray:
+    """MediaPipe confidence masks are (H, W, 1); OpenCV/numpy ops need (H, W)."""
+    arr = np.asarray(mask)
+    if arr.ndim == 3 and arr.shape[2] == 1:
+        arr = arr[:, :, 0]
+    elif arr.ndim > 2:
+        arr = np.squeeze(arr)
+    return (arr > 0).astype(np.uint8)
+
+
 def _foreground_mask_from_segmentation(seg_result, threshold: float = 0.5) -> Optional[np.ndarray]:
     if not seg_result.confidence_masks:
         return None
     mask = seg_result.confidence_masks[0].numpy_view()
-    return (mask > threshold).astype(np.uint8)
+    return _as_2d_mask(mask > threshold)
 
 
 def _refine_mask_with_color_similarity(
@@ -153,7 +163,7 @@ def _refine_mask_with_color_similarity(
     Keeps static same-colored clothing/body parts attached when pose joints are still.
     Uses LAB distance against a local mean color from the current mask neighborhood.
     """
-    refined = (mask > 0).astype(np.uint8)
+    refined = _as_2d_mask(mask)
     if refined.sum() == 0:
         return refined
 
@@ -234,6 +244,7 @@ def _split_foreground_mask(
     center_a: Tuple[float, float],
     center_b: Tuple[float, float],
 ) -> Tuple[np.ndarray, np.ndarray]:
+    foreground = _as_2d_mask(foreground)
     h, w = foreground.shape
     yy, xx = np.mgrid[0:h, 0:w]
     fg = foreground > 0
@@ -803,7 +814,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.5.0",
+        "version": "2.5.1",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }
