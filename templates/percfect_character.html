@@ -158,6 +158,46 @@
   <div class="roster-grid" id="roster-grid"></div>
 </div>
 
+<!-- ── Character profile modal ─────────────────────────────── -->
+<div class="modal fade" id="profileModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content profile-modal">
+      <div class="modal-body p-0">
+        <button type="button" class="btn-close profile-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="profile-layout">
+          <div class="profile-shots" id="profile-shots"></div>
+          <div class="profile-main">
+            <div class="profile-hero">
+              <img id="profile-hero-img" src="" alt="" onclick="openLightbox(this.src)" />
+            </div>
+            <div class="profile-info">
+              <div class="profile-kicker">Character profile</div>
+              <h2 class="profile-name" id="profile-name"></h2>
+              <p class="profile-meta" id="profile-meta"></p>
+              <div class="profile-desc-wrap">
+                <div class="profile-label">Description</div>
+                <p class="profile-desc" id="profile-desc"></p>
+              </div>
+              <div class="profile-accessories">
+                <div class="profile-label">Accessories</div>
+                <p class="profile-accessories-ph">Coming soon — save outfits and props here.</p>
+              </div>
+              <div class="profile-spin-wrap">
+                <div class="profile-label">360° spin</div>
+                <div class="profile-spin" id="profile-spin-box">
+                  <p class="profile-spin-ph" id="profile-spin-ph">No 360° spin yet — use 🎥 360° on the card to create one.</p>
+                  <video id="profile-spin" controls loop muted playsinline></video>
+                </div>
+              </div>
+              <div class="profile-actions" id="profile-actions"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ── Edit modal ────────────────────────────────────────── -->
 <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered" style="max-width:460px">
@@ -250,9 +290,13 @@
 .arena-btn { font-size:.95rem; padding:.6rem 1.4rem; }
 .roster-empty { color:var(--text-muted); font-size:.9rem; padding:2rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); }
 .roster-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:1rem; }
-.rchar { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; }
+.rchar { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; transition:border-color .2s,box-shadow .2s,transform .2s; }
+.rchar.clickable { cursor:pointer; }
+.rchar.clickable:hover { border-color:rgba(124,92,252,.45); box-shadow:0 12px 40px rgba(124,92,252,.12); transform:translateY(-2px); }
 .rchar-img { position:relative; aspect-ratio:1; background:var(--bg-3); }
 .rchar-img img { width:100%; height:100%; object-fit:cover; }
+.rchar-tap { position:absolute; inset:auto .55rem .55rem auto; background:rgba(0,0,0,.72); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.2rem .5rem; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .2s; }
+.rchar.clickable:hover .rchar-tap { opacity:1; }
 .rchar-badge { position:absolute; top:.5rem; left:.5rem; background:rgba(0,0,0,.7); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.15rem .5rem; border-radius:6px; }
 .rchar-body { padding:.75rem; }
 .rchar-name { font-weight:700; font-size:.95rem; margin-bottom:.1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -263,6 +307,39 @@
 .rbtn.locked { opacity:.55; }
 .rbtn.danger:hover { border-color:var(--danger); color:var(--danger); }
 .d-block{display:block;}
+
+.profile-modal { background:var(--bg-2); border:1px solid var(--border-2); border-radius:22px; overflow:hidden; }
+.profile-close { filter:invert(1); opacity:.55; position:absolute; top:1rem; right:1rem; z-index:3; }
+.profile-layout { display:grid; grid-template-columns:92px 1fr; min-height:520px; }
+.profile-shots { display:flex; flex-direction:column; gap:.45rem; padding:.85rem .55rem; background:var(--bg-3); border-right:1px solid var(--border); overflow-y:auto; }
+.profile-shot { width:72px; height:72px; border-radius:10px; overflow:hidden; border:2px solid transparent; cursor:pointer; flex-shrink:0; transition:border-color .15s,transform .15s; background:var(--bg-2); }
+.profile-shot img { width:100%; height:100%; object-fit:cover; display:block; }
+.profile-shot.active { border-color:var(--accent); box-shadow:0 0 0 1px rgba(124,92,252,.35); }
+.profile-shot:hover { transform:scale(1.03); }
+.profile-main { display:grid; grid-template-rows:auto 1fr; min-width:0; }
+.profile-hero { background:var(--bg-3); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:center; min-height:280px; max-height:46vh; padding:1rem; }
+.profile-hero img { max-width:100%; max-height:42vh; object-fit:contain; border-radius:12px; cursor:zoom-in; }
+.profile-info { padding:1.25rem 1.5rem 1.5rem; overflow-y:auto; max-height:42vh; }
+.profile-kicker { font-family:var(--font-mono); font-size:.68rem; text-transform:uppercase; letter-spacing:.12em; color:var(--accent-3); margin-bottom:.35rem; }
+.profile-name { font-size:1.65rem; font-weight:800; letter-spacing:-.03em; margin:0 0 .25rem; }
+.profile-meta { color:var(--text-muted); font-size:.82rem; margin:0 0 1rem; }
+.profile-label { font-family:var(--font-mono); font-size:.66rem; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin-bottom:.35rem; }
+.profile-desc { color:var(--text); font-size:.9rem; line-height:1.55; margin:0 0 1rem; white-space:pre-wrap; }
+.profile-desc.empty { color:var(--text-muted); font-style:italic; }
+.profile-accessories { margin-bottom:1rem; padding:.75rem .9rem; border:1px dashed var(--border-2); border-radius:12px; background:rgba(124,92,252,.04); }
+.profile-accessories-ph { margin:0; color:var(--text-muted); font-size:.82rem; }
+.profile-spin-wrap { margin-bottom:1rem; }
+.profile-spin { background:var(--bg-3); border:1px solid var(--border); border-radius:14px; overflow:hidden; min-height:120px; display:flex; align-items:center; justify-content:center; }
+.profile-spin video { width:100%; max-height:220px; display:none; object-fit:contain; }
+.profile-spin-ph { margin:0; padding:1.25rem; color:var(--text-muted); font-size:.82rem; text-align:center; }
+.profile-actions { display:flex; flex-wrap:wrap; gap:.45rem; }
+.profile-actions .rbtn { flex:0 1 auto; padding:.45rem .75rem; font-size:.78rem; }
+@media(max-width:720px){
+  .profile-layout { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+  .profile-shots { flex-direction:row; border-right:none; border-bottom:1px solid var(--border); overflow-x:auto; padding:.65rem; }
+  .profile-shot { width:64px; height:64px; }
+  .profile-info { max-height:none; }
+}
 </style>
 
 <script>
@@ -435,6 +512,9 @@ function redoFromPrompt(){
 }
 
 const POSE_LABELS = ['Front','Back','Left side','Right side'];
+let rosterChars = {};
+let profileModal = null;
+let profileCharId = null;
 function renderFinalShots(images){
   document.getElementById('final-grid').innerHTML = images.map((u,i)=>`
     <div class="shot"><img src="${u}" alt="${POSE_LABELS[i]||''}" onclick="openLightbox('${u}')" style="cursor:zoom-in"><div class="shot-label">${POSE_LABELS[i]||('Shot '+(i+1))}</div></div>`).join('');
@@ -529,31 +609,91 @@ function resetBuilder(){
 }
 
 /* ── Roster ── */
+function charShots(c){
+  const imgs = (c.images && c.images.length) ? c.images.filter(Boolean) : [];
+  if (imgs.length) return imgs;
+  return c.primary_image_url ? [c.primary_image_url] : [];
+}
+function profileDlBtn(c){
+  return canDownload
+    ? `<a class="rbtn" href="/studios/percfectcharacter/download/${c.id}" onclick="event.stopPropagation()">↓ Download</a>`
+    : `<a class="rbtn locked" href="/buy-credits" title="Buy credits to unlock" onclick="event.stopPropagation()">🔒 Download</a>`;
+}
+function openCharProfile(id){
+  const c = rosterChars[id];
+  if (!c) return;
+  profileCharId = id;
+  const shots = charShots(c);
+  const pick = shots[0] || c.primary_image_url || '';
+  document.getElementById('profile-name').textContent = c.name || 'Unnamed';
+  const meta = [c.gender, c.spin_video_url ? '360° spin ready' : 'No spin yet'].filter(Boolean).join(' · ');
+  document.getElementById('profile-meta').textContent = meta;
+  const desc = (c.prompt || '').trim();
+  const descEl = document.getElementById('profile-desc');
+  descEl.textContent = desc || 'No description saved for this character yet.';
+  descEl.classList.toggle('empty', !desc);
+  const hero = document.getElementById('profile-hero-img');
+  hero.src = pick; hero.alt = c.name || 'Character';
+  document.getElementById('profile-shots').innerHTML = shots.map((u,i)=>`
+    <button type="button" class="profile-shot${i===0?' active':''}" title="${POSE_LABELS[i]||('Shot '+(i+1))}"
+      onclick="pickProfileShot(${i})">
+      <img src="${u}" alt="${POSE_LABELS[i]||''}">
+    </button>`).join('') || `<p style="color:var(--text-muted);font-size:.75rem;padding:.25rem">No shots</p>`;
+  const spinV = document.getElementById('profile-spin');
+  const spinPh = document.getElementById('profile-spin-ph');
+  spinV.pause(); spinV.removeAttribute('src'); spinV.style.display='none';
+  if (c.spin_video_url){
+    spinPh.style.display='none';
+    spinV.src = c.spin_video_url;
+    spinV.style.display='block';
+    spinV.play().catch(()=>{});
+  } else {
+    spinPh.style.display='';
+  }
+  const spinBtn = c.spin_video_url ? '' : `<button class="rbtn" onclick="rosterSpin(${c.id}); bootstrap.Modal.getInstance(document.getElementById('profileModal')).hide();">🎥 Create 360°</button>`;
+  document.getElementById('profile-actions').innerHTML = `
+    <button class="rbtn" onclick='openEdit(${JSON.stringify(c)}); bootstrap.Modal.getInstance(document.getElementById("profileModal")).hide();'>✎ Edit</button>
+    <button class="rbtn" onclick="restyleChar(${c.id}); bootstrap.Modal.getInstance(document.getElementById('profileModal')).hide();">👗 Restyle</button>
+    ${spinBtn}
+    ${profileDlBtn(c)}
+    <a class="rbtn" href="/studios/percfectcharacter/arena">⚔ Arena</a>
+    <button class="rbtn danger" onclick="deleteChar(${c.id}); bootstrap.Modal.getInstance(document.getElementById('profileModal')).hide();">🗑 Delete</button>`;
+  if (!profileModal) profileModal = new bootstrap.Modal(document.getElementById('profileModal'));
+  profileModal.show();
+}
+function pickProfileShot(i){
+  const c = rosterChars[profileCharId];
+  if (!c) return;
+  const shots = charShots(c);
+  const url = shots[i];
+  if (!url) return;
+  document.querySelectorAll('.profile-shot').forEach((el,k)=>el.classList.toggle('active',k===i));
+  document.getElementById('profile-hero-img').src = url;
+}
 async function loadRoster(){
   if(!(LOGGED_IN||window.LOGGED_IN)) return;
   try{
     const res=await fetch('/studios/percfectcharacter/characters');
     const data=await res.json();
     canDownload=data.can_download;
+    rosterChars = {};
+    data.characters.forEach(c=>{ rosterChars[c.id]=c; });
     const grid=document.getElementById('roster-grid');
     if(!data.characters.length){ show('roster-empty'); grid.innerHTML=''; return; }
     hide('roster-empty');
     grid.innerHTML=data.characters.map(c=>{
-      const dl = canDownload
-        ? `<a class="rbtn" href="/studios/percfectcharacter/download/${c.id}">↓ Download</a>`
-        : `<a class="rbtn locked" href="/buy-credits" title="Buy credits to unlock">🔒 Download</a>`;
       const spin = c.spin_video_url ? '<span class="rchar-badge">360°</span>' : '';
-      const spinBtn = c.spin_video_url ? '' : `<button class="rbtn" id="rspin-${c.id}" onclick="rosterSpin(${c.id})">🎥 360°</button>`;
-      return `<div class="rchar">
-        <div class="rchar-img"><img src="${c.primary_image_url}" alt="">${spin}</div>
+      const spinBtn = c.spin_video_url ? '' : `<button class="rbtn" id="rspin-${c.id}" onclick="event.stopPropagation();rosterSpin(${c.id})">🎥 360°</button>`;
+      return `<div class="rchar clickable" onclick="openCharProfile(${c.id})" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCharProfile(${c.id});}">
+        <div class="rchar-img"><img src="${c.primary_image_url}" alt="">${spin}<span class="rchar-tap">View profile</span></div>
         <div class="rchar-body">
           <div class="rchar-name">${escapeHtml(c.name||'Unnamed')}</div>
           <div class="rchar-meta">${c.gender||''}${c.spin_video_url?' · has spin':''}</div>
-          <div class="rchar-actions">
+          <div class="rchar-actions" onclick="event.stopPropagation()">
             <button class="rbtn" onclick='openEdit(${JSON.stringify(c)})'>✎ Edit</button>
             <button class="rbtn" id="restyle-${c.id}" onclick="restyleChar(${c.id})">👗 Restyle</button>
             ${spinBtn}
-            ${dl}
+            ${profileDlBtn(c)}
             <button class="rbtn danger" onclick="deleteChar(${c.id})">🗑</button>
           </div>
         </div>
@@ -622,6 +762,12 @@ async function saveEdit(){
   }catch(e){ err('edit-err','Network error — please try again.'); }
   finally{ setBtn('edit-save-btn',false); }
 }
+
+document.getElementById('profileModal')?.addEventListener('hidden.bs.modal',()=>{
+  const v=document.getElementById('profile-spin');
+  if(v){ v.pause(); v.removeAttribute('src'); }
+  profileCharId=null;
+});
 
 loadRoster();
 </script>

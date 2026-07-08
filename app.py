@@ -2912,6 +2912,7 @@ def _serialize_character(c: dict) -> dict:
         "id": c.get("id"),
         "name": c.get("name"),
         "gender": c.get("gender"),
+        "prompt": c.get("prompt") or "",
         "images": c.get("images") or [],
         "primary_image_url": c.get("primary_image_url"),
         "spin_video_url": c.get("spin_video_url"),
