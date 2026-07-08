@@ -420,6 +420,18 @@
       if (c) this.renderProfileActions(c);
     },
 
+    togglePickerSelect(id, ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      if (this.opts.picker && this.opts.onToggleSelect) {
+        this.opts.onToggleSelect(id);
+      } else {
+        this.open(id);
+      }
+    },
+
     async saveName() {
       const id = this.profileId;
       if (!id) return;
@@ -641,15 +653,21 @@
             <div class="rchar-name" style="font-weight:700;font-size:.95rem;margin-bottom:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name || 'Unnamed')}</div>
             <div class="rchar-meta" style="color:var(--text-muted);font-size:.72rem;margin-bottom:.5rem;">${c.gender || ''}${c.spin_video_url ? ' · 360°' : ''}</div>
           </div>`;
-      return `<div class="${cls}" id="ac-${c.id}" onclick="CharProfile.open(${c.id})" role="button" tabindex="0"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();CharProfile.open(${c.id});}">
+      const cardClick = options.picker
+        ? `CharProfile.togglePickerSelect(${c.id}, event)`
+        : `CharProfile.open(${c.id})`;
+      const profileTap = options.picker
+        ? `<button type="button" class="acard-tap acard-profile-btn" onclick="event.stopPropagation();CharProfile.open(${c.id})" title="View full profile">Profile</button>`
+        : `<span class="rchar-tap">View profile</span>`;
+      return `<div class="${cls}" id="ac-${c.id}" onclick="${cardClick}" role="button" tabindex="0"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${options.picker ? `CharProfile.togglePickerSelect(${c.id}, event)` : `CharProfile.open(${c.id})`};}">
         ${order}
         <div class="${options.picker ? 'acard-img' : 'rchar-img'}" style="position:relative;aspect-ratio:1;background:var(--bg-3);overflow:hidden;"
           onmouseenter="CharProfile.rosterHoverSpin(${c.id},true)" onmouseleave="CharProfile.rosterHoverSpin(${c.id},false)">
           <img id="rchar-img-${c.id}" src="${c.primary_image_url}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">
           ${c.spin_video_url ? `<video id="rchar-vid-${c.id}" loop muted playsinline preload="none" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"></video>` : ''}
           ${spin}
-          <span class="${options.picker ? 'acard-tap' : 'rchar-tap'}">View profile</span>
+          ${profileTap}
         </div>
         ${body}
       </div>`;

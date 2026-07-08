@@ -149,6 +149,8 @@
 .acard-check { position:absolute; top:.5rem; right:.5rem; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; display:none; align-items:center; justify-content:center; font-weight:800; font-size:.8rem; }
 .acard.selected .acard-check { display:flex; }
 .acard-order { position:absolute; top:.5rem; left:.5rem; background:rgba(0,0,0,.7); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.15rem .5rem; border-radius:6px; }
+.acard-profile-btn { position:absolute; inset:auto .45rem .45rem auto; background:rgba(0,0,0,.72); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.2rem .5rem; border-radius:6px; border:none; cursor:pointer; opacity:0; transition:opacity .2s; z-index:2; }
+.acard:hover .acard-profile-btn, .acard.selected .acard-profile-btn { opacity:1; }
 
 .interaction-dropdowns { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1rem; }
 .interaction-dropdown-wrap { display:flex; flex-direction:column; gap:.4rem; }
@@ -211,8 +213,10 @@ async function loadChars(){
   }catch(e){}
 }
 
+function normId(id){ const n=Number(id); return Number.isNaN(n)?id:n; }
 function toggleChar(id){
-  const i=selected.indexOf(id);
+  id=normId(id);
+  const i=selected.findIndex(s=>normId(s)===id);
   if(i>=0){ selected.splice(i,1); }
   else {
     if(selected.length>=3){ err('You can pick up to 3 characters.'); return; }
@@ -225,7 +229,7 @@ function refreshSelection(){
   chars.forEach(c=>{
     const card=document.getElementById('ac-'+c.id);
     const ord=document.getElementById('ord-'+c.id);
-    const pos=selected.indexOf(c.id);
+    const pos=selected.findIndex(s=>normId(s)===normId(c.id));
     if(pos>=0){ card.classList.add('selected'); ord.style.display='block'; ord.textContent='#'+(pos+1); }
     else { card.classList.remove('selected'); ord.style.display='none'; }
   });
@@ -358,7 +362,7 @@ async function extendArenaVideo(){
 CharProfile.init({
   picker: true,
   onToggleSelect: toggleChar,
-  isSelected: id => selected.includes(id),
+  isSelected: id => selected.some(s => normId(s) === normId(id)),
   onReload: loadChars,
 });
 loadChars();
