@@ -342,6 +342,158 @@ def _load_image_any(url: str) -> Image.Image:
     return Image.open(BytesIO(raw)).convert("RGB")
 
 
+_CHARACTER_POSE_LANDMARKER = None
+_POSE_MODEL_PATH = Path("/tmp/pose_landmarker_heavy.task")
+_POSE_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+    "pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task"
+)
+
+
+def _default_motion_profile(width: int, height: int) -> dict:
+    return {
+        "version": 1,
+        "pose_detected": False,
+        "source_view": "front",
+        "image_size": {"width": width, "height": height},
+        "landmarks": [],
+        "anchor": {
+            "feet_y": 0.92,
+            "center_x": 0.5,
+            "head_y": 0.12,
+            "body_height_norm": 0.8,
+        },
+        "measurements": {
+            "shoulder_width_norm": 0.22,
+            "arm_length_norm": 0.35,
+            "leg_length_norm": 0.48,
+            "torso_length_norm": 0.3,
+        },
+    }
+
+
+def _lm_xy(lm: dict) -> tuple:
+    return float(lm["x"]), float(lm["y"])
+
+
+def _lm_dist(a: dict, b: dict) -> float:
+    ax, ay = _lm_xy(a)
+    bx, by = _lm_xy(b)
+    return float(((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5)
+
+
+def _motion_profile_from_landmarks(landmarks: list, width: int, height: int) -> dict:
+    if len(landmarks) < 29:
+        return _default_motion_profile(width, height)
+
+    ls, rs = landmarks[11], landmarks[12]
+    lw, rw = landmarks[15], landmarks[16]
+    lh, rh = landmarks[23], landmarks[24]
+    la, ra = landmarks[27], landmarks[28]
+    nose = landmarks[0]
+
+    center_x = (lh["x"] + rh["x"]) * 0.5
+    feet_y = (la["y"] + ra["y"]) * 0.5
+    head_y = float(nose["y"])
+    body_h = max(0.05, feet_y - head_y)
+
+    shoulder_mid = {"x": (ls["x"] + rs["x"]) * 0.5, "y": (ls["y"] + rs["y"]) * 0.5}
+    hip_mid = {"x": center_x, "y": (lh["y"] + rh["y"]) * 0.5}
+
+    vis = [landmarks[i].get("visibility", 0.0) for i in (0, 11, 12, 15, 16, 23, 24, 27, 28)]
+    xs = [lm["x"] for lm in landmarks if lm.get("visibility", 0) > 0.3]
+    ys = [lm["y"] for lm in landmarks if lm.get("visibility", 0) > 0.3]
+    bbox = {
+        "x": min(xs) if xs else 0.25,
+        "y": min(ys) if ys else 0.08,
+        "w": (max(xs) - min(xs)) if xs else 0.5,
+        "h": (max(ys) - min(ys)) if ys else 0.84,
+    }
+
+    return {
+        "version": 1,
+        "pose_detected": True,
+        "source_view": "front",
+        "image_size": {"width": width, "height": height},
+        "landmarks": landmarks,
+        "anchor": {
+            "feet_y": round(feet_y, 4),
+            "center_x": round(center_x, 4),
+            "head_y": round(head_y, 4),
+            "body_height_norm": round(body_h, 4),
+        },
+        "measurements": {
+            "shoulder_width_norm": round(_lm_dist(ls, rs) / body_h, 4),
+            "arm_length_norm": round(
+                (_lm_dist(ls, lw) + _lm_dist(rs, rw)) * 0.5 / body_h, 4
+            ),
+            "leg_length_norm": round(
+                (_lm_dist(lh, la) + _lm_dist(rh, ra)) * 0.5 / body_h, 4
+            ),
+            "torso_length_norm": round(_lm_dist(shoulder_mid, hip_mid) / body_h, 4),
+        },
+        "bbox_norm": {k: round(float(v), 4) for k, v in bbox.items()},
+        "confidence": round(sum(vis) / len(vis), 4),
+    }
+
+
+def _get_character_pose_landmarker():
+    global _CHARACTER_POSE_LANDMARKER
+    if _CHARACTER_POSE_LANDMARKER is not None:
+        return _CHARACTER_POSE_LANDMARKER
+    import urllib.request
+    import mediapipe as mp
+    from mediapipe.tasks import python as mp_tasks
+    from mediapipe.tasks.python import vision
+
+    if not _POSE_MODEL_PATH.exists():
+        urllib.request.urlretrieve(_POSE_MODEL_URL, _POSE_MODEL_PATH)
+    options = vision.PoseLandmarkerOptions(
+        base_options=mp_tasks.BaseOptions(
+            model_asset_path=str(_POSE_MODEL_PATH),
+            delegate=mp_tasks.BaseOptions.Delegate.CPU,
+        ),
+        running_mode=vision.RunningMode.IMAGE,
+        num_poses=1,
+    )
+    _CHARACTER_POSE_LANDMARKER = vision.PoseLandmarker.create_from_options(options)
+    return _CHARACTER_POSE_LANDMARKER
+
+
+def build_motion_profile(image_urls: list) -> dict:
+    """Skeletal layout coords from front shot — saved on roster for motion overlay later."""
+    if not image_urls:
+        return _default_motion_profile(1024, 1024)
+    try:
+        import numpy as np
+        import cv2
+        import mediapipe as mp
+
+        pil = _load_image_any(image_urls[0])
+        width, height = pil.size
+        rgb = np.array(pil)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+        result = _get_character_pose_landmarker().detect(mp_image)
+        if not result.pose_landmarks:
+            return _default_motion_profile(width, height)
+        landmarks = [
+            {
+                "x": float(lm.x),
+                "y": float(lm.y),
+                "z": float(lm.z),
+                "visibility": float(getattr(lm, "visibility", 1.0)),
+            }
+            for lm in result.pose_landmarks[0]
+        ]
+        return _motion_profile_from_landmarks(landmarks, width, height)
+    except Exception:
+        try:
+            pil = _load_image_any(image_urls[0])
+            return _default_motion_profile(pil.size[0], pil.size[1])
+        except Exception:
+            return _default_motion_profile(1024, 1024)
+
+
 def composite_characters(urls: list) -> str:
     """Place N approved character images side-by-side on a white frame and return a data URI.
 
@@ -2763,6 +2915,7 @@ def _serialize_character(c: dict) -> dict:
         "images": c.get("images") or [],
         "primary_image_url": c.get("primary_image_url"),
         "spin_video_url": c.get("spin_video_url"),
+        "motion_profile": c.get("motion_profile") or {},
     }
 
 
@@ -2873,10 +3026,12 @@ def character_finalize():
                 "images_today": u["images_today"] + spent_img,
             }).eq("id", current_user.id).execute()
 
+        motion_profile = build_motion_profile(images)
         row = supabase.table("characters").insert({
             "user_id": current_user.id, "name": name, "gender": gender,
             "images": images, "primary_image_url": primary,
             "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
+            "motion_profile": motion_profile,
         }).execute()
 
         resp = {"ok": True, "character": _serialize_character(row.data[0]), "images": images}
