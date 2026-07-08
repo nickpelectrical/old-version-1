@@ -32,6 +32,10 @@ MAX_VIDEO_SECONDS = 45
 MAX_FILE_SIZE_MB = 50
 MAX_PROCESS_WIDTH = 1280
 MAX_PROCESS_HEIGHT = 720
+DEFAULT_SAMPLE_EVERY_N = 2
+VALIDATION_JOINTS = (11, 12, 15, 16, 23, 24)
+RECHECK_DRIFT_THRESHOLD = 0.08
+LOW_VISIBILITY_THRESHOLD = 0.45
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska"}
 
 OUTPUT_BASE = Path("/tmp/percfect_motion_outputs")
@@ -66,7 +70,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description="Precise motion extraction for PercfectAI Studio.",
-    version="2.3.0",
+    version="2.4.0",
     lifespan=lifespan,
 )
 
@@ -149,6 +153,38 @@ def _resize_for_processing(frame: np.ndarray, proc_w: int, proc_h: int) -> np.nd
     return cv2.resize(frame, (proc_w, proc_h), interpolation=cv2.INTER_AREA)
 
 
+def _key_joint_quality(landmarks: List[Dict[str, float]]) -> float:
+    if len(landmarks) < 25:
+        return 0.0
+    vis = [landmarks[i].get("visibility", 0.0) for i in VALIDATION_JOINTS]
+    return float(sum(vis) / len(vis))
+
+
+def _landmark_drift(
+    a: List[Dict[str, float]], b: List[Dict[str, float]]
+) -> float:
+    if not a or not b:
+        return 1.0
+    max_delta = 0.0
+    for idx in VALIDATION_JOINTS:
+        if idx >= len(a) or idx >= len(b):
+            continue
+        dx = a[idx]["x"] - b[idx]["x"]
+        dy = a[idx]["y"] - b[idx]["y"]
+        max_delta = max(max_delta, float((dx * dx + dy * dy) ** 0.5))
+    return max_delta
+
+
+def _landmarks_in_range(landmarks: List[Dict[str, float]]) -> bool:
+    for idx in VALIDATION_JOINTS:
+        if idx >= len(landmarks):
+            return False
+        lm = landmarks[idx]
+        if not (-0.25 <= lm["x"] <= 1.25 and -0.25 <= lm["y"] <= 1.25):
+            return False
+    return True
+
+
 def _split_foreground_mask(
     foreground: np.ndarray,
     center_a: Tuple[float, float],
@@ -170,6 +206,7 @@ class PercfectMotionAnalyzer:
     def __init__(self):
         self._segmenter = None
         self._landmarkers: Dict[int, vision.PoseLandmarker] = {}
+        self._image_landmarkers: Dict[int, vision.PoseLandmarker] = {}
 
     def _get_segmenter(self) -> vision.ImageSegmenter:
         if self._segmenter is None:
@@ -197,6 +234,146 @@ class PercfectMotionAnalyzer:
             self._landmarkers[num_poses] = vision.PoseLandmarker.create_from_options(options)
         return self._landmarkers[num_poses]
 
+    def _get_image_landmarker(self, num_poses: int) -> vision.PoseLandmarker:
+        if num_poses not in self._image_landmarkers:
+            confidence = 0.65 if num_poses == 1 else 0.5
+            base_options = _cpu_base_options(_ensure_pose_model())
+            options = vision.PoseLandmarkerOptions(
+                base_options=base_options,
+                running_mode=vision.RunningMode.IMAGE,
+                num_poses=num_poses,
+                min_pose_detection_confidence=confidence,
+                min_pose_presence_confidence=confidence,
+                min_tracking_confidence=confidence,
+            )
+            self._image_landmarkers[num_poses] = vision.PoseLandmarker.create_from_options(
+                options
+            )
+        return self._image_landmarkers[num_poses]
+
+    def _detect_poses_image(
+        self, landmarker: vision.PoseLandmarker, frame: np.ndarray
+    ) -> Optional[List]:
+        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+        pose_result = landmarker.detect(mp_image)
+        if not pose_result.pose_landmarks:
+            return None
+        return list(pose_result.pose_landmarks)
+
+    def _verify_motion_coordinates(
+        self,
+        video_path: str,
+        motion_tracks: List[List[Dict[str, Any]]],
+        fps: float,
+        proc_w: int,
+        proc_h: int,
+        num_poses: int,
+    ) -> Tuple[List[List[Dict[str, Any]]], Dict[str, Any]]:
+        """Second pass: re-detect pose per stored frame and fix suspect coordinates."""
+        if not motion_tracks or not motion_tracks[0]:
+            return motion_tracks, {
+                "ran": False,
+                "frames_checked": 0,
+                "frames_corrected": 0,
+            }
+
+        frame_map: Dict[int, List[Dict[str, Any]]] = {}
+        for track in motion_tracks:
+            for entry in track:
+                frame_map[entry["frame"]] = entry
+
+        target_frames = sorted(frame_map.keys())
+        landmarker = self._get_image_landmarker(num_poses)
+        checked = corrected = 0
+        max_drift_seen = 0.0
+
+        cap = cv2.VideoCapture(video_path)
+        if not cap.isOpened():
+            return motion_tracks, {"ran": False, "error": "cannot_open_video_for_recheck"}
+
+        try:
+            frame_idx = 0
+            target_set = set(target_frames)
+            while cap.isOpened():
+                ret, frame = cap.read()
+                if not ret:
+                    break
+                if frame_idx not in target_set:
+                    frame_idx += 1
+                    continue
+
+                frame = _resize_for_processing(frame, proc_w, proc_h)
+                poses = self._detect_poses_image(landmarker, frame)
+                checked += 1
+
+                if num_poses == 1:
+                    if not poses:
+                        frame_idx += 1
+                        continue
+                    recheck_lm = _landmarks_to_dict(poses[0])
+                    stored_lm = frame_map[frame_idx]["landmarks"]
+                    drift = _landmark_drift(stored_lm, recheck_lm)
+                    max_drift_seen = max(max_drift_seen, drift)
+                    use_recheck = (
+                        drift > RECHECK_DRIFT_THRESHOLD
+                        or not _landmarks_in_range(stored_lm)
+                        or _key_joint_quality(recheck_lm)
+                        > _key_joint_quality(stored_lm) + 0.1
+                    )
+                    if use_recheck:
+                        frame_map[frame_idx]["landmarks"] = recheck_lm
+                        corrected += 1
+                else:
+                    if not poses or len(poses) < 2:
+                        frame_idx += 1
+                        continue
+                    poses = list(poses[:2])
+                    centers = [_pose_center(p, proc_w, proc_h) for p in poses]
+                    if centers[0][0] > centers[1][0]:
+                        poses = [poses[1], poses[0]]
+                    for track_idx, pose in enumerate(poses):
+                        if track_idx >= len(motion_tracks):
+                            break
+                        recheck_lm = _landmarks_to_dict(pose)
+                        stored_entry = next(
+                            (e for e in motion_tracks[track_idx] if e["frame"] == frame_idx),
+                            None,
+                        )
+                        if not stored_entry:
+                            continue
+                        stored_lm = stored_entry["landmarks"]
+                        drift = _landmark_drift(stored_lm, recheck_lm)
+                        max_drift_seen = max(max_drift_seen, drift)
+                        use_recheck = (
+                            drift > RECHECK_DRIFT_THRESHOLD
+                            or not _landmarks_in_range(stored_lm)
+                            or _key_joint_quality(recheck_lm)
+                            > _key_joint_quality(stored_lm) + 0.1
+                        )
+                        if use_recheck:
+                            stored_entry["landmarks"] = recheck_lm
+                            corrected += 1
+
+                frame_idx += 1
+                if checked >= len(target_frames):
+                    break
+        finally:
+            cap.release()
+
+        updated_tracks = []
+        for track in motion_tracks:
+            by_frame = {e["frame"]: e for e in track}
+            updated_tracks.append([by_frame[f] for f in target_frames if f in by_frame])
+
+        return updated_tracks, {
+            "ran": True,
+            "frames_checked": checked,
+            "frames_corrected": corrected,
+            "max_drift": round(max_drift_seen, 4),
+            "drift_threshold": RECHECK_DRIFT_THRESHOLD,
+        }
+
     def close(self):
         if self._segmenter is not None:
             try:
@@ -204,12 +381,15 @@ class PercfectMotionAnalyzer:
             except Exception:
                 pass
             self._segmenter = None
-        for landmarker in self._landmarkers.values():
+        for landmarker in list(self._landmarkers.values()) + list(
+            self._image_landmarkers.values()
+        ):
             try:
                 landmarker.close()
             except Exception:
                 pass
         self._landmarkers.clear()
+        self._image_landmarkers.clear()
 
     def process_video(
         self,
@@ -314,6 +494,17 @@ class PercfectMotionAnalyzer:
             char_writer.release()
             bg_writer.release()
 
+        validation_report = {"ran": False}
+        if motion_data:
+            [motion_data], validation_report = self._verify_motion_coordinates(
+                video_path,
+                [motion_data],
+                fps,
+                proc_w,
+                proc_h,
+                num_poses=1,
+            )
+
         with open(json_path, "w") as f:
             json.dump(motion_data, f, indent=2)
         metadata = {
@@ -328,6 +519,7 @@ class PercfectMotionAnalyzer:
             "motion_frames": len(motion_data),
             "duration_sec": round(duration_sec, 2),
             "sample_every_n": sample_every_n,
+            "coordinate_validation": validation_report,
             "has_pose_data": len(motion_data) > 0,
             "character_video": str(char_path.name),
             "background_video": str(bg_path.name),
@@ -346,6 +538,7 @@ class PercfectMotionAnalyzer:
             "metadata": f"/outputs/{job}/metadata.json",
             "total_frames": frame_idx,
             "motion_frames": len(motion_data),
+            "coordinate_validation": validation_report,
             "fps": round(fps, 3),
             "resolution": f"{proc_w}x{proc_h}",
             "source_resolution": f"{width}x{height}",
@@ -427,6 +620,20 @@ class PercfectMotionAnalyzer:
                 "Could not detect two people consistently in this video. "
                 "Try a clearer side-by-side or duel clip, or switch to 1 Character mode."
             )
+
+        validation_report = {"ran": False}
+        if motion_data_1:
+            [motion_data_1, motion_data_2], validation_report = (
+                self._verify_motion_coordinates(
+                    video_path,
+                    [motion_data_1, motion_data_2],
+                    fps,
+                    proc_w,
+                    proc_h,
+                    num_poses=2,
+                )
+            )
+
         with open(json1_path, "w") as f:
             json.dump(motion_data_1, f, indent=2)
         with open(json2_path, "w") as f:
@@ -445,6 +652,7 @@ class PercfectMotionAnalyzer:
             "frames_with_two_poses": frames_with_two_poses,
             "duration_sec": round(duration_sec, 2),
             "sample_every_n": sample_every_n,
+            "coordinate_validation": validation_report,
             "character_1_video": str(char1_path.name),
             "character_2_video": str(char2_path.name),
             "background_video": str(bg_path.name),
@@ -469,6 +677,7 @@ class PercfectMotionAnalyzer:
             "motion_frames": len(motion_data_1),
             "motion_frames_1": len(motion_data_1),
             "motion_frames_2": len(motion_data_2),
+            "coordinate_validation": validation_report,
             "fps": round(fps, 3),
             "resolution": f"{proc_w}x{proc_h}",
             "source_resolution": f"{width}x{height}",
@@ -487,7 +696,7 @@ class PercfectMotionAnalyzer:
 async def analyze_motion_endpoint(
     video: UploadFile = File(...),
     character_count: int = Form(1),
-    sample_every_n: int = Form(1),
+    sample_every_n: int = Form(DEFAULT_SAMPLE_EVERY_N),
     background_tasks: BackgroundTasks = None,
 ):
     if character_count not in (1, 2):
@@ -534,7 +743,7 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.3.0",
+        "version": "2.4.0",
         "mediapipe": mp.__version__,
         "api": "tasks",
     }

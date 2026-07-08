@@ -3218,7 +3218,7 @@ def analyze_motion_proxy():
         }
         data = {
             "character_count": request.form.get("character_count", "1"),
-            "sample_every_n": request.form.get("sample_every_n", "1"),
+            "sample_every_n": request.form.get("sample_every_n", "2"),
         }
         resp = requests.post(
             f"{MOTION_ANALYZER_URL}/analyze-motion",

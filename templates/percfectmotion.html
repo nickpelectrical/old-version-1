@@ -436,6 +436,7 @@ async function analyzeUploadedVideo(file){
   const formData=new FormData();
   formData.append('video', file);
   formData.append('character_count', mode);
+  formData.append('sample_every_n', '2');
 
   try{
     const response=await fetch(`${MOTION_API_BASE}/api/analyze-motion`, { method:'POST', body:formData });
