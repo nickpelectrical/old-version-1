@@ -67,9 +67,10 @@
       </div>
     </div>
     <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
+    <p class="motion-stack-divider" id="motion-percfect-stack-label" style="display:none">Percfect · our mapping stack</p>
     <div class="motion-stage-overlay-panel" id="motion-stage-overlay-panel" style="display:none">
-      <p class="motion-stage-overlay-label">Coordinate map · on your video</p>
-      <p class="motion-stage-overlay-hint">Our DIY grid — 50% green coordinates over the clip. Color tracks + movement trails + integration perimeters. No third-party overlay tools.</p>
+      <p class="motion-stage-overlay-label">① Coordinate map · on your video</p>
+      <p class="motion-stage-overlay-hint">Percfect overlay — 50% green grid on the clip, color-differentiated tracks, movement trails, integration perimeters. This layer is ours; export <code>perimeter_track.json</code> for roster integration.</p>
       <div class="stage-overlay-wrap" id="motion-stage-overlay-wrap">
         <video id="motion-overlay-video" playsinline controls loop muted></video>
         <canvas id="motion-overlay-canvas" aria-hidden="true"></canvas>
@@ -84,8 +85,8 @@
       <p class="overlay-hud" id="motion-overlay-hud"></p>
     </div>
     <div class="motion-stage-3d-panel" id="motion-stage-3d-panel">
-      <p class="motion-stage-3d-label">3D Stage · world preview</p>
-      <p class="motion-stage-3d-hint">Orbit view of the same coordinate volume (secondary).</p>
+      <p class="motion-stage-3d-label">② 3D stage · world preview</p>
+      <p class="motion-stage-3d-hint">Percfect Three.js stage — same coordinate volume in orbit view. Stays on the page alongside the video overlay; not a cloud BG swap.</p>
       <canvas id="motion-stage-3d" aria-label="3D stage with coordinate grid"></canvas>
     </div>
   </div>
@@ -292,7 +293,8 @@
 .motion-analysis-done { font-weight:700; font-size:.9rem; margin:0 0 .6rem; }
 .motion-output-links { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; }
 .motion-output-links a { color:var(--accent-2); word-break:break-all; }
-.motion-stage-overlay-panel { margin-top:1.25rem; padding-top:1.25rem; border-top:1px solid var(--border); }
+.motion-stack-divider { font-family:var(--font-mono); font-size:.65rem; font-weight:800; text-transform:uppercase; letter-spacing:.14em; color:var(--accent); margin:1.25rem 0 .5rem; padding-top:1rem; border-top:1px solid var(--border); }
+.motion-stage-overlay-panel { margin-top:.35rem; }
 .motion-stage-overlay-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--accent-3); margin:0 0 .35rem; }
 .motion-stage-overlay-hint { color:var(--text-muted); font-size:.8rem; margin:0 0 .75rem; }
 .stage-overlay-wrap { position:relative; width:100%; max-width:100%; margin:0 auto; background:#000; border-radius:12px; border:1px solid var(--border); overflow:hidden; }
@@ -648,6 +650,7 @@ async function analyzeUploadedVideo(file){
   hide('motion-analysis-results');
   hide('motion-char-assign');
   hide('motion-stage-overlay-panel');
+  hide('motion-percfect-stack-label');
   hide('motion-analysis-status');
   const mode=getMotionMode();
   const zone=document.getElementById('motion-upload-zone');
@@ -731,6 +734,7 @@ async function analyzeUploadedVideo(file){
     show('motion-analysis-results');
     showMotionCharAssign(dualOk);
     if(window.motionStageOverlay){
+      show('motion-percfect-stack-label');
       show('motion-stage-overlay-panel');
       window.motionStageOverlay.loadFromAnalysis(data, base).catch(()=>{
         motionErr('Video overlay map could not load — download motion JSON from links below.');
