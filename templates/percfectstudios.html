@@ -118,8 +118,9 @@
 
         <div id="img-actions" style="display:none" class="output-actions">
           <a id="img-download" href="#" onclick="downloadFile(this.dataset.url,'percfect-image.jpg');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
+          <button type="button" class="btn-outline-accent btn-sm" onclick="editImageFromResult()">✎ Edit</button>
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('img-result').src,'image',document.getElementById('img-prompt').value)">𝕏 Post to X</button>
-          <button onclick="sendToVideoFromResult()" class="btn-accent btn-sm">▶ Animate this image</button>
+          <button onclick="sendToVideoFromResult()" class="btn-accent btn-sm">▶ Animate</button>
         </div>
         <div id="img-error" class="gen-error" style="display:none"></div>
       </div>
@@ -196,15 +197,17 @@
 
         <div id="vid-extend" style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
           <p class="credit-note" style="text-align:left;margin-bottom:0.65rem;">⤢ <strong>Extend video</strong> — adds seamless footage to the end · 1 credit per second</p>
-          <div class="mb-3">
-            <label class="form-label">Or use your own clip <span class="form-hint">optional</span></label>
-            <div id="extend-drop-zone" onclick="document.getElementById('extend-file-input').click()">
-              <span id="extend-drop-label">Drop MP4 here or click to upload</span>
-              <video id="extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
+          <details class="extend-byo-details mb-3">
+            <summary class="form-label" style="cursor:pointer;margin-bottom:0;">Or use your own MP4 <span class="form-hint">optional</span></summary>
+            <div style="margin-top:0.5rem;">
+              <div id="extend-drop-zone" onclick="document.getElementById('extend-file-input').click()">
+                <span id="extend-drop-label">Drop MP4 here or click to upload</span>
+                <video id="extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
+              </div>
+              <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" onchange="handleExtendFileSelect(this)" />
+              <input class="form-control mt-2" id="extend-video-url" type="url" placeholder="…or paste a public .mp4 URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" oninput="onExtendUrlInput(this)" />
             </div>
-            <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" onchange="handleExtendFileSelect(this)" />
-            <input class="form-control mt-2" id="extend-video-url" type="url" placeholder="…or paste a public .mp4 URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" oninput="onExtendUrlInput(this)" />
-          </div>
+          </details>
           <label class="form-label" for="extend-prompt">Extend prompt</label>
           <div class="extend-prompt-row">
             <span class="extend-prompt-prefix">extend this video</span>
@@ -357,6 +360,11 @@
 .extend-prompt-prefix { font-family:var(--font-mono); font-size:.82rem; color:var(--accent-2); background:var(--bg-3); border:1px solid var(--border); border-radius:10px; padding:.55rem .75rem; white-space:nowrap; margin-top:.15rem; }
 .extend-prompt-extra { flex:1; min-width:200px; margin:0; }
 .extend-prompt-note { font-size:.75rem; color:var(--text-muted); margin:0 0 .25rem; text-align:left; }
+.extend-byo-details summary { list-style:none; }
+.extend-byo-details summary::-webkit-details-marker { display:none; }
+.extend-byo-details summary::before { content:'▸ '; color:var(--accent-2); }
+.extend-byo-details[open] summary::before { content:'▾ '; }
+#img-result.has-preview { cursor:pointer; }
 
 /* Prompt pills */
 .prompt-pills { display:flex;flex-wrap:wrap;gap:.5rem; }
@@ -569,6 +577,7 @@ async function _generateImage() {
     img.onload = () => {
       img.style.display = 'block';
       document.getElementById('img-placeholder').style.display = 'none';
+      wireImagePreview(img, data.url, 'percfect-image.jpg');
     };
     document.getElementById('img-download').dataset.url = data.url;
     document.getElementById('img-actions').style.display = 'flex';
@@ -661,9 +670,10 @@ function batchDeleteByUrl(url, closeFn) {
   }
 }
 
-function openBatchPreview(url) {
-  const item = _batchImages.find((x) => x.url === url);
-  if (!item) return;
+function openImagePreview(url, name, opts) {
+  if (!url) return;
+  opts = opts || {};
+  const item = { url, name: name || 'percfect-image.jpg' };
   const overlay = document.createElement('div');
   overlay.className = 'batch-lightbox';
   const img = document.createElement('img');
@@ -683,13 +693,14 @@ function openBatchPreview(url) {
     overlay.remove();
     document.removeEventListener('keydown', onEsc);
   };
-  actions.append(
+  const btns = [
     mkBtn('↓ Download', 'btn-accent btn-sm', () => downloadFile(item.url, item.name)),
     mkBtn('✎ Edit', 'btn-outline-accent btn-sm', () => { close(); loadImageAsReference(item.url); }),
     mkBtn('▶ Animate', 'btn-outline-accent btn-sm', () => { close(); sendToVideo(item.url); }),
-    mkBtn('Remove', 'btn-outline-accent btn-sm', () => batchDeleteByUrl(item.url, close)),
-    mkBtn('Close', 'btn-outline-accent btn-sm', close)
-  );
+  ];
+  if (opts.removable) btns.push(mkBtn('Remove', 'btn-outline-accent btn-sm', () => batchDeleteByUrl(item.url, close)));
+  btns.push(mkBtn('Close', 'btn-outline-accent btn-sm', close));
+  actions.append(...btns);
   const hint = document.createElement('p');
   hint.className = 'batch-lightbox-hint';
   hint.textContent = 'Edit = use as reference · Animate = send to video panel';
@@ -699,6 +710,23 @@ function openBatchPreview(url) {
   img.onclick = (e) => e.stopPropagation();
   document.addEventListener('keydown', onEsc);
   document.body.appendChild(overlay);
+}
+
+function openBatchPreview(url) {
+  const item = _batchImages.find((x) => x.url === url);
+  if (item) openImagePreview(item.url, item.name, { removable: true });
+}
+
+function wireImagePreview(imgEl, url, name) {
+  if (!imgEl || !url) return;
+  imgEl.classList.add('has-preview');
+  imgEl.title = 'Click to preview full screen';
+  imgEl.onclick = () => openImagePreview(url, name || 'percfect-image.jpg', { removable: false });
+}
+
+function editImageFromResult() {
+  const url = document.getElementById('img-download')?.dataset?.url || document.getElementById('img-result')?.src;
+  if (url) loadImageAsReference(url);
 }
 
 function paintBatchGrid() {
@@ -824,18 +852,23 @@ async function _generateVideo() {
   finally { setLoading('vid', false); stopVideoProgress(); }
 }
 
+function videoProgressMaxSec() {
+  const d = parseInt(_duration, 10) || 5;
+  return 180 + d * 60;
+}
+
 function startVideoProgress() {
   let elapsed = 0;
-  const MAX = 120;
+  const MAX = videoProgressMaxSec();
   document.getElementById('vid-progress-wrap').style.display = 'block';
+  document.getElementById('vid-progress-label').textContent = 'Generating your video…';
   document.getElementById('vid-elapsed').textContent = '0';
   document.getElementById('vid-progress-bar').style.width = '0%';
   _vidTimer = setInterval(() => {
     elapsed++;
     document.getElementById('vid-elapsed').textContent = elapsed;
-    const pct = Math.min(95, (elapsed / MAX) * 100);
-    document.getElementById('vid-progress-bar').style.width = pct + '%';
-    if (elapsed > MAX) document.getElementById('vid-progress-label').innerHTML = 'Almost there… <span id="vid-elapsed">' + elapsed + '</span>s';
+    document.getElementById('vid-progress-bar').style.width = Math.min(95, (elapsed / MAX) * 100) + '%';
+    if (elapsed > MAX) document.getElementById('vid-progress-label').textContent = 'Still working… longer clips can take several minutes';
   }, 1000);
 }
 
@@ -853,9 +886,15 @@ function setLoading(panel, on) {
   const ld = document.getElementById(`${panel}-loading`); if (ld) ld.classList.toggle('show', on);
   document.getElementById(`${panel}-error`).style.display = 'none';
   if (on) {
-    // Clear the previous result so the old image/video doesn't linger behind the spinner.
     document.getElementById(`${panel}-placeholder`).style.display = '';
-    const r = document.getElementById(`${panel}-result`); if (r) r.style.display = 'none';
+    const r = document.getElementById(`${panel}-result`);
+    if (r) {
+      r.style.display = 'none';
+      if (panel === 'img') {
+        r.classList.remove('has-preview');
+        r.onclick = null;
+      }
+    }
     const a = document.getElementById(`${panel}-actions`); if (a) a.style.display = 'none';
   }
 }
