@@ -270,7 +270,6 @@ let selectedAction = null;
 let chars = [];
 let motionSelectedBundles = [];
 let arenaTimer = null;
-let arenaExtendTimer = null;
 let motionTimer = null;
 let arenaExtendSec = 6;
 
@@ -674,82 +673,30 @@ function initMotionUpload(){
   });
 }
 
-function applyExtendedVideo(v, url){
-  if(!v||!url) return;
-  const bust=url+(url.includes('?')?'&':'?')+'t='+Date.now();
-  v.onerror=()=>err('Extended video failed to load — try again or use Download.');
-  v.pause();
-  v.src=bust;
-  v.style.display='block';
-  const ph=document.getElementById('arena-ph');
-  if(ph) ph.style.display='none';
-  v.load();
-  v.play().catch(()=>{});
-}
-function buildExtendPrompt(){
-  const extra=(document.getElementById('arena-extend-prompt')?.value||'').trim();
-  return extra ? ('extend this video ' + extra) : 'extend this video';
-}
-function extendProgressMaxSec(sec){
-  const s=parseInt(sec,10)||6;
-  return 180 + s * 45;
-}
-function startExtendProgress(maxSec){
-  let el=0; const MAX=maxSec||extendProgressMaxSec(arenaExtendSec);
-  show('arena-extend-wrap');
-  const bar=document.getElementById('arena-extend-bar');
-  const elapsed=document.getElementById('arena-extend-elapsed');
-  if(bar) bar.style.width='0%';
-  if(elapsed) elapsed.textContent='0';
-  if(arenaExtendTimer) clearInterval(arenaExtendTimer);
-  arenaExtendTimer=setInterval(()=>{
-    el++;
-    if(elapsed) elapsed.textContent=el;
-    if(bar) bar.style.width=Math.min(95,(el/MAX)*100)+'%';
-  },1000);
-}
-function stopExtendProgress(){
-  if(arenaExtendTimer){ clearInterval(arenaExtendTimer); arenaExtendTimer=null; }
-  const bar=document.getElementById('arena-extend-bar');
-  if(bar) bar.style.width='100%';
-  setTimeout(()=>hide('arena-extend-wrap'),400);
-}
-function setArenaExtend(sec, el){
-  arenaExtendSec = sec;
-  document.querySelectorAll('#arena-ext-chips .dur-chip').forEach(c=>c.classList.remove('selected'));
-  if(el) el.classList.add('selected');
-  const cost=document.getElementById('arena-ext-cost');
-  if(cost) cost.textContent=sec;
-}
-async function extendArenaVideo(){
-  const v=document.getElementById('arena-vid');
-  const url=v && v.src;
-  if(!url){ err('No video to extend yet.'); return; }
-  hide('arena-err');
-  const btn=document.getElementById('arena-ext-btn');
-  if(btn){ btn.disabled=true; btn.textContent='Extending…'; }
-  startExtendProgress(extendProgressMaxSec(arenaExtendSec));
-  const fd=new FormData();
-  fd.append('video_url', url);
-  fd.append('duration', arenaExtendSec || 6);
-  fd.append('prompt', buildExtendPrompt());
-  try{
-    const res=await fetch('/percfectstudios/extend-video',{method:'POST',body:fd});
-    const data=await res.json();
-    if(!res.ok||!data.url){ err(data.error||'Extend failed. You were not charged.'); return; }
-    applyExtendedVideo(v, data.url);
-    document.getElementById('arena-dl').dataset.url=data.url;
-    const vc=document.getElementById('vid-credits');
-    if(vc){ const n=parseInt(vc.textContent,10); if(!isNaN(n)) vc.textContent=Math.max(0,n-(arenaExtendSec||6)); }
-  }catch(e){ err('Connection lost during extend — wait 30s and try again (not charged if it failed early).'); }
-  finally{
-    stopExtendProgress();
-    if(btn){
-      btn.disabled=false;
-      btn.innerHTML='⤢ Extend (<span id="arena-ext-cost">'+(arenaExtendSec||6)+'</span> credits)';
-    }
-  }
-}
+const arenaExtend = PercfectVideoExtend.bind({
+  defaultSec: 6,
+  chipsSelector: '#arena-ext-chips',
+  chipSelector: '.dur-chip',
+  chipActiveClass: 'selected',
+  costId: 'arena-ext-cost',
+  btnId: 'arena-ext-btn',
+  promptId: 'arena-extend-prompt',
+  progressWrap: 'arena-extend-wrap',
+  progressBar: 'arena-extend-bar',
+  progressElapsed: 'arena-extend-elapsed',
+  videoId: 'arena-vid',
+  downloadId: 'arena-dl',
+  placeholderId: 'arena-ph',
+  creditsId: 'vid-credits',
+  getSource() {
+    const url = document.getElementById('arena-vid')?.src;
+    return url ? { url } : null;
+  },
+  onBefore: () => hide('arena-err'),
+  onError: err,
+});
+function setArenaExtend(sec, el) { arenaExtendSec = sec; arenaExtend.setDuration(sec, el); }
+async function extendArenaVideo() { await arenaExtend.run(); }
 
 CharProfile.init({
   picker: true,

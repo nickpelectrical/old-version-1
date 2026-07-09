@@ -1,0 +1,150 @@
+/**
+ * Shared video extend — Arena, Motion, Studios.
+ * One input: { file } or { url } → POST /percfectstudios/extend-video
+ * (video_file or video_url — backend resolves to the same xAI video payload).
+ */
+(function (global) {
+  const ENDPOINT = '/percfectstudios/extend-video';
+
+  function buildPrompt(promptId) {
+    const extra = (document.getElementById(promptId)?.value || '').trim();
+    return extra ? ('extend this video ' + extra) : 'extend this video';
+  }
+
+  function progressMaxSec(sec) {
+    const s = parseInt(sec, 10) || 6;
+    return 180 + s * 45;
+  }
+
+  function applyVideo(videoEl, url, cfg) {
+    if (!videoEl || !url) return;
+    const bust = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+    videoEl.onerror = () => {
+      if (cfg.onError) cfg.onError('Extended video failed to load — try again or use Download.');
+    };
+    videoEl.pause();
+    videoEl.src = bust;
+    videoEl.style.display = 'block';
+    if (cfg.placeholderId) {
+      const ph = document.getElementById(cfg.placeholderId);
+      if (ph) ph.style.display = 'none';
+    }
+    videoEl.load();
+    videoEl.play().catch(() => {});
+  }
+
+  function deductCredits(creditsId, secs) {
+    const el = document.getElementById(creditsId);
+    if (!el) return;
+    const n = parseInt(el.textContent, 10);
+    if (!isNaN(n)) el.textContent = Math.max(0, n - secs);
+  }
+
+  function bind(cfg) {
+    let extendSec = cfg.defaultSec || 6;
+    let timer = null;
+
+    function setDuration(sec, chipEl) {
+      extendSec = sec;
+      if (cfg.chipsSelector) {
+        const chipSel = cfg.chipSelector || '.dur-chip, .style-chip';
+        document.querySelectorAll(cfg.chipsSelector + ' ' + chipSel).forEach((c) => {
+          c.classList.remove('selected', 'active');
+        });
+        if (chipEl) chipEl.classList.add(cfg.chipActiveClass || 'selected');
+      }
+      const cost = document.getElementById(cfg.costId);
+      if (cost) cost.textContent = sec;
+    }
+
+    function startProgress() {
+      let elapsed = 0;
+      const max = progressMaxSec(extendSec);
+      const wrap = document.getElementById(cfg.progressWrap);
+      const bar = document.getElementById(cfg.progressBar);
+      const el = document.getElementById(cfg.progressElapsed);
+      if (wrap) wrap.style.display = '';
+      if (bar) bar.style.width = '0%';
+      if (el) el.textContent = '0';
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => {
+        elapsed++;
+        if (el) el.textContent = elapsed;
+        if (bar) bar.style.width = Math.min(95, (elapsed / max) * 100) + '%';
+      }, 1000);
+    }
+
+    function stopProgress() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      const bar = document.getElementById(cfg.progressBar);
+      if (bar) bar.style.width = '100%';
+      setTimeout(() => {
+        const wrap = document.getElementById(cfg.progressWrap);
+        if (wrap) wrap.style.display = 'none';
+      }, 400);
+    }
+
+    function resetBtn(btn) {
+      if (!btn) return;
+      btn.disabled = false;
+      btn.innerHTML = '⤢ Extend (<span id="' + cfg.costId + '">' + extendSec + '</span> credits)';
+    }
+
+    async function run() {
+      if (cfg.onBefore) cfg.onBefore();
+      const src = cfg.getSource ? cfg.getSource() : null;
+      if (!src || (!src.url && !src.file)) {
+        if (cfg.onError) cfg.onError(cfg.noSourceMsg || 'No video to extend yet.');
+        return;
+      }
+
+      const btn = document.getElementById(cfg.btnId);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Extending…';
+      }
+      startProgress();
+
+      const fd = new FormData();
+      if (src.file) fd.append('video_file', src.file);
+      else fd.append('video_url', src.url);
+      fd.append('duration', extendSec);
+      fd.append('prompt', buildPrompt(cfg.promptId));
+
+      try {
+        const res = await fetch(ENDPOINT, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok || !data.url) {
+          if (cfg.onError) cfg.onError(data.error || 'Extend failed. You were not charged.');
+          return;
+        }
+        const videoEl = document.getElementById(cfg.videoId);
+        applyVideo(videoEl, data.url, cfg);
+        if (cfg.downloadId) {
+          const dl = document.getElementById(cfg.downloadId);
+          if (dl) dl.dataset.url = data.url;
+        }
+        if (cfg.actionsId) {
+          const actions = document.getElementById(cfg.actionsId);
+          if (actions) actions.style.display = 'flex';
+        }
+        if (cfg.creditsId) deductCredits(cfg.creditsId, extendSec);
+        if (cfg.onSuccess) cfg.onSuccess(data);
+      } catch (_e) {
+        if (cfg.onError) {
+          cfg.onError('Connection lost during extend — wait 30s and try again (not charged if it failed early).');
+        }
+      } finally {
+        stopProgress();
+        resetBtn(btn);
+      }
+    }
+
+    return { setDuration, run, getSec: () => extendSec };
+  }
+
+  global.PercfectVideoExtend = { bind, buildPrompt, progressMaxSec, applyVideo };
+})(window);
