@@ -33,10 +33,11 @@
     </div>
     <div class="upload-zone" id="motion-upload-zone">
       <input type="file" id="motion-video-input" accept="video/*" hidden>
+    <input type="url" id="motion-video-url" class="form-control mt-2" placeholder="…or paste a video URL" style="font-size:.8rem;padding:.45rem .75rem;max-width:480px;margin:.75rem auto 0;display:block;" onclick="event.stopPropagation()" />
       <div class="upload-zone-inner" id="motion-upload-inner">
         <span class="upload-zone-icon">🎬</span>
-        <p class="upload-zone-title">Drag &amp; drop a video or 360° spin here</p>
-        <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse files</button></p>
+        <p class="upload-zone-title">Drop, paste, or browse a video (Ctrl+V)</p>
+        <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse files</button> · paste a URL after clicking here</p>
         <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45s · spin videos from profile work too</p>
       </div>
     </div>
@@ -108,8 +109,10 @@
   <div id="bg-text-wrap" class="bg-input" style="display:none">
     <input id="bg-text" class="form-control" maxlength="200" placeholder='Describe the scene, e.g. "on a rooftop at night in the rain"' />
   </div>
-  <div id="bg-upload-wrap" class="bg-input" style="display:none">
+  <div id="bg-upload-wrap" class="bg-input" style="display:none" tabindex="0">
+    <p class="credit-note" style="text-align:left;margin-bottom:.5rem;">Drop, click, or paste a background image (Ctrl+V)</p>
     <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
+    <input id="bg-image-url" type="url" class="form-control mt-2" placeholder="…or paste an image URL" style="font-size:.8rem;" />
     <p class="credit-note" id="bg-file-name" style="display:none"></p>
   </div>
 </div>
@@ -377,10 +380,28 @@ function setBgMode(m){
     const w=document.getElementById('bg-'+k+'-wrap'); if(w) w.style.display=(k===m?'block':'none');
   });
 }
-function bgFilePicked(input){
-  bgFile=(input.files&&input.files[0])||null;
+function setBgFile(file){
+  bgFile=file||null;
   const n=document.getElementById('bg-file-name');
-  if(bgFile){ n.textContent='✓ '+bgFile.name; n.style.display='block'; } else { n.style.display='none'; }
+  if(bgFile){ n.textContent='✓ '+bgFile.name; n.style.display='block'; }
+  else { n.style.display='none'; }
+}
+function bgFilePicked(input){ setBgFile((input.files&&input.files[0])||null); }
+async function setBgFromUrl(url){
+  try{
+    const res=await fetch('/share/fetch?url='+encodeURIComponent(url));
+    if(!res.ok) throw new Error('fetch failed');
+    const blob=await res.blob();
+    setBgFile(new File([blob],'background.jpg',{type:blob.type||'image/jpeg'}));
+    setBgMode('upload');
+  }catch(_){ motionErr('Could not load that image URL.'); }
+}
+if(window.PercfectPasteDrop){
+  PercfectPasteDrop.bind({
+    zone:'bg-upload-wrap', accept:'image', urlInputId:'bg-image-url',
+    onFile:f=>{ setBgFile(f); setBgMode('upload'); },
+    onUrl:setBgFromUrl,
+  });
 }
 function generateArena(){
   if(LOGGED_IN){ _generateArena(); }
@@ -671,6 +692,14 @@ function initMotionUpload(){
     const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
     if(file) analyzeUploadedVideo(file);
   });
+
+  if(window.PercfectPasteDrop){
+    PercfectPasteDrop.bind({
+      zone:'motion-upload-zone', accept:'video', urlInputId:'motion-video-url',
+      onFile: analyzeUploadedVideo,
+      onUrl: u=>analyzeVideoFromUrl(u, 'pasted-video'),
+    });
+  }
 }
 
 const arenaExtend = PercfectVideoExtend.bind({

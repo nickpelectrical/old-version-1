@@ -50,10 +50,11 @@
       <div class="mode-pane" id="upload-pane" style="display:none">
         <label class="form-label">Upload a reference photo</label>
         <div class="drop-zone" id="drop" onclick="document.getElementById('file').click()">
-          <span id="drop-label">Drop a photo here or click to upload</span>
+          <span id="drop-label">Drop, click, or paste a photo (Ctrl+V)</span>
           <img id="drop-preview" src="" alt="" style="display:none;max-height:90px;border-radius:8px;margin-top:.5rem;" />
         </div>
         <input type="file" id="file" accept="image/*" style="display:none" onchange="handleFile(this)" />
+        <input class="form-control mt-2" id="char-image-url" type="url" placeholder="…or paste an image URL" style="font-size:.8rem;padding:.45rem .75rem;" />
       </div>
 
       <button class="generate-btn" id="gen-btn" onclick="generateOne()">
@@ -241,7 +242,7 @@ const PACK_COST = {{ pack_cost|default(50) }};
 const REGEN_COST = 1;
 const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
 const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
-const state = { gender:null, mode:'describe', file:null, candidate:null, prompt:null, busy:false };
+const state = { gender:null, mode:'describe', file:null, imageUrl:null, candidate:null, prompt:null, busy:false };
 let finTimer = null;
 let _creditPayCallback = null;
 let _embeddedCheckout = null;
@@ -346,9 +347,37 @@ function setGender(g){ state.gender=g; document.getElementById('gender-male').cl
 function setMode(m){ state.mode=m; document.getElementById('mode-describe').classList.toggle('active',m==='describe'); document.getElementById('mode-upload').classList.toggle('active',m==='upload'); document.getElementById('describe-pane').style.display=m==='describe'?'':'none'; document.getElementById('upload-pane').style.display=m==='upload'?'':'none'; }
 
 /* ── Upload ── */
+function showDropPreview(src, label){
+  const p=document.getElementById('drop-preview');
+  p.src=src; p.style.display='block';
+  document.getElementById('drop-label').textContent=label||'Photo ready';
+  document.getElementById('drop').classList.add('has-image');
+}
 function handleFile(input){ if(input.files[0]) loadFile(input.files[0]); }
-function loadFile(file){ if(!file.type.startsWith('image/')) return; state.file=file; const r=new FileReader(); r.onload=e=>{ const p=document.getElementById('drop-preview'); p.src=e.target.result; p.style.display='block'; document.getElementById('drop-label').textContent=file.name; document.getElementById('drop').classList.add('has-image'); }; r.readAsDataURL(file); }
-(function(){ const z=document.getElementById('drop'); if(!z) return; z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('drag-over');}); z.addEventListener('dragleave',()=>z.classList.remove('drag-over')); z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('drag-over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);}); })();
+function loadFile(file){
+  if(!file.type.startsWith('image/')) return;
+  state.file=file; state.imageUrl=null;
+  document.getElementById('char-image-url').value='';
+  const r=new FileReader();
+  r.onload=e=>showDropPreview(e.target.result, file.name);
+  r.readAsDataURL(file);
+}
+function loadImageUrl(url){
+  if(!url) return;
+  state.imageUrl=url; state.file=null;
+  showDropPreview(url, 'Image URL');
+  if(state.mode!=='upload') setMode('upload');
+}
+(function(){
+  const z=document.getElementById('drop');
+  if(!z) return;
+  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('drag-over');});
+  z.addEventListener('dragleave',()=>z.classList.remove('drag-over'));
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('drag-over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);});
+  if(window.PercfectPasteDrop){
+    PercfectPasteDrop.bind({ zone:'drop', accept:'image', urlInputId:'char-image-url', onFile:loadFile, onUrl:loadImageUrl });
+  }
+})();
 
 /* ── Step 1: generate ONE shot ── */
 function generateOne(){ requireAuth(_generateOne); }
@@ -367,7 +396,11 @@ async function _generateOne(){
   if(!state.gender){ loudErr('gen-err','Pick male or female first.'); return; }
   const fd=new FormData();
   fd.append('gender',state.gender);
-  if(state.mode==='upload'){ if(!state.file){ loudErr('gen-err','Upload a photo first.'); return; } fd.append('image_file',state.file); }
+  if(state.mode==='upload'){
+    if(!state.file && !state.imageUrl){ loudErr('gen-err','Upload a photo or paste an image URL first.'); return; }
+    if(state.file) fd.append('image_file',state.file);
+    if(state.imageUrl) fd.append('image_url',state.imageUrl);
+  }
   else { const d=document.getElementById('desc').value.trim(); if(!d){ loudErr('gen-err','Describe your character first.'); return; } fd.append('description',d); }
   hide('gen-err'); hide('review-err'); hide('final-section');
   setBtn('gen-btn',true);
@@ -622,10 +655,11 @@ function stopFinProgress(){ if(finTimer){clearInterval(finTimer);finTimer=null;}
 
 /* ── Reset ── */
 function resetBuilder(){
-  state.candidate=null; state.prompt=null; state.file=null;
+  state.candidate=null; state.prompt=null; state.file=null; state.imageUrl=null;
   document.getElementById('desc').value=''; document.getElementById('char-name').value='';
   const p=document.getElementById('drop-preview'); p.src=''; p.style.display='none';
-  document.getElementById('drop-label').textContent='Drop a photo here or click to upload';
+  document.getElementById('char-image-url').value='';
+  document.getElementById('drop-label').textContent='Drop, click, or paste a photo (Ctrl+V)';
   document.getElementById('drop').classList.remove('has-image');
   hide('review-section'); hide('final-section');
   window.scrollTo({top:0,behavior:'smooth'});

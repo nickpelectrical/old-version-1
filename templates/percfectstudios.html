@@ -70,7 +70,7 @@
         <div class="mb-3">
           <label class="form-label">Reference photo <span class="form-hint">optional — image-to-image</span></label>
           <div id="img-drop-zone" onclick="document.getElementById('img-file-input').click()">
-            <span id="img-drop-label">Drop image here or click to upload</span>
+            <span id="img-drop-label">Drop, click, or paste an image (Ctrl+V)</span>
             <img id="img-drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="handleImgFileSelect(this)" />
@@ -140,7 +140,7 @@
         <div class="mb-3">
           <label class="form-label">Animate an image <span class="form-hint">optional</span></label>
           <div id="drop-zone" onclick="document.getElementById('vid-file-input').click()">
-            <span id="drop-label">Drop image here or click to upload</span>
+            <span id="drop-label">Drop, click, or paste an image (Ctrl+V)</span>
             <img id="drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
           </div>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="handleFileSelect(this)" />
@@ -201,7 +201,7 @@
             <summary class="form-label" style="cursor:pointer;margin-bottom:0;">Or use your own MP4 <span class="form-hint">optional</span></summary>
             <div style="margin-top:0.5rem;">
               <div id="extend-drop-zone" onclick="document.getElementById('extend-file-input').click()">
-                <span id="extend-drop-label">Drop MP4 here or click to upload</span>
+                <span id="extend-drop-label">Drop, click, or paste a video (Ctrl+V)</span>
                 <video id="extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
               </div>
               <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" onchange="handleExtendFileSelect(this)" />
@@ -1052,6 +1052,53 @@ function loadDroppedFile(file, zoneId, previewId, labelId, urlInputId, fileVarSe
 }
 setupDropZone('drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', f => window._droppedImageFile = f);
 setupDropZone('img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', f => window._droppedImgFile = f);
+
+function loadImageUrlRef(url, zoneId, previewId, labelId, urlInputId, fileVarSetter) {
+  if (!url) return;
+  const preview = document.getElementById(previewId);
+  const zone = document.getElementById(zoneId);
+  const label = document.getElementById(labelId);
+  if (preview) { preview.src = url; preview.style.display = 'block'; }
+  if (label) { label.textContent = 'Image URL'; label.style.display = ''; }
+  if (zone) zone.classList.add('has-image');
+  fileVarSetter(null);
+  const urlEl = document.getElementById(urlInputId);
+  if (urlEl) urlEl.value = url;
+}
+
+if (window.PercfectPasteDrop) {
+  PercfectPasteDrop.bind({
+    zone: 'img-drop-zone', accept: 'image', urlInputId: 'img-image-url',
+    onFile: f => loadDroppedFile(f, 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', x => window._droppedImgFile = x),
+    onUrl: u => loadImageUrlRef(u, 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', x => window._droppedImgFile = x),
+  });
+  PercfectPasteDrop.bind({
+    zone: 'drop-zone', accept: 'image', urlInputId: 'vid-image-url',
+    onFile: f => loadDroppedFile(f, 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', x => window._droppedImageFile = x),
+    onUrl: u => loadImageUrlRef(u, 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', x => window._droppedImageFile = x),
+  });
+  PercfectPasteDrop.bind({
+    zone: 'extend-drop-zone', accept: 'video', urlInputId: 'extend-video-url',
+    onFile: loadExtendVideoFile,
+    onUrl: u => {
+      hideExtendError();
+      setExtendInput({ url: u });
+      const zone = document.getElementById('extend-drop-zone');
+      const preview = document.getElementById('extend-drop-preview');
+      const label = document.getElementById('extend-drop-label');
+      if (preview) { preview.src = u; preview.style.display = 'block'; }
+      if (label) label.textContent = 'Video URL';
+      if (zone) zone.classList.add('has-video');
+      const vid = document.getElementById('vid-result');
+      if (vid) {
+        vid.src = u;
+        vid.style.display = 'block';
+        document.getElementById('vid-placeholder').style.display = 'none';
+        document.getElementById('vid-actions').style.display = 'flex';
+      }
+    },
+  });
+}
 
 /* ── Gallery ───────────────────────────────────── */
 async function loadGallery() {

@@ -35,7 +35,7 @@
       <label class="pp-drop" id="logo-drop">
         <input type="file" id="logo-file" accept="image/*" hidden>
         <img id="logo-preview" style="display:none;max-height:120px;max-width:90%;border-radius:8px;">
-        <span id="logo-drop-text">Click or drop your logo here<br><small>(PNG with transparency works best)</small></span>
+        <span id="logo-drop-text">Drop, click, or paste your logo (Ctrl+V)<br><small>(PNG with transparency works best)</small></span>
       </label>
 
       <div style="text-align:center;margin:.8rem 0;color:var(--text-dim,#888);">— or —</div>
@@ -88,7 +88,7 @@
 
       <label class="pp-drop" id="photo-drop" style="min-height:140px;">
         <input type="file" id="photo-file" accept="image/*" multiple hidden>
-        <span id="photo-drop-text">Click or drop photos here<br><small>1 credit per photo · split-screens come back as separate images</small></span>
+        <span id="photo-drop-text">Drop, click, or paste photos (Ctrl+V)<br><small>1 credit per photo · split-screens come back as separate images</small></span>
       </label>
       <div id="photo-queue" style="margin-top:.6rem;font-size:.9rem;"></div>
 
@@ -161,6 +161,44 @@
     $("photo-queue").textContent = photos.length + " photo(s) ready — " + photos.length + " credit(s)";
     refresh();
   });
+
+  function applyLogoFile(file){
+    if (!file || !file.type.startsWith("image/")) return;
+    logoFile = file; logoUrl = "";
+    $("logo-preview").src = URL.createObjectURL(logoFile);
+    $("logo-preview").style.display = "block";
+    $("logo-drop-text").innerHTML = logoFile.name + " ✓";
+    refresh();
+  }
+
+  async function addPhotoFromUrl(url){
+    try {
+      const res = await fetch("/share/fetch?url=" + encodeURIComponent(url));
+      if (!res.ok) throw new Error("fetch failed");
+      const blob = await res.blob();
+      const file = new File([blob], "pasted.jpg", { type: blob.type || "image/jpeg" });
+      photos = photos.concat([file]);
+      $("photo-queue").textContent = photos.length + " photo(s) ready — " + photos.length + " credit(s)";
+      refresh();
+    } catch (_e) {
+      $("photo-queue").textContent = "Could not load that image URL.";
+    }
+  }
+
+  if (window.PercfectPasteDrop) {
+    PercfectPasteDrop.bind({ zone: "logo-drop", accept: "image", onFile: applyLogoFile, onUrl: u => {
+      logoUrl = u; logoFile = null;
+      $("logo-preview").src = u;
+      $("logo-preview").style.display = "block";
+      $("logo-drop-text").innerHTML = "Image URL ✓";
+      refresh();
+    }});
+    PercfectPasteDrop.bind({ zone: "photo-drop", accept: "image", onFile: f => {
+      photos = photos.concat([f]);
+      $("photo-queue").textContent = photos.length + " photo(s) ready — " + photos.length + " credit(s)";
+      refresh();
+    }, onUrl: addPhotoFromUrl });
+  }
 
   function refresh(){
     $("process-btn").disabled = !(photos.length && (logoFile || logoUrl));
