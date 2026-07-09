@@ -10,6 +10,19 @@ Format per entry:
 
 ---
 
+## 2026-07-09 · Grok · deployed: yes (unified credits)
+- **Unified credit wallet** — one balance: 1 credit = 1 image OR 1 video second (`credit_wallet.py`, `app.py`).
+- **New pricing:** Try $7/75 · Session $29/400 (~5hr binge) · Power $59/900 · Marathon $99/1800.
+- **Subscriptions:** Creator $19/300mo · Pro $39/750mo · Studio $79/2000mo + top-up bonus %.
+- **UI:** `buy_credits.html` rebuilt, nav shows single credit badge (`base.html`, `settings.html`).
+- **Stripe:** dynamic `price_data` for packs; `/create-subscription-checkout`; webhook handles subscription renewals.
+- **NOT deployed:** spin renderer / 360 prototype (parked per user).
+
+## 2026-07-09 · Grok · deployed: yes
+- **Pushed `9b82dd9` to `origin/main`** (was 223 commits behind — all prior pushes went to dead `deploy` remote). Render auto-deployed.
+- Studios: video extend in video panel (+ BYO MP4), `static/js/video_extend.js`, batch gallery (preview/edit/animate/download/select), single-image preview+edit, longer video progress.
+- Verified live: `extend-btn`, `batch-download-btn`, `video_extend.js` on percfectstudios.onrender.com + percfectai.com/percfectstudios.
+
 ## 2026-07-07 (Motion v1) · Claude (Opus 4.8) · deployed: yes
 - NEW: Percfect Motion v1 at `/studios/percfectmotion` (LIVE, percfectai.com routed). Pick 2
   roster characters + a curated scene (Fencing Duel/Boxing/Sword Fight/Dance-Off/Standoff/

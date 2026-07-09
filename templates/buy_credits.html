@@ -5,79 +5,105 @@
 
   <div class="text-center mb-5">
     <div style="display:inline-block;background:rgba(124,110,247,0.1);border:1px solid rgba(124,110,247,0.3);border-radius:99px;padding:0.3rem 1rem;font-size:0.75rem;font-family:var(--font-mono);color:var(--accent-2);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:1.25rem;">
-      Credits
+      One wallet
     </div>
-    <h2 style="font-size:2.25rem;font-weight:700;letter-spacing:-0.03em;margin-bottom:0.5rem;">Top up your credits</h2>
-    <p style="color:var(--text-muted);font-size:1rem;max-width:400px;margin:0 auto;">One-time purchases. Credits never expire. Payments secured by Stripe.</p>
+    <h2 style="font-size:2.25rem;font-weight:700;letter-spacing:-0.03em;margin-bottom:0.5rem;">Percfect credits</h2>
+    <p style="color:var(--text-muted);font-size:1rem;max-width:520px;margin:0 auto;">
+      <strong>1 credit = 1 image</strong> or <strong>1 second of video</strong>. Mix however you want. Credits never expire.
+    </p>
   </div>
 
-  <div style="max-width:520px;margin:0 auto 2rem;">
+  <div style="max-width:520px;margin:0 auto 2.5rem;">
     {% set redirect_url = '/buy-credits' %}
     {% include '_offers_promo.html' %}
   </div>
 
-  <div class="row g-4 justify-content-center" style="max-width:860px;margin:0 auto;">
+  <div class="text-center mb-3">
+    <div style="font-family:var(--font-mono);font-size:0.72rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--text-muted);">One-time passes</div>
+    <p style="color:var(--text-muted);font-size:0.9rem;margin-top:0.35rem;">No subscription — binge a session and walk away.</p>
+  </div>
 
+  <div class="row g-4 justify-content-center" style="max-width:980px;margin:0 auto 3rem;">
     {% for key, pkg in packages.items() %}
-    <div class="col-md-4">
-      <div class="card p-4 h-100 text-center {% if key == 'creator' %}featured-plan{% endif %}" style="position:relative;">
-
-        {% if key == 'creator' %}
+    <div class="col-md-6 col-lg-3">
+      <div class="card p-4 h-100 text-center {% if pkg.featured %}featured-plan{% endif %}" style="position:relative;">
+        {% if pkg.featured %}
           <div style="position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;font-size:0.7rem;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;padding:0.2rem 0.9rem;border-radius:99px;font-family:var(--font-mono);white-space:nowrap;">
-            Most Popular
+            ~5-hour session
           </div>
         {% endif %}
 
         <div style="font-family:var(--font-mono);font-size:0.72rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-muted);margin-bottom:0.75rem;">{{ pkg.name }}</div>
-
-        <div style="font-size:3rem;font-weight:700;letter-spacing:-0.04em;line-height:1;margin-bottom:0.25rem;">
+        <div style="font-size:2.5rem;font-weight:700;letter-spacing:-0.04em;line-height:1;margin-bottom:0.25rem;">
           ${{ (pkg.price / 100) | int }}
         </div>
-        <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1.75rem;">one-time</div>
+        <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem;">one-time</div>
+        <div style="font-size:1.35rem;font-weight:700;color:var(--accent-2);margin-bottom:0.35rem;">{{ pkg.credits }} credits</div>
+        {% if pkg.tagline %}
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:1.25rem;">{{ pkg.tagline }}</div>
+        {% endif %}
 
-        <ul style="list-style:none;padding:0;margin:0 0 2rem;text-align:left;display:flex;flex-direction:column;gap:0.6rem;">
-          {% if pkg.video_credits %}
-          <li style="font-size:0.875rem;color:var(--text);padding-left:1.25rem;position:relative;font-weight:600;">
-            <span style="position:absolute;left:0;color:var(--accent);font-weight:700;">✓</span>
-            Up to {{ (pkg.video_credits // 6) }} AI videos
-          </li>
-          {% endif %}
-          <li style="font-size:0.875rem;color:var(--text);padding-left:1.25rem;position:relative;font-weight:600;">
-            <span style="position:absolute;left:0;color:var(--accent);font-weight:700;">✓</span>
-            {{ pkg.image_credits }} AI images
-          </li>
-          <li style="font-size:0.875rem;color:var(--text-muted);padding-left:1.25rem;position:relative;">
-            <span style="position:absolute;left:0;color:var(--accent);font-weight:700;">✓</span>
-            Mix & match any video length
-          </li>
-          <li style="font-size:0.875rem;color:var(--text-muted);padding-left:1.25rem;position:relative;">
-            <span style="position:absolute;left:0;color:var(--accent);font-weight:700;">✓</span>
-            Credits never expire
-          </li>
-          <li style="font-size:0.875rem;color:var(--text-muted);padding-left:1.25rem;position:relative;">
-            <span style="position:absolute;left:0;color:var(--accent);font-weight:700;">✓</span>
-            Download everything in HD
-          </li>
+        <ul style="list-style:none;padding:0;margin:0 0 1.5rem;text-align:left;display:flex;flex-direction:column;gap:0.45rem;font-size:0.82rem;color:var(--text-muted);">
+          <li>✓ {{ pkg.credits }} images <em>or</em> {{ pkg.credits }}s video</li>
+          <li>✓ Mix images + video freely</li>
+          <li>✓ Never expires</li>
         </ul>
 
         <form action="/create-checkout-session" method="POST" style="margin-top:auto;">
           <input type="hidden" name="package" value="{{ key }}" />
           {% if checkout_promo %}<input type="hidden" name="promo_code" value="{{ checkout_promo }}" />{% endif %}
-          <button type="submit" class="{% if key == 'creator' %}btn-accent{% else %}btn-outline-accent{% endif %} w-100 py-2" style="border-radius:10px;font-weight:600;border:{% if key != 'creator' %}1px solid var(--accent){% else %}none{% endif %};background:{% if key == 'creator' %}var(--accent){% else %}transparent{% endif %};color:{% if key == 'creator' %}#fff{% else %}var(--accent-2){% endif %};cursor:pointer;transition:all 0.2s;">
+          <button type="submit" class="{% if pkg.featured %}btn-accent{% else %}btn-outline-accent{% endif %} w-100 py-2" style="border-radius:10px;font-weight:600;cursor:pointer;">
             Get {{ pkg.name }}
           </button>
         </form>
-
       </div>
     </div>
     {% endfor %}
+  </div>
 
+  <div class="text-center mb-3">
+    <div style="font-family:var(--font-mono);font-size:0.72rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--text-muted);">Monthly subscriptions</div>
+    <p style="color:var(--text-muted);font-size:0.9rem;margin-top:0.35rem;">Credits refresh every month. Subscribers get bonus credits on every top-up.</p>
+  </div>
+
+  <div class="row g-4 justify-content-center" style="max-width:860px;margin:0 auto;">
+    {% for key, plan in subscriptions.items() %}
+    <div class="col-md-4">
+      <div class="card p-4 h-100 text-center {% if plan.featured %}featured-plan{% endif %}" style="position:relative;">
+        {% if plan.featured %}
+          <div style="position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:var(--accent-3);color:#111;font-size:0.7rem;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;padding:0.2rem 0.9rem;border-radius:99px;font-family:var(--font-mono);white-space:nowrap;">
+            Best value
+          </div>
+        {% endif %}
+
+        <div style="font-family:var(--font-mono);font-size:0.72rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-muted);margin-bottom:0.75rem;">{{ plan.name }}</div>
+        <div style="font-size:2.5rem;font-weight:700;letter-spacing:-0.04em;line-height:1;margin-bottom:0.25rem;">
+          ${{ (plan.price / 100) | int }}<span style="font-size:1rem;font-weight:500;color:var(--text-muted)">/mo</span>
+        </div>
+        <div style="font-size:1.2rem;font-weight:700;color:var(--accent-2);margin:0.75rem 0 0.35rem;">{{ plan.credits_per_month }} credits / month</div>
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:1.25rem;">+{{ plan.topup_bonus_pct }}% bonus on one-time top-ups</div>
+
+        <ul style="list-style:none;padding:0;margin:0 0 1.5rem;text-align:left;font-size:0.82rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.45rem;">
+          <li>✓ Cancel anytime in billing portal</li>
+          <li>✓ Same wallet — images &amp; video</li>
+          <li>✓ {{ plan.tagline }}</li>
+        </ul>
+
+        <form action="/create-subscription-checkout" method="POST" style="margin-top:auto;">
+          <input type="hidden" name="plan" value="{{ key }}" />
+          <button type="submit" class="{% if plan.featured %}btn-accent{% else %}btn-outline-accent{% endif %} w-100 py-2" style="border-radius:10px;font-weight:600;cursor:pointer;">
+            Subscribe
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
   </div>
 
   <div class="text-center mt-5" style="display:flex;align-items:center;justify-content:center;gap:1.5rem;flex-wrap:wrap;">
     <span style="font-size:0.8rem;color:var(--text-muted)">🔒 Secured by Stripe</span>
-    <span style="font-size:0.8rem;color:var(--text-muted)">✓ No subscription</span>
     <span style="font-size:0.8rem;color:var(--text-muted)">✓ Instant delivery</span>
+    <span style="font-size:0.8rem;color:var(--text-muted)">✓ Subscriber top-up bonuses</span>
   </div>
 
 </div>

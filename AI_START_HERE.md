@@ -24,8 +24,10 @@ Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused brok
 - Marketing site (`~/percfectai-site`): **git push does NOT deploy it.** You MUST run `python3 deploy.py` (it pushes files to the Vercel API). This is why homepage "fixes" appeared to do nothing for days — nobody ran the deploy script. (Note: `deploy.py` has a Vercel token hardcoded in it — should be moved to an env var; don't leak it.)
 - **Push = live restart.** Verify after: `curl -s -o /dev/null -w "%{http_code}" https://percfectai.com/`.
 
-## PRICING / PRODUCT TRUTH (as of 2026-07-06)
-- Credit packs: Starter $5 = 50 img / 6 vid · Creator $10 = 100 img / 15 vid · Pro $25 = 200 img / 40 vid. **1 credit = 1 image or 1 second of video.**
+## PRICING / PRODUCT TRUTH (as of 2026-07-09)
+- **One wallet:** 1 credit = 1 image OR 1 second of video (unified balance).
+- **One-time passes:** Try $7/75 · Session $29/400 (~5-hour binge) · Power $59/900 · Marathon $99/1800.
+- **Subscriptions:** Creator $19/mo/300 · Pro $39/mo/750 · Studio $79/mo/2000 (+ top-up bonus %).
 - **Nothing is free.** New signups get 0 credits. Do not write "free" anywhere unless it's literally true (coupon codes give free credits; that's it).
 - Coupons: `LAUNCH`, `SULTANSPECIAL`, `DEVIANTVIP` (exact spelling, uppercase).
 

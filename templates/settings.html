@@ -230,15 +230,11 @@
       <section class="settings-panel" id="panel-billing">
         <div class="settings-card">
           <h3>Your Credits</h3>
-          <p class="sub">Current balance for PercfectStudios image and video generation.</p>
+          <p class="sub">One wallet: 1 credit = 1 image or 1 second of video.</p>
           <div class="credit-hero">
             <div class="credit-box">
-              <div class="cval">{{ user.picture_credits or 0 }}</div>
-              <div class="clabel">Image Credits</div>
-            </div>
-            <div class="credit-box">
-              <div class="cval">{{ user.video_credits or 0 }}</div>
-              <div class="clabel">Video Seconds</div>
+              <div class="cval">{{ (user.picture_credits or 0) + (user.video_credits or 0) }}</div>
+              <div class="clabel">Credits</div>
             </div>
           </div>
           <div class="btn-row">
