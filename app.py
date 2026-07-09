@@ -1365,19 +1365,30 @@ def _persist_image(src_url: str) -> str:
         return src_url
 
 
-def _upload_video_bytes(data: bytes, content_type: str = "video/mp4") -> str:
-    """Upload raw MP4 bytes to the public previews bucket; return an absolute URL xAI can fetch."""
+def _file_to_video_data_uri(file_storage):
+    """Encode an uploaded MP4 as a data URI for xAI — same pattern as image uploads."""
+    data = file_storage.read()
     if not data:
         raise ValueError("Empty video upload")
-    path = f"vid/{uuid.uuid4().hex}.mp4"
-    supabase.storage.from_("previews").upload(
-        path, data,
-        file_options={"content-type": content_type or "video/mp4", "upsert": "true"},
-    )
-    if SUPABASE_URL:
-        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
-    base = os.environ.get("RENDER_EXTERNAL_URL", "https://percfectai.com").rstrip("/")
-    return f"{base}/media/previews/{path}"
+    if len(data) > 48 * 1024 * 1024:
+        raise ValueError("Video must be 48 MB or smaller")
+    mime = (file_storage.mimetype or "video/mp4").split(";")[0].strip()
+    if mime not in ("video/mp4", "video/quicktime", "video/webm"):
+        mime = "video/mp4"
+    b64 = base64.b64encode(data).decode()
+    return f"data:{mime};base64,{b64}"
+
+
+def _get_extend_video_input():
+    """Resolve extend source: uploaded MP4 (data URI) or fetchable URL — mirrors image flow."""
+    video_file = request.files.get("video_file")
+    if video_file and video_file.filename:
+        return {"url": _file_to_video_data_uri(video_file)}
+    video_url = (request.form.get("video_url") or "").strip()
+    if not video_url or video_url.startswith("blob:"):
+        return None
+    video_url = video_url.split("?")[0].split("#")[0]
+    return {"url": video_url}
 
 
 def _persist_video(src_url: str) -> str:
@@ -1580,14 +1591,14 @@ EXTEND_SECONDS = 6
 EXTEND_MAX_SECONDS = 10
 
 
-def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS) -> dict:
-    """Extend via POST /v1/videos/extensions — see docs.x.ai video/extension."""
+def extend_video_xai(prompt: str, video: dict, duration: int = EXTEND_SECONDS) -> dict:
+    """Extend via POST /v1/videos/extensions — video is {url: ...} or {file_id: ...}."""
     with xai_key_lease() as api_key:
         headers = xai_auth_headers(api_key)
         payload = {
             "model": "grok-imagine-video",
             "prompt": prompt,
-            "video": {"url": video_url},
+            "video": video,
             "duration": duration,
         }
         resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
@@ -2328,8 +2339,6 @@ def extend_video():
     res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
-    video_url = (request.form.get("video_url") or "").strip()
-    video_file = request.files.get("video_file")
     prompt = (request.form.get("prompt") or "").strip()
     if not prompt:
         prompt = "extend this video"
@@ -2343,20 +2352,12 @@ def extend_video():
         secs = EXTEND_SECONDS
     secs = max(2, min(EXTEND_MAX_SECONDS, secs))
 
-    if video_file and video_file.filename:
-        try:
-            raw = video_file.read()
-            video_url = _upload_video_bytes(raw, video_file.content_type or "video/mp4")
-        except Exception as e:
-            app.logger.exception("video upload for extend failed")
-            return jsonify({"error": f"Could not upload your video: {e}"}), 400
-    elif not video_url:
-        return jsonify({"error": "No video to extend — drop an MP4 or generate one first."}), 400
-    else:
-        # xAI requires a fetchable .mp4 URL — strip cache-buster query params from the player.
-        video_url = video_url.split("?")[0].split("#")[0]
-        if video_url.startswith("blob:"):
-            return jsonify({"error": "Upload the video file instead of using a browser preview URL."}), 400
+    try:
+        video_input = _get_extend_video_input()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not video_input:
+        return jsonify({"error": "No video to extend — drop an MP4 or paste a public video URL."}), 400
 
     # 1 credit = 1 second, so an N-second extend costs N credits.
     if not current_user.is_admin and user_data["video_credits"] < secs:
@@ -2365,7 +2366,7 @@ def extend_video():
                                  f"Grab more credits or pick a shorter extend."}), 402
 
     try:
-        result = extend_video_xai(prompt, video_url, secs)
+        result = extend_video_xai(prompt, video_input, secs)
         new_url = _xai_video_url_from_result(result, label="Video extension")
         new_url = _persist_video(new_url)  # rehost so the extended clip doesn't expire
         if not new_url:
