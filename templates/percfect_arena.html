@@ -113,9 +113,16 @@
     <a id="arena-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-arena.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
     <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','Percfect Characters in The Arena')">𝕏 Post to X</button>
   </div>
-  <div id="arena-extend" style="display:none;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
-    <p class="credit-note" style="text-align:left;margin-bottom:0.4rem;">Extend this video — adds seamless footage to the end · 1 credit per second</p>
-    <label class="interaction-dropdown-label" for="arena-extend-prompt" style="display:block;margin-bottom:0.35rem;">Extend prompt</label>
+  <div id="arena-extend" style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
+    <p class="credit-note" style="text-align:left;margin-bottom:0.65rem;">⤢ <strong>Extend video</strong> — adds seamless footage to the end · 1 credit per second</p>
+    <label class="form-label">Bring your own video <span class="form-hint">optional — or extend the clip above</span></label>
+    <div id="arena-extend-drop-zone" class="extend-drop-zone" onclick="document.getElementById('arena-extend-file-input').click()">
+      <span id="arena-extend-drop-label">Drop, click, or paste an MP4 (Ctrl+V)</span>
+      <video id="arena-extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
+    </div>
+    <input type="file" id="arena-extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
+    <input class="form-control mt-2" id="arena-extend-video-url" type="url" placeholder="…or paste a public .mp4 URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
+    <label class="interaction-dropdown-label" for="arena-extend-prompt" style="display:block;margin:0.85rem 0 0.35rem;">Extend prompt</label>
     <div class="extend-prompt-row">
       <span class="extend-prompt-prefix">extend this video</span>
       <textarea id="arena-extend-prompt" class="form-control extend-prompt-extra" rows="2" maxlength="360" placeholder="(optional — e.g. they keep fighting until one bows)"></textarea>
@@ -203,6 +210,9 @@
 .extend-prompt-prefix { font-family:var(--font-mono); font-size:.82rem; color:var(--accent-2); background:var(--bg-3); border:1px solid var(--border); border-radius:10px; padding:.55rem .75rem; white-space:nowrap; margin-top:.15rem; }
 .extend-prompt-extra { flex:1; min-width:200px; margin:0; }
 .extend-prompt-note { font-size:.75rem; color:var(--text-muted); margin:0 0 .25rem; text-align:left; }
+.extend-drop-zone { border:2px dashed var(--border-2); border-radius:12px; padding:1.1rem; text-align:center; cursor:pointer; color:var(--text-muted); font-size:.85rem; background:var(--bg-3); transition:all .2s; }
+.extend-drop-zone:hover,.extend-drop-zone.drag-over { border-color:var(--accent); background:rgba(124,92,252,.06); color:var(--accent-2); }
+.extend-drop-zone.has-video { border-style:solid; border-color:var(--accent); }
 .mb-6 { margin-bottom:4rem; }
 </style>
 
@@ -343,7 +353,6 @@ async function _generateArena(){
   document.getElementById('arena-ph').style.display='';
   document.getElementById('arena-vid').style.display='none';
   document.getElementById('arena-actions').style.display='none';
-  hide('arena-extend');
   startProgress('Creating your scene…', arenaProgressMaxSec(selectedDuration));
   const fd=new FormData();
   fd.append('character_ids',selected.join(','));
@@ -363,7 +372,6 @@ async function _generateArena(){
     document.getElementById('arena-ph').style.display='none';
     document.getElementById('arena-dl').dataset.url=data.url;
     document.getElementById('arena-actions').style.display='flex';
-    show('arena-extend');
     v.play().catch(()=>{});
     const charged = data.charged || selectedDuration;
     const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-charged); }
@@ -394,6 +402,19 @@ function stopProgress(){
   setTimeout(()=>hide('arena-wrap'),400);
 }
 
+if (window.PercfectExtendByo) {
+  PercfectExtendByo.wire({
+    zoneId: 'arena-extend-drop-zone',
+    fileInputId: 'arena-extend-file-input',
+    urlInputId: 'arena-extend-video-url',
+    previewId: 'arena-extend-drop-preview',
+    labelId: 'arena-extend-drop-label',
+    videoId: 'arena-vid',
+    placeholderId: 'arena-ph',
+    actionsId: 'arena-actions',
+    downloadId: 'arena-dl',
+  });
+}
 const arenaExtend = PercfectVideoExtend.bind({
   defaultSec: 6,
   chipsSelector: '#arena-ext-chips',
@@ -409,9 +430,11 @@ const arenaExtend = PercfectVideoExtend.bind({
   downloadId: 'arena-dl',
   placeholderId: 'arena-ph',
   creditsId: 'vid-credits',
+  noSourceMsg: 'Generate a scene above, or drop / paste your own MP4.',
   getSource() {
-    const url = document.getElementById('arena-vid')?.src;
-    return url ? { url } : null;
+    return PercfectExtendByo
+      ? PercfectExtendByo.getSource({ videoId: 'arena-vid', urlInputId: 'arena-extend-video-url', downloadId: 'arena-dl' })
+      : null;
   },
   onBefore: () => hide('arena-err'),
   onError: err,

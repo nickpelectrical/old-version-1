@@ -11,6 +11,8 @@ import re
 import json
 import random
 import threading
+import tempfile
+import time
 from pathlib import Path
 import base64
 import urllib.parse
@@ -3681,6 +3683,84 @@ def motion_api_options():
     return "", 204
 
 
+_motion_jobs = {}
+_motion_jobs_lock = threading.Lock()
+
+
+def _motion_job_cleanup():
+    """Drop finished motion jobs older than 2 hours."""
+    cutoff = time.time() - 7200
+    with _motion_jobs_lock:
+        stale = [k for k, v in _motion_jobs.items() if v.get("created", 0) < cutoff]
+        for k in stale:
+            _motion_jobs.pop(k, None)
+
+
+def _run_motion_job(job_id, tmp_path, filename, content_type, character_count, sample_every_n):
+    try:
+        with open(tmp_path, "rb") as fh:
+            files = {
+                "video": (filename, fh, content_type or "video/mp4"),
+            }
+            data = {
+                "character_count": character_count,
+                "sample_every_n": sample_every_n,
+            }
+            resp = requests.post(
+                f"{MOTION_ANALYZER_URL}/analyze-motion",
+                files=files,
+                data=data,
+                timeout=MOTION_ANALYZER_PROXY_TIMEOUT_SEC,
+            )
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {
+                "detail": (
+                    f"Motion analyzer failed (HTTP {resp.status_code}). "
+                    "Please wait a minute and retry."
+                ),
+            }
+        with _motion_jobs_lock:
+            if resp.ok and body.get("status") == "success":
+                _motion_jobs[job_id] = {
+                    "status": "success",
+                    "result": body,
+                    "created": time.time(),
+                }
+            else:
+                detail = body.get("detail") if isinstance(body, dict) else str(body)
+                if isinstance(detail, list):
+                    detail = " ".join(str(x) for x in detail)
+                _motion_jobs[job_id] = {
+                    "status": "error",
+                    "detail": detail or "Motion analysis failed.",
+                    "created": time.time(),
+                }
+    except requests.exceptions.Timeout:
+        with _motion_jobs_lock:
+            _motion_jobs[job_id] = {
+                "status": "error",
+                "detail": (
+                    "Motion analysis is still running on the server — "
+                    "this can take several minutes for 6s clips. Please retry in a moment."
+                ),
+                "created": time.time(),
+            }
+    except requests.exceptions.RequestException:
+        with _motion_jobs_lock:
+            _motion_jobs[job_id] = {
+                "status": "error",
+                "detail": "Could not reach the motion analyzer.",
+                "created": time.time(),
+            }
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
 @app.route("/api/motion-health")
 def motion_health():
     """Wake / health-check the motion analyzer before a long upload."""
@@ -3693,47 +3773,54 @@ def motion_health():
         return jsonify({"error": "Motion analyzer unreachable."}), 502
 
 
+@app.route("/api/analyze-motion/status/<job_id>")
+def analyze_motion_status(job_id):
+    """Poll async motion analysis started by POST /api/analyze-motion."""
+    _motion_job_cleanup()
+    with _motion_jobs_lock:
+        job = _motion_jobs.get(job_id)
+    if not job:
+        return jsonify({"detail": "Unknown or expired analysis job."}), 404
+    if job["status"] == "processing":
+        return jsonify({"status": "processing", "job_id": job_id}), 202
+    if job["status"] == "success":
+        return jsonify(job["result"]), 200
+    return jsonify({"detail": job.get("detail", "Motion analysis failed.")}), 500
+
+
 @app.route("/api/analyze-motion", methods=["POST"])
 def analyze_motion_proxy():
-    """Same-origin proxy: browser → Flask → Render motion microservice."""
+    """Same-origin proxy: returns immediately with job_id; client polls /status/<id>.
+
+    Avoids Render/browser HTTP timeouts while a 6s clip is analyzed (often 2–8 min)."""
     video = request.files.get("video")
     if not video:
         return jsonify({"detail": "No video file uploaded."}), 400
+    _motion_job_cleanup()
     try:
         video_bytes = video.read()
-        files = {
-            "video": (
+        suffix = Path(video.filename or "upload.mp4").suffix or ".mp4"
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+        tmp.write(video_bytes)
+        tmp.close()
+        job_id = uuid.uuid4().hex[:12]
+        with _motion_jobs_lock:
+            _motion_jobs[job_id] = {"status": "processing", "created": time.time()}
+        threading.Thread(
+            target=_run_motion_job,
+            args=(
+                job_id,
+                tmp.name,
                 video.filename or "upload.mp4",
-                BytesIO(video_bytes),
                 video.content_type or "video/mp4",
-            )
-        }
-        data = {
-            "character_count": request.form.get("character_count", "1"),
-            "sample_every_n": request.form.get("sample_every_n", "2"),
-        }
-        resp = requests.post(
-            f"{MOTION_ANALYZER_URL}/analyze-motion",
-            files=files,
-            data=data,
-            timeout=MOTION_ANALYZER_PROXY_TIMEOUT_SEC,
-        )
-        try:
-            body = resp.json()
-        except ValueError:
-            return jsonify({
-                "detail": (
-                    f"Motion analyzer failed (HTTP {resp.status_code}). "
-                    "Try a shorter clip or retry in a minute."
-                ),
-            }), 502
-        return jsonify(body), resp.status_code
-    except requests.exceptions.Timeout:
-        return jsonify({
-            "detail": "Motion analysis timed out — try a shorter clip or wait and retry.",
-        }), 504
-    except requests.exceptions.RequestException:
-        return jsonify({"detail": "Could not reach the motion analyzer."}), 502
+                request.form.get("character_count", "1"),
+                request.form.get("sample_every_n", "3"),
+            ),
+            daemon=True,
+        ).start()
+        return jsonify({"status": "processing", "job_id": job_id}), 202
+    except Exception as e:
+        return jsonify({"detail": str(e)}), 500
 
 
 @app.route("/studios/percfectmotion")
