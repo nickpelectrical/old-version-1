@@ -2140,18 +2140,54 @@ def percfectstudios():
     return render_template("percfectstudios.html", user=user_data)
 
 
+def _studio_library_rows(user_id):
+    res = supabase.table("generations")\
+        .select("id,output_url,prompt,type,created_at")\
+        .eq("user_id", user_id)\
+        .in_("type", ["image", "video"])\
+        .order("created_at", desc=True)\
+        .limit(100)\
+        .execute()
+    return res.data or []
+
+
 @app.route("/percfectstudios/recent")
 def recent_generations():
+    """Legacy alias — returns [] when logged out."""
+    if not current_user.is_authenticated:
+        return jsonify([])
     try:
-        res = supabase.table("generations")\
-            .select("output_url,prompt,type")\
-            .eq("type", "image")\
-            .order("created_at", desc=True)\
-            .limit(9)\
-            .execute()
-        return jsonify(res.data or [])
+        return jsonify(_studio_library_rows(current_user.id))
     except Exception:
         return jsonify([])
+
+
+@app.route("/percfectstudios/library")
+@login_required
+def studio_library():
+    """Images and videos the current user generated in Studios (for the bottom gallery)."""
+    try:
+        return jsonify(_studio_library_rows(current_user.id))
+    except Exception:
+        return jsonify([])
+
+
+@app.route("/percfectstudios/delete-generation", methods=["POST"])
+@login_required
+def delete_studio_generation():
+    """Remove one saved image/video from the user's library."""
+    gen_id = (request.form.get("id") or "").strip()
+    if not gen_id:
+        body = request.get_json(silent=True) or {}
+        gen_id = (body.get("id") or "").strip()
+    if not gen_id:
+        return jsonify({"error": "Missing generation id."}), 400
+    try:
+        supabase.table("generations").delete()\
+            .eq("id", gen_id).eq("user_id", current_user.id).execute()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 def _friendly_image_error(e) -> str:

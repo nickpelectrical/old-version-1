@@ -45,7 +45,7 @@
   <div class="row g-4">
 
     <!-- Image panel -->
-    <div class="col-lg-6">
+    <div class="col-12">
       <div class="studio-panel" id="img-panel">
         <div class="panel-label">🖼&nbsp; Image Generation</div>
 
@@ -89,17 +89,7 @@
         </button>
         <p class="credit-note">1 credit each · batch = 10 credits (you're only charged for images that succeed) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
 
-        <div id="batch-result" style="display:none">
-          <p class="section-label" style="margin:.75rem 0 .4rem" id="batch-summary"></p>
-          <p class="batch-hint">Click an image for full screen · check any you want · download below</p>
-          <div class="batch-grid" id="batch-grid"></div>
-          <div id="batch-toolbar" class="batch-toolbar">
-            <button type="button" class="btn-accent btn-sm" id="batch-download-btn" onclick="downloadSelectedBatch()" disabled>↓ Download <span id="batch-sel-count">0</span> selected</button>
-            <button type="button" class="btn-outline-accent btn-sm" onclick="batchSelectAll()">Select all</button>
-            <button type="button" class="btn-outline-accent btn-sm" onclick="batchClearSelection()">Clear</button>
-            <button type="button" class="btn-outline-accent btn-sm" id="batch-delete-btn" onclick="deleteSelectedBatch()" disabled>Remove selected</button>
-          </div>
-        </div>
+        <div id="batch-toast" class="batch-toast" style="display:none"></div>
         <div id="batch-error" class="gen-error" style="display:none"></div>
 
         <div class="output-area" id="img-output-area">
@@ -126,8 +116,8 @@
       </div>
     </div>
 
-    <!-- Video panel -->
-    <div class="col-lg-6">
+    <!-- Video panel (below image) -->
+    <div class="col-12">
       <div class="studio-panel" id="vid-panel">
         <div class="panel-label">🎬&nbsp; Video Generation</div>
 
@@ -283,10 +273,25 @@
   </div>
 </div>
 
-<!-- ── Recent creations gallery ──────────────────────────── -->
-<div class="container mb-6" id="gallery-section" style="display:none">
-  <p class="section-label">Recent creations</p>
-  <div class="gallery-grid" id="gallery-grid"></div>
+<!-- ── Saved library (images + videos) ─────────────────────── -->
+<div class="container mb-6" id="gallery-section" style="display:{% if user %}block{% else %}none{% endif %}">
+  <p class="section-label">Your saved creations</p>
+  <p class="library-hint">Click any item to enlarge · check boxes to download or delete in bulk</p>
+
+  <p class="section-label library-sub">Pictures</p>
+  <div id="gallery-images-empty" class="library-empty" style="display:none">No saved pictures yet — generate one or run a batch of 10.</div>
+  <div class="library-grid" id="gallery-images"></div>
+
+  <p class="section-label library-sub" style="margin-top:1.5rem;">Videos</p>
+  <div id="gallery-videos-empty" class="library-empty" style="display:none">No saved videos yet — generate one above.</div>
+  <div class="library-grid" id="gallery-videos"></div>
+
+  <div id="library-toolbar" class="batch-toolbar" style="display:none">
+    <button type="button" class="btn-accent btn-sm" id="lib-download-btn" onclick="downloadSelectedLibrary()" disabled>↓ Download <span id="lib-sel-count">0</span> selected</button>
+    <button type="button" class="btn-outline-accent btn-sm" onclick="librarySelectAll()">Select all</button>
+    <button type="button" class="btn-outline-accent btn-sm" onclick="libraryClearSelection()">Clear</button>
+    <button type="button" class="btn-outline-accent btn-sm" id="lib-delete-btn" onclick="deleteSelectedLibrary()" disabled>Delete selected</button>
+  </div>
 </div>
 
 {% endblock %}
@@ -458,25 +463,19 @@
   font-size:.85rem;margin-top:.75rem;
 }
 
-/* Gallery */
-.gallery-grid {
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:1rem;
-}
-.gallery-item {
-  aspect-ratio:1;border-radius:var(--radius);overflow:hidden;
-  border:1px solid var(--border);cursor:pointer;
-  transition:transform .2s,border-color .2s;position:relative;
-}
-.gallery-item:hover { transform:scale(1.03);border-color:var(--accent); }
-.gallery-item img { width:100%;height:100%;object-fit:cover; }
-.gallery-item .gallery-prompt {
-  position:absolute;bottom:0;left:0;right:0;
-  background:linear-gradient(transparent,rgba(0,0,0,.85));
-  padding:.75rem .6rem .5rem;font-size:.7rem;color:rgba(255,255,255,.8);
-  opacity:0;transition:opacity .2s;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-}
-.gallery-item:hover .gallery-prompt { opacity:1; }
+/* Saved library */
+.studio-panel { max-width:920px; margin-left:auto; margin-right:auto; }
+.library-hint { font-size:.78rem; color:var(--text-muted); margin:-.25rem 0 1rem; }
+.library-sub { font-size:.65rem; margin-bottom:.5rem; }
+.library-empty { font-size:.85rem; color:var(--text-muted); padding:1rem; border:1px dashed var(--border-2); border-radius:12px; margin-bottom:.75rem; }
+.library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:.55rem; margin-bottom:.5rem; }
+.library-tile { position:relative; border-radius:10px; overflow:hidden; border:2px solid var(--border-2); aspect-ratio:1; cursor:pointer; transition:border-color .15s,box-shadow .15s; background:var(--bg-3); }
+.library-tile:hover { border-color:var(--accent-2); }
+.library-tile.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+.library-tile img, .library-tile video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.library-pick { position:absolute; top:.35rem; left:.35rem; z-index:3; width:22px; height:22px; accent-color:var(--accent); cursor:pointer; }
+.library-type-badge { position:absolute; top:.35rem; right:.35rem; z-index:2; font-size:.62rem; font-family:var(--font-mono); background:rgba(0,0,0,.55); color:#fff; padding:2px 6px; border-radius:6px; pointer-events:none; }
+.batch-toast { background:rgba(52,211,153,.12); border:1px solid rgba(52,211,153,.28); color:var(--success); border-radius:10px; padding:.65rem 1rem; font-size:.85rem; margin-top:.5rem; }
 .mb-6 { margin-bottom: 4rem; }
 .duration-chips { display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem; }
 </style>
@@ -495,6 +494,7 @@ function onAuthSuccess(data) {
   });
   document.querySelectorAll('.credit-note a').forEach(a => a.style.display='none');
   if (window._pendingGenerate) { window._pendingGenerate(); window._pendingGenerate = null; }
+  loadGallery();
 }
 
 function requireAuth(fn) {
@@ -589,42 +589,92 @@ async function _generateImage() {
 }
 
 function showBatchError(m){ const e=document.getElementById('batch-error'); e.textContent=m; e.style.display='block'; }
+function showBatchToast(m){
+  const t=document.getElementById('batch-toast');
+  if(!t) return;
+  t.textContent=m; t.style.display='block';
+  setTimeout(()=>{ t.style.display='none'; }, 8000);
+}
 
-let _batchImages = [];
-let _batchSelected = new Set();
+let _library = { images: [], videos: [] };
+let _libSelected = new Set();
 
-function updateBatchToolbar() {
-  const n = _batchSelected.size;
-  const countEl = document.getElementById('batch-sel-count');
-  const dlBtn = document.getElementById('batch-download-btn');
-  const delBtn = document.getElementById('batch-delete-btn');
+function libraryItemName(item, idx) {
+  const ext = item.type === 'video' ? 'mp4' : 'jpg';
+  return 'percfect-' + (item.type || 'file') + '-' + (idx + 1) + '.' + ext;
+}
+
+function allLibraryItems() { return [..._library.images, ..._library.videos]; }
+
+function updateLibraryToolbar() {
+  const n = _libSelected.size;
+  const countEl = document.getElementById('lib-sel-count');
+  const dlBtn = document.getElementById('lib-download-btn');
+  const delBtn = document.getElementById('lib-delete-btn');
+  const bar = document.getElementById('library-toolbar');
   if (countEl) countEl.textContent = n;
   if (dlBtn) dlBtn.disabled = n === 0;
   if (delBtn) delBtn.disabled = n === 0;
-  document.querySelectorAll('.batch-tile').forEach((tile) => {
-    const url = tile.dataset.url;
-    const on = url && _batchSelected.has(url);
+  if (bar) bar.style.display = allLibraryItems().length ? 'flex' : 'none';
+  document.querySelectorAll('.library-tile').forEach((tile) => {
+    const id = tile.dataset.id;
+    const on = id && _libSelected.has(id);
     tile.classList.toggle('selected', !!on);
-    const pick = tile.querySelector('.batch-pick');
+    const pick = tile.querySelector('.library-pick');
     if (pick) pick.checked = !!on;
   });
 }
 
-function toggleBatchSelect(url, on) {
-  if (!url) return;
-  if (on) _batchSelected.add(url);
-  else _batchSelected.delete(url);
-  updateBatchToolbar();
+function toggleLibrarySelect(id, on) {
+  if (!id) return;
+  if (on) _libSelected.add(id);
+  else _libSelected.delete(id);
+  updateLibraryToolbar();
 }
 
-function batchSelectAll() {
-  _batchImages.forEach((item) => _batchSelected.add(item.url));
-  updateBatchToolbar();
+function librarySelectAll() {
+  allLibraryItems().forEach((item) => _libSelected.add(String(item.id)));
+  updateLibraryToolbar();
 }
 
-function batchClearSelection() {
-  _batchSelected.clear();
-  updateBatchToolbar();
+function libraryClearSelection() {
+  _libSelected.clear();
+  updateLibraryToolbar();
+}
+
+async function deleteLibraryItem(id, closeFn) {
+  if (!id) return;
+  try {
+    const fd = new FormData();
+    fd.append('id', id);
+    const res = await fetch('/percfectstudios/delete-generation', { method: 'POST', body: fd });
+    if (!res.ok) return;
+    if (closeFn) closeFn();
+    _libSelected.delete(String(id));
+    await loadGallery();
+  } catch (_e) {}
+}
+
+async function deleteSelectedLibrary() {
+  if (!_libSelected.size) return;
+  const ids = [..._libSelected];
+  for (const id of ids) {
+    const fd = new FormData();
+    fd.append('id', id);
+    await fetch('/percfectstudios/delete-generation', { method: 'POST', body: fd });
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  _libSelected.clear();
+  await loadGallery();
+}
+
+async function downloadSelectedLibrary() {
+  const items = allLibraryItems().filter((item) => _libSelected.has(String(item.id)));
+  if (!items.length) return;
+  for (let i = 0; i < items.length; i++) {
+    await downloadFile(items[i].output_url, libraryItemName(items[i], i));
+    await new Promise((r) => setTimeout(r, 350));
+  }
 }
 
 function loadImageAsReference(url) {
@@ -656,29 +706,35 @@ function sendToVideo(url) {
   document.getElementById('vid-prompt').focus();
 }
 
-function batchDeleteByUrl(url, closeFn) {
-  if (!url) return;
-  _batchImages = _batchImages.filter((item) => item.url !== url);
-  _batchSelected.delete(url);
-  if (closeFn) closeFn();
-  paintBatchGrid();
-  if (!_batchImages.length) {
-    document.getElementById('batch-result').style.display = 'none';
-  } else {
-    document.getElementById('batch-summary').textContent =
-      _batchImages.length + ' image' + (_batchImages.length === 1 ? '' : 's') + ' in batch';
+function sendToVideoFromUrl(url) {
+  sendToVideo(url);
+  setExtendInput({ url });
+  const preview = document.getElementById('extend-drop-preview');
+  const zone = document.getElementById('extend-drop-zone');
+  const label = document.getElementById('extend-drop-label');
+  if (preview) { preview.src = url; preview.style.display = 'block'; }
+  if (label) label.textContent = 'Saved video';
+  if (zone) zone.classList.add('has-video');
+  const vid = document.getElementById('vid-result');
+  if (vid) {
+    vid.src = url;
+    vid.style.display = 'block';
+    document.getElementById('vid-placeholder').style.display = 'none';
+    document.getElementById('vid-actions').style.display = 'flex';
+    document.getElementById('vid-download').dataset.url = url;
   }
+  document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-function openImagePreview(url, name, opts) {
-  if (!url) return;
-  opts = opts || {};
-  const item = { url, name: name || 'percfect-image.jpg' };
+function openLibraryPreview(item, idx) {
+  if (!item || !item.output_url) return;
+  const name = libraryItemName(item, idx || 0);
   const overlay = document.createElement('div');
   overlay.className = 'batch-lightbox';
-  const img = document.createElement('img');
-  img.src = item.url;
-  img.alt = '';
+  const media = item.type === 'video'
+    ? Object.assign(document.createElement('video'), { src: item.output_url, controls: true, playsInline: true, loop: true })
+    : Object.assign(document.createElement('img'), { src: item.output_url, alt: '' });
+  if (item.type === 'video') media.style.maxHeight = '72vh';
   const actions = document.createElement('div');
   actions.className = 'batch-lightbox-actions';
   const mkBtn = (label, cls, fn) => {
@@ -694,27 +750,35 @@ function openImagePreview(url, name, opts) {
     document.removeEventListener('keydown', onEsc);
   };
   const btns = [
-    mkBtn('↓ Download', 'btn-accent btn-sm', () => downloadFile(item.url, item.name)),
-    mkBtn('✎ Edit', 'btn-outline-accent btn-sm', () => { close(); loadImageAsReference(item.url); }),
-    mkBtn('▶ Animate', 'btn-outline-accent btn-sm', () => { close(); sendToVideo(item.url); }),
+    mkBtn('↓ Download', 'btn-accent btn-sm', () => downloadFile(item.output_url, name)),
   ];
-  if (opts.removable) btns.push(mkBtn('Remove', 'btn-outline-accent btn-sm', () => batchDeleteByUrl(item.url, close)));
+  if (item.type === 'image') {
+    btns.push(
+      mkBtn('✎ Edit', 'btn-outline-accent btn-sm', () => { close(); loadImageAsReference(item.output_url); }),
+      mkBtn('▶ Animate', 'btn-outline-accent btn-sm', () => { close(); sendToVideo(item.output_url); }),
+    );
+  } else {
+    btns.push(mkBtn('⤢ Extend', 'btn-outline-accent btn-sm', () => { close(); sendToVideoFromUrl(item.output_url); }));
+  }
+  if (item.id) btns.push(mkBtn('Delete', 'btn-outline-accent btn-sm', () => deleteLibraryItem(String(item.id), close)));
   btns.push(mkBtn('Close', 'btn-outline-accent btn-sm', close));
   actions.append(...btns);
   const hint = document.createElement('p');
   hint.className = 'batch-lightbox-hint';
-  hint.textContent = 'Edit = use as reference · Animate = send to video panel';
-  overlay.append(img, actions, hint);
+  hint.textContent = item.type === 'video'
+    ? 'Extend loads this clip into the video panel'
+    : 'Edit = use as reference · Animate = send to video panel';
+  overlay.append(media, actions, hint);
   const onEsc = (e) => { if (e.key === 'Escape') close(); };
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-  img.onclick = (e) => e.stopPropagation();
+  media.onclick = (e) => e.stopPropagation();
   document.addEventListener('keydown', onEsc);
   document.body.appendChild(overlay);
+  if (item.type === 'video') media.play().catch(() => {});
 }
 
-function openBatchPreview(url) {
-  const item = _batchImages.find((x) => x.url === url);
-  if (item) openImagePreview(item.url, item.name, { removable: true });
+function openImagePreview(url, name, opts) {
+  openLibraryPreview({ id: opts?.id, type: 'image', output_url: url }, 0);
 }
 
 function wireImagePreview(imgEl, url, name) {
@@ -729,60 +793,57 @@ function editImageFromResult() {
   if (url) loadImageAsReference(url);
 }
 
-function paintBatchGrid() {
-  const grid = document.getElementById('batch-grid');
+function paintLibraryGrid(gridId, items, emptyId, isVideo) {
+  const grid = document.getElementById(gridId);
+  const empty = document.getElementById(emptyId);
   if (!grid) return;
   grid.innerHTML = '';
-  _batchImages.forEach((item) => {
+  if (empty) empty.style.display = items.length ? 'none' : 'block';
+  items.forEach((item, idx) => {
     const tile = document.createElement('div');
-    tile.className = 'batch-tile';
-    tile.dataset.url = item.url;
+    tile.className = 'library-tile';
+    tile.dataset.id = String(item.id);
     tile.title = 'Click to preview';
     const pick = document.createElement('input');
     pick.type = 'checkbox';
-    pick.className = 'batch-pick';
-    pick.checked = _batchSelected.has(item.url);
+    pick.className = 'library-pick';
+    pick.checked = _libSelected.has(String(item.id));
     pick.onclick = (ev) => {
       ev.stopPropagation();
-      toggleBatchSelect(item.url, pick.checked);
+      toggleLibrarySelect(String(item.id), pick.checked);
     };
-    const im = document.createElement('img');
-    im.src = item.url;
-    im.alt = '';
-    im.loading = 'lazy';
-    tile.append(pick, im);
-    tile.onclick = () => openBatchPreview(item.url);
+    if (isVideo) {
+      const vid = document.createElement('video');
+      vid.src = item.output_url;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'metadata';
+      const badge = document.createElement('span');
+      badge.className = 'library-type-badge';
+      badge.textContent = '▶';
+      tile.append(pick, badge, vid);
+    } else {
+      const im = document.createElement('img');
+      im.src = item.output_url;
+      im.alt = '';
+      im.loading = 'lazy';
+      tile.append(pick, im);
+    }
+    tile.onclick = () => openLibraryPreview(item, idx);
     grid.appendChild(tile);
   });
-  updateBatchToolbar();
 }
 
-function renderBatchGrid(urls) {
-  _batchImages = urls.map((u, i) => ({ url: u, name: 'percfect-' + (i + 1) + '.jpg' }));
-  _batchSelected.clear();
-  paintBatchGrid();
-}
-
-async function downloadSelectedBatch() {
-  const items = _batchImages.filter((item) => _batchSelected.has(item.url));
-  if (!items.length) return;
-  for (const item of items) {
-    await downloadFile(item.url, item.name);
-    await new Promise((r) => setTimeout(r, 350));
+function paintLibrary() {
+  const section = document.getElementById('gallery-section');
+  if (!(LOGGED_IN || window.LOGGED_IN)) {
+    if (section) section.style.display = 'none';
+    return;
   }
-}
-
-function deleteSelectedBatch() {
-  if (!_batchSelected.size) return;
-  _batchImages = _batchImages.filter((item) => !_batchSelected.has(item.url));
-  _batchSelected.clear();
-  paintBatchGrid();
-  if (!_batchImages.length) {
-    document.getElementById('batch-result').style.display = 'none';
-  } else {
-    document.getElementById('batch-summary').textContent =
-      _batchImages.length + ' image' + (_batchImages.length === 1 ? '' : 's') + ' in batch';
-  }
+  if (section) section.style.display = 'block';
+  paintLibraryGrid('gallery-images', _library.images, 'gallery-images-empty', false);
+  paintLibraryGrid('gallery-videos', _library.videos, 'gallery-videos-empty', true);
+  updateLibraryToolbar();
 }
 
 async function _generateBatch() {
@@ -793,7 +854,7 @@ async function _generateBatch() {
   document.getElementById('batch-btn-text').style.display = 'none';
   document.getElementById('batch-btn-spinner').style.display = '';
   document.getElementById('batch-error').style.display = 'none';
-  document.getElementById('batch-result').style.display = 'none';
+  document.getElementById('batch-toast').style.display = 'none';
   const fd = new FormData();
   fd.append('prompt', prompt);
   const style = document.querySelector('#img-style-chips .style-chip.active');
@@ -805,13 +866,11 @@ async function _generateBatch() {
     const res = await fetch('/percfectstudios/generate-batch', {method:'POST', body:fd});
     let data; try { data = await res.json(); } catch(_e) { data = {}; }
     if (!res.ok || !data.urls) { showBatchError(data.error || 'Batch failed. You were not charged.'); return; }
-    renderBatchGrid(data.urls);
-    document.getElementById('batch-summary').textContent =
-      `${data.made} of 10 created${data.failed ? ` · ${data.failed} filtered (not charged)` : ''} · ${data.charged} credits used`;
-    document.getElementById('batch-result').style.display = 'block';
     const el = document.getElementById('img-credits');
     if (el) { const n = parseInt(el.textContent); if (!isNaN(n)) el.textContent = Math.max(0, n - data.charged); }
-    loadGallery();
+    await loadGallery();
+    showBatchToast(`${data.made} of 10 saved below${data.failed ? ` · ${data.failed} filtered (not charged)` : ''} · ${data.charged} credits used`);
+    document.getElementById('gallery-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch(e) { showBatchError('Network error — please try again.'); }
   finally {
     batchBtn.disabled = false; imgBtn.disabled = false;
@@ -848,6 +907,7 @@ async function _generateVideo() {
     document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     const el = document.getElementById('vid-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (_duration||5));
+    loadGallery();
   } catch(e) { showError('vid','Network error — please try again.'); }
   finally { setLoading('vid', false); stopVideoProgress(); }
 }
@@ -964,6 +1024,7 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   onError: showExtendError,
   onSuccess(data) {
     setExtendInput({ url: data.url });
+    loadGallery();
   },
 }) : { setDuration() {}, run() { showExtendError('Extend unavailable — refresh the page.'); } });
 
@@ -1100,20 +1161,20 @@ if (window.PercfectPasteDrop) {
   });
 }
 
-/* ── Gallery ───────────────────────────────────── */
+/* ── Saved library ─────────────────────────────── */
 async function loadGallery() {
+  if (!(LOGGED_IN || window.LOGGED_IN)) {
+    document.getElementById('gallery-section').style.display = 'none';
+    return;
+  }
   try {
-    const res = await fetch('/percfectstudios/recent');
+    const res = await fetch('/percfectstudios/library');
+    if (res.status === 401) return;
     const items = await res.json();
-    if (!items.length) return;
-    const grid = document.getElementById('gallery-grid');
-    grid.innerHTML = items.map(g => `
-      <div class="gallery-item" onclick="document.getElementById('img-prompt').value=${JSON.stringify(g.prompt)};document.getElementById('img-panel').scrollIntoView({behavior:'smooth'})">
-        <img src="${g.output_url}" loading="lazy" alt="" />
-        <div class="gallery-prompt">${g.prompt}</div>
-      </div>`).join('');
-    document.getElementById('gallery-section').style.display = 'block';
-  } catch(e) {}
+    _library.images = (items || []).filter((g) => g.type === 'image');
+    _library.videos = (items || []).filter((g) => g.type === 'video');
+    paintLibrary();
+  } catch (_e) {}
 }
 loadGallery();
 
