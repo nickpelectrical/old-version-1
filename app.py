@@ -1493,8 +1493,50 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
     raise Exception("fal generation timed out")
 
 
-def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
+def _xai_video_url_from_result(result: dict, *, label: str = "Video") -> str:
+    """Pull playable URL from a completed xAI /videos/{id} poll result."""
+    video = result.get("video") or {}
+    if video.get("respect_moderation") is False:
+        raise Exception(f"{label} was blocked by moderation — try a different prompt.")
+    url = (
+        video.get("url")
+        or result.get("url")
+        or (result.get("data") or [{}])[0].get("url")
+        or ((video.get("file_output") or {}).get("public_url"))
+    )
+    if not url:
+        err = result.get("error") or {}
+        detail = err.get("message") if isinstance(err, dict) else (str(err) if err else "")
+        raise Exception(
+            f"{label} finished but returned no video URL."
+            + (f" {detail}" if detail else "")
+        )
+    return url
+
+
+def _poll_xai_video_job(job_id: str, headers: dict, *, label: str = "Video generation") -> dict:
+    """Poll GET /v1/videos/{request_id} until done/failed/expired (xAI docs)."""
     import time
+
+    max_polls = max(1, XAI_VIDEO_MAX_WALL_SEC // XAI_VIDEO_POLL_SLEEP_SEC)
+    for _ in range(max_polls):
+        time.sleep(XAI_VIDEO_POLL_SLEEP_SEC)
+        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=30)
+        if not poll.ok:
+            continue
+        result = poll.json()
+        status = result.get("status", "")
+        if status in ("done", "succeeded"):
+            _xai_video_url_from_result(result, label=label)
+            return result
+        if status in ("failed", "cancelled", "expired"):
+            err = result.get("error") or {}
+            detail = err.get("message") if isinstance(err, dict) else (str(err) if err else status)
+            raise Exception(f"{label} {status}: {detail}")
+    raise Exception(f"{label} timed out after {XAI_VIDEO_MAX_WALL_SEC // 60} minutes.")
+
+
+def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
     with xai_key_lease() as api_key:
         headers = xai_auth_headers(api_key)
         payload = {
@@ -1513,39 +1555,18 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         job = resp.json()
         job_id = job.get("request_id") or job.get("id")
         if not job_id:
+            _xai_video_url_from_result(job, label="Video generation")
             return job
-
-        max_polls = max(1, XAI_VIDEO_MAX_WALL_SEC // XAI_VIDEO_POLL_SLEEP_SEC)
-        for _ in range(max_polls):
-            time.sleep(XAI_VIDEO_POLL_SLEEP_SEC)
-            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=30)
-            if not poll.ok:
-                continue
-            result = poll.json()
-            status = result.get("status", "")
-            if status in ("done", "succeeded"):
-                return result
-            if status in ("failed", "cancelled"):
-                raise Exception(f"Video generation {status}: {result.get('error', '')}")
-
-        raise Exception(
-            f"Video generation timed out after {XAI_VIDEO_MAX_WALL_SEC // 60} minutes."
-        )
+        return _poll_xai_video_job(job_id, headers, label="Video generation")
 
 
-# Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
-# input clip must be 2–15s). 1 video credit = 1 second, so a pass costs 6 credits.
+# xAI extension segment is 2–10s (POST /v1/videos/extensions). 1 credit = 1 second.
 EXTEND_SECONDS = 6
+EXTEND_MAX_SECONDS = 10
 
 
 def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS) -> dict:
-    """Continue an existing video from its last frame via xAI's native extend.
-
-    Schema confirmed against POST /videos/extensions:
-        {"model": "grok-imagine-video", "prompt": ..., "video": {"url": ...}, "duration": N}
-    Polls the same way as generate_video_xai.
-    """
-    import time
+    """Extend via POST /v1/videos/extensions — see docs.x.ai video/extension."""
     with xai_key_lease() as api_key:
         headers = xai_auth_headers(api_key)
         payload = {
@@ -1561,24 +1582,9 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
         job = resp.json()
         job_id = job.get("request_id") or job.get("id")
         if not job_id:
+            _xai_video_url_from_result(job, label="Video extension")
             return job
-
-        max_polls = max(1, XAI_VIDEO_MAX_WALL_SEC // XAI_VIDEO_POLL_SLEEP_SEC)
-        for _ in range(max_polls):
-            time.sleep(XAI_VIDEO_POLL_SLEEP_SEC)
-            poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=30)
-            if not poll.ok:
-                continue
-            result = poll.json()
-            status = result.get("status", "")
-            if status in ("done", "succeeded"):
-                return result
-            if status in ("failed", "cancelled"):
-                raise Exception(f"Video extend {status}: {result.get('error', '')}")
-
-        raise Exception(
-            f"Video extension timed out after {XAI_VIDEO_MAX_WALL_SEC // 60} minutes."
-        )
+        return _poll_xai_video_job(job_id, headers, label="Video extension")
 
 
 # ── Auth Routes ───────────────────────────────────────────
@@ -2319,10 +2325,12 @@ def extend_video():
         secs = int(request.form.get("duration", EXTEND_SECONDS))
     except (TypeError, ValueError):
         secs = EXTEND_SECONDS
-    secs = max(2, min(15, secs))
+    secs = max(2, min(EXTEND_MAX_SECONDS, secs))
 
     if not video_url:
         return jsonify({"error": "No video to extend."}), 400
+    # xAI requires a fetchable .mp4 URL — strip cache-buster query params from the player.
+    video_url = video_url.split("?")[0].split("#")[0]
 
     # 1 credit = 1 second, so an N-second extend costs N credits.
     if not current_user.is_admin and user_data["video_credits"] < secs:
@@ -2332,12 +2340,10 @@ def extend_video():
 
     try:
         result = extend_video_xai(prompt, video_url, secs)
-        new_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        if not new_url:
-            raise Exception("no video url returned")
+        new_url = _xai_video_url_from_result(result, label="Video extension")
         new_url = _persist_video(new_url)  # rehost so the extended clip doesn't expire
+        if not new_url:
+            raise Exception("Extended video could not be saved.")
 
         if not current_user.is_admin:
             supabase.table("users").update({

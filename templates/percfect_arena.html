@@ -122,8 +122,8 @@
     <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.65rem;">
       <div class="dur-chips" id="arena-ext-chips">
         <button type="button" class="dur-chip selected" onclick="setArenaExtend(6,this)">+6s</button>
+        <button type="button" class="dur-chip" onclick="setArenaExtend(8,this)">+8s</button>
         <button type="button" class="dur-chip" onclick="setArenaExtend(10,this)">+10s</button>
-        <button type="button" class="dur-chip" onclick="setArenaExtend(15,this)">+15s</button>
       </div>
       <button type="button" class="btn-accent btn-sm" id="arena-ext-btn" onclick="extendArenaVideo()">⤢ Extend (<span id="arena-ext-cost">6</span> credits)</button>
     </div>
@@ -375,6 +375,18 @@ function stopProgress(){
   setTimeout(()=>hide('arena-wrap'),400);
 }
 
+function applyExtendedVideo(v, url){
+  if(!v||!url) return;
+  const bust=url+(url.includes('?')?'&':'?')+'t='+Date.now();
+  v.onerror=()=>err('Extended video failed to load — try again or use Download.');
+  v.pause();
+  v.src=bust;
+  v.style.display='block';
+  const ph=document.getElementById('arena-ph');
+  if(ph) ph.style.display='none';
+  v.load();
+  v.play().catch(()=>{});
+}
 function buildExtendPrompt(){
   const extra=(document.getElementById('arena-extend-prompt')?.value||'').trim();
   return extra ? ('extend this video ' + extra) : 'extend this video';
@@ -426,9 +438,7 @@ async function extendArenaVideo(){
     const res=await fetch('/percfectstudios/extend-video',{method:'POST',body:fd});
     const data=await res.json();
     if(!res.ok||!data.url){ err(data.error||'Extend failed. You were not charged.'); return; }
-    v.src=data.url;
-    v.style.display='block';
-    v.play().catch(()=>{});
+    applyExtendedVideo(v, data.url);
     document.getElementById('arena-dl').dataset.url=data.url;
     const vc=document.getElementById('vid-credits');
     if(vc){ const n=parseInt(vc.textContent,10); if(!isNaN(n)) vc.textContent=Math.max(0,n-(arenaExtendSec||6)); }
