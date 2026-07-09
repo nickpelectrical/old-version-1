@@ -3823,6 +3823,42 @@ def analyze_motion_proxy():
         return jsonify({"detail": str(e)}), 500
 
 
+def _default_stage_json(width: int = 1280, height: int = 720) -> dict:
+    """Metric 3D performance stage — world space, not a flat background plate."""
+    return {
+        "version": 1,
+        "type": "3d_stage",
+        "world": {
+            "up": [0, 1, 0],
+            "floor_y": 0,
+            "grid": {"spacing": 1.0, "extent_x": 10, "extent_z": 10, "show_axes": True},
+        },
+        "camera": {
+            "fov_deg": 50,
+            "position": [0, 1.6, 5],
+            "target": [0, 0, 0],
+            "near": 0.1,
+            "far": 100,
+        },
+        "floor_plane": {"normal": [0, 1, 0], "point": [0, 0, 0]},
+        "projection": {
+            "image_width": width,
+            "image_height": height,
+            "K": [[900, 0, width / 2], [0, 900, height / 2], [0, 0, 1]],
+        },
+        "calibration_source": "green_grid",
+    }
+
+
+@app.route("/api/calibrate-stage", methods=["POST"])
+def calibrate_stage():
+    """Return stage.json for the 3D performance volume (green-grid default)."""
+    payload = request.get_json(silent=True) or {}
+    w = int(payload.get("image_width") or payload.get("width") or 1280)
+    h = int(payload.get("image_height") or payload.get("height") or 720)
+    return jsonify(_default_stage_json(w, h))
+
+
 @app.route("/studios/percfectmotion")
 def percfect_motion():
     """Percfect Motion — curated cinematic scenes. Same engine as The Arena

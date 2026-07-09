@@ -67,6 +67,11 @@
       </div>
     </div>
     <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
+    <div class="motion-stage-3d-panel" id="motion-stage-3d-panel">
+      <p class="motion-stage-3d-label">3D Stage · world (x, y, z)</p>
+      <p class="motion-stage-3d-hint">Performance volume with transparent coordinate grid — skeleton tracks live in 3D, not pasted on a background.</p>
+      <canvas id="motion-stage-3d" aria-label="3D stage with coordinate grid"></canvas>
+    </div>
   </div>
 </div>
 
@@ -271,7 +276,20 @@
 .motion-analysis-done { font-weight:700; font-size:.9rem; margin:0 0 .6rem; }
 .motion-output-links { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; }
 .motion-output-links a { color:var(--accent-2); word-break:break-all; }
+.motion-stage-3d-panel { margin-top:1.25rem; padding-top:1.25rem; border-top:1px solid var(--border); }
+.motion-stage-3d-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--accent-3); margin:0 0 .35rem; }
+.motion-stage-3d-hint { color:var(--text-muted); font-size:.8rem; margin:0 0 .75rem; }
+#motion-stage-3d { width:100%; height:min(52vw,360px); min-height:240px; border-radius:12px; border:1px solid var(--border); display:block; background:#0a0a12; }
 </style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
 
 <script>
 // Same-origin proxy (app.py → motion analyzer). Avoids cross-origin + cold-start CORS flakes.
@@ -677,6 +695,12 @@ async function analyzeUploadedVideo(file){
     links.innerHTML=outputHtml;
     show('motion-analysis-results');
     showMotionCharAssign(dualOk);
+    if(window.motionStage3d){
+      const motionUrl=dualOk
+        ? `${base}${data.motion_data_1}`
+        : `${base}${data.motion_data}`;
+      window.motionStage3d.loadMotionFromUrl(motionUrl).catch(()=>{});
+    }
   }catch(e){
     stopMotionProgress();
     motionErr('Upload failed — connection dropped. Wait a moment and try again.');
@@ -782,5 +806,13 @@ CharProfile.init({
 });
 loadChars();
 initMotionUpload();
+</script>
+<script type="module">
+import { createStage3D } from "{{ url_for('static', filename='js/percfect_stage_3d.js') }}";
+const canvas = document.getElementById('motion-stage-3d');
+if (canvas) {
+  window.motionStage3d = createStage3D(canvas);
+  window.motionStage3d.loadStageFromApi();
+}
 </script>
 {% endblock %}
