@@ -99,7 +99,7 @@
         <div class="approved-pill">✓ Character built</div>
         <p class="section-label" style="margin-bottom:.5rem">Ortho angles · Front · Left · Right · Back</p>
         <div class="shots-grid" id="final-grid"></div>
-        <p class="section-label" style="margin:1rem 0 .5rem">360° spin (included in pack)</p>
+        <p class="section-label" style="margin:1rem 0 .5rem">360° spin (included in pack · Percfect stage orbit)</p>
         <div class="output-area spin-out" id="final-spin-out" style="min-height:auto;">
           <div class="output-placeholder" id="final-spin-ph" style="display:none"><p class="ph-text"></p></div>
           <video id="final-spin" controls loop muted playsinline style="display:none"></video>
@@ -501,7 +501,7 @@ async function runCharacterSpin(packIncluded){
   hide('final-spin-ph');
   const v=document.getElementById('final-spin');
   if(v){ v.style.display='none'; v.removeAttribute('src'); }
-  startFinProgress('Creating the 360° spin…');
+  startFinProgress('Building 360° stage orbit from your 4 shots…');
   try{
     const fd2=new FormData();
     fd2.append('character_id',state.savedId);

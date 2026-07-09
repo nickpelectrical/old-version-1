@@ -24,6 +24,8 @@ from io import BytesIO
 from PIL import Image, ImageOps
 from dotenv import load_dotenv
 
+from percfect_spin_renderer import render_character_spin
+
 from perchance_princess import (
     PERCHANCE_URL as PRINCESS_PERCHANCE_URL,
     PRINCESSES,
@@ -231,14 +233,10 @@ CHARACTER_IMAGE_PROMPT = (
     "character design like a modern animated video game render."
 )
 
-# Prompt for the 360° character-select spin video.
-CHARACTER_SPIN_PROMPT = (
-    "Create a smooth, slow-motion 360-degree rotation of the character on a clean white "
-    "background. The character should rotate like a 3D model on a video game character "
-    "selection screen. Keep perfectly consistent in face, body, clothing, and proportions "
-    "during every angle. High-quality animation, smooth movement, slow speed, completing one "
-    "full 360-degree slow-motion rotation."
-)
+# Log label for DIY stage-orbit spin (no xAI video).
+CHARACTER_SPIN_PROMPT = "percfect_stage_spin: ortho orbit on green coordinate grid"
+CHARACTER_SPIN_DURATION_DEFAULT = 5
+CHARACTER_SPIN_FPS = 24
 
 # Two-character action videos. Each uses both approved character images (composited
 # side-by-side into one frame) plus the action prompt below, sent to the video generator.
@@ -1417,6 +1415,23 @@ def _persist_video(src_url: str) -> str:
     except Exception as e:
         print(f"[persist_video] failed for {src_url[:80]}: {e}", flush=True)
         return src_url
+
+
+def _persist_video_bytes(data: bytes, suffix: str = ".mp4") -> str:
+    """Upload rendered MP4 bytes to Supabase previews bucket."""
+    if not data:
+        raise ValueError("Empty video payload.")
+    if not SUPABASE_URL:
+        path = Path(tempfile.gettempdir()) / f"spin_{uuid.uuid4().hex}{suffix}"
+        path.write_bytes(data)
+        return f"/media/{path.name}"
+    path = f"vid/{uuid.uuid4().hex}{suffix}"
+    supabase.storage.from_("previews").upload(
+        path,
+        data,
+        file_options={"content-type": "video/mp4", "upsert": "true"},
+    )
+    return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
 
 
 # ── Hidden prompt engine ("secret sauce") ─────────────────
@@ -3483,11 +3498,21 @@ def character_generate_spin():
     char = cres.data if cres else None
     if not char:
         return jsonify({"error": "Character not found."}), 404
-    image_url = char.get("primary_image_url")
-    if not image_url:
-        return jsonify({"error": "This character has no image."}), 400
+    images = char.get("images") or []
+    if len(images) < 4:
+        primary = char.get("primary_image_url")
+        if primary:
+            return jsonify({
+                "error": "Need all 4 ortho shots before the 360° spin. Re-run Approve to finish the pack.",
+            }), 400
+        return jsonify({"error": "This character has no images."}), 400
 
-    duration = 6
+    try:
+        duration = int(request.form.get("duration", CHARACTER_SPIN_DURATION_DEFAULT))
+    except (TypeError, ValueError):
+        duration = CHARACTER_SPIN_DURATION_DEFAULT
+    duration = max(3, min(6, duration))
+
     pack_included = request.form.get("pack_included", "").lower() in ("1", "true", "yes")
     regen_cost = CHARACTER_REGEN_CREDIT_COST
     pack_cost = CHARACTER_PACK_CREDIT_COST
@@ -3509,11 +3534,14 @@ def character_generate_spin():
             }), 402
 
     try:
-        result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        video_url = _persist_video(video_url)
+        mp4_bytes = render_character_spin(
+            images[:4],
+            duration_sec=duration,
+            fps=CHARACTER_SPIN_FPS,
+            load_image=_load_image_any,
+            key_out_white=_key_out_white,
+        )
+        video_url = _persist_video_bytes(mp4_bytes)
 
         charged = 0
         if not current_user.is_admin:
@@ -3545,6 +3573,8 @@ def character_generate_spin():
             "images": images,
             "download_url": f"/studios/percfectcharacter/download/{char_id}",
             "charged": charged,
+            "duration": duration,
+            "engine": "percfect_stage_spin",
             "picture_credits": max(0, user_data["picture_credits"] - charged) if not current_user.is_admin else user_data["picture_credits"],
         })
     except Exception as e:
