@@ -25,7 +25,7 @@ Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused brok
 - **Push = live restart.** Verify after: `curl -s -o /dev/null -w "%{http_code}" https://percfectai.com/`.
 
 ## PRICING / PRODUCT TRUTH (as of 2026-07-09)
-- **One wallet:** 1 credit = 1 image OR 1 second of video (unified balance).
+- **One wallet:** 1 credit = 1 image · **6 credits = 1 second of video** (env: `PERCFECT_VIDEO_CREDITS_PER_SECOND`, range 5–10).
 - **One-time passes:** Try $7/75 · Session $29/400 (~5-hour binge) · Power $59/900 · Marathon $99/1800.
 - **Subscriptions:** Creator $19/mo/300 · Pro $39/mo/750 · Studio $79/mo/2000 (+ top-up bonus %).
 - **Nothing is free.** New signups get 0 credits. Do not write "free" anywhere unless it's literally true (coupon codes give free credits; that's it).

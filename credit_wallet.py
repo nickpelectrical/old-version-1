@@ -2,7 +2,7 @@
 
 One balance for everything:
   • 1 credit = 1 image generate/unlock
-  • 1 credit = 1 second of AI video
+  • VIDEO_CREDITS_PER_SECOND credits per second of AI video (default 6, range 5–10)
 
 Legacy DB columns picture_credits + video_credits are merged for display and spend.
 New purchases add to picture_credits (video_credits still honored on read).
@@ -10,7 +10,28 @@ New purchases add to picture_credits (video_credits still honored on read).
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict, Optional
+
+IMAGE_CREDIT_COST = 1
+
+
+def _video_rate() -> int:
+    try:
+        return max(5, min(10, int(os.getenv("PERCFECT_VIDEO_CREDITS_PER_SECOND", "6"))))
+    except (TypeError, ValueError):
+        return 6
+
+
+VIDEO_CREDITS_PER_SECOND = _video_rate()
+
+
+def image_cost(count: int = 1) -> int:
+    return IMAGE_CREDIT_COST * max(1, int(count))
+
+
+def video_cost(seconds: int) -> int:
+    return max(1, int(seconds)) * VIDEO_CREDITS_PER_SECOND
 
 # ── One-time packs (no subscription) ─────────────────────
 # Session = ~5-hour creative binge at mixed image + short-video pace.

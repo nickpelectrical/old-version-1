@@ -10,6 +10,11 @@ Format per entry:
 
 ---
 
+## 2026-07-09 · Grok · deployed: yes (video rate + homepage)
+- **Video pricing:** 6 credits/second (5–10 via `PERCFECT_VIDEO_CREDITS_PER_SECOND`); images stay 1 credit (`credit_wallet.py`, `app.py`).
+- **Homepage** `percfectai-site/index.html` pricing synced to Session Pass / Try / Power; links to `/buy-credits`.
+- **Marketing drop folder:** `static/uploads/marketing/` for hero assets user supplies later.
+
 ## 2026-07-09 · Grok · deployed: yes (unified credits)
 - **Unified credit wallet** — one balance: 1 credit = 1 image OR 1 video second (`credit_wallet.py`, `app.py`).
 - **New pricing:** Try $7/75 · Session $29/400 (~5hr binge) · Power $59/900 · Marathon $99/1800.

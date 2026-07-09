@@ -26,14 +26,18 @@ from dotenv import load_dotenv
 
 from credit_wallet import (
     CREDIT_PACKAGES,
+    IMAGE_CREDIT_COST,
     SUBSCRIPTION_PLANS,
+    VIDEO_CREDITS_PER_SECOND,
     add_credits_update,
     attach_stripe_price_ids,
     credit_balance,
     deduct_update,
+    image_cost,
     package_line_item,
     subscription_line_item,
     topup_bonus_credits,
+    video_cost,
 )
 
 from percfect_spin_renderer import (
@@ -1659,7 +1663,7 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         return _poll_xai_video_job(job_id, headers, label="Video generation")
 
 
-# xAI extension segment is 2–10s (POST /v1/videos/extensions). 1 credit = 1 second.
+# xAI extension segment is 2–10s (POST /v1/videos/extensions). Billed via video_cost().
 EXTEND_SECONDS = 6
 EXTEND_MAX_SECONDS = 10
 
@@ -2400,9 +2404,13 @@ def generate_video():
     duration = int(request.form.get("duration", 6))
     duration = max(5, min(15, duration))  # clamp 5-15 seconds
 
+    cost = video_cost(duration)
     bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < duration:
-        return jsonify({"error": f"Not enough credits. You have {bal} remaining (video costs 1 credit/second)."}), 402
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"Not enough credits. This {duration}s video needs {cost} credits "
+                     f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}.",
+        }), 402
 
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
@@ -2415,7 +2423,7 @@ def generate_video():
         video_url = _persist_video(video_url)  # rehost so the clip doesn't expire
 
         if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, duration, {"videos_today": user_data["videos_today"] + 1}):
+            if not _apply_spend(current_user.id, user_data, cost, {"videos_today": user_data["videos_today"] + 1}):
                 return jsonify({"error": "Not enough credits for this video length."}), 402
 
         supabase.table("generations").insert({
@@ -2426,7 +2434,7 @@ def generate_video():
             "created_at": datetime.datetime.utcnow().isoformat()
         }).execute()
 
-        return jsonify({"url": video_url, "type": "video"})
+        return jsonify({"url": video_url, "type": "video", "charged": cost})
 
     except Exception as e:
         app.logger.exception("video generation failed")
@@ -2463,11 +2471,11 @@ def extend_video():
     if not video_input:
         return jsonify({"error": "No video to extend — drop an MP4 or paste a public video URL."}), 400
 
-    # 1 credit = 1 second, so an N-second extend costs N credits.
+    cost = video_cost(secs)
     bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < secs:
-        return jsonify({"error": f"Extending by {secs} seconds costs {secs} credits — "
-                                 f"you only have {bal}. "
+    if not current_user.is_admin and bal < cost:
+        return jsonify({"error": f"Extending by {secs}s costs {cost} credits "
+                                 f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}. "
                                  f"Grab more credits or pick a shorter extend."}), 402
 
     try:
@@ -2478,7 +2486,7 @@ def extend_video():
             raise Exception("Extended video could not be saved.")
 
         if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, secs, {"videos_today": user_data["videos_today"] + 1}):
+            if not _apply_spend(current_user.id, user_data, cost, {"videos_today": user_data["videos_today"] + 1}):
                 return jsonify({"error": "Not enough credits to extend this video."}), 402
 
         supabase.table("generations").insert({
@@ -2645,6 +2653,7 @@ def buy_credits():
         "buy_credits.html",
         packages=CREDIT_PACKAGES,
         subscriptions=SUBSCRIPTION_PLANS,
+        video_rate=VIDEO_CREDITS_PER_SECOND,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
         checkout_promo=session.get("stripe_promo_code"),
     )
@@ -3020,8 +3029,9 @@ def api_generate_video():
     duration = max(5, min(15, duration))
     if not prompt:
         return jsonify({"error": "prompt is required"}), 400
-    if bal < duration:
-        return jsonify({"error": f"Not enough credits. You have {bal} remaining."}), 402
+    cost = video_cost(duration)
+    if bal < cost:
+        return jsonify({"error": f"Not enough credits. Need {cost} for {duration}s video — you have {bal}."}), 402
 
     try:
         result = generate_video_xai(prompt, image_url, duration)
@@ -3029,7 +3039,7 @@ def api_generate_video():
             or result.get("url") \
             or (result.get("data") or [{}])[0].get("url")
 
-        _apply_spend(user["id"], user, duration, {"videos_today": user.get("videos_today", 0) + 1})
+        _apply_spend(user["id"], user, cost, {"videos_today": user.get("videos_today", 0) + 1})
 
         supabase.table("generations").insert({
             "user_id": user["id"], "type": "video",
@@ -4144,7 +4154,7 @@ def percfect_motion():
 @login_required
 def arena_generate():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
@@ -4188,12 +4198,13 @@ def arena_generate():
         duration = 6
     duration = max(5, min(15, duration))
     lewd_surcharge = LEWD_EXTRA_CREDITS if is_lewd_random_action(action) else 0
-    charge = duration + lewd_surcharge  # 1 credit/sec + Lewd random surcharge
-    if not current_user.is_admin and user_data["video_credits"] < charge:
+    charge = video_cost(duration) + lewd_surcharge
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < charge:
         err_extra = f" (+{lewd_surcharge} Lewd)" if lewd_surcharge else ""
         return jsonify({
-            "error": f"This needs {charge} credits ({duration}s{err_extra}) — you have "
-                     f"{user_data['video_credits']}. Buy credits or redeem a coupon code.",
+            "error": f"This needs {charge} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec{err_extra}) — "
+                     f"you have {bal}. Buy credits or redeem a coupon code.",
         }), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
@@ -4219,10 +4230,8 @@ def arena_generate():
         video_url = _persist_video(video_url)  # rehost so arena clips don't expire
 
         if not current_user.is_admin:
-            supabase.table("users").update({
-                "video_credits": user_data["video_credits"] - charge,
-                "videos_today": user_data["videos_today"] + 1,
-            }).eq("id", current_user.id).execute()
+            if not _apply_spend(current_user.id, user_data, charge, {"videos_today": user_data["videos_today"] + 1}):
+                return jsonify({"error": "Not enough credits for this arena clip."}), 402
 
         supabase.table("generations").insert({
             "user_id": current_user.id, "type": "video",
@@ -4709,7 +4718,7 @@ def chatroom_send():
 def chatroom_fight():
     """Generate a fight clip between 2 of the user's characters and post it to the room."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
     u = res.data
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
@@ -4717,8 +4726,10 @@ def chatroom_fight():
         return jsonify({"error": "Pick exactly 2 characters to fight."}), 400
 
     duration = 6
-    if not current_user.is_admin and u["video_credits"] < duration:
-        return jsonify({"error": f"A fight needs {duration} video seconds — you have {u['video_credits']}. Buy credits or redeem a coupon code."}), 402
+    cost = video_cost(duration)
+    if not current_user.is_admin and _user_credits(u) < cost:
+        return jsonify({"error": f"A fight needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) — "
+                                 f"you have {_user_credits(u)}. Buy credits or redeem a coupon code."}), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
@@ -4736,10 +4747,7 @@ def chatroom_fight():
             return jsonify({"error": "The fight video didn't generate. You were NOT charged."}), 502
 
         if not current_user.is_admin:
-            supabase.table("users").update({
-                "video_credits": u["video_credits"] - duration,
-                "videos_today": u["videos_today"] + 1,
-            }).eq("id", current_user.id).execute()
+            _apply_spend(current_user.id, u, cost, {"videos_today": u["videos_today"] + 1})
 
         row = supabase.table("chat_messages").insert({
             "user_id": current_user.id, "username": current_user.username,

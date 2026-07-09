@@ -9,7 +9,7 @@
     </div>
     <h2 style="font-size:2.25rem;font-weight:700;letter-spacing:-0.03em;margin-bottom:0.5rem;">Percfect credits</h2>
     <p style="color:var(--text-muted);font-size:1rem;max-width:520px;margin:0 auto;">
-      <strong>1 credit = 1 image</strong> or <strong>1 second of video</strong>. Mix however you want. Credits never expire.
+      <strong>1 credit = 1 image</strong> · <strong>{{ video_rate }} credits = 1 second of video</strong>. Mix however you want. Credits never expire.
     </p>
   </div>
 
@@ -44,7 +44,7 @@
         {% endif %}
 
         <ul style="list-style:none;padding:0;margin:0 0 1.5rem;text-align:left;display:flex;flex-direction:column;gap:0.45rem;font-size:0.82rem;color:var(--text-muted);">
-          <li>✓ {{ pkg.credits }} images <em>or</em> {{ pkg.credits }}s video</li>
+          <li>✓ {{ pkg.credits }} images <em>or</em> ~{{ (pkg.credits // video_rate) }}s of video</li>
           <li>✓ Mix images + video freely</li>
           <li>✓ Never expires</li>
         </ul>
