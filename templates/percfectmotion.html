@@ -67,9 +67,25 @@
       </div>
     </div>
     <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
+    <div class="motion-stage-overlay-panel" id="motion-stage-overlay-panel" style="display:none">
+      <p class="motion-stage-overlay-label">Coordinate map · on your video</p>
+      <p class="motion-stage-overlay-hint">Our DIY grid — 50% green coordinates over the clip. Color tracks + movement trails + integration perimeters. No third-party overlay tools.</p>
+      <div class="stage-overlay-wrap" id="motion-stage-overlay-wrap">
+        <video id="motion-overlay-video" playsinline controls loop muted></video>
+        <canvas id="motion-overlay-canvas" aria-hidden="true"></canvas>
+      </div>
+      <div class="overlay-controls" id="motion-overlay-controls">
+        <label class="overlay-toggle"><input type="checkbox" id="ovl-grid" checked> Grid</label>
+        <label class="overlay-toggle"><input type="checkbox" id="ovl-skel" checked> Skeleton</label>
+        <label class="overlay-toggle"><input type="checkbox" id="ovl-perim" checked> Perimeter</label>
+        <label class="overlay-toggle"><input type="checkbox" id="ovl-trail" checked> Movement trail</label>
+        <button type="button" class="btn-outline-accent btn-sm" id="ovl-export-btn">↓ perimeter_track.json</button>
+      </div>
+      <p class="overlay-hud" id="motion-overlay-hud"></p>
+    </div>
     <div class="motion-stage-3d-panel" id="motion-stage-3d-panel">
-      <p class="motion-stage-3d-label">3D Stage · world (x, y, z)</p>
-      <p class="motion-stage-3d-hint">Performance volume with transparent coordinate grid — skeleton tracks live in 3D, not pasted on a background.</p>
+      <p class="motion-stage-3d-label">3D Stage · world preview</p>
+      <p class="motion-stage-3d-hint">Orbit view of the same coordinate volume (secondary).</p>
       <canvas id="motion-stage-3d" aria-label="3D stage with coordinate grid"></canvas>
     </div>
   </div>
@@ -276,6 +292,15 @@
 .motion-analysis-done { font-weight:700; font-size:.9rem; margin:0 0 .6rem; }
 .motion-output-links { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; }
 .motion-output-links a { color:var(--accent-2); word-break:break-all; }
+.motion-stage-overlay-panel { margin-top:1.25rem; padding-top:1.25rem; border-top:1px solid var(--border); }
+.motion-stage-overlay-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--accent-3); margin:0 0 .35rem; }
+.motion-stage-overlay-hint { color:var(--text-muted); font-size:.8rem; margin:0 0 .75rem; }
+.stage-overlay-wrap { position:relative; width:100%; max-width:100%; margin:0 auto; background:#000; border-radius:12px; border:1px solid var(--border); overflow:hidden; }
+.stage-overlay-wrap video { display:block; width:100%; height:auto; vertical-align:top; }
+#motion-overlay-canvas { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.overlay-controls { display:flex; flex-wrap:wrap; gap:.65rem 1rem; align-items:center; margin-top:.75rem; }
+.overlay-toggle { font-size:.8rem; font-weight:600; color:var(--text-muted); display:inline-flex; align-items:center; gap:.35rem; cursor:pointer; }
+.overlay-hud { font-family:var(--font-mono); font-size:.72rem; color:var(--accent-2); margin:.65rem 0 0; min-height:1.2em; }
 .motion-stage-3d-panel { margin-top:1.25rem; padding-top:1.25rem; border-top:1px solid var(--border); }
 .motion-stage-3d-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--accent-3); margin:0 0 .35rem; }
 .motion-stage-3d-hint { color:var(--text-muted); font-size:.8rem; margin:0 0 .75rem; }
@@ -540,9 +565,18 @@ function populateMotionCharSelects(){
 }
 
 function syncMotionAssignBundles(){
-  const ids=[document.getElementById('motion-char-1-select'), document.getElementById('motion-char-2-select')]
-    .map(s=>s&&s.value?parseInt(s.value,10):null).filter(Boolean);
+  const s1=document.getElementById('motion-char-1-select');
+  const s2=document.getElementById('motion-char-2-select');
+  const id1=s1&&s1.value?parseInt(s1.value,10):null;
+  const id2=s2&&s2.value?parseInt(s2.value,10):null;
+  const ids=[id1,id2].filter(Boolean);
   motionSelectedBundles=ids.map(id=>motionCharBundle(chars.find(c=>c.id===id))).filter(Boolean);
+  if(window.motionStageOverlay){
+    const links=[];
+    if(id1) links.push(motionCharBundle(chars.find(c=>c.id===id1)));
+    if(id2) links.push(motionCharBundle(chars.find(c=>c.id===id2)));
+    window.motionStageOverlay.setRosterLinks(links);
+  }
 }
 
 function showMotionCharAssign(dualAnalysisOk){
@@ -613,6 +647,7 @@ async function analyzeUploadedVideo(file){
   hideMotionErr();
   hide('motion-analysis-results');
   hide('motion-char-assign');
+  hide('motion-stage-overlay-panel');
   hide('motion-analysis-status');
   const mode=getMotionMode();
   const zone=document.getElementById('motion-upload-zone');
@@ -695,6 +730,12 @@ async function analyzeUploadedVideo(file){
     links.innerHTML=outputHtml;
     show('motion-analysis-results');
     showMotionCharAssign(dualOk);
+    if(window.motionStageOverlay){
+      show('motion-stage-overlay-panel');
+      window.motionStageOverlay.loadFromAnalysis(data, base).catch(()=>{
+        motionErr('Video overlay map could not load — download motion JSON from links below.');
+      });
+    }
     if(window.motionStage3d){
       const motionUrl=dualOk
         ? `${base}${data.motion_data_1}`
@@ -809,6 +850,33 @@ initMotionUpload();
 </script>
 <script type="module">
 import { createStage3D } from "{{ url_for('static', filename='js/percfect_stage_3d.js') }}";
+import { createStageOverlay } from "{{ url_for('static', filename='js/percfect_stage_overlay.js') }}";
+
+const wrap = document.getElementById('motion-stage-overlay-wrap');
+const oVideo = document.getElementById('motion-overlay-video');
+const oCanvas = document.getElementById('motion-overlay-canvas');
+const oHud = document.getElementById('motion-overlay-hud');
+if (wrap && oVideo && oCanvas) {
+  window.motionStageOverlay = createStageOverlay({
+    wrap, video: oVideo, canvas: oCanvas, hud: oHud,
+  });
+  const layer = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => {
+      window.motionStageOverlay.setLayers({ [key]: el.checked });
+    });
+  };
+  layer('ovl-grid', 'grid');
+  layer('ovl-skel', 'skeleton');
+  layer('ovl-perim', 'perimeter');
+  layer('ovl-trail', 'trail');
+  const exp = document.getElementById('ovl-export-btn');
+  if (exp) exp.addEventListener('click', () => window.motionStageOverlay.downloadPerimeterTrack());
+  oVideo.addEventListener('timeupdate', () => window.motionStageOverlay.draw());
+  oVideo.addEventListener('seeked', () => window.motionStageOverlay.draw());
+  window.addEventListener('resize', () => window.motionStageOverlay.resize());
+}
+
 const canvas = document.getElementById('motion-stage-3d');
 if (canvas) {
   window.motionStage3d = createStage3D(canvas);
