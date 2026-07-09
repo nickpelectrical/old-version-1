@@ -91,7 +91,14 @@
 
         <div id="batch-result" style="display:none">
           <p class="section-label" style="margin:.75rem 0 .4rem" id="batch-summary"></p>
+          <p class="batch-hint">Click to preview full screen · double-click to select for download</p>
           <div class="batch-grid" id="batch-grid"></div>
+          <div id="batch-toolbar" class="batch-toolbar">
+            <span class="batch-sel-label"><span id="batch-sel-count">0</span> selected</span>
+            <button type="button" class="btn-outline-accent btn-sm" onclick="batchSelectAll()">Select all</button>
+            <button type="button" class="btn-outline-accent btn-sm" onclick="batchClearSelection()">Clear</button>
+            <button type="button" class="btn-accent btn-sm" id="batch-download-btn" onclick="downloadSelectedBatch()" disabled>↓ Download selected</button>
+          </div>
         </div>
         <div id="batch-error" class="gen-error" style="display:none"></div>
 
@@ -397,9 +404,19 @@
 .six-toggle { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin:.2rem 0 .6rem; font-size:.9rem; font-weight:600; cursor:pointer; }
 .six-toggle input { width:16px; height:16px; accent-color:var(--accent,#7c5cfc); cursor:pointer; }
 .six-hint { color:var(--text-muted); font-weight:400; font-size:.75rem; }
+.batch-hint { font-size:.75rem; color:var(--text-muted); margin:0 0 .5rem; text-align:left; }
 .batch-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:.5rem; }
-.batch-grid a { display:block; border-radius:10px; overflow:hidden; border:1px solid var(--border-2,#333); aspect-ratio:1; }
-.batch-grid img { width:100%; height:100%; object-fit:cover; display:block; }
+.batch-tile { position:relative; display:block; border-radius:10px; overflow:hidden; border:2px solid var(--border-2,#333); aspect-ratio:1; cursor:pointer; transition:border-color .15s,box-shadow .15s; background:var(--bg-3); }
+.batch-tile:hover { border-color:var(--accent-2); }
+.batch-tile.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+.batch-tile img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.batch-tile .batch-check { position:absolute; top:.35rem; right:.35rem; width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; display:none; align-items:center; justify-content:center; font-weight:800; font-size:.7rem; z-index:2; }
+.batch-tile.selected .batch-check { display:flex; }
+.batch-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-top:.75rem; padding-top:.75rem; border-top:1px solid var(--border); }
+.batch-sel-label { font-size:.8rem; color:var(--text-muted); margin-right:.25rem; font-family:var(--font-mono); }
+.batch-lightbox { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:9999; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:1.5rem; }
+.batch-lightbox img { max-width:92vw; max-height:78vh; border-radius:10px; box-shadow:0 0 50px rgba(0,0,0,.7); object-fit:contain; }
+.batch-lightbox-actions { display:flex; gap:.5rem; margin-top:1rem; flex-wrap:wrap; justify-content:center; }
 
 .credit-note { font-size:.75rem;color:var(--text-muted);text-align:center;margin-bottom:1rem; }
 .credit-note a { color:var(--accent-2); }
@@ -581,6 +598,119 @@ async function _generateImage() {
 }
 
 function showBatchError(m){ const e=document.getElementById('batch-error'); e.textContent=m; e.style.display='block'; }
+
+let _batchImages = [];
+let _batchSelected = new Set();
+let _batchClickTimer = null;
+
+function updateBatchToolbar() {
+  const n = _batchSelected.size;
+  const countEl = document.getElementById('batch-sel-count');
+  const btn = document.getElementById('batch-download-btn');
+  if (countEl) countEl.textContent = n;
+  if (btn) btn.disabled = n === 0;
+  document.querySelectorAll('.batch-tile').forEach((tile, i) => {
+    tile.classList.toggle('selected', _batchSelected.has(i));
+  });
+}
+
+function toggleBatchSelect(i) {
+  if (_batchSelected.has(i)) _batchSelected.delete(i);
+  else _batchSelected.add(i);
+  updateBatchToolbar();
+}
+
+function batchSelectAll() {
+  _batchImages.forEach((_, i) => _batchSelected.add(i));
+  updateBatchToolbar();
+}
+
+function batchClearSelection() {
+  _batchSelected.clear();
+  updateBatchToolbar();
+}
+
+function openBatchPreview(url, filename) {
+  if (!url) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'batch-lightbox';
+  const img = document.createElement('img');
+  img.src = url;
+  img.alt = '';
+  const actions = document.createElement('div');
+  actions.className = 'batch-lightbox-actions';
+  const dlBtn = document.createElement('button');
+  dlBtn.type = 'button';
+  dlBtn.className = 'btn-accent btn-sm';
+  dlBtn.textContent = '↓ Download';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn-outline-accent btn-sm';
+  closeBtn.textContent = 'Close';
+  actions.append(dlBtn, closeBtn);
+  overlay.append(img, actions);
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener('keydown', onEsc);
+  };
+  const onEsc = (e) => { if (e.key === 'Escape') close(); };
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  closeBtn.onclick = close;
+  dlBtn.onclick = (e) => {
+    e.stopPropagation();
+    downloadFile(url, filename || 'percfect-image.jpg');
+  };
+  img.onclick = (e) => e.stopPropagation();
+  document.addEventListener('keydown', onEsc);
+  document.body.appendChild(overlay);
+}
+
+function batchTileClick(i, ev) {
+  ev.preventDefault();
+  if (_batchClickTimer) clearTimeout(_batchClickTimer);
+  _batchClickTimer = setTimeout(() => {
+    _batchClickTimer = null;
+    const item = _batchImages[i];
+    if (item) openBatchPreview(item.url, item.name);
+  }, 260);
+}
+
+function batchTileDblClick(i, ev) {
+  ev.preventDefault();
+  if (_batchClickTimer) {
+    clearTimeout(_batchClickTimer);
+    _batchClickTimer = null;
+  }
+  toggleBatchSelect(i);
+}
+
+function renderBatchGrid(urls) {
+  _batchImages = urls.map((u, i) => ({ url: u, name: 'percfect-' + (i + 1) + '.jpg' }));
+  _batchSelected.clear();
+  const grid = document.getElementById('batch-grid');
+  grid.innerHTML = '';
+  _batchImages.forEach((item, i) => {
+    const tile = document.createElement('div');
+    tile.className = 'batch-tile';
+    tile.title = 'Click to preview · double-click to select';
+    tile.innerHTML = `<span class="batch-check">✓</span><img src="${item.url}" alt="" loading="lazy" />`;
+    tile.onclick = (ev) => batchTileClick(i, ev);
+    tile.ondblclick = (ev) => batchTileDblClick(i, ev);
+    grid.appendChild(tile);
+  });
+  updateBatchToolbar();
+}
+
+async function downloadSelectedBatch() {
+  const indices = [..._batchSelected].sort((a, b) => a - b);
+  if (!indices.length) return;
+  for (const i of indices) {
+    const item = _batchImages[i];
+    if (item) await downloadFile(item.url, item.name);
+    await new Promise(r => setTimeout(r, 350));
+  }
+}
+
 async function _generateBatch() {
   const prompt = effectivePrompt();
   if (!prompt) { showBatchError('Please describe what you want to generate.'); return; }
@@ -601,12 +731,7 @@ async function _generateBatch() {
     const res = await fetch('/percfectstudios/generate-batch', {method:'POST', body:fd});
     let data; try { data = await res.json(); } catch(_e) { data = {}; }
     if (!res.ok || !data.urls) { showBatchError(data.error || 'Batch failed. You were not charged.'); return; }
-    const grid = document.getElementById('batch-grid'); grid.innerHTML = '';
-    data.urls.forEach((u,i) => {
-      const a = document.createElement('a'); a.href = '#'; a.title = 'Click to download';
-      a.onclick = ((url, name) => (ev) => { ev.preventDefault(); downloadFile(url, name); })(u, 'percfect-'+(i+1)+'.jpg');
-      const im = document.createElement('img'); im.src = u; a.appendChild(im); grid.appendChild(a);
-    });
+    renderBatchGrid(data.urls);
     document.getElementById('batch-summary').textContent =
       `${data.made} of 10 created${data.failed ? ` · ${data.failed} filtered (not charged)` : ''} · ${data.charged} credits used`;
     document.getElementById('batch-result').style.display = 'block';
