@@ -77,6 +77,11 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 XAI_API_KEY = os.getenv("XAI_API_KEY")
 XAI_BASE_URL = "https://api.x.ai/v1"
 GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
+# Browser iframe only (Maps JavaScript + Places). Restrict by HTTP referrer in Google Cloud.
+GOOGLE_MAPS_IFRAME_KEY = (
+    os.getenv("GOOGLE_MAPS_IFRAME_KEY", "").strip() or GOOGLE_MAPS_API_KEY
+)
+# Playwright snap uses public Street View URLs — no Google API key on the server.
 FAL_KEY = os.getenv("FAL_KEY")
 FAL_MODEL = "fal-ai/flux/schnell"
 
@@ -3395,6 +3400,44 @@ def _streets_playwright_capture(data: dict, *, preview: bool = False):
     return None, last_err
 
 
+def _streets_capture_via_worker(data: dict, *, preview: bool = False):
+    """Run Playwright in a child process so gunicorn does not fight the browser."""
+    import subprocess
+    import sys
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+        json.dump(data, tmp)
+        payload_path = tmp.name
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / "scripts" / "street_capture_worker.py")]
+    if preview:
+        cmd.append("--preview")
+    cmd.append(payload_path)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=150)
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            app.logger.error("Street worker empty output stderr=%s", proc.stderr[:500])
+            return None, ("Could not capture Street View — try again.", 500)
+        result = json.loads(raw)
+        if result.get("error"):
+            return None, (result["error"], int(result.get("status", 500)))
+        image_b64 = result.get("image_b64")
+        if not image_b64:
+            return None, ("Could not capture Street View — try again.", 500)
+        return base64.b64decode(image_b64), None
+    except subprocess.TimeoutExpired:
+        return None, ("Street View capture timed out — try again.", 504)
+    except Exception as exc:
+        app.logger.exception("Street worker failed: %s", exc)
+        return None, ("Could not capture Street View — try again.", 500)
+    finally:
+        try:
+            os.unlink(payload_path)
+        except OSError:
+            pass
+
+
 @app.route("/studios/percfect-globe-snap")
 @app.route("/studios/percfect-globe-snap/<path:_unused>")
 def percfect_globe_snap_hidden(_unused=None):
@@ -3411,11 +3454,11 @@ def take_it_to_the_streets_redirect(_unused=None):
 
 @app.route("/studios/percfectcharacter/arena/street-picker")
 def arena_street_picker():
-    """Google Maps JS picker in Arena modal; snap uses Playwright (no Static API)."""
+    """Google Maps JS iframe picker; snap uses Playwright (no Google server key)."""
     return render_template(
         "arena_street_picker.html",
-        maps_api_key=GOOGLE_MAPS_API_KEY,
-        maps_configured=bool(GOOGLE_MAPS_API_KEY),
+        maps_iframe_key=GOOGLE_MAPS_IFRAME_KEY,
+        maps_configured=bool(GOOGLE_MAPS_IFRAME_KEY),
     )
 
 
@@ -3447,7 +3490,7 @@ def arena_street_preview():
         "fov": request.args.get("fov", 90),
         "mode": "streetview",
     }
-    image_bytes, err = _streets_playwright_capture(data, preview=True)
+    image_bytes, err = _streets_capture_via_worker(data, preview=True)
     if err:
         return jsonify({"error": err[0]}), err[1]
     return Response(image_bytes, mimetype="image/jpeg")
@@ -3456,7 +3499,7 @@ def arena_street_preview():
 @app.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
 def arena_street_capture():
     data = request.get_json(silent=True) or {}
-    image_bytes, err = _streets_playwright_capture(data, preview=False)
+    image_bytes, err = _streets_capture_via_worker(data, preview=False)
     if err:
         return jsonify({"error": err[0]}), err[1]
     b64 = base64.b64encode(image_bytes).decode("ascii")
