@@ -1928,7 +1928,17 @@ def studio_generation_job(job_id: str):
 def studio_task_handlers_list():
     """Registered backend generation task kinds (for ops/debug)."""
     from studio_task_handlers import kinds
-    return jsonify({"handlers": kinds(), "max_slots": studio_jobs.max_slots})
+    from xai_keys import load_xai_keys
+    registered = kinds()
+    keys = load_xai_keys()
+    slots = min(studio_jobs.max_slots, len(keys) if keys else studio_jobs.max_slots)
+    return jsonify({
+        "handlers": registered,
+        "handler_count": len(registered),
+        "max_slots": studio_jobs.max_slots,
+        "active_slots": slots,
+        "key_count": len(keys),
+    })
 
 
 @app.route("/percfectstudios/generate-batch", methods=["POST"])

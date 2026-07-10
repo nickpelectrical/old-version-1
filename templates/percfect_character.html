@@ -410,11 +410,11 @@ async function _generateOne(){
   document.getElementById('one-loading').classList.add('show');
   document.getElementById('one-out').scrollIntoView({behavior:'smooth',block:'center'});
   try{
-    const res=await fetch('/studios/percfectcharacter/generate-one',{method:'POST',body:fd});
-    let data; try { data = await res.json(); } catch(_e) { data = {}; }
-    if(!res.ok || !data.url){
-      const m = data.error || ('Generation failed (HTTP '+res.status+'). Please try again.');
-      loudErr('gen-err',m);
+    const data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/generate-one', fd, {
+      onProgress: (_d, label) => { document.getElementById('one-loading').querySelector('p').innerHTML = label + '<br><small>5–15 seconds</small>'; },
+    });
+    if(!data.url){
+      loudErr('gen-err', data.error || 'Generation failed. Please try again.');
       hide('review-section');
       return;
     }
@@ -425,7 +425,7 @@ async function _generateOne(){
     if(state.mode==='describe'){ document.getElementById('review-prompt').value=document.getElementById('desc').value; rpw.style.display=''; }
     else { rpw.style.display='none'; }
     adjCredit('img-credits',-1);
-  }catch(e){ loudErr('gen-err','Network error — please try again.'); hide('review-section'); }
+  }catch(e){ loudErr('gen-err', e.message || 'Network error — please try again.'); hide('review-section'); }
   finally{ setBtn('gen-btn',false); document.getElementById('one-loading').classList.remove('show'); }
 }
 
@@ -453,16 +453,18 @@ async function _approveOne(){
   fd.append('name',document.getElementById('char-name').value.trim());
   fd.append('source_mode',state.mode);
   try{
-    const res=await fetch('/studios/percfectcharacter/finalize',{method:'POST',body:fd});
-    let data; try { data = await res.json(); } catch(_e) { data = {}; }
-    if(!res.ok){
-      if(res.status===402){
-        openCreditPayModal({needed:data.needed||PACK_COST,onPaid:()=>_approveOne()});
+    let data;
+    try {
+      data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/finalize', fd, {
+        deadlineMs: 600000,
+        onProgress: (_d, label) => setFinLabel(label),
+      });
+    } catch (e) {
+      if (e.data && e.data.needed) {
+        openCreditPayModal({needed: e.data.needed || PACK_COST, onPaid: () => _approveOne()});
         endApprove(); return;
       }
-      let msg=data.error||('Build failed (HTTP '+res.status+').');
-      if(data.shot_errors&&data.shot_errors.length) msg+=' '+data.shot_errors.join(' · ');
-      loudErr('fin-err',msg); endApprove(); return;
+      loudErr('fin-err', e.message || 'Build failed.'); endApprove(); return;
     }
     if((data.images||[]).length<4){
       loudErr('fin-err',data.warning||'Not all 4 angles were generated — try Approve again.');
@@ -630,9 +632,14 @@ async function applyRefine(){
     fd.append('character_id',state.savedId);
     fd.append('slot',state.refineSlot);
     fd.append('correction',correction);
-    const res=await fetch('/studios/percfectcharacter/refine',{method:'POST',body:fd});
-    let data; try { data = await res.json(); } catch(_e) { data = {}; }
-    if(!res.ok){ loudErr('refine-err',data.error||'Refine failed.'); stopFinProgress(); return; }
+    let data;
+    try {
+      data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/refine', fd, {
+        onProgress: (_d, label) => setFinLabel(label),
+      });
+    } catch (e) {
+      loudErr('refine-err', e.message || 'Refine failed.'); stopFinProgress(); return;
+    }
     state.shots = data.images;
     renderFinalShots(state.shots);
     adjCredit('img-credits',-1);

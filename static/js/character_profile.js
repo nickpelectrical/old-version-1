@@ -551,9 +551,10 @@
       fd.append('character_id', id);
       fd.append('outfit', outfit);
       try {
-        const res = await fetch('/studios/percfectcharacter/restyle', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) { this.profileErr(data.error || 'Accessories failed.'); return; }
+        const data = global.PercfectStudioJobs
+          ? await global.PercfectStudioJobs.postQueued('/studios/percfectcharacter/restyle', fd, { deadlineMs: 600000 })
+          : await (await fetch('/studios/percfectcharacter/restyle', { method: 'POST', body: fd })).json();
+        if (!data.ok && !data.character) { this.profileErr(data.error || 'Accessories failed.'); return; }
         if (this.opts.onReload) await this.opts.onReload();
         if (data.character) {
           this.chars[data.character.id] = data.character;
@@ -578,9 +579,10 @@
       fd.append('slot', this.profileSlot);
       fd.append('correction', correction);
       try {
-        const res = await fetch('/studios/percfectcharacter/refine', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) { this.profileErr(data.error || 'Fix failed.'); return; }
+        const data = global.PercfectStudioJobs
+          ? await global.PercfectStudioJobs.postQueued('/studios/percfectcharacter/refine', fd)
+          : await (await fetch('/studios/percfectcharacter/refine', { method: 'POST', body: fd })).json();
+        if (!data.ok && !data.images) { this.profileErr(data.error || 'Fix failed.'); return; }
         const c = this.chars[id];
         if (c) {
           c.images = data.images;
