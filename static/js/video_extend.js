@@ -43,6 +43,11 @@
   function bind(cfg) {
     let extendSec = cfg.defaultSec || 6;
     let timer = null;
+    // Video billing is credits-per-second (default 6); override via cfg.creditsPerSecond
+    const rate = Math.max(1, parseInt(cfg.creditsPerSecond, 10) || 6);
+    function creditCost(sec) {
+      return Math.max(1, (parseInt(sec, 10) || extendSec) * rate);
+    }
 
     function setDuration(sec, chipEl) {
       extendSec = sec;
@@ -54,7 +59,7 @@
         if (chipEl) chipEl.classList.add(cfg.chipActiveClass || 'selected');
       }
       const cost = document.getElementById(cfg.costId);
-      if (cost) cost.textContent = sec;
+      if (cost) cost.textContent = creditCost(sec);
     }
 
     function startProgress() {
@@ -90,7 +95,7 @@
     function resetBtn(btn) {
       if (!btn) return;
       btn.disabled = false;
-      btn.innerHTML = '⤢ Extend (<span id="' + cfg.costId + '">' + extendSec + '</span> credits)';
+      btn.innerHTML = '⤢ Extend (<span id="' + cfg.costId + '">' + creditCost(extendSec) + '</span> credits)';
     }
 
     async function run() {
@@ -139,7 +144,10 @@
           const actions = document.getElementById(cfg.actionsId);
           if (actions) actions.style.display = 'flex';
         }
-        if (cfg.creditsId) deductCredits(cfg.creditsId, extendSec);
+        if (cfg.creditsId) {
+          const charged = (data && data.charged != null) ? data.charged : creditCost(extendSec);
+          deductCredits(cfg.creditsId, charged);
+        }
         if (cfg.onSuccess) cfg.onSuccess(data);
       } catch (_e) {
         if (cfg.onError) {

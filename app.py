@@ -4236,6 +4236,7 @@ def percfect_arena():
         lewd_extra=LEWD_EXTRA_CREDITS,
         scenarios=MOTION_SCENARIOS,
         backgrounds=ARENA_BACKGROUNDS,
+        video_rate=VIDEO_CREDITS_PER_SECOND,
     )
 
 

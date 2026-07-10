@@ -152,6 +152,32 @@
     <a id="arena-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-arena.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
     <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','PERCFECT ARENA')">𝕏 Post to X</button>
   </div>
+
+  {# Extend — appears after a scene is generated (same as PERCFECT VIDEOS) #}
+  <div id="arena-extend" style="display:none;margin-top:0.85rem;padding-top:0.85rem;border-top:1px solid var(--border);">
+    <p class="credit-note" style="text-align:left;margin-bottom:0.45rem;">
+      ⤢ <strong>Extend this video</strong> — adds seamless footage to the end · {{ video_rate|default(6) }} credits per second
+    </p>
+    <label class="form-label" for="arena-extend-prompt" style="display:block;margin-bottom:0.35rem;">Extend prompt</label>
+    <div class="extend-prompt-row">
+      <span class="extend-prompt-prefix">extend this video</span>
+      <textarea id="arena-extend-prompt" class="form-control extend-prompt-extra" rows="2" maxlength="360" placeholder="(optional — e.g. they keep fighting until one bows)"></textarea>
+    </div>
+    <p class="extend-prompt-note">Leave blank to just extend · add text after <strong>extend this video</strong> for direction</p>
+    <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.65rem;">
+      <div class="dur-chips" id="arena-ext-chips">
+        <button type="button" class="dur-chip selected" onclick="setArenaExtend(6,this)">+6s</button>
+        <button type="button" class="dur-chip" onclick="setArenaExtend(10,this)">+10s</button>
+        <button type="button" class="dur-chip" onclick="setArenaExtend(15,this)">+15s</button>
+      </div>
+      <button type="button" class="btn-accent btn-sm" id="arena-ext-btn" onclick="extendArenaVideo()">⤢ Extend (<span id="arena-ext-cost">6</span> credits)</button>
+    </div>
+    <div class="progress-wrap" id="arena-extend-wrap" style="display:none;margin-top:0.75rem;">
+      <div class="progress-top"><span id="arena-extend-progress-label">Extending your video…</span><span class="progress-time"><span id="arena-extend-elapsed">0</span>s</span></div>
+      <div class="progress-track"><div class="progress-bar" id="arena-extend-bar"></div></div>
+      <div class="progress-hint">Extension can take several minutes · do not refresh</div>
+    </div>
+  </div>
   <div id="arena-err" class="gen-error" style="display:none"></div>
 </div>
 
@@ -213,6 +239,10 @@
 .dur-chip { padding:.55rem 1.2rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-weight:700; font-size:.9rem; cursor:pointer; transition:all .15s; }
 .dur-chip:hover { border-color:var(--accent); }
 .dur-chip.selected { border-color:var(--accent); background:var(--accent); color:#fff; }
+.extend-prompt-row { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.5rem; margin-bottom:.35rem; }
+.extend-prompt-prefix { font-family:var(--font-mono); font-size:.82rem; color:var(--accent-2); background:var(--bg-3); border:1px solid var(--border); border-radius:10px; padding:.55rem .75rem; white-space:nowrap; margin-top:.15rem; }
+.extend-prompt-extra { flex:1; min-width:200px; margin:0; }
+.extend-prompt-note { font-size:.75rem; color:var(--text-muted); margin:0 0 .25rem; text-align:left; }
 
 .generate-btn { width:100%; padding:.75rem; border-radius:14px; border:none; cursor:pointer; background:linear-gradient(135deg,#3d6ee8,#2a4fcf); color:#fff; font-size:1rem; font-weight:700; font-family:var(--font-main); transition:all .2s; margin-bottom:.5rem; box-shadow:0 4px 24px rgba(61,110,232,.3); }
 .generate-btn:hover { transform:translateY(-2px); box-shadow:0 8px 32px rgba(61,110,232,.45); }
@@ -626,6 +656,7 @@ async function _generateArena(){
   document.getElementById('arena-ph').style.display='';
   document.getElementById('arena-vid').style.display='none';
   document.getElementById('arena-actions').style.display='none';
+  hide('arena-extend');
   startProgress();
   const fd=new FormData();
   fd.append('character_ids',selected.join(','));
@@ -650,6 +681,7 @@ async function _generateArena(){
     document.getElementById('arena-ph').style.display='none';
     document.getElementById('arena-dl').dataset.url=data.url;
     document.getElementById('arena-actions').style.display='flex';
+    show('arena-extend');
     if(data.lewd_pick){
       document.getElementById('arena-cost').innerHTML = `🎲 Rolled <strong>${escapeHtml(data.lewd_pick)}</strong> · ${data.charged||''} credits`;
     }
@@ -660,6 +692,52 @@ async function _generateArena(){
 }
 function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
 function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
+
+/* ── Extend (after generate) — same engine as PERCFECT VIDEOS ── */
+const VIDEO_RATE = {{ video_rate|default(6) }};
+const arenaExtend = (window.PercfectVideoExtend
+  ? PercfectVideoExtend.bind({
+      defaultSec: 6,
+      creditsPerSecond: VIDEO_RATE,
+      chipsSelector: '#arena-ext-chips',
+      chipSelector: '.dur-chip',
+      chipActiveClass: 'selected',
+      costId: 'arena-ext-cost',
+      btnId: 'arena-ext-btn',
+      promptId: 'arena-extend-prompt',
+      progressWrap: 'arena-extend-wrap',
+      progressBar: 'arena-extend-bar',
+      progressElapsed: 'arena-extend-elapsed',
+      videoId: 'arena-vid',
+      downloadId: 'arena-dl',
+      placeholderId: 'arena-ph',
+      actionsId: 'arena-actions',
+      creditsId: 'vid-credits',
+      noSourceMsg: 'Generate an Arena scene first, then extend it.',
+      getSource: () => {
+        const v = document.getElementById('arena-vid');
+        const url = (v && v.src && !v.src.startsWith('blob:') && v.src !== window.location.href) ? v.src : '';
+        // strip cache-buster for API
+        const clean = url ? url.split('?')[0] : '';
+        return clean ? { url: clean } : null;
+      },
+      onBefore: () => hide('arena-err'),
+      onError: (msg) => err(msg || 'Extend failed.'),
+      onSuccess: () => show('arena-extend'),
+    })
+  : {
+      setDuration() {},
+      run() { err('Extend unavailable — hard-refresh the page.'); },
+    }
+);
+// Paint initial cost with correct rate
+try { arenaExtend.setDuration(6, document.querySelector('#arena-ext-chips .dur-chip.selected')); } catch (_e) {}
+
+function setArenaExtend(sec, el){ arenaExtend.setDuration(sec, el); }
+function extendArenaVideo(){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
+  arenaExtend.run();
+}
 
 loadChars();
 

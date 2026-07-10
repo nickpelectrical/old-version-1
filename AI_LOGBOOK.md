@@ -1,3 +1,9 @@
+## 2026-07-10 — Restore Arena video extend
+
+- Extend UI was dropped from percfect_arena during fighter-picker rewrites.
+- Restored: after generate → Extend panel (+6/+10/+15s, optional prompt) via PercfectVideoExtend.
+- Cost display uses real VIDEO_CREDITS_PER_SECOND (not 1/sec).
+
 ## 2026-07-10 — Super accuracy tuned for real/named characters
 
 - Why it exists: text regen often blocks real people / named characters; web photo seed works (paste-ref workflow).
