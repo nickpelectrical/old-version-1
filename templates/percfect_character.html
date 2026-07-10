@@ -85,6 +85,18 @@
           <button class="btn-outline-accent" onclick="regenFront()">↻ Regenerate</button>
         </div>
         <p class="credit-note">{{ pack_cost }} image credits · full profile pack · regenerations 1 credit each</p>
+
+        <div id="super-accuracy-box" class="super-accuracy-box" style="margin-top:1rem">
+          <div class="super-accuracy-title">Not happy with your character?</div>
+          <p class="super-accuracy-copy">
+            <strong>Super accuracy</strong> searches the web for
+            <em>picture of &lt;your prompt&gt;</em>, takes the first result, and rebuilds
+            the front shot from that photo only — higher likeness, <strong>5 image credits</strong>.
+          </p>
+          <button type="button" class="btn-outline-accent" id="super-accuracy-btn" onclick="superAccuracyRegen()" style="width:100%;padding:.65rem;font-weight:700">
+            🎯 Super accuracy · 5 credits
+          </button>
+        </div>
         <div id="review-err" class="gen-error" style="display:none"></div>
       </div>
 
@@ -189,6 +201,26 @@
 .drop-zone { border:2px dashed var(--border-2); border-radius:12px; padding:1.5rem; text-align:center; cursor:pointer; transition:all .2s; color:var(--text-muted); font-size:.85rem; background:var(--bg-3); }
 .drop-zone:hover,.drop-zone.drag-over { border-color:var(--accent); background:rgba(124,92,252,.06); color:var(--accent-2); }
 .drop-zone.has-image { border-style:solid; border-color:var(--accent); }
+.super-accuracy-box {
+  border:1px solid rgba(250,204,21,.35);
+  background:linear-gradient(135deg, rgba(250,204,21,.08), rgba(124,92,252,.08));
+  border-radius:14px;
+  padding:.9rem 1rem 1rem;
+}
+.super-accuracy-title {
+  font-weight:800;
+  font-size:.95rem;
+  letter-spacing:-.02em;
+  margin-bottom:.35rem;
+  color:var(--text);
+}
+.super-accuracy-copy {
+  font-size:.8rem;
+  color:var(--text-muted);
+  line-height:1.45;
+  margin:0 0 .75rem;
+}
+.super-accuracy-copy em { color:var(--accent-2); font-style:normal; font-weight:600; }
 
 .generate-btn { width:100%; padding:.75rem; border-radius:14px; border:none; cursor:pointer; background:linear-gradient(135deg,var(--accent),#5a3fcf); color:#fff; font-size:1rem; font-weight:700; font-family:var(--font-main); transition:all .2s; margin-bottom:.5rem; box-shadow:0 4px 24px rgba(124,92,252,.3); }
 .generate-btn:hover { transform:translateY(-2px); box-shadow:0 8px 32px rgba(124,92,252,.45); }
@@ -244,6 +276,7 @@ const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
 let canDownload = {{ 'true' if user and user.has_purchased else 'false' }};
 const PACK_COST = {{ pack_cost|default(50) }};
 const REGEN_COST = 1;
+const SUPER_ACCURACY_COST = 5;
 const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
 const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
 const state = { gender:null, mode:'describe', file:null, imageUrl:null, candidate:null, prompt:null, busy:false };
@@ -450,48 +483,115 @@ function regenFront(){
   }
   generateOne();
 }
+/** Not happy? Search web for "picture of {prompt}", use first image as sole seed (5 credits). */
+function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
+async function _superAccuracyRegen(){
+  if(!state.gender){ loudErr('review-err','Pick male or female first.'); return; }
+  // Prefer the review box (user may have tweaked it), then main desc
+  const rp = document.getElementById('review-prompt');
+  let d = (rp && rp.value.trim()) || descText();
+  if(!d){
+    loudErr('review-err','Type a prompt first — Super accuracy searches for “picture of [your prompt]”.');
+    const rpw=document.getElementById('review-prompt-wrap');
+    if(rpw) rpw.style.display='block';
+    if(rp) rp.focus();
+    return;
+  }
+  document.getElementById('desc').value = d;
+  if(getImgCredits() < SUPER_ACCURACY_COST){
+    openCreditPayModal({ needed: SUPER_ACCURACY_COST, onPaid: () => _superAccuracyRegen() });
+    return;
+  }
+  await _generateOne({ superAccuracy: true, description: d });
+}
 function loudErr(id,msg){ err(id,msg); const e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'center'}); }
-async function _generateOne(){
-  if(!state.gender){ loudErr('gen-err','Pick male or female first.'); return; }
-  const d = descText();
+async function _generateOne(opts){
+  opts = opts || {};
+  const superAccuracy = !!opts.superAccuracy;
+  if(!state.gender){ loudErr(superAccuracy?'review-err':'gen-err','Pick male or female first.'); return; }
+  const d = (opts.description != null ? String(opts.description) : descText()).trim();
   const photo = hasPhoto();
-  if(!photo && !d){
+  if(superAccuracy){
+    if(!d){
+      loudErr('review-err','Super accuracy needs your prompt text to search the web.');
+      return;
+    }
+  } else if(!photo && !d){
     loudErr('gen-err','Drop a photo and/or write a prompt — need at least one.');
+    return;
+  }
+  const cost = superAccuracy ? SUPER_ACCURACY_COST : 1;
+  if(getImgCredits() < cost){
+    openCreditPayModal({ needed: cost, onPaid: () => _generateOne(opts) });
     return;
   }
   const fd=new FormData();
   fd.append('gender',state.gender);
-  if(photo){
-    if(state.file) fd.append('image_file',state.file);
-    if(state.imageUrl) fd.append('image_url',state.imageUrl);
+  if(superAccuracy){
+    fd.append('super_accuracy', '1');
+    fd.append('description', d);
+    // No client photo — backend finds the web still
+  } else {
+    if(photo){
+      if(state.file) fd.append('image_file',state.file);
+      if(state.imageUrl) fd.append('image_url',state.imageUrl);
+    }
+    if(d) fd.append('description', d);
   }
-  if(d) fd.append('description', d);
-  state.mode = sourceMode();
+  state.mode = superAccuracy ? 'upload' : sourceMode();
   hide('gen-err'); hide('review-err'); hide('final-section');
   setBtn('gen-btn',true);
+  const saBtn = document.getElementById('super-accuracy-btn');
+  if(saBtn){ saBtn.disabled = true; saBtn.textContent = superAccuracy ? '🎯 Searching & rebuilding…' : '🎯 Super accuracy · 5 credits'; }
   show('review-section');
   const img=document.getElementById('one-img'); img.style.display='none'; img.src='';
-  document.getElementById('one-loading').classList.add('show');
+  const loadEl = document.getElementById('one-loading');
+  loadEl.classList.add('show');
+  loadEl.querySelector('p').innerHTML = superAccuracy
+    ? 'Super accuracy: searching for a picture of your prompt…<br><small>then rebuilding · ~15–40s</small>'
+    : 'Generating your character…<br><small>5–15 seconds</small>';
   document.getElementById('one-out').scrollIntoView({behavior:'smooth',block:'center'});
   try{
     const data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/generate-one', fd, {
-      onProgress: (_d, label) => { document.getElementById('one-loading').querySelector('p').innerHTML = label + '<br><small>5–15 seconds</small>'; },
+      onProgress: (_d, label) => {
+        loadEl.querySelector('p').innerHTML = (label || 'Working…') + '<br><small>' +
+          (superAccuracy ? 'web reference + rebuild' : '5–15 seconds') + '</small>';
+      },
     });
     if(!data.url){
-      loudErr('gen-err', data.error || 'Generation failed. Please try again.');
-      hide('review-section');
+      loudErr(superAccuracy?'review-err':'gen-err', data.error || 'Generation failed. Please try again.');
+      if(!state.candidate) hide('review-section');
       return;
     }
     state.candidate=data.url; state.prompt=data.prompt;
     img.src=data.url; img.style.display='block';
-    // Always show prompt box so photo+text jobs can be tweaked
+    // If super accuracy found a seed, attach it as the active photo for future regens
+    if(data.seed_image_url || data.reference_image_url){
+      loadImageUrl(data.seed_image_url || data.reference_image_url);
+      const label = document.getElementById('drop-label');
+      if(label) label.textContent = '✓ Super accuracy web reference';
+    }
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');
-    if(rp) rp.value = d || '';
+    if(rp && !rp.value.trim()) rp.value = d || '';
     if(rpw) rpw.style.display='block';
-    adjCredit('img-credits',-1);
-  }catch(e){ loudErr('gen-err', e.message || 'Network error — please try again.'); hide('review-section'); }
-  finally{ setBtn('gen-btn',false); document.getElementById('one-loading').classList.remove('show'); }
+    adjCredit('img-credits', -(data.charged != null ? data.charged : cost));
+    if(superAccuracy && data.search_query){
+      // soft note under review
+      const note = document.querySelector('.super-accuracy-copy');
+      if(note) note.innerHTML = `Used web search <em>${escapeHtmlSa(data.search_query)}</em> as the photo seed · charged <strong>${data.charged||cost}</strong> credits.`;
+    }
+  }catch(e){
+    loudErr(superAccuracy?'review-err':'gen-err', e.message || 'Network error — please try again.');
+    if(!state.candidate) hide('review-section');
+  } finally {
+    setBtn('gen-btn',false);
+    loadEl.classList.remove('show');
+    if(saBtn){ saBtn.disabled = false; saBtn.textContent = '🎯 Super accuracy · 5 credits'; }
+  }
+}
+function escapeHtmlSa(s){
+  return (s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
 /* ── Step 2: approve → build the other 3 + 360 ── */

@@ -933,11 +933,32 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     source_images = [u for u in source_images if u][:3]
     description = payload.get("description") or ""
     gender = payload.get("gender") or ""
+    super_accuracy = bool(payload.get("super_accuracy"))
+    cost = int(payload.get("cost") or (a.SUPER_ACCURACY_COST if super_accuracy else 1))
+    if cost < 1:
+        cost = 1
 
     res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
     u = res.data or {}
-    if not is_admin and int(u.get("picture_credits") or 0) < 1:
-        raise Exception("You need 1 image credit. Buy credits or redeem a coupon code.")
+    if not is_admin and int(u.get("picture_credits") or 0) < cost:
+        raise Exception(
+            f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} image "
+            f"credit{'s' if cost != 1 else ''} — you have {u.get('picture_credits', 0)}."
+        )
+
+    search_meta = None
+    if super_accuracy:
+        # Web-search "picture of {prompt}" → first still becomes the only upload seed
+        try:
+            search_meta = a.find_picture_of_reference(description)
+        except Exception as e:
+            raise Exception(str(e) or "Super accuracy search failed.")
+        source_image = search_meta.get("url")
+        source_images = []
+        # User asked: run again with JUST that upload image (no extra text steer)
+        description = ""
+        if not source_image:
+            raise Exception("Super accuracy could not obtain a reference picture.")
 
     has_img = bool(source_image or source_images)
     prompt = a.build_character_prompt(description, gender, has_img)
@@ -950,13 +971,26 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
 
     if not is_admin:
         a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
-            "images_today": int(u.get("images_today") or 0) + 1,
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - cost),
+            "images_today": int(u.get("images_today") or 0) + cost,
         }).eq("id", user_id).execute()
 
-    out = {"url": url, "prompt": prompt, "type": "image", "charged": 1}
+    out = {
+        "url": url,
+        "prompt": prompt,
+        "type": "image",
+        "charged": cost,
+        "super_accuracy": super_accuracy,
+    }
     if source_images:
         out["source_images"] = source_images
+    if search_meta:
+        out["reference_image_url"] = search_meta.get("url")
+        out["search_query"] = search_meta.get("search_query")
+        out["source_page_image"] = search_meta.get("source_url")
+    if super_accuracy and source_image:
+        # So the UI can show / keep the web-found seed as the attached photo
+        out["seed_image_url"] = source_image
     return out
 
 

@@ -7,6 +7,7 @@ from supabase import create_client, Client
 from functools import wraps
 import os
 import re
+import html
 import json
 import math
 from pathlib import Path
@@ -532,6 +533,189 @@ def build_character_prompt(description: str, gender: str, has_image: bool) -> st
     if g:
         base = f"{base}, a {g} character" if base else f"a {g} character"
     return (base or "a character") + CHARACTER_TEXT_SUFFIX
+
+
+# Super-accuracy redo: 5× image credits (search web for "picture of {prompt}" → use first still).
+SUPER_ACCURACY_COST = 5
+
+
+def _looks_like_image_url(url: str) -> bool:
+    if not url or not isinstance(url, str):
+        return False
+    u = url.strip().lower()
+    if not u.startswith("http://") and not u.startswith("https://"):
+        return False
+    if any(bad in u for bad in ("javascript:", "data:", " ", "\n")):
+        return False
+    # Prefer real image hosts / extensions; allow CDN paths without extension
+    if any(ext in u.split("?")[0] for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+        return True
+    if any(h in u for h in (
+        "imgur.com", "wikimedia.org", "pinimg.com", "twimg.com", "fbcdn.net",
+        "googleusercontent.com", "ggpht.com", "bing.net", "wixmp.com", "cloudfront.net",
+        "cdn.", "/image", "/img", "images.",
+    )):
+        return True
+    return False
+
+
+def _web_image_search_candidates(query: str, limit: int = 8) -> list:
+    """Return candidate image URLs for query. Prefers Google (CSE/SerpAPI), then Bing scrape."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    out = []
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+    # 1) Google Custom Search JSON API (true Google) when configured
+    cse_key = (os.getenv("GOOGLE_CSE_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    cse_cx = (os.getenv("GOOGLE_CSE_CX") or os.getenv("GOOGLE_CSE_ID") or "").strip()
+    if cse_key and cse_cx:
+        try:
+            r = requests.get(
+                "https://www.googleapis.com/customsearch/v1",
+                params={
+                    "key": cse_key,
+                    "cx": cse_cx,
+                    "q": q,
+                    "searchType": "image",
+                    "num": min(10, limit),
+                    "safe": "active",
+                },
+                timeout=20,
+            )
+            if r.ok:
+                for item in (r.json().get("items") or []):
+                    link = item.get("link") or ""
+                    if _looks_like_image_url(link):
+                        out.append(link)
+        except Exception as e:
+            app.logger.warning("Google CSE image search failed: %s", e)
+
+    # 2) SerpAPI Google Images
+    serp = (os.getenv("SERPAPI_KEY") or "").strip()
+    if serp and len(out) < limit:
+        try:
+            r = requests.get(
+                "https://serpapi.com/search.json",
+                params={
+                    "engine": "google_images",
+                    "q": q,
+                    "api_key": serp,
+                    "safe": "active",
+                    "num": limit,
+                },
+                timeout=25,
+            )
+            if r.ok:
+                for item in (r.json().get("images_results") or []):
+                    link = item.get("original") or item.get("thumbnail") or ""
+                    if _looks_like_image_url(link):
+                        out.append(link)
+        except Exception as e:
+            app.logger.warning("SerpAPI image search failed: %s", e)
+
+    # 3) Bing Images HTML (reliable free fallback — same query string as Google)
+    if len(out) < limit:
+        try:
+            r = requests.get(
+                "https://www.bing.com/images/search",
+                params={"q": q, "form": "HDRSC2", "first": 1, "tsc": "ImageBasicHover"},
+                headers=headers,
+                timeout=25,
+            )
+            if r.ok:
+                # murl&quot;:&quot;https://...&quot;
+                found = re.findall(r"murl&quot;:&quot;(https?://[^&]+?)&quot;", r.text)
+                if not found:
+                    found = re.findall(r'"murl"\s*:\s*"(https?://[^"]+)"', r.text)
+                for raw in found:
+                    link = html.unescape(raw.replace("\\u0026", "&").replace("\\/", "/"))
+                    if _looks_like_image_url(link):
+                        out.append(link)
+        except Exception as e:
+            app.logger.warning("Bing image search failed: %s", e)
+
+    # Deduplicate preserving order
+    seen = set()
+    uniq = []
+    for u in out:
+        key = u.split("?")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(u)
+        if len(uniq) >= limit:
+            break
+    return uniq
+
+
+def find_picture_of_reference(user_prompt: str) -> dict:
+    """Search for 'picture of {prompt}', download the first usable image, rehost it.
+
+    Used by Super accuracy character rebuild (5 credits).
+    """
+    text = (user_prompt or "").strip()
+    if not text:
+        raise ValueError("Super accuracy needs a text prompt to search for a reference picture.")
+    # Cap length so search engines don't choke
+    text = text[:200]
+    query = f"picture of {text}"
+    candidates = _web_image_search_candidates(query, limit=10)
+    if not candidates:
+        raise ValueError(
+            "Could not find a web reference picture for that prompt. "
+            "Try a shorter, more concrete description (e.g. a named look or outfit)."
+        )
+    last_err = None
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://www.bing.com/",
+    }
+    for src in candidates:
+        try:
+            r = requests.get(src, timeout=25, headers=headers, stream=True)
+            r.raise_for_status()
+            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            # Some CDNs omit content-type — still accept if URL looked like an image
+            if ctype and not ctype.startswith("image/") and "octet-stream" not in ctype:
+                continue
+            data = r.content
+            if not data or len(data) < 2000:
+                continue
+            if len(data) > 12 * 1024 * 1024:
+                continue
+            # Rehost via data URI path when remote may expire / block xAI
+            if not ctype or not ctype.startswith("image/"):
+                ctype = "image/jpeg"
+            ext = "png" if "png" in ctype else ("webp" if "webp" in ctype else "jpg")
+            path = f"webref/{uuid.uuid4().hex}.{ext}"
+            supabase.storage.from_("previews").upload(
+                path, data,
+                file_options={"content-type": ctype or "image/jpeg", "upsert": "true"},
+            )
+            public = f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+            return {
+                "url": public,
+                "source_url": src,
+                "search_query": query,
+            }
+        except Exception as e:
+            last_err = e
+            continue
+    raise ValueError(
+        f"Found search results but could not download a usable picture. "
+        f"({last_err or 'try a different prompt'})"
+    )
 
 
 def _load_image_any(url: str) -> Image.Image:
@@ -3596,18 +3780,41 @@ def percfect_character():
 @app.route("/studios/percfectcharacter/generate-one", methods=["POST"])
 @login_required
 def character_generate_one():
-    """Step 1: generate a SINGLE shot for the user to approve (1 image credit)."""
+    """Step 1: generate a SINGLE shot for the user to approve (1 image credit).
+
+    Super accuracy (?super_accuracy=1): 5 credits — web-search \"picture of {prompt}\",
+    use the first still as the sole reference, rebuild the front shot.
+    """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     u = res.data
 
-    if not current_user.is_admin and u["picture_credits"] < 1:
-        return jsonify({"error": "You need 1 image credit. Buy credits or redeem a coupon code."}), 402
+    super_accuracy = str(request.form.get("super_accuracy") or "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    cost = SUPER_ACCURACY_COST if super_accuracy else 1
+
+    if not current_user.is_admin and u["picture_credits"] < cost:
+        return jsonify({
+            "error": (
+                f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} image "
+                f"credit{'s' if cost != 1 else ''} — you have {u['picture_credits']}. "
+                "Buy credits or redeem a coupon code."
+            ),
+            "needed": cost,
+        }), 402
 
     source_image = _get_form_image_url()
     description = request.form.get("description", "").strip()
     gender = request.form.get("gender", "").strip()
-    if not source_image and not description:
+
+    if super_accuracy:
+        if not description:
+            return jsonify({
+                "error": "Super accuracy needs your character prompt text so we can search "
+                         "for a picture of it. Type a prompt, then try again.",
+            }), 400
+    elif not source_image and not description:
         return jsonify({"error": "Upload a photo or describe your character."}), 400
 
     payload = {
@@ -3615,6 +3822,8 @@ def character_generate_one():
         "description": description,
         "gender": gender,
         "is_admin": current_user.is_admin,
+        "super_accuracy": super_accuracy,
+        "cost": cost,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_one", payload)))
 

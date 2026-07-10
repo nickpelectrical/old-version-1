@@ -1,3 +1,10 @@
+## 2026-07-10 — Super accuracy character redo (5 credits)
+
+- Review UI: “Not happy with your character?” → Super accuracy (5 image credits).
+- Backend searches web for `picture of {prompt}`, downloads first usable still, rehosts, rebuilds front shot from that image only.
+- Providers: Google CSE / SerpAPI when keys set; Bing Images HTML fallback (works without keys).
+- Files: `app.py` (`find_picture_of_reference`), `studio_task_handlers.py` (`character_one` super_accuracy), `templates/percfect_character.html`
+
 ## 2026-07-10 — Character build: photo + prompt together
 
 - Removed exclusive Describe vs Photo modes. Drop zone and prompt always visible; either or both work.
