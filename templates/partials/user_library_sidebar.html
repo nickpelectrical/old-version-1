@@ -167,6 +167,46 @@
     transition: opacity .2s; box-shadow: 0 8px 24px rgba(0,0,0,.4);
   }
   .lib-toast.show { opacity: 1; }
+  /* Full-screen media preview — above panel (1050) + toast (1100) */
+  .lib-media-lightbox {
+    position: fixed; inset: 0; z-index: 12000;
+    background: rgba(0,0,0,.92);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 1.25rem; gap: .75rem;
+    cursor: zoom-out;
+  }
+  .lib-media-lightbox img,
+  .lib-media-lightbox video {
+    max-width: min(94vw, 1100px);
+    max-height: 72vh;
+    border-radius: 12px;
+    box-shadow: 0 0 60px rgba(0,0,0,.75);
+    object-fit: contain;
+    background: #0a0a12;
+    cursor: default;
+  }
+  .lib-media-lightbox-actions {
+    display: flex; flex-wrap: wrap; gap: .5rem;
+    justify-content: center; max-width: 94vw;
+  }
+  .lib-lb-btn {
+    border: none; border-radius: 10px;
+    padding: .55rem 1rem; font-size: .82rem; font-weight: 700;
+    cursor: pointer;
+    background: linear-gradient(135deg, #7c5cfc, #2a4fcf);
+    color: #fff;
+  }
+  .lib-lb-btn:hover { filter: brightness(1.08); }
+  .lib-lb-btn-ghost {
+    background: var(--bg-3, #1a1a28);
+    border: 1px solid rgba(255,255,255,.2);
+    color: #fff;
+  }
+  .lib-media-lightbox-hint {
+    margin: 0; font-size: .72rem; color: rgba(255,255,255,.5);
+    text-align: center;
+  }
   .lib-drop-zone.lib-drop-hover {
     outline: 2px dashed var(--accent) !important;
     outline-offset: 4px;
@@ -205,6 +245,6 @@
     <button type="button" class="lib-pick-cancel" id="lib-pick-cancel">Cancel</button>
     <button type="button" class="lib-pick-done" id="lib-pick-done" disabled>Use selected</button>
   </div>
-  <div class="lib-foot" id="lib-foot">Click or drag · Studio refs · Extend · Arena · Motion</div>
+  <div class="lib-foot" id="lib-foot">Click any item to enlarge · drag onto Studio · Arena · Motion</div>
 </aside>
 {% endif %}

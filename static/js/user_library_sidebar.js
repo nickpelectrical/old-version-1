@@ -34,6 +34,222 @@
     t._timer = setTimeout(() => t.classList.remove('show'), 2200);
   }
 
+  /** Full-screen image/video preview (above library panel z-index 1050). */
+  function openMediaLightbox(opts) {
+    const o = opts || {};
+    const url = o.url || '';
+    if (!url) {
+      toast('No media URL for this item');
+      return;
+    }
+    const isVideo = !!(o.isVideo || o.kind === 'video' || o.type === 'video');
+    const name = o.name || (isVideo ? 'Video' : 'Image');
+    // Close any prior library lightbox
+    document.querySelectorAll('.lib-media-lightbox').forEach((el) => el.remove());
+
+    const overlay = document.createElement('div');
+    overlay.className = 'lib-media-lightbox';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', name);
+
+    const media = isVideo
+      ? Object.assign(document.createElement('video'), {
+          src: url,
+          controls: true,
+          playsInline: true,
+          autoplay: true,
+          loop: true,
+        })
+      : Object.assign(document.createElement('img'), { src: url, alt: name });
+
+    const actions = document.createElement('div');
+    actions.className = 'lib-media-lightbox-actions';
+
+    const close = () => {
+      try {
+        if (isVideo && media.pause) media.pause();
+      } catch (_e) { /* ignore */ }
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+
+    const mkBtn = (label, cls, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls || 'lib-lb-btn';
+      b.textContent = label;
+      b.onclick = (e) => {
+        e.stopPropagation();
+        fn();
+      };
+      return b;
+    };
+
+    actions.appendChild(mkBtn('Close', 'lib-lb-btn lib-lb-btn-ghost', close));
+
+    if (!isVideo && typeof global.applyLibraryImage === 'function') {
+      actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', async () => {
+        try {
+          await global.applyLibraryImage({
+            kind: o.kind || 'photo',
+            url,
+            id: o.id || '',
+            name,
+            thumb: o.thumb || url,
+            primary_image_url: url,
+          });
+          toast('Set as photo reference');
+          close();
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply');
+        }
+      }));
+    }
+    if (o.kind === 'character' && o.spin && !isVideo) {
+      actions.appendChild(mkBtn('Play 360°', 'lib-lb-btn', () => {
+        close();
+        openMediaLightbox({
+          url: o.spin,
+          kind: 'character',
+          type: 'video',
+          id: o.id,
+          name: (name || 'Character') + ' · 360°',
+          thumb: o.thumb || url,
+          spin: o.spin,
+          isVideo: true,
+        });
+      }));
+    }
+    if (o.kind === 'character' && o.id && global.CharProfile && typeof CharProfile.open === 'function') {
+      actions.appendChild(mkBtn('Open profile', 'lib-lb-btn', () => {
+        close();
+        try {
+          if (cache && cache.characters) {
+            CharProfile.setChars(cache.characters.map(c => ({
+              id: c.id,
+              name: c.name,
+              primary_image_url: c.url || c.primary_image_url,
+              images: c.images || [],
+              spin_video_url: c.spin_video_url,
+              gender: c.gender,
+              prompt: c.prompt,
+            })), true);
+          }
+          CharProfile.open(Number(o.id) || o.id);
+        } catch (_e) {
+          toast('Could not open profile');
+        }
+      }));
+    }
+    if (o.kind === 'character' && typeof global.applyLibraryCharacter === 'function') {
+      actions.appendChild(mkBtn('Use character', 'lib-lb-btn', () => {
+        try {
+          global.applyLibraryCharacter({
+            kind: 'character',
+            url,
+            id: o.id || '',
+            name,
+            thumb: o.thumb || url,
+            spin_video_url: o.spin || '',
+            primary_image_url: url,
+          });
+          toast('Character selected');
+          close();
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply character');
+        }
+      }));
+    }
+    if (o.kind === 'background' && typeof global.applyLibraryBackground === 'function') {
+      actions.appendChild(mkBtn('Use background', 'lib-lb-btn', async () => {
+        try {
+          await global.applyLibraryBackground({
+            kind: 'background',
+            url,
+            id: o.id || '',
+            name,
+            thumb: o.thumb || url,
+            primary_image_url: url,
+          });
+          toast('Background applied');
+          close();
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply background');
+        }
+      }));
+    }
+    if (isVideo && (typeof global.applyLibraryExtend === 'function' || typeof global.applyLibraryVideo === 'function')) {
+      actions.appendChild(mkBtn('Use / extend', 'lib-lb-btn', async () => {
+        const fn = global.applyLibraryExtend || global.applyLibraryVideo;
+        try {
+          await fn({
+            kind: 'video',
+            url,
+            id: o.id || '',
+            name,
+            thumb: o.thumb || url,
+            type: 'video',
+          });
+          toast('Video ready');
+          close();
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply video');
+        }
+      }));
+    }
+
+    const hint = document.createElement('p');
+    hint.className = 'lib-media-lightbox-hint';
+    hint.textContent = 'Click outside or press Esc to close';
+
+    overlay.append(media, actions, hint);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
+    media.addEventListener('click', (e) => e.stopPropagation());
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(overlay);
+  }
+
+  function openItemPreview(el) {
+    if (!el) return;
+    const p = payloadFromEl(el);
+    const isVideo = p.kind === 'video' || p.type === 'video';
+    // Characters: still first; spin video available via button if present
+    let mediaUrl = isVideo ? (p.url || p.spin || '') : (p.url || p.thumb || '');
+    if (!mediaUrl && p.spin) {
+      openMediaLightbox({
+        url: p.spin,
+        kind: p.kind,
+        type: 'video',
+        id: p.id,
+        name: p.name,
+        thumb: p.thumb,
+        spin: p.spin,
+        isVideo: true,
+      });
+      return;
+    }
+    openMediaLightbox({
+      url: mediaUrl,
+      kind: p.kind,
+      type: p.type,
+      id: p.id,
+      name: p.name,
+      thumb: p.thumb,
+      spin: p.spin,
+      isVideo,
+    });
+  }
+
   function setOpen(v) {
     open = !!v;
     const panel = $('user-lib-panel');
@@ -399,7 +615,7 @@
 
     const title = picking
       ? (selected ? 'Click to deselect' : 'Click to select for overlay')
-      : 'Drag onto Studio, Arena, or Motion';
+      : 'Click to enlarge · drag onto Studio, Arena, or Motion';
 
     return `<div class="${cls}" draggable="${picking ? 'false' : 'true'}"
       data-kind="${escapeHtml(kind)}"
@@ -413,7 +629,7 @@
       <div class="lib-thumb">${media}</div>
       <div class="lib-meta">
         <div class="lib-name">${escapeHtml(short)}</div>
-        <div class="lib-kind">${picking ? (selected ? 'Selected' : 'Tap to use') : escapeHtml(kind)}</div>
+        <div class="lib-kind">${picking ? (selected ? 'Selected' : 'Tap to use') : 'Click to enlarge'}</div>
       </div>
     </div>`;
   }
@@ -455,23 +671,11 @@
           togglePickItem(el.dataset.id, el.dataset.name);
         });
       } else if (!pickMode) {
-        el.addEventListener('click', async (e) => {
-          if (typeof global.applyLibraryImage === 'function' || typeof global.applyLibraryCharacter === 'function') {
-            e.preventDefault();
-            try {
-              const p = payloadFromEl(el);
-              if (typeof global.applyLibraryCharacter === 'function' && !global.applyLibraryImage) {
-                global.applyLibraryCharacter(p);
-                toast('Character selected');
-              } else if (typeof global.applyLibraryImage === 'function') {
-                await global.applyLibraryImage(p);
-                toast('Character set as photo reference');
-              }
-              setOpen(false);
-            } catch (err) {
-              toast(err.message || 'Could not apply character');
-            }
-          }
+        // Single click = full-screen preview (was no-op when no apply* handler)
+        el.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openItemPreview(el);
         });
         el.addEventListener('dblclick', () => {
           const id = el.dataset.id;
@@ -494,7 +698,7 @@
     });
 
     body.querySelectorAll('.lib-item[data-kind="photo"]').forEach(el => {
-      el.addEventListener('click', async (e) => {
+      el.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (pickMode && (pickMode.kind === 'photos' || pickMode.tab === 'photos')) {
@@ -502,35 +706,21 @@
           return;
         }
         if (pickMode) return;
-        if (typeof global.applyLibraryImage !== 'function') return;
-        try {
-          await global.applyLibraryImage(payloadFromEl(el));
-          toast('Photo set as reference');
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply photo');
-        }
+        openItemPreview(el);
       });
     });
 
     body.querySelectorAll('.lib-item[data-kind="video"]').forEach(el => {
-      el.addEventListener('click', async (e) => {
-        if (pickMode) return;
-        const fn = global.applyLibraryExtend || global.applyLibraryVideo;
-        if (typeof fn !== 'function') return;
+      el.addEventListener('click', (e) => {
         e.preventDefault();
-        try {
-          await fn(payloadFromEl(el));
-          toast('Video ready to extend');
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply video');
-        }
+        e.stopPropagation();
+        if (pickMode) return;
+        openItemPreview(el);
       });
     });
 
     body.querySelectorAll('.lib-item[data-kind="background"]').forEach(el => {
-      el.addEventListener('click', async (e) => {
+      el.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (pickMode && (pickMode.kind === 'backgrounds' || pickMode.tab === 'backgrounds')) {
@@ -538,21 +728,7 @@
           return;
         }
         if (pickMode) return;
-        try {
-          const p = payloadFromEl(el);
-          if (typeof global.applyLibraryBackground === 'function') {
-            await global.applyLibraryBackground(p);
-            toast('Background applied');
-          } else if (typeof global.applyLibraryImage === 'function') {
-            await global.applyLibraryImage(p);
-            toast('Background set as photo reference');
-          } else {
-            return;
-          }
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply background');
-        }
+        openItemPreview(el);
       });
     });
     if (pickMode) updatePickChrome();
@@ -819,6 +995,7 @@
     openCharacterPicker,
     openBackgroundPicker,
     openPhotoPicker,
+    openMediaLightbox,
     isPickMode: () => !!pickMode,
     MIME,
   };
