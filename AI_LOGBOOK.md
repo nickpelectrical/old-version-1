@@ -1,3 +1,10 @@
+## 2026-07-10 — Arena empty roster / dual picker bug
+
+- **Bug:** Arena showed “no characters” and blocked Open Library when a separate roster fetch filtered/failed, even though 📚 Library listed fighters. Felt like two pickers (Library works, bootleg roster empty).
+- **Fix:** Open Library is the only fighter picker (min 2 / max 3). Never gate on loadChars. Empty state only if `/api/my-library` succeeds with []. Outfit version `<select>` only when >1 version.
+- **Files:** `templates/percfect_arena.html`, `static/js/user_library_sidebar.js` (pass versions on pick), `templates/base.html` (JS cache bust `?v=arena-lib-only-2`)
+- **Deploy:** pushed `origin/main` a872158 (Render auto-deploy)
+
 # AI LOGBOOK — every AI logs every change here
 
 **Read `AI_START_HERE.md` first.** Then add your entry. **Newest at the TOP.**
