@@ -36,9 +36,9 @@
         <a href="/buy-credits" class="btn-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">+ Buy credits</a>
         <a href="/percfectstudios" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">All studios</a>
         {% if mode == 'photos' %}
-        <a href="/studios/percfectvideos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ Videos</a>
+        <a href="/studios/percfectvideos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT VIDEOS</a>
         {% else %}
-        <a href="/studios/percfectphotos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ Photos</a>
+        <a href="/studios/percfectphotos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT PHOTOS</a>
         {% endif %}
       {% else %}
         <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Sign up, then buy credits or redeem a coupon</span>
@@ -74,7 +74,7 @@
     <!-- Image panel -->
     <div class="col-12">
       <div class="studio-panel" id="img-panel">
-        <div class="panel-label">🖼&nbsp; PERCFECT Photos</div>
+        <div class="panel-label">🖼&nbsp; PERCFECT PHOTOS</div>
 
         <div class="mb-3">
           <label class="form-label">Describe your image</label>
@@ -152,7 +152,7 @@
     <!-- Video panel -->
     <div class="col-12">
       <div class="studio-panel" id="vid-panel">
-        <div class="panel-label">🎬&nbsp; PERCFECT Video Generation</div>
+        <div class="panel-label">🎬&nbsp; PERCFECT VIDEOS</div>
 
         <div class="mb-3">
           <label class="form-label">Describe your video</label>
@@ -309,7 +309,7 @@
 
 <!-- ── Saved library ───────────────────────────────────── -->
 <div class="container mb-6" id="gallery-section" style="display:{% if user %}block{% else %}none{% endif %}">
-  <p class="section-label">{% if mode == 'videos' %}Your PERCFECT Videos{% else %}Your PERCFECT Photos{% endif %}</p>
+  <p class="section-label">{% if mode == 'videos' %}Your PERCFECT VIDEOS{% else %}Your PERCFECT PHOTOS{% endif %}</p>
   <p class="library-hint">Click any item to enlarge · check boxes to download or delete in bulk</p>
 
   {% if mode == 'photos' %}
