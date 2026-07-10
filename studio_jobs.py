@@ -305,6 +305,9 @@ class StudioJobRunner:
             "video": app_module._run_video_job,
             "extend": app_module._run_extend_job,
             "arena": app_module._run_arena_job,
+            "spin": app_module._run_spin_job,
+            "fight": app_module._run_fight_job,
+            "api_video": app_module._run_api_video_job,
         }
         fn = handlers.get(kind)
         if not fn:

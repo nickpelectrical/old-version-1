@@ -613,8 +613,16 @@
       fd.append('character_id', id);
       try {
         const res = await fetch('/studios/percfectcharacter/generate-spin', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) { this.profileErr(data.error || '360° spin failed.'); return; }
+        let data;
+        try {
+          data = global.PercfectStudioJobs
+            ? await global.PercfectStudioJobs.resolveGenerationResponse(res, { deadlineMs: 600000 })
+            : await res.json();
+        } catch (e) {
+          this.profileErr(e.message || '360° spin failed.');
+          return;
+        }
+        if (!data.url) { this.profileErr(data.error || '360° spin failed.'); return; }
         const c = this.chars[id];
         if (c) c.spin_video_url = data.url;
         this.adjVidCredits(-6);

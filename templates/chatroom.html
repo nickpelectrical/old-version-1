@@ -61,6 +61,7 @@
   </div>
 </div>
 
+<script src="/static/js/studio_jobs.js"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
@@ -145,8 +146,18 @@ async function postFight(){
   try{
     const fd=new FormData(); fd.append('character_ids',pickSel.join(','));
     const res=await fetch('/studios/chatroom/fight',{method:'POST',body:fd});
-    const m=await res.json();
-    if(!res.ok){ err.textContent=m.error||'Fight failed.'; err.style.display='block'; return; }
+    let data;
+    try {
+      data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+        deadlineMs: 600000,
+        onProgress: (_d, label) => { btn.textContent = '⚔️ ' + label; },
+      });
+    } catch (e) {
+      err.textContent = e.message || 'Fight failed.';
+      err.style.display = 'block';
+      return;
+    }
+    const m = data.message || data;
     renderMsgs([m]);
     document.getElementById('cr-picker').style.display='none';
     const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-6); }

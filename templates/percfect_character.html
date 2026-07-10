@@ -235,6 +235,7 @@
 .d-block{display:block;}
 </style>
 
+<script src="/static/js/studio_jobs.js"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 let canDownload = {{ 'true' if user and user.has_purchased else 'false' }};
@@ -506,15 +507,27 @@ async function runCharacterSpin(packIncluded){
     const fd2=new FormData();
     fd2.append('character_id',state.savedId);
     if(packIncluded) fd2.append('pack_included','1');
-    const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
-    let d2; try { d2 = await res2.json(); } catch(_e) { d2 = {}; }
-    if(res2.status===402){
-      const need=d2.needed||(packIncluded?PACK_COST:REGEN_COST);
-      openCreditPayModal({needed:need,onPaid:()=>runCharacterSpin(!!packIncluded)});
+    let d2;
+    try {
+      const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
+      try { d2 = await PercfectStudioJobs.resolveGenerationResponse(res2, {
+        deadlineMs: 600000,
+        onProgress: (_d, label) => setFinLabel(label),
+      }); } catch (spinErr) {
+        if (spinErr.data && spinErr.data.needed) {
+          openCreditPayModal({needed: spinErr.data.needed, onPaid: () => runCharacterSpin(!!packIncluded)});
+          show('approval-row');
+          return;
+        }
+        throw spinErr;
+      }
+    } catch (spinErr) {
+      loudErr('fin-err', spinErr.message || '360° spin failed.');
+      stopFinProgress();
       show('approval-row');
       return;
     }
-    if(res2.ok && d2.url){
+    if(d2 && d2.url){
       if(v){ v.src=d2.url; v.style.display='block'; v.play().catch(()=>{}); }
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
       if(d2.charged){
@@ -629,13 +642,24 @@ async function applyRefine(){
     document.getElementById('final-spin').removeAttribute('src');
     document.getElementById('final-spin-ph').style.display='';
     const fd2=new FormData(); fd2.append('character_id',state.savedId);
-    const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
-    let d2; try { d2 = await res2.json(); } catch(_e) { d2 = {}; }
-    if(res2.status===402){
-      openCreditPayModal({needed:d2.needed||REGEN_COST,onPaid:()=>applyRefine()});
-      stopFinProgress(); return;
+    let d2;
+    try {
+      const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
+      d2 = await PercfectStudioJobs.resolveGenerationResponse(res2, {
+        deadlineMs: 600000,
+        onProgress: (_d, label) => setFinLabel(label),
+      });
+    } catch (spinErr) {
+      if (spinErr.data && spinErr.data.needed) {
+        openCreditPayModal({needed: spinErr.data.needed, onPaid: () => applyRefine()});
+        stopFinProgress();
+        return;
+      }
+      loudErr('refine-err', spinErr.message || 'The 360° re-render failed — your photo was updated; use the 🎥 360° button in your roster to retry.');
+      stopFinProgress();
+      return;
     }
-    if(res2.ok && d2.url){
+    if(d2 && d2.url){
       const v=document.getElementById('final-spin'); v.src=d2.url; v.style.display='block';
       document.getElementById('final-spin-ph').style.display='none';
       v.play().catch(()=>{});

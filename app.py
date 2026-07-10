@@ -2089,6 +2089,119 @@ def _run_arena_job(user_id: int, payload: dict) -> dict:
     return {"url": video_url, "charged": cost}
 
 
+def _run_spin_job(user_id: int, payload: dict) -> dict:
+    char_id = payload["char_id"]
+    is_admin = bool(payload.get("is_admin"))
+
+    cres = supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
+    char = cres.data if cres else None
+    if not char:
+        raise Exception("Character not found.")
+    image_url = char.get("primary_image_url")
+    if not image_url:
+        raise Exception("This character has no image.")
+
+    duration = 6
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+    if not is_admin and int(user_data.get("video_credits") or 0) < duration:
+        raise Exception("Not enough video seconds. Buy credits or redeem a coupon code.")
+
+    result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = _persist_video(video_url)
+
+    if not is_admin:
+        supabase.table("users").update({
+            "video_credits": int(user_data.get("video_credits") or 0) - duration,
+            "videos_today": int(user_data.get("videos_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    supabase.table("characters").update({
+        "spin_video_url": video_url,
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }).eq("id", char_id).execute()
+
+    supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": CHARACTER_SPIN_PROMPT, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "type": "video", "charged": duration}
+
+
+def _run_fight_job(user_id: int, payload: dict) -> dict:
+    ids = payload.get("character_ids") or []
+    is_admin = bool(payload.get("is_admin"))
+    duration = 6
+
+    res = supabase.table("users").select("video_credits,videos_today,username").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("video_credits") or 0) < duration:
+        raise Exception(f"A fight needs {duration} video seconds — you have {u.get('video_credits', 0)}.")
+
+    cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", user_id).execute()
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    primaries = [rows[i]["primary_image_url"] for i in ids if i in rows and rows[i].get("primary_image_url")]
+    names = [(rows[i].get("name") or "Character") for i in ids if i in rows]
+    if len(primaries) != 2:
+        raise Exception("Couldn't load both characters.")
+
+    composite = composite_characters(primaries)
+    result = generate_video_xai(character_action_prompt("fight"), composite, duration)
+    video_url = (result.get("video") or {}).get("url") or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    if not video_url:
+        raise Exception("The fight video didn't generate. You were NOT charged.")
+    video_url = _persist_video(video_url)
+
+    if not is_admin:
+        supabase.table("users").update({
+            "video_credits": int(u.get("video_credits") or 0) - duration,
+            "videos_today": int(u.get("videos_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    row = supabase.table("chat_messages").insert({
+        "user_id": user_id, "username": u.get("username") or "",
+        "body": f"⚔️ {names[0]} vs {names[1]}!", "type": "fight", "media_url": video_url,
+    }).execute()
+    msg = (row.data or [{}])[0]
+    return {"message": msg, "url": video_url, "type": "video", "charged": duration}
+
+
+def _run_api_video_job(user_id: int, payload: dict) -> dict:
+    prompt = payload["prompt"]
+    image_url = payload.get("image_url")
+    duration = int(payload.get("duration") or 6)
+
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", user_id).single().execute()
+    user = res.data or {}
+    if int(user.get("video_credits") or 0) < duration:
+        raise Exception(f"Not enough video seconds. You have {user.get('video_credits')}s remaining.")
+
+    result = generate_video_xai(prompt, image_url, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = _persist_video(video_url)
+
+    supabase.table("users").update({
+        "video_credits": int(user.get("video_credits") or 0) - duration,
+        "videos_today": int(user.get("videos_today") or 0) + 1,
+    }).eq("id", user_id).execute()
+
+    supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": prompt, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "type": "video"}
+
+
 @app.route("/percfectstudios/generation-job/<job_id>", methods=["GET"])
 @login_required
 def studio_generation_job(job_id: str):
@@ -2737,26 +2850,20 @@ def api_generate_video():
     if user["video_credits"] < duration:
         return jsonify({"error": f"Not enough video seconds. You have {user['video_credits']}s remaining."}), 402
 
-    try:
-        result = generate_video_xai(prompt, image_url, duration)
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
+    payload = {"prompt": prompt, "image_url": image_url, "duration": duration}
+    job_id = studio_jobs.create(user["id"], "api_video", payload)
+    uid = user["id"]
+    studio_jobs.start(job_id, lambda: _run_api_video_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
-        supabase.table("users").update({
-            "video_credits": user["video_credits"] - duration,
-            "videos_today": user["videos_today"] + 1,
-        }).eq("id", user["id"]).execute()
 
-        supabase.table("generations").insert({
-            "user_id": user["id"], "type": "video",
-            "prompt": prompt, "output_url": video_url,
-            "created_at": datetime.datetime.utcnow().isoformat(),
-        }).execute()
-
-        return jsonify({"url": video_url, "type": "video"})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+@app.route("/api/generation-job/<job_id>", methods=["GET"])
+@require_api_key
+def api_generation_job(job_id: str):
+    data = studio_jobs.status(job_id, g.api_user["id"])
+    if data.get("error"):
+        return jsonify(data), 404
+    return jsonify(data)
 
 
 @app.route("/api/gallery", methods=["GET"])
@@ -3381,40 +3488,18 @@ def character_generate_spin():
     char = cres.data if cres else None
     if not char:
         return jsonify({"error": "Character not found."}), 404
-    image_url = char.get("primary_image_url")
-    if not image_url:
+    if not char.get("primary_image_url"):
         return jsonify({"error": "This character has no image."}), 400
 
     duration = 6
     if not current_user.is_admin and user_data["video_credits"] < duration:
         return jsonify({"error": f"Not enough video seconds. Buy credits or redeem a coupon code."}), 402
 
-    try:
-        result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-
-        if not current_user.is_admin:
-            supabase.table("users").update({
-                "video_credits": user_data["video_credits"] - duration,
-                "videos_today": user_data["videos_today"] + 1,
-            }).eq("id", current_user.id).execute()
-
-        supabase.table("characters").update({
-            "spin_video_url": video_url,
-            "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        }).eq("id", char_id).execute()
-
-        supabase.table("generations").insert({
-            "user_id": current_user.id, "type": "video",
-            "prompt": CHARACTER_SPIN_PROMPT, "output_url": video_url,
-            "created_at": datetime.datetime.utcnow().isoformat(),
-        }).execute()
-
-        return jsonify({"url": video_url})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    payload = {"char_id": char_id, "is_admin": current_user.is_admin}
+    job_id = studio_jobs.create(current_user.id, "spin", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_spin_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
 
 @app.route("/studios/percfectcharacter/edit", methods=["POST"])
@@ -4512,27 +4597,14 @@ def chatroom_fight():
     if len(primaries) != 2:
         return jsonify({"error": "Couldn't load both characters."}), 400
 
-    try:
-        composite = composite_characters(primaries)
-        result = generate_video_xai(character_action_prompt("fight"), composite, duration)
-        video_url = (result.get("video") or {}).get("url") or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        if not video_url:
-            return jsonify({"error": "The fight video didn't generate. You were NOT charged."}), 502
-
-        if not current_user.is_admin:
-            supabase.table("users").update({
-                "video_credits": u["video_credits"] - duration,
-                "videos_today": u["videos_today"] + 1,
-            }).eq("id", current_user.id).execute()
-
-        row = supabase.table("chat_messages").insert({
-            "user_id": current_user.id, "username": current_user.username,
-            "body": f"⚔️ {names[0]} vs {names[1]}!", "type": "fight", "media_url": video_url,
-        }).execute()
-        return jsonify(row.data[0])
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    payload = {
+        "character_ids": ids,
+        "is_admin": current_user.is_admin,
+    }
+    job_id = studio_jobs.create(current_user.id, "fight", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_fight_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
 
 @app.route("/studios/chatroom/report", methods=["POST"])
