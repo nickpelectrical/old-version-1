@@ -948,26 +948,57 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
 
     search_meta = None
     if super_accuracy:
-        # Web-search "picture of {prompt}" → first still becomes the only upload seed
+        # Real / named characters often fail pure text regen. Search the web for a
+        # picture of the prompt, then rebuild from that photo only (like paste-ref).
         try:
-            search_meta = a.find_picture_of_reference(description)
+            web_refs = a.find_picture_of_references(description, max_refs=5)
         except Exception as e:
             raise Exception(str(e) or "Super accuracy search failed.")
-        source_image = search_meta.get("url")
-        source_images = []
-        # User asked: run again with JUST that upload image (no extra text steer)
-        description = ""
-        if not source_image:
+        if not web_refs:
             raise Exception("Super accuracy could not obtain a reference picture.")
 
-    has_img = bool(source_image or source_images)
-    prompt = a.build_character_prompt(description, gender, has_img)
-    if source_images and len(source_images) > 1:
-        r = a.generate_image_xai(prompt, image_urls=source_images, aspect_ratio="1:1")
+        # Identity is in the photo — do NOT put the name back into the text prompt
+        # (that re-triggers blocks on many real-character names).
+        g = ""
+        try:
+            g = a._gender_word(gender) if hasattr(a, "_gender_word") else ""
+        except Exception:
+            g = ""
+        prompt = a.CHARACTER_SUPER_ACCURACY_PROMPT
+        if g:
+            prompt = prompt + f" The character is {g}."
+
+        last_err = None
+        url = None
+        for ref in web_refs:
+            try:
+                r = a.generate_image_xai(prompt, ref.get("url"))
+                url = a._persist_image(r["data"][0]["url"])
+                search_meta = ref
+                source_image = ref.get("url")
+                break
+            except Exception as e:
+                last_err = e
+                a.app.logger.warning(
+                    "super_accuracy gen failed on ref %s: %s",
+                    (ref.get("source_url") or "")[:80], e,
+                )
+                continue
+        if not url:
+            raise Exception(
+                "Super accuracy found web photos but could not rebuild from them. "
+                + (str(last_err) if last_err else "Try a clearer name or photo.")
+            )
+        source_images = []
     else:
-        r = a.generate_image_xai(prompt, source_image or (source_images[0] if source_images else None))
-    url = r["data"][0]["url"]
-    url = a._persist_image(url)
+        has_img = bool(source_image or source_images)
+        prompt = a.build_character_prompt(description, gender, has_img)
+        if source_images and len(source_images) > 1:
+            r = a.generate_image_xai(prompt, image_urls=source_images, aspect_ratio="1:1")
+        else:
+            r = a.generate_image_xai(prompt, source_image or (source_images[0] if source_images else None))
+        url = r["data"][0]["url"]
+        url = a._persist_image(url)
 
     if not is_admin:
         a.supabase.table("users").update({

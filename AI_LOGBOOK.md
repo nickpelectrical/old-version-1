@@ -1,3 +1,10 @@
+## 2026-07-10 — Super accuracy tuned for real/named characters
+
+- Why it exists: text regen often blocks real people / named characters; web photo seed works (paste-ref workflow).
+- Search multiple queries (`picture of X`, `X photo`, `X`); try up to 5 stills if gen fails.
+- Generation prompt is image-only identity lock — name is NOT put back in the text (avoids re-blocking).
+- UI copy explains the real-character case.
+
 ## 2026-07-10 — Super accuracy character redo (5 credits)
 
 - Review UI: “Not happy with your character?” → Super accuracy (5 image credits).

@@ -89,9 +89,10 @@
         <div id="super-accuracy-box" class="super-accuracy-box" style="margin-top:1rem">
           <div class="super-accuracy-title">Not happy with your character?</div>
           <p class="super-accuracy-copy">
+            Real people and named characters often get blocked on plain text regenerate.
             <strong>Super accuracy</strong> searches the web for
-            <em>picture of &lt;your prompt&gt;</em>, takes the first result, and rebuilds
-            the front shot from that photo only — higher likeness, <strong>5 image credits</strong>.
+            <em>picture of [your prompt]</em>, grabs that photo (same idea as copy-paste
+            a reference), and rebuilds from the image only — <strong>5 image credits</strong>.
           </p>
           <button type="button" class="btn-outline-accent" id="super-accuracy-btn" onclick="superAccuracyRegen()" style="width:100%;padding:.65rem;font-weight:700">
             🎯 Super accuracy · 5 credits
@@ -569,17 +570,20 @@ async function _generateOne(opts){
     if(data.seed_image_url || data.reference_image_url){
       loadImageUrl(data.seed_image_url || data.reference_image_url);
       const label = document.getElementById('drop-label');
-      if(label) label.textContent = '✓ Super accuracy web reference';
+      if(label) label.textContent = '✓ Super accuracy web reference (paste-style seed)';
     }
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');
-    if(rp && !rp.value.trim()) rp.value = d || '';
+    // Keep the original search name in the box; identity for rebuild was the photo
+    if(rp && d) rp.value = d;
     if(rpw) rpw.style.display='block';
     adjCredit('img-credits', -(data.charged != null ? data.charged : cost));
     if(superAccuracy && data.search_query){
-      // soft note under review
       const note = document.querySelector('.super-accuracy-copy');
-      if(note) note.innerHTML = `Used web search <em>${escapeHtmlSa(data.search_query)}</em> as the photo seed · charged <strong>${data.charged||cost}</strong> credits.`;
+      if(note) note.innerHTML =
+        `Used web photo from <em>${escapeHtmlSa(data.search_query)}</em> as the seed ` +
+        `(image-only rebuild — avoids text blocks on real/named characters) · ` +
+        `<strong>${data.charged||cost}</strong> credits.`;
     }
   }catch(e){
     loudErr(superAccuracy?'review-err':'gen-err', e.message || 'Network error — please try again.');

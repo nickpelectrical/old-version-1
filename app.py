@@ -164,6 +164,18 @@ CHARACTER_IMAGE_PROMPT = (
     "character design like a modern animated video game render."
 )
 
+# Super accuracy: identity comes ONLY from the web-found photo (no name in the text
+# prompt — named / real characters often get blocked on pure text regen).
+CHARACTER_SUPER_ACCURACY_PROMPT = (
+    "Using the reference photo as the single source of truth, redraw this exact person "
+    "or character as a clean, high-quality 3D animated figure on a pure white background. "
+    "Full body, standing straight in a casual pose. Match the reference as closely as "
+    "possible: same face, same hairstyle, same skin tone, same body proportions, same "
+    "outfit and colors. Do not invent a different person or change the identity. "
+    "High detail, sharp lines, consistent lighting, professional video-game character "
+    "select render, no text, no watermark."
+)
+
 # Prompt for the 360° character-select spin video.
 CHARACTER_SPIN_PROMPT = (
     "Create a smooth, slow-motion 360-degree rotation of the character on a clean white "
@@ -656,24 +668,51 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
     return uniq
 
 
-def find_picture_of_reference(user_prompt: str) -> dict:
-    """Search for 'picture of {prompt}', download the first usable image, rehost it.
+def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
+    if not ctype or not ctype.startswith("image/"):
+        ctype = "image/jpeg"
+    ext = "png" if "png" in ctype else ("webp" if "webp" in ctype else "jpg")
+    path = f"webref/{uuid.uuid4().hex}.{ext}"
+    supabase.storage.from_("previews").upload(
+        path, data,
+        file_options={"content-type": ctype or "image/jpeg", "upsert": "true"},
+    )
+    return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
 
-    Used by Super accuracy character rebuild (5 credits).
+
+def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
+    """Search the web for pictures matching the prompt; rehost several usable stills.
+
+    Super accuracy use case: named / real characters often fail pure text regen.
+    Searching \"picture of {name}\" and feeding the first photo as an upload seed
+    is the paste-reference workflow users already know works.
     """
     text = (user_prompt or "").strip()
     if not text:
         raise ValueError("Super accuracy needs a text prompt to search for a reference picture.")
-    # Cap length so search engines don't choke
     text = text[:200]
-    query = f"picture of {text}"
-    candidates = _web_image_search_candidates(query, limit=10)
-    if not candidates:
+    # Multiple queries — same idea as typing the name into Google Images
+    queries = [
+        f"picture of {text}",
+        f"{text} photo",
+        text,
+    ]
+    # Dedup URL candidates across queries
+    url_query = []  # list of (query, url)
+    seen = set()
+    for q in queries:
+        for u in _web_image_search_candidates(q, limit=8):
+            key = u.split("?")[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            url_query.append((q, u))
+    if not url_query:
         raise ValueError(
             "Could not find a web reference picture for that prompt. "
-            "Try a shorter, more concrete description (e.g. a named look or outfit)."
+            "Try the character's real name or a short concrete description."
         )
-    last_err = None
+
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -681,41 +720,40 @@ def find_picture_of_reference(user_prompt: str) -> dict:
         ),
         "Referer": "https://www.bing.com/",
     }
-    for src in candidates:
+    refs = []
+    last_err = None
+    for q, src in url_query:
+        if len(refs) >= max(1, max_refs):
+            break
         try:
             r = requests.get(src, timeout=25, headers=headers, stream=True)
             r.raise_for_status()
             ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            # Some CDNs omit content-type — still accept if URL looked like an image
             if ctype and not ctype.startswith("image/") and "octet-stream" not in ctype:
                 continue
             data = r.content
-            if not data or len(data) < 2000:
+            if not data or len(data) < 2000 or len(data) > 12 * 1024 * 1024:
                 continue
-            if len(data) > 12 * 1024 * 1024:
-                continue
-            # Rehost via data URI path when remote may expire / block xAI
-            if not ctype or not ctype.startswith("image/"):
-                ctype = "image/jpeg"
-            ext = "png" if "png" in ctype else ("webp" if "webp" in ctype else "jpg")
-            path = f"webref/{uuid.uuid4().hex}.{ext}"
-            supabase.storage.from_("previews").upload(
-                path, data,
-                file_options={"content-type": ctype or "image/jpeg", "upsert": "true"},
-            )
-            public = f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
-            return {
+            public = _rehost_web_image_bytes(data, ctype or "image/jpeg")
+            refs.append({
                 "url": public,
                 "source_url": src,
-                "search_query": query,
-            }
+                "search_query": q,
+            })
         except Exception as e:
             last_err = e
             continue
-    raise ValueError(
-        f"Found search results but could not download a usable picture. "
-        f"({last_err or 'try a different prompt'})"
-    )
+    if not refs:
+        raise ValueError(
+            f"Found search results but could not download a usable picture. "
+            f"({last_err or 'try a different prompt'})"
+        )
+    return refs
+
+
+def find_picture_of_reference(user_prompt: str) -> dict:
+    """First usable web still for Super accuracy (backward-compatible helper)."""
+    return find_picture_of_references(user_prompt, max_refs=1)[0]
 
 
 def _load_image_any(url: str) -> Image.Image:
