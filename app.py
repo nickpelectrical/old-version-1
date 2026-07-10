@@ -446,6 +446,11 @@ CHARACTER_POSES = [
     ("right", "full right-side profile view"),
 ]
 
+# Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
+CHARACTER_PACK_CREDIT_COST = 50
+CHARACTER_REGEN_CREDIT_COST = 1
+CHARACTER_SPIN_DURATION_SEC = 6
+
 
 def pose_edit_prompt(pose_desc: str) -> str:
     return (
@@ -3959,20 +3964,26 @@ def motion_retarget():
 @app.route("/studios/percfectmotion/build-character", methods=["POST"])
 @login_required
 def motion_build_character():
-    """Take an extracted character plate → seed still → full roster pack (Character technique).
+    """Extract plate → brand-new front photo + L/R/back + 360° spin · CHARACTER_PACK_CREDIT_COST credits.
 
-    Uses the same character_finalize pipeline (3 ortho shots from the front seed).
-    Costs 3 image credits (same as finalize).
+    Full pack mirrors Characters: polished white-card front from the extract seed, three
+    ortho angles, then grok-imagine-video 360. Charged only when the pack completes.
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,images_today"
+        "picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
-    u = res.data
-    extra_n = 3
-    if not current_user.is_admin and int((u or {}).get("picture_credits") or 0) < extra_n:
+    u = res.data or {}
+    pack_cost = CHARACTER_PACK_CREDIT_COST
+    bal = credit_balance(u)
+    if not current_user.is_admin and bal < pack_cost:
         return jsonify({
-            "error": f"Building a roster pack needs {extra_n} image credits — you have {(u or {}).get('picture_credits', 0)}."
+            "error": (
+                f"Full character pack needs {pack_cost} credits — you have {bal}. "
+                "Buy credits or redeem a coupon code."
+            ),
+            "needed": pack_cost,
+            "have": bal,
         }), 402
 
     char_video = (request.form.get("character_video") or "").strip()

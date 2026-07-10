@@ -562,9 +562,9 @@ function extractCard(title, path, desc, action){
       <div class="extract-actions">
         <input class="form-control extract-name" maxlength="80" placeholder="Character name (optional)" value="${lab}" />
         <button type="button" class="extract-btn js-build-char" data-path="${safePath}">
-          ✦ Build character → roster
+          ✦ Build full pack → roster
         </button>
-        <p class="extract-cost">Character pack · <strong>3 image credits</strong></p>
+        <p class="extract-cost">New photo + sides + back + 360° · <strong>50 credits</strong></p>
       </div>`;
   }
   if(action && action.kind==='background'){
@@ -601,26 +601,59 @@ async function buildCharacterFromExtract(charVideoPath, btn){
   const name = (nameInput && nameInput.value.trim()) || 'Motion Character';
   const old = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Building roster pack…';
+  btn.textContent = 'Building full pack (new photo → sides → 360)…';
   try{
     const fd = new FormData();
     fd.append('character_video', charVideoPath);
     fd.append('name', name);
     const res = await fetch('/studios/percfectmotion/build-character', { method:'POST', body:fd, credentials:'same-origin' });
     const data = await PercfectStudioJobs.resolveGenerationResponse(res, {
-      onProgress: (_d, label)=>{ btn.textContent = label || 'Building…'; },
+      deadlineMs: 900000,
+      onProgress: (_d, label)=>{ btn.textContent = label || 'Building pack…'; },
     });
-    btn.textContent = '✓ Added to roster';
+    const charged = data.charged || 0;
+    const complete = !!(data.complete || data.spin_video_url);
+    btn.textContent = complete ? '✓ Full pack on roster' : '✓ Angles saved — finish 360 in Characters';
     // Refresh local character list for layover assign
     await loadChars();
+    if(typeof CharProfile !== 'undefined' && data.character){
+      try{
+        CharProfile.chars = CharProfile.chars || {};
+        CharProfile.chars[data.character.id] = data.character;
+        if(complete){
+          CharProfile.open(data.character.id, {
+            celebrate: true,
+            downloadUrl: data.download_url,
+            packCharged: charged || 50,
+          });
+        }
+      }catch(_){}
+    }
     const msg = document.createElement('p');
     msg.className = 'extract-ok';
-    msg.innerHTML = `Saved <strong>${escapeHtml(name)}</strong> to roster. <a href="/studios/percfectcharacter">Open Characters →</a>`;
+    if(data.warning){
+      msg.innerHTML = `${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open Characters →</a>`;
+    } else {
+      msg.innerHTML = `Saved <strong>${escapeHtml(name)}</strong> — new photo, sides, back &amp; 360°`
+        + (charged ? ` · <strong>${charged} credits</strong>` : '')
+        + `. <a href="/studios/percfectcharacter">Open Characters →</a>`;
+    }
     btn.parentElement.appendChild(msg);
+    // Sync credit badges if present
+    try{
+      const resC = await fetch('/api/user-credits');
+      if(resC.ok){
+        const c = await resC.json();
+        const ie = document.getElementById('img-credits');
+        const ve = document.getElementById('vid-credits');
+        if(ie && c.picture_credits!=null) ie.textContent = c.picture_credits;
+        if(ve && c.video_credits!=null) ve.textContent = c.video_credits;
+      }
+    }catch(_){}
   }catch(e){
     btn.disabled = false;
     btn.textContent = old;
-    motionAnalyzeErr(e.message || 'Could not build character from extract.');
+    motionAnalyzeErr(e.message || 'Could not build character pack from extract.');
   }
 }
 
