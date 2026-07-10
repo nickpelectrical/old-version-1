@@ -248,7 +248,9 @@ class StudioJobRunner:
         return self._status_storage(job_id, user_id)
 
     def start(self, job_id: str, worker: Callable[[], dict]) -> None:
-        if not _inline_workers():
+        # External worker fleet owns postgres jobs only when inline is explicitly off
+        # AND the generation_jobs table is live. Otherwise process here (5-key mode).
+        if self._use_postgres() and not _inline_workers():
             return
         self._start_inline(job_id, worker)
 

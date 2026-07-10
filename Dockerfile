@@ -11,11 +11,10 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 ENV PERCHANCE_HEADLESS=1
 ENV PERCHANCE_PROFILE_DIR=/tmp/perchance_chrome
 ENV PRINCESS_PAGE_ENABLED=1
-ENV STUDIO_QUEUE_BACKEND=postgres
-ENV STUDIO_INLINE_WORKERS=0
-ENV STUDIO_MAX_CONCURRENT_JOBS=100
-# Web enqueues only; percfectstudios-workers service runs studio_worker.py.
-# Set XAI_API_KEYS on Render (comma-separated) — one key per worker slot (up to 100).
+ENV STUDIO_QUEUE_BACKEND=storage
+ENV STUDIO_INLINE_WORKERS=1
+ENV STUDIO_MAX_CONCURRENT_JOBS=5
+# One xAI key per slot — set XAI_API_KEYS on Render (comma-separated, up to 5 for now).
 
-# gthread: HTTP only — generation runs on worker fleet
+# gthread: HTTP + up to 5 parallel inline generation jobs
 CMD gunicorn app:app --bind 0.0.0.0:${PORT} -k gthread --workers 1 --threads 12 --timeout 1200

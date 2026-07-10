@@ -19,11 +19,11 @@ services:
       - key: XAI_API_KEYS
         sync: false
       - key: STUDIO_QUEUE_BACKEND
-        value: "postgres"
+        value: "storage"
       - key: STUDIO_INLINE_WORKERS
-        value: "0"
+        value: "1"
       - key: STUDIO_MAX_CONCURRENT_JOBS
-        value: "100"
+        value: "5"
       - key: GOOGLE_MAPS_IFRAME_DEMO_KEY
         sync: false
       - key: GOOGLE_MAPS_SNAP_DEMO_KEY
