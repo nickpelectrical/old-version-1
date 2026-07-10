@@ -3411,8 +3411,12 @@ def take_it_to_the_streets_redirect(_unused=None):
 
 @app.route("/studios/percfectcharacter/arena/street-picker")
 def arena_street_picker():
-    """Embed Street View picker for Arena Globe Select modal."""
-    return render_template("arena_street_picker.html")
+    """Google Maps JS picker in Arena modal; snap uses Playwright (no Static API)."""
+    return render_template(
+        "arena_street_picker.html",
+        maps_api_key=GOOGLE_MAPS_API_KEY,
+        maps_configured=bool(GOOGLE_MAPS_API_KEY),
+    )
 
 
 @app.route("/studios/percfectcharacter/arena/street-search")

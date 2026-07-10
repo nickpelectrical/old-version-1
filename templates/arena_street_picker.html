@@ -10,256 +10,147 @@
     .picker { display: flex; flex-direction: column; height: 100%; }
     .picker-bar {
       display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
-      padding: .65rem .75rem; background: #171a22; border-bottom: 1px solid #2a2f3a;
+      padding: .55rem .75rem; background: #171a22; border-bottom: 1px solid #2a2f3a;
     }
-    .picker-badge {
-      font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-      padding: .3rem .55rem; border-radius: 99px; background: rgba(52,211,153,.15);
-      border: 1px solid rgba(52,211,153,.35); color: #6ee7b7; white-space: nowrap;
-    }
-    .picker-search-wrap { flex: 1; min-width: 180px; position: relative; }
     .picker-search {
-      width: 100%; padding: .5rem .75rem; border-radius: 8px;
+      flex: 1; min-width: 200px; padding: .5rem .75rem; border-radius: 8px;
       border: 1px solid #2a2f3a; background: #0f1117; color: #e8eaed; font-size: .88rem;
     }
-    .picker-results {
-      position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px);
-      background: #171a22; border: 1px solid #2a2f3a; border-radius: 8px;
-      max-height: 180px; overflow: auto; display: none;
-    }
-    .picker-result {
-      display: block; width: 100%; text-align: left; padding: .55rem .75rem;
-      border: none; background: none; color: #e8eaed; font-size: .82rem; cursor: pointer;
-      border-bottom: 1px solid #2a2f3a;
-    }
-    .picker-result:hover { background: #222733; }
-    .picker-controls { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
-    .picker-btn {
-      padding: .45rem .7rem; border-radius: 8px; border: 1px solid #2a2f3a;
+    .picker-modes { display: flex; gap: .35rem; flex-wrap: wrap; }
+    .picker-mode {
+      padding: .45rem .8rem; border-radius: 99px; border: 1px solid #2a2f3a;
       background: #222733; color: #e8eaed; font-size: .78rem; font-weight: 600; cursor: pointer;
     }
-    .picker-btn:hover { border-color: #3d6ee8; }
+    .picker-mode.selected { background: #3d6ee8; border-color: #3d6ee8; color: #fff; }
+    .picker-view { flex: 1; position: relative; min-height: 0; background: #000; }
+    .picker-map, .picker-street { width: 100%; height: 100%; }
     .picker-footer {
       flex-shrink: 0; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
-      justify-content: space-between; padding: .65rem .75rem;
+      justify-content: space-between; padding: .6rem .75rem;
       background: #171a22; border-top: 1px solid #2a2f3a;
     }
-    .picker-snap-main {
-      flex: 1; min-width: 200px; padding: .75rem 1.25rem; border-radius: 12px; border: none;
+    .picker-hint { margin: 0; font-size: .72rem; color: #9aa0a6; flex: 1; min-width: 160px; }
+    .picker-snap {
+      padding: .7rem 1.2rem; border-radius: 12px; border: none; cursor: pointer;
       background: linear-gradient(135deg, #3d6ee8, #2a4fcf); color: #fff;
-      font-size: 1rem; font-weight: 700; cursor: pointer;
-      box-shadow: 0 4px 20px rgba(61,110,232,.35);
+      font-size: .95rem; font-weight: 700;
     }
-    .picker-snap-main:hover { filter: brightness(1.08); }
-    .picker-snap-main:disabled { opacity: .55; cursor: not-allowed; }
-    .picker-btn:disabled { opacity: .55; cursor: not-allowed; }
-    .picker-label { font-size: .72rem; color: #9aa0a6; margin-right: .15rem; }
-    .picker-range { width: 72px; accent-color: #3d6ee8; }
-    .picker-view {
-      flex: 1; position: relative; min-height: 0; background: #000; overflow: hidden;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .picker-preview {
-      width: 100%; height: 100%; object-fit: cover; display: block; background: #111;
-    }
-    .picker-loading {
-      position: absolute; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: .5rem;
-      background: rgba(0,0,0,.55); color: #e8eaed; font-size: .88rem;
-    }
-    .picker-loading.hidden { display: none; }
-    .picker-spinner {
-      width: 28px; height: 28px; border: 3px solid rgba(255,255,255,.2);
-      border-top-color: #3d6ee8; border-radius: 50%; animation: spin .8s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .picker-view-overlay {
-      position: absolute; inset: 0; pointer-events: none;
-      display: flex; flex-direction: column; justify-content: space-between;
-    }
-    .picker-compass {
-      align-self: center; margin-top: 1rem; width: 72px; height: 72px;
-      border-radius: 50%; border: 2px solid rgba(52,211,153,.45);
-      background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center;
-      font-size: 1.6rem; transform-origin: center center;
-    }
-    .picker-coords {
-      align-self: center; margin-bottom: .75rem; padding: .35rem .65rem; border-radius: 8px;
-      background: rgba(0,0,0,.55); font-size: .72rem; color: #9aa0a6; font-family: ui-monospace, monospace;
-    }
-    .picker-hint {
-      padding: .45rem .75rem; font-size: .72rem; color: #9aa0a6;
-      background: #171a22; border-top: 1px solid #2a2f3a;
+    .picker-snap:disabled { opacity: .5; cursor: not-allowed; }
+    .picker-err, .picker-setup {
+      margin: 0; padding: .75rem 1rem; font-size: .85rem;
     }
     .picker-err {
-      margin: 0 .75rem .5rem; padding: .55rem .75rem; border-radius: 8px;
-      background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.25);
-      color: #fca5a5; font-size: .8rem; display: none;
+      display: none; color: #fca5a5; background: rgba(248,113,113,.12);
+      border-bottom: 1px solid rgba(248,113,113,.25);
     }
+    .picker-setup { color: #fcd34d; background: rgba(251,191,36,.08); }
   </style>
 </head>
 <body>
 <div class="picker">
+  {% if not maps_configured %}
+  <p class="picker-setup">
+    <strong>Google Maps API key required for the interactive map.</strong>
+    Add <code>GOOGLE_MAPS_API_KEY</code> on Render and enable
+    <strong>Maps JavaScript API</strong> + <strong>Places API</strong> (billing on your key).
+    Snapping still uses server Playwright — no Static / Street View Static API needed.
+  </p>
+  {% else %}
   <div class="picker-bar">
-    <span class="picker-badge">Street View only</span>
-    <div class="picker-search-wrap">
-      <input id="picker-search" class="picker-search" type="text" placeholder="Search a street or landmark…" autocomplete="off" />
-      <div id="picker-results" class="picker-results"></div>
-    </div>
-    <div class="picker-controls">
-      <button type="button" class="picker-btn" onclick="stepAlongStreet(-8)">← Step back</button>
-      <button type="button" class="picker-btn" onclick="nudgeHeading(-30)">↺ Turn left</button>
-      <button type="button" class="picker-btn" onclick="nudgeHeading(30)">Turn right ↻</button>
-      <button type="button" class="picker-btn" onclick="stepAlongStreet(8)">Step forward →</button>
-      <span class="picker-label">Look up/down</span>
-      <input id="picker-pitch" class="picker-range" type="range" min="-15" max="25" value="10" oninput="onViewChanged()" />
-      <span class="picker-label">Zoom</span>
-      <input id="picker-fov" class="picker-range" type="range" min="30" max="120" value="90" oninput="onViewChanged()" />
+    <input id="picker-search" class="picker-search" type="text" placeholder="Search a landmark, address, or city…" autocomplete="off" />
+    <div class="picker-modes">
+      <button type="button" class="picker-mode selected" id="pmode-earth" onclick="setPickerMode('satellite')">Earth</button>
+      <button type="button" class="picker-mode" id="pmode-map" onclick="setPickerMode('map')">Map</button>
+      <button type="button" class="picker-mode" id="pmode-street" onclick="setPickerMode('streetview')">Street View</button>
     </div>
   </div>
   <p id="picker-err" class="picker-err"></p>
   <div class="picker-view">
-    <img id="picker-preview" class="picker-preview" alt="Street View preview" />
-    <div id="picker-loading" class="picker-loading">
-      <div class="picker-spinner"></div>
-      <span>Loading Street View…</span>
-    </div>
-    <div class="picker-view-overlay">
-      <div id="picker-compass" class="picker-compass" title="Facing direction">↑</div>
-      <div id="picker-coords" class="picker-coords">40.7580, -73.9855 · facing 34°</div>
-    </div>
+    <div id="picker-map" class="picker-map"></div>
+    <div id="picker-street" class="picker-street" style="display:none"></div>
   </div>
   <div class="picker-footer">
-    <p class="picker-hint" style="margin:0;padding:0;border:none;background:none;flex:1;min-width:140px">
-      Preview loads from server · snap matches what you see
-    </p>
-    <button type="button" class="picker-snap-main" id="picker-snap" onclick="snapView()">📸 Snap Street View</button>
+    <p class="picker-hint">Fly around on the map · drag pegman into Street View · Snap captures via server (no Static API)</p>
+    <button type="button" class="picker-snap" id="picker-snap" onclick="snapView()" disabled>📸 Snap Street View</button>
   </div>
+  {% endif %}
 </div>
+
+{% if maps_configured %}
 <script>
-let lat = 40.7580;
-let lng = -73.9855;
-let heading = 34;
-let pitch = 10;
-let fov = 90;
-let searchTimer = null;
-let previewTimer = null;
-let previewToken = 0;
-
-function previewUrl(){
-  const params = new URLSearchParams({
-    lat: String(lat),
-    lng: String(lng),
-    heading: String(heading),
-    pitch: String(pitch),
-    fov: String(fov),
-    t: String(Date.now()),
-  });
-  return '/studios/percfectcharacter/arena/street-preview?' + params.toString();
-}
-
-function updateHud(){
-  document.getElementById('picker-compass').style.transform = `rotate(${heading}deg)`;
-  document.getElementById('picker-coords').textContent =
-    `${lat.toFixed(4)}, ${lng.toFixed(4)} · facing ${Math.round(heading)}°`;
-}
-
-function setLoading(on){
-  document.getElementById('picker-loading').classList.toggle('hidden', !on);
-}
-
-async function loadPreview(){
-  const token = ++previewToken;
-  setLoading(true);
-  showErr('');
-  try{
-    const res = await fetch(previewUrl());
-    if(token !== previewToken) return;
-    if(!res.ok){
-      let msg = 'No Street View preview here — try another spot.';
-      try{
-        const data = await res.json();
-        if(data.error) msg = data.error;
-      }catch(e){}
-      showErr(msg);
-      setLoading(false);
-      return;
-    }
-    const blob = await res.blob();
-    if(token !== previewToken) return;
-    document.getElementById('picker-preview').src = URL.createObjectURL(blob);
-    setLoading(false);
-  }catch(e){
-    if(token !== previewToken) return;
-    showErr('Could not load preview — try again.');
-    setLoading(false);
-  }
-}
-
-function onViewChanged(){
-  pitch = Math.max(-15, Math.min(25, parseFloat(document.getElementById('picker-pitch').value) || 10));
-  fov = Math.max(30, Math.min(120, parseFloat(document.getElementById('picker-fov').value) || 90));
-  updateHud();
-  clearTimeout(previewTimer);
-  previewTimer = setTimeout(loadPreview, 800);
-}
-
-function nudgeHeading(delta){
-  heading = (heading + delta + 360) % 360;
-  onViewChanged();
-}
-
-function stepAlongStreet(meters){
-  const r = meters / 111320;
-  const hRad = heading * Math.PI / 180;
-  lat += r * Math.cos(hRad);
-  lng += (r * Math.sin(hRad)) / Math.cos(lat * Math.PI / 180);
-  onViewChanged();
-}
+let pickerMap = null;
+let pickerPanorama = null;
+let pickerAutocomplete = null;
+let pickerMode = 'satellite';
 
 function showErr(msg){
   const e = document.getElementById('picker-err');
-  e.textContent = msg;
+  e.textContent = msg || '';
   e.style.display = msg ? 'block' : 'none';
 }
 
-function hideResults(){
-  document.getElementById('picker-results').style.display = 'none';
+function updateSnapButton(){
+  const btn = document.getElementById('picker-snap');
+  const inStreet = pickerMode === 'streetview' && pickerPanorama && pickerPanorama.getVisible();
+  btn.disabled = !inStreet;
 }
 
-function escapeHtml(s){
-  return (s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-}
-
-async function runSearch(q){
-  try{
-    const res = await fetch('/studios/percfectcharacter/arena/street-search?q=' + encodeURIComponent(q));
-    const data = await res.json();
-    const box = document.getElementById('picker-results');
-    if(!Array.isArray(data) || !data.length){
-      box.innerHTML = '<div class="picker-result" style="cursor:default;opacity:.7">No results</div>';
-      box.style.display = 'block';
-      return;
+function setPickerMode(mode){
+  pickerMode = mode;
+  document.getElementById('pmode-earth').classList.toggle('selected', mode === 'satellite');
+  document.getElementById('pmode-map').classList.toggle('selected', mode === 'map');
+  document.getElementById('pmode-street').classList.toggle('selected', mode === 'streetview');
+  const mapEl = document.getElementById('picker-map');
+  const streetEl = document.getElementById('picker-street');
+  if(mode === 'streetview'){
+    mapEl.style.display = 'none';
+    streetEl.style.display = 'block';
+    if(pickerPanorama && pickerMap){
+      pickerPanorama.setPosition(pickerMap.getCenter());
+      pickerPanorama.setVisible(true);
     }
-    box.innerHTML = data.map(p => `
-      <button type="button" class="picker-result" onclick="goPlace(${p.lat},${p.lon})">
-        ${escapeHtml(p.display_name || 'Unknown')}
-      </button>`).join('');
-    box.style.display = 'block';
-  }catch(e){}
+  } else {
+    streetEl.style.display = 'none';
+    mapEl.style.display = 'block';
+    if(pickerMap){
+      pickerMap.setMapTypeId(mode === 'satellite' ? 'satellite' : 'roadmap');
+      pickerMap.setTilt(mode === 'satellite' ? 45 : 0);
+    }
+    if(pickerPanorama) pickerPanorama.setVisible(false);
+  }
+  updateSnapButton();
 }
 
-function goPlace(newLat, newLng){
-  lat = newLat;
-  lng = newLng;
-  heading = 34;
-  hideResults();
-  document.getElementById('picker-search').value = '';
-  onViewChanged();
+function getSnapPayload(){
+  if(pickerMode !== 'streetview' || !pickerPanorama || !pickerPanorama.getVisible()){
+    return null;
+  }
+  const pos = pickerPanorama.getPosition();
+  if(!pos) return null;
+  const pov = pickerPanorama.getPov();
+  const zoom = pickerPanorama.getZoom();
+  const fov = 180 / Math.pow(2, (zoom || 1) - 1);
+  return {
+    mode: 'streetview',
+    lat: pos.lat(),
+    lng: pos.lng(),
+    heading: pov.heading || 0,
+    pitch: pov.pitch || 0,
+    fov: Math.max(10, Math.min(120, fov)),
+  };
 }
 
 async function snapView(){
   showErr('');
+  const payload = getSnapPayload();
+  if(!payload){
+    showErr('Enter Street View first — drag the yellow pegman onto a blue street, or tap Street View.');
+    const origin = window.location.origin;
+    if(window.parent && window.parent !== window){
+      window.parent.postMessage({ type: 'streets-snap-failed' }, origin);
+    }
+    return;
+  }
   const btn = document.getElementById('picker-snap');
   btn.disabled = true;
   btn.textContent = 'Snapping…';
@@ -267,7 +158,7 @@ async function snapView(){
     const res = await fetch('/studios/percfectcharacter/arena/street-capture', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'streetview', lat, lng, heading, pitch, fov }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     const origin = window.location.origin;
@@ -287,29 +178,59 @@ async function snapView(){
       window.parent.postMessage({ type: 'streets-snap-failed' }, window.location.origin);
     }
   }finally{
-    btn.disabled = false;
     btn.textContent = '📸 Snap Street View';
+    updateSnapButton();
   }
 }
 
-document.getElementById('picker-search').addEventListener('input', e => {
-  clearTimeout(searchTimer);
-  const q = e.target.value.trim();
-  if(q.length < 2){ hideResults(); return; }
-  searchTimer = setTimeout(() => runSearch(q), 400);
-});
+function initPickerMap(){
+  const defaultCenter = { lat: 40.7580, lng: -73.9855 };
+  pickerMap = new google.maps.Map(document.getElementById('picker-map'), {
+    center: defaultCenter,
+    zoom: 16,
+    mapTypeId: 'satellite',
+    tilt: 45,
+    mapTypeControl: false,
+    streetViewControl: true,
+    fullscreenControl: true,
+  });
+  pickerPanorama = new google.maps.StreetViewPanorama(document.getElementById('picker-street'), {
+    position: defaultCenter,
+    pov: { heading: 34, pitch: 10 },
+    visible: false,
+  });
+  pickerMap.setStreetView(pickerPanorama);
+  pickerPanorama.addListener('position_changed', () => {
+    if(pickerPanorama.getVisible()) setPickerMode('streetview');
+  });
+  pickerPanorama.addListener('visible_changed', updateSnapButton);
+  pickerPanorama.addListener('pov_changed', updateSnapButton);
 
-document.addEventListener('click', e => {
-  if(!e.target.closest('.picker-search-wrap')) hideResults();
-});
+  const input = document.getElementById('picker-search');
+  pickerAutocomplete = new google.maps.places.Autocomplete(input, { fields: ['geometry', 'name'] });
+  pickerAutocomplete.bindTo('bounds', pickerMap);
+  pickerAutocomplete.addListener('place_changed', () => {
+    const place = pickerAutocomplete.getPlace();
+    if(!place.geometry || !place.geometry.location) return;
+    if(place.geometry.viewport){
+      pickerMap.fitBounds(place.geometry.viewport);
+    } else {
+      pickerMap.setCenter(place.geometry.location);
+      pickerMap.setZoom(18);
+    }
+    pickerPanorama.setPosition(place.geometry.location);
+  });
+  updateSnapButton();
+}
 
 window.addEventListener('message', e => {
   if(e.origin !== window.location.origin) return;
   if((e.data || {}).type === 'streets-snap-request') snapView();
 });
 
-updateHud();
-loadPreview();
+window.initPickerMap = initPickerMap;
 </script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key={{ maps_api_key }}&libraries=places&callback=initPickerMap"></script>
+{% endif %}
 </body>
 </html>
