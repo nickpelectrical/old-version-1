@@ -41,7 +41,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">Or choose a cinematic scene</p>
+  <p class="section-label">3 · Cinematic scene</p>
   {% for cat in ['Combat','Sports','Dance','Racing'] %}
   <p class="cat-label">{{ cat }}</p>
   <div class="action-grid" style="margin-bottom:1.4rem;">
@@ -55,7 +55,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">Other interactions</p>
+  <p class="section-label">4 · Other interactions</p>
   <div class="action-grid">
     <button class="action-chip action-chip-lewd" id="action-lewd" onclick="selectAction('lewd')">
       <span class="action-emoji">🎲</span><span>Lewd (random · +{{ lewd_extra }})</span>
@@ -69,7 +69,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">3 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
+  <p class="section-label">5 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
   <div class="bg-modes">
     <button class="bg-mode selected" id="bgm-none"   onclick="setBgMode('none')">None</button>
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
@@ -92,7 +92,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">4 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
+  <p class="section-label">6 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
   <div class="dur-chips">
     <button class="dur-chip selected" data-sec="6" onclick="setDuration(6,this)">6s</button>
     <button class="dur-chip" data-sec="10" onclick="setDuration(10,this)">10s</button>
