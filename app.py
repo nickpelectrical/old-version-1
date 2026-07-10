@@ -3848,6 +3848,9 @@ def percfect_character():
         user=user_data,
         initial_characters=initial_characters,
         is_admin=bool(current_user.is_authenticated and current_user.is_admin),
+        pack_cost=CHARACTER_PACK_CREDIT_COST,
+        packages=CREDIT_PACKAGES,
+        stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
     )
 
 

@@ -1,14 +1,16 @@
 /**
  * Async studio jobs — instant ack, background render, poll for result.
- * Browser UI uses SESSION cookies only — never X-API-Key.
+ * Website uses SESSION cookies only (never X-API-Key / "API key required").
  */
 (function (global) {
   const POLL_MS = 1000;
-  const DEADLINE_IMAGE_MS = 90000;
+  const DEADLINE_IMAGE_MS = 120000;
   const DEADLINE_VIDEO_MS = 600000;
 
   function deadlineForKind(kind) {
-    if (kind === 'image') return DEADLINE_IMAGE_MS;
+    if (kind === 'image' || kind === 'character_one' || kind === 'character_finalize') {
+      return DEADLINE_IMAGE_MS;
+    }
     return DEADLINE_VIDEO_MS;
   }
 
@@ -25,20 +27,21 @@
     return 'Working…';
   }
 
-  async function pollStudioJob(jobId, opts) {
+  const api = {};
+
+  api.pollStudioJob = async function pollStudioJob(jobId, opts) {
     const interval = (opts && opts.intervalMs) || POLL_MS;
     const onProgress = opts && opts.onProgress;
     let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
     let deadlineSet = !!(opts && opts.deadlineMs);
 
-    // WEBSITE ONLY — session login routes. Do NOT use /api/generation-job here:
-    // that path is for Kodi/API keys and used to show "API key required" in the browser.
+    // Session-only paths (login cookie). Never /api/generation-job (that is for API keys).
     const pollUrls = [
       '/percfectstudios/generation-job/' + encodeURIComponent(jobId),
       '/studios/generation-job/' + encodeURIComponent(jobId),
     ];
     let urlIdx = 0;
-    let hardFailStreak = 0;
+    let serverErrorStreak = 0;
 
     while (Date.now() < deadline) {
       let res;
@@ -48,39 +51,42 @@
           credentials: 'same-origin',
           headers: { Accept: 'application/json' },
         });
-        try { data = await res.json(); } catch (_e) { data = {}; }
+        try {
+          data = await res.json();
+        } catch (_e) {
+          data = {};
+        }
       } catch (_net) {
         await new Promise((r) => setTimeout(r, interval));
         continue;
       }
 
-      // Job not in store yet — normal race, keep waiting on same URL
+      // Job not stored yet — normal; keep waiting (do not switch endpoints)
       if (res.status === 404) {
-        hardFailStreak = 0;
+        serverErrorStreak = 0;
         if (onProgress) onProgress({ status: 'queued' }, 'Starting…');
         await new Promise((r) => setTimeout(r, interval));
         continue;
       }
 
-      // Auth / session
       if (res.status === 401 || res.status === 403) {
         const msg = String((data && data.error) || '');
+        // Never show "API key required" in the website UI
         if (/api key/i.test(msg)) {
-          // Wrong endpoint flavor — try next session path, never surface API key to UI
           if (urlIdx < pollUrls.length - 1) {
             urlIdx += 1;
             continue;
           }
-          throw new Error('Session expired — refresh and log in, then try again.');
+          throw new Error('Session expired — refresh the page and log in again.');
         }
         throw new Error(msg || 'Log in to continue.');
       }
 
-      if (res.status >= 500 || res.status === 502 || res.status === 503) {
-        hardFailStreak += 1;
-        if (hardFailStreak > 2 && urlIdx < pollUrls.length - 1) {
+      if (res.status >= 500) {
+        serverErrorStreak += 1;
+        if (serverErrorStreak > 3 && urlIdx < pollUrls.length - 1) {
           urlIdx += 1;
-          hardFailStreak = 0;
+          serverErrorStreak = 0;
         }
         await new Promise((r) => setTimeout(r, interval));
         continue;
@@ -90,7 +96,7 @@
         throw new Error((data && data.error) || ('Job poll failed (' + res.status + ').'));
       }
 
-      hardFailStreak = 0;
+      serverErrorStreak = 0;
       if (!deadlineSet && data.kind) {
         deadline = Date.now() + deadlineForKind(data.kind);
         deadlineSet = true;
@@ -107,32 +113,41 @@
       }
       await new Promise((r) => setTimeout(r, interval));
     }
-    throw new Error('Still rendering — check your gallery in a minute.');
-  }
+    throw new Error('Still rendering — check your roster in a minute.');
+  };
 
-  async function resolveGenerationResponse(res, opts) {
+  api.resolveGenerationResponse = async function resolveGenerationResponse(res, opts) {
     let data;
-    try { data = await res.json(); } catch (_e) { data = {}; }
+    try {
+      data = await res.json();
+    } catch (_e) {
+      data = {};
+    }
     if (!res.ok) {
       const err = new Error(data.error || 'Generation failed.');
       err.data = data;
       throw err;
     }
     if (data.job_id && data.async) {
-      return pollStudioJob(data.job_id, opts);
+      return api.pollStudioJob(data.job_id, opts);
     }
     return data;
-  }
+  };
 
-  async function postQueued(url, body, opts) {
+  api.postQueued = async function postQueued(url, body, opts) {
     const res = await fetch(url, {
       method: 'POST',
       body,
       credentials: 'same-origin',
-      headers: body instanceof FormData ? undefined : { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers:
+        body instanceof FormData
+          ? undefined
+          : { 'Content-Type': 'application/json', Accept: 'application/json' },
     });
-    return resolveGenerationResponse(res, opts);
-  }
+    return api.resolveGenerationResponse(res, opts);
+  };
 
-  global.PercfectStudioJobs = { pollStudioJob, resolveGenerationResponse, queueLabel, postQueued };
+  api.queueLabel = queueLabel;
+
+  global.PercfectStudioJobs = api;
 })(window);

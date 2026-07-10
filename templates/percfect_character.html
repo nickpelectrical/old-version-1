@@ -100,7 +100,7 @@
           <button class="btn-accent" style="flex:1" onclick="approveOne()">✓ Build complete character profile (4 angles + 360°)</button>
           <button class="btn-outline-accent" onclick="regenFront()">↻ Regenerate</button>
         </div>
-        <p class="credit-note">{{ pack_cost }} image credits · full profile pack · regenerations 1 credit each</p>
+        <p class="credit-note">{{ pack_cost|default(50) }} image credits · full profile pack · regenerations 1 credit each</p>
 
         <div id="super-accuracy-box" class="super-accuracy-box" style="margin-top:1rem">
           <div class="super-accuracy-title">Not happy? Try Google Super accuracy</div>
@@ -226,7 +226,6 @@
   margin:0 0 1rem;
   box-shadow:0 0 0 1px rgba(250,204,21,.2), 0 8px 28px rgba(250,204,21,.12);
 }
-.super-accuracy-main { order: -1; }
 .super-accuracy-title {
   font-weight:900;
   font-size:1.05rem;
@@ -307,73 +306,7 @@
 .d-block{display:block;}
 </style>
 
-<script src="/static/js/studio_jobs.js?v=no-apikey-poll-4"></script>
-<script>
-/* FORCE_SESSION_POLL — never use /api/generation-job (API-key) from the website UI */
-(function () {
-  function pollSessionOnly(jobId, opts) {
-    opts = opts || {};
-    const interval = opts.intervalMs || 1000;
-    const onProgress = opts.onProgress;
-    const deadline = Date.now() + (opts.deadlineMs || 90000);
-    const urls = [
-      '/percfectstudios/generation-job/' + encodeURIComponent(jobId),
-      '/studios/generation-job/' + encodeURIComponent(jobId),
-    ];
-    let i = 0;
-    return (async function loop() {
-      while (Date.now() < deadline) {
-        let res, data = {};
-        try {
-          res = await fetch(urls[i], { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-          try { data = await res.json(); } catch (_e) {}
-        } catch (_e) {
-          await new Promise(r => setTimeout(r, interval));
-          continue;
-        }
-        if (res.status === 404) {
-          if (onProgress) onProgress({ status: 'queued' }, 'Starting…');
-          await new Promise(r => setTimeout(r, interval));
-          continue;
-        }
-        if (res.status === 401) {
-          const msg = String((data && data.error) || '');
-          if (/api key/i.test(msg) && i < urls.length - 1) { i++; continue; }
-          throw new Error(msg || 'Log in to continue.');
-        }
-        if (!res.ok) throw new Error((data && data.error) || ('Job poll failed (' + res.status + ')'));
-        if (onProgress) onProgress(data, (data.status === 'processing' ? 'Rendering…' : 'Working…'));
-        if (data.status === 'done') {
-          if (data.result && data.result.url && !data.url) return Object.assign({}, data, data.result);
-          return data;
-        }
-        if (data.status === 'failed') throw new Error(data.error || 'Generation failed.');
-        await new Promise(r => setTimeout(r, interval));
-      }
-      throw new Error('Still rendering — try again in a minute.');
-    })();
-  }
-  function install() {
-    if (!window.PercfectStudioJobs) return;
-    window.PercfectStudioJobs.pollStudioJob = pollSessionOnly;
-    const prev = window.PercfectStudioJobs.resolveGenerationResponse;
-    window.PercfectStudioJobs.resolveGenerationResponse = async function (res, opts) {
-      let data = {};
-      try { data = await res.json(); } catch (_e) {}
-      if (!res.ok) {
-        const err = new Error(data.error || 'Generation failed.');
-        err.data = data;
-        throw err;
-      }
-      if (data.job_id && data.async) return pollSessionOnly(data.job_id, opts);
-      return data;
-    };
-  }
-  install();
-  setTimeout(install, 0);
-})();
-</script>
-
+<script src="/static/js/studio_jobs.js?v=char-fix-5"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
