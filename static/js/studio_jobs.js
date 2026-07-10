@@ -1,6 +1,6 @@
 /**
  * Async studio jobs — instant ack, background render, poll for result.
- * Up to 5 parallel xAI slots (one key each); extras queue fairly until 100-key fleet ships.
+ * Up to 15 parallel task operators (one xAI key each); extras queue fairly.
  */
 (function (global) {
   const POLL_MS = 1000;

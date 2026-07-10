@@ -13,8 +13,8 @@ ENV PERCHANCE_PROFILE_DIR=/tmp/perchance_chrome
 ENV PRINCESS_PAGE_ENABLED=1
 ENV STUDIO_QUEUE_BACKEND=storage
 ENV STUDIO_INLINE_WORKERS=1
-ENV STUDIO_MAX_CONCURRENT_JOBS=5
-# One xAI key per slot — set XAI_API_KEYS on Render (comma-separated, up to 5 for now).
+ENV STUDIO_MAX_CONCURRENT_JOBS=15
+# One xAI key per slot — set XAI_API_KEYS on Render (comma-separated, 15 keys for 15 parallel ops).
 
-# gthread: HTTP + up to 5 parallel inline generation jobs
-CMD gunicorn app:app --bind 0.0.0.0:${PORT} -k gthread --workers 1 --threads 12 --timeout 1200
+# gthread: HTTP + up to 15 parallel inline generation jobs
+CMD gunicorn app:app --bind 0.0.0.0:${PORT} -k gthread --workers 1 --threads 24 --timeout 1200
