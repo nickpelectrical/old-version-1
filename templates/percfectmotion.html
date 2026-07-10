@@ -348,10 +348,15 @@ function renderThumbs(){
       <img src="${c.primary_image_url}" alt="" loading="lazy">
     </div>`).join('');
 }
+function isDualAnalysis(data){
+  if(!data) return false;
+  if(Number(data.character_count)===2) return true;
+  return !!(data.character_1_video && data.character_2_video && data.motion_data_1 && data.motion_data_2);
+}
 function quickPick(id){
   const s1=document.getElementById('motion-char-1-select');
   const s2=document.getElementById('motion-char-2-select');
-  const dual = lastAnalysis && lastAnalysis.character_count===2;
+  const dual = isDualAnalysis(lastAnalysis);
   if(s1 && !s1.value) s1.value=String(id);
   else if(dual && s2 && !s2.value && String(s1.value)!==String(id)) s2.value=String(id);
   else if(s1) s1.value=String(id);
@@ -373,15 +378,15 @@ function updateRetargetCost(){
   const btn=document.getElementById('retarget-btn');
   const note=document.getElementById('retarget-cost');
   if(!btn||!note) return;
-  const dual = lastAnalysis && lastAnalysis.character_count===2;
+  const dual = isDualAnalysis(lastAnalysis);
   const ready = lastAnalysis && lastAnalysis.status==='success' && captureAssignOk(dual);
   btn.disabled = !ready;
   if(ready) setPipeline('align', 'stage');
   if(!lastAnalysis) note.textContent = 'Run extraction (steps 1–4), then assign roster for align + layover.';
-  else if(!captureAssignOk(dual)) note.textContent = dual ? 'Assign both tracks for dual skeletal layover.' : 'Assign roster character to track 1.';
+  else if(!captureAssignOk(dual)) note.textContent = dual ? 'Assign BOTH roster characters (Track 1 and Track 2).' : 'Assign roster character to track 1.';
   else {
     const cost = estimateRetargetCredits(lastAnalysis.duration_sec);
-    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · skeletal align + layover`;
+    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · ${dual?'dual ':''}skeletal align + layover`;
   }
 }
 
@@ -485,8 +490,9 @@ async function analyzeUploadedVideo(file){
 
   const formData=new FormData();
   formData.append('video', file);
-  formData.append('character_count', mode);
-  formData.append('sample_every_n', '4');
+  // Force numeric 1|2 (string "2" is fine for Form; mode from select)
+  formData.append('character_count', mode === '2' ? '2' : '1');
+  formData.append('sample_every_n', mode === '2' ? '3' : '4'); // slightly denser sample for dual
 
   try{
     setTrackStatus('Starting track job…');
@@ -565,13 +571,23 @@ async function onTrackSuccess(data){
   hide('motion-analysis-status');
   hide('motion-analysis-err');
 
-  const dualOk = data.character_count===2 && data.character_1_video && data.character_2_video
-    && data.motion_data_1 && data.motion_data_2;
+  // Normalize character_count to number for the rest of the UI
+  data.character_count = Number(data.character_count) || (data.character_1_video ? 2 : 1);
+  const dualOk = isDualAnalysis(data);
+  // If user asked for dual but analyzer only returned single, say so clearly
+  const wantedDual = getMotionMode() === '2';
+  if(wantedDual && !dualOk){
+    motionAnalyzeErr(
+      '2-character track did not return dual plates. Clip may only show one body clearly. ' +
+      'Try a side-by-side duel shot with both people fully visible, or use 1 Character mode.'
+    );
+    // Still show whatever single outputs we got
+  }
 
   document.getElementById('extract-status').textContent =
     dualOk ? '✅ Dual extraction complete (char · BG · motion ×2)' : '✅ Extraction complete (char · BG · motion)';
   document.getElementById('extract-meta').textContent =
-    `Motion 4.5 · job ${data.job_id||''} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${data.duration_sec||'?'}s · fps ${data.fps||'?'}`;
+    `Motion 4.5 · job ${data.job_id||''} · mode ${dualOk?'2-char':'1-char'} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${data.duration_sec||'?'}s · fps ${data.fps||'?'}`;
 
   renderExtractCards(data, dualOk);
   show('section-extract');
@@ -681,10 +697,11 @@ async function _runRetarget(){
   const s2=document.getElementById('motion-char-2-select');
   const ids=[];
   if(s1&&s1.value) ids.push(s1.value);
-  const dual = lastAnalysis.character_count===2;
+  const dual = isDualAnalysis(lastAnalysis);
   if(dual){
     if(s2&&s2.value) ids.push(s2.value);
-    if(ids.length<2){ retargetErr('Assign both characters for dual layover.'); return; }
+    if(ids.length<2){ retargetErr('Dual track: pick a different roster character for Track 1 and Track 2.'); return; }
+    if(ids[0]===ids[1]){ retargetErr('Pick two different roster characters for dual layover.'); return; }
   } else if(ids.length<1){
     retargetErr('Assign a roster character.'); return;
   }

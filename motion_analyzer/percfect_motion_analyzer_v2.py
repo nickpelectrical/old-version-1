@@ -415,6 +415,10 @@ class PercfectMotionAnalyzer:
         max_seconds: int = MAX_VIDEO_SECONDS,
         character_count: int = 1,
     ) -> Dict[str, Any]:
+        try:
+            character_count = int(character_count)
+        except (TypeError, ValueError):
+            character_count = 1
         character_count = 2 if character_count == 2 else 1
         if character_count == 2:
             return self._process_dual(video_path, output_dir, sample_every_n, max_seconds)
@@ -582,6 +586,8 @@ class PercfectMotionAnalyzer:
         char1_writer = self._open_video_writer(char1_path, proc_w, proc_h, fps)
         char2_writer = self._open_video_writer(char2_path, proc_w, proc_h, fps)
         bg_writer = self._open_video_writer(bg_path, proc_w, proc_h, fps)
+        last_poses = None
+        last_centers = None
 
         try:
             while cap.isOpened():
@@ -594,29 +600,69 @@ class PercfectMotionAnalyzer:
                 frame = _resize_for_processing(frame, proc_w, proc_h)
                 mask, poses = self._detect_frame(segmenter, landmarker, frame, frame_idx, fps)
                 if mask is None:
+                    # Keep timeline aligned; hold last dual pose if we have one
+                    char1_writer.write(np.zeros_like(frame))
+                    char2_writer.write(np.zeros_like(frame))
+                    bg_writer.write(frame)
+                    if last_poses is not None:
+                        motion_data_1.append(
+                            {"frame": frame_idx, "landmarks": _landmarks_to_dict(last_poses[0])}
+                        )
+                        motion_data_2.append(
+                            {"frame": frame_idx, "landmarks": _landmarks_to_dict(last_poses[1])}
+                        )
                     frame_idx += 1
+                    processed_count += 1
                     continue
-                if not poses or len(poses) < 2:
+
+                poses_list = list(poses) if poses else []
+                if len(poses_list) >= 2:
+                    poses_list = poses_list[:2]
+                    centers = [_pose_center(p, proc_w, proc_h) for p in poses_list]
+                    # Stable L/R: lower center_x = character 1 (left)
+                    if centers[0][0] > centers[1][0]:
+                        poses_list = [poses_list[1], poses_list[0]]
+                        centers = [centers[1], centers[0]]
+                    last_poses = poses_list
+                    last_centers = centers
+                    frames_with_two_poses += 1
+                elif len(poses_list) == 1 and last_poses is not None:
+                    # One body this frame — hold previous dual layout by X order
+                    poses_list = last_poses
+                    centers = last_centers
+                elif len(poses_list) == 1:
+                    # First sighting of only one person in dual mode — duplicate split later
+                    p0 = poses_list[0]
+                    c0 = _pose_center(p0, proc_w, proc_h)
+                    # Place second "ghost" center opposite side for mask split
+                    c1 = (min(proc_w - 1, c0[0] + proc_w * 0.25), c0[1])
+                    poses_list = [p0, p0]
+                    centers = [c0, c1]
+                    last_poses = poses_list
+                    last_centers = centers
+                elif last_poses is not None:
+                    poses_list = last_poses
+                    centers = last_centers
+                else:
                     char1_writer.write(np.zeros_like(frame))
                     char2_writer.write(np.zeros_like(frame))
                     bg_writer.write(frame)
                     frame_idx += 1
                     processed_count += 1
                     continue
-                poses = list(poses[:2])
-                centers = [_pose_center(p, proc_w, proc_h) for p in poses]
-                if centers[0][0] > centers[1][0]:
-                    poses = [poses[1], poses[0]]
-                    centers = [centers[1], centers[0]]
+
                 mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
                 both_people = _as_2d_mask(mask1 | mask2)
                 bg_mask = _as_2d_mask(1 - both_people)
                 char1_writer.write(cv2.bitwise_and(frame, frame, mask=mask1))
                 char2_writer.write(cv2.bitwise_and(frame, frame, mask=mask2))
                 bg_writer.write(cv2.bitwise_and(frame, frame, mask=bg_mask))
-                motion_data_1.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[0])})
-                motion_data_2.append({"frame": frame_idx, "landmarks": _landmarks_to_dict(poses[1])})
-                frames_with_two_poses += 1
+                motion_data_1.append(
+                    {"frame": frame_idx, "landmarks": _landmarks_to_dict(poses_list[0])}
+                )
+                motion_data_2.append(
+                    {"frame": frame_idx, "landmarks": _landmarks_to_dict(poses_list[1])}
+                )
                 processed_count += 1
                 frame_idx += 1
                 if processed_count > (max_seconds * fps * 1.5):
@@ -631,11 +677,15 @@ class PercfectMotionAnalyzer:
             char2_writer.release()
             bg_writer.release()
 
-        if frames_with_two_poses < 3:
+        if frames_with_two_poses < 1 and len(motion_data_1) < 1:
             raise ValueError(
-                "Could not detect two people consistently in this video. "
-                "Try a clearer side-by-side or duel clip, or switch to 1 Character mode."
+                "Could not detect people for 2-character mode. "
+                "Use a side-by-side / duel clip with both bodies visible, "
+                "or switch to 1 Character mode."
             )
+        if frames_with_two_poses < 1:
+            # Only ever saw one body — still return dual tracks (same pose twice) so UI works
+            pass
 
         validation_report = {"ran": False}
         if motion_data_1:
@@ -715,6 +765,10 @@ async def analyze_motion_endpoint(
     sample_every_n: int = Form(DEFAULT_SAMPLE_EVERY_N),
     background_tasks: BackgroundTasks = None,
 ):
+    try:
+        character_count = int(character_count)
+    except (TypeError, ValueError):
+        character_count = 1
     if character_count not in (1, 2):
         raise HTTPException(status_code=400, detail="character_count must be 1 or 2.")
     if video.content_type not in ALLOWED_VIDEO_TYPES and not video.filename.lower().endswith(

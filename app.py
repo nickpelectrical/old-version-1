@@ -3401,9 +3401,18 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
         files = {
             "video": (filename or "upload.mp4", BytesIO(video_bytes), content_type or "video/mp4"),
         }
+        # Force int-like form fields the analyzer FastAPI Form(int) accepts
+        try:
+            cc = 2 if int(character_count) == 2 else 1
+        except (TypeError, ValueError):
+            cc = 1
+        try:
+            sn = max(1, min(5, int(sample_every_n or 4)))
+        except (TypeError, ValueError):
+            sn = 4
         data = {
-            "character_count": str(character_count or "1"),
-            "sample_every_n": str(sample_every_n or "4"),
+            "character_count": str(cc),
+            "sample_every_n": str(sn),
         }
         resp = requests.post(
             f"{MOTION_ANALYZER_URL}/analyze-motion",
