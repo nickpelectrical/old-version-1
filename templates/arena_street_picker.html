@@ -51,8 +51,9 @@
   {% if not maps_configured %}
   <p class="picker-setup">
     <strong>Google Maps API key required for the interactive map.</strong>
-    <strong>Key 1</strong> <code>GOOGLE_MAPS_IFRAME_KEY</code> — Maps JavaScript + Places (referrer-restricted).<br>
-    <strong>Key 2</strong> <code>GOOGLE_MAPS_SNAP_KEY</code> — Street View Static API only (server IP–restricted).
+    Two <strong>demo API keys</strong> on Render:<br>
+    <strong>Demo 1</strong> <code>GOOGLE_MAPS_IFRAME_DEMO_KEY</code> — Maps JavaScript + Places (referrer: percfectai.com).<br>
+    <strong>Demo 2</strong> <code>GOOGLE_MAPS_SNAP_DEMO_KEY</code> — Street View Static API only (Render server IP).
   </p>
   {% else %}
   <div class="picker-bar">
@@ -69,7 +70,7 @@
     <div id="picker-street" class="picker-street" style="display:none"></div>
   </div>
   <div class="picker-footer">
-    <p class="picker-hint">Browse on iframe key · Snap sends your exact Street View pose to the snap key</p>
+    <p class="picker-hint">Demo key 1 = browse · Demo key 2 = snap your exact Street View pose{% if not snap_configured %} · <strong style="color:#fca5a5">snap demo key missing</strong>{% endif %}</p>
     <button type="button" class="picker-snap" id="picker-snap" onclick="snapView()" disabled>📸 Snap Street View</button>
   </div>
   {% endif %}

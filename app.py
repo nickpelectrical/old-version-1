@@ -77,12 +77,17 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 XAI_API_KEY = os.getenv("XAI_API_KEY")
 XAI_BASE_URL = "https://api.x.ai/v1"
 GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
-# Key 1 — browser iframe: Maps JavaScript + Places only (HTTP referrer restriction).
+# Demo key 1 — iframe map (Maps JavaScript + Places, HTTP referrer restriction).
 GOOGLE_MAPS_IFRAME_KEY = (
-    os.getenv("GOOGLE_MAPS_IFRAME_KEY", "").strip() or GOOGLE_MAPS_API_KEY
+    os.getenv("GOOGLE_MAPS_IFRAME_DEMO_KEY", "").strip()
+    or os.getenv("GOOGLE_MAPS_IFRAME_KEY", "").strip()
+    or GOOGLE_MAPS_API_KEY
 )
-# Key 2 — server snap: Street View Static API only (IP restriction). Mimics iframe pose.
-GOOGLE_MAPS_SNAP_KEY = os.getenv("GOOGLE_MAPS_SNAP_KEY", "").strip()
+# Demo key 2 — snap only (Street View Static API, server IP restriction).
+GOOGLE_MAPS_SNAP_KEY = (
+    os.getenv("GOOGLE_MAPS_SNAP_DEMO_KEY", "").strip()
+    or os.getenv("GOOGLE_MAPS_SNAP_KEY", "").strip()
+)
 FAL_KEY = os.getenv("FAL_KEY")
 FAL_MODEL = "fal-ai/flux/schnell"
 
@@ -3349,7 +3354,7 @@ def _streets_static_capture(data: dict, *, preview: bool = False):
 
     if resp.status_code != 200 or not resp.content:
         return None, (
-            "Snap key failed — enable Street View Static API on GOOGLE_MAPS_SNAP_KEY.",
+            "Snap demo key failed — enable Street View Static API on GOOGLE_MAPS_SNAP_DEMO_KEY.",
             400,
         )
     if len(resp.content) < min_bytes:
@@ -3361,15 +3366,16 @@ def _streets_static_capture(data: dict, *, preview: bool = False):
 
 
 def _streets_capture(data: dict, *, preview: bool = False):
-    """Prefer snap key (Static API); fall back to Playwright if snap key unset."""
+    """Demo key 2 — Street View Static API, same pose as iframe panorama."""
     image_bytes, err = _streets_static_capture(data, preview=preview)
     if image_bytes:
         return image_bytes, None
     if err:
         return None, err
-    if GOOGLE_MAPS_SNAP_KEY:
-        return None, err or ("Street View snap failed.", 500)
-    return _streets_capture_via_worker(data, preview=preview)
+    return None, (
+        "Add GOOGLE_MAPS_SNAP_DEMO_KEY on Render (Street View Static API demo key).",
+        503,
+    )
 
 
 def _streets_streetview_url(lat: float, lng: float, heading: float, pitch: float, fov: float) -> str:
@@ -3534,6 +3540,7 @@ def arena_street_picker():
         "arena_street_picker.html",
         maps_iframe_key=GOOGLE_MAPS_IFRAME_KEY,
         maps_configured=bool(GOOGLE_MAPS_IFRAME_KEY),
+        snap_configured=bool(GOOGLE_MAPS_SNAP_KEY),
     )
 
 
