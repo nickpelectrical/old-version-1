@@ -10,6 +10,45 @@ Format per entry:
 
 ---
 
+## 2026-07-10 · Grok 4.5 · deployed: no (Motion 4.5 — replaces broken v2)
+- **Why v2 failed:** Live page stuck on “Still in development”; analyze was **sync** (proxy timeout 300s) so long CPU tracks 504’d; no real roster layover on plate.
+- **Motion 4.5 pipeline:** char extract → BG extract → motion JSON → stage map → skeletal align → layover.
+- **Async track:** `POST /api/analyze-motion` → 202 `{job_id}` · poll `GET /api/analyze-motion/status/<id>` (background thread, 600s analyzer timeout).
+- **Layover:** `motion_retarget.py` + `POST /studios/percfectmotion/retarget` (CPU feet/hips/scale on BG plate).
+- **UI:** `templates/percfectmotion.html` branded 4.5; no Arena presets on this page.
+- **Still not live** until `git push origin main` (Render). Analyzer service remains `percfect-motion-analyzer` v2.5.3 Tasks API (CPU).
+
+## 2026-07-10 · Grok · deployed: no (TRUE retarget: char mimics uploaded video)
+- **User ask:** Characters user builds must plug into a video of their choice and **mimic that upload’s motion**.
+- **Ship:**
+  - `motion_retarget.py` — CPU rigid skeletal align (feet/hips/body height) of keyed roster cutouts onto analyzer `background.mp4` + `motion_data*.json`
+  - `POST /studios/percfectmotion/retarget` + async job kind `motion_retarget` in `studio_task_handlers.py`
+  - Motion page primary tab: **My video → my character** → Analyze → Assign roster → **Apply my character to this video**
+  - Credits: ~half cloud-video rate for clip duration (cap 90)
+- **Honest limits (shown in UI):** still is rigid (no limb warp / mesh); arms stay in ortho pose. Position/scale follow the clip.
+- **Deps:** existing opencv-headless + pillow + optional ffmpeg (same as spin renderer). No new GPU service.
+- **Not deployed yet** — push `origin main` when ready.
+
+## 2026-07-10 · Grok · deployed: no (Motion product page — ready to push)
+- **Product:** Percfect Motion as **Character.AI × Viggle** without self-hosted GPU.
+  - Instant presets (1–2 roster chars + curated scenarios) → composite + cloud video (existing xAI job queue).
+  - Custom capture → CPU MediaPipe analyzer microservice only → assign roster → generate.
+  - Green coordinate stage default; canvas skeleton overlay (2D, no WebGL required).
+  - My Motions gallery from `generations` videos.
+- **Files:**
+  - `templates/percfectmotion.html` — full product UI (tabs: presets / capture / gallery)
+  - `app.py` — `POST /studios/percfectmotion/generate`, `GET .../my-motions`, green_stage bg, solo prompts, `build_motion_profile` defaults, `_load_background_image`, serialize `motion_profile`
+  - `studio_task_handlers.py` — save `motion_profile` on character finalize (fallback if column missing)
+  - `static/backgrounds/green_stage.png` — chroma/grid stage plate
+  - `templates/base.html` — Motion nav blurb
+- **Explicitly NOT built (GPU / overkill):** limb warp mesh, SAM2, local video diffusion, async analyzer poll rewrite (still sync proxy with 300s timeout).
+- **Deploy:** push `origin main` when ready (restarts Render). Apply SQL `migrations/20260708_characters_motion_profile.sql` if not already.
+
+## 2026-07-10 · Grok · deployed: yes (15-slot handlers live)
+- **Root cause:** Render defaulted to Python 3.14 → `pillow-heif` compile failed; env vars were wiped (only 4 left) → startup crash `supabase_url is required`.
+- **Fix:** `.python-version` 3.12.8, drop optional `pillow-heif` from `requirements.txt`, restored 20 Render env vars (15 `XAI_API_KEYS`), gthread start cmd (24 threads).
+- **Live:** `GET /percfectstudios/task-handlers` → `handler_count: 16`, `active_slots: 15`, `key_count: 15`. Commits `d8b748a` on `origin/main`.
+
 ## 2026-07-09 · Grok · deployed: yes (video rate + homepage)
 - **Video pricing:** 6 credits/second (5–10 via `PERCFECT_VIDEO_CREDITS_PER_SECOND`); images stay 1 credit (`credit_wallet.py`, `app.py`).
 - **Homepage** `percfectai-site/index.html` pricing synced to Session Pass / Try / Power; links to `/buy-credits`.

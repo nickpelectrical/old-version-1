@@ -214,6 +214,110 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     return {"url": video_url, "charged": cost}
 
 
+@register("motion_retarget")
+def handle_motion_retarget(user_id: int, payload: dict) -> dict:
+    """Roster characters mimic an uploaded performance (CPU skeletal retarget)."""
+    import json
+    import tempfile
+    from pathlib import Path
+
+    import requests
+
+    import motion_retarget as mr
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    cost = int(payload.get("cost") or 6)
+    characters = payload.get("characters") or []
+    bg_url = payload.get("background_video")
+    md1_url = payload.get("motion_data")
+    md2_url = payload.get("motion_data_2")
+    duration_sec = float(payload.get("duration_sec") or 6)
+
+    if not characters or not bg_url or not md1_url:
+        raise Exception("Missing character or analysis outputs for retarget.")
+
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", user_id).single().execute()
+    user_data = res.data or {}
+    if not is_admin and a._user_credits(user_data) < cost:
+        raise Exception(f"Retarget needs {cost} credits — you don't have enough.")
+
+    tmp = Path(tempfile.mkdtemp(prefix="motion_retarget_job_"))
+
+    def _dl(url: str, name: str) -> Path:
+        r = requests.get(url, timeout=180)
+        r.raise_for_status()
+        p = tmp / name
+        p.write_bytes(r.content)
+        return p
+
+    bg_path = _dl(bg_url, "background.mp4")
+    md1_raw = requests.get(md1_url, timeout=120)
+    md1_raw.raise_for_status()
+    track1 = md1_raw.json()
+    if not isinstance(track1, list):
+        track1 = track1.get("frames") or track1.get("motion") or []
+    tracks = [track1]
+    if md2_url and len(characters) >= 2:
+        md2_raw = requests.get(md2_url, timeout=120)
+        md2_raw.raise_for_status()
+        track2 = md2_raw.json()
+        if not isinstance(track2, list):
+            track2 = track2.get("frames") or track2.get("motion") or []
+        tracks.append(track2)
+
+    cutouts = []
+    profiles = []
+    for ch in characters[: len(tracks)]:
+        im = a._load_image_any(ch["primary_image_url"])
+        cutouts.append(mr.prepare_cutout(im, a._key_out_white))
+        profiles.append(ch.get("motion_profile") or mr.default_profile())
+
+    fps = payload.get("fps")
+    try:
+        fps_f = float(fps) if fps not in (None, "", "null") else None
+    except (TypeError, ValueError):
+        fps_f = None
+
+    video_bytes = mr.retarget_video(
+        str(bg_path),
+        tracks,
+        cutouts,
+        profiles,
+        fps_override=fps_f,
+        max_frames=900,
+    )
+    video_url = a._persist_video_bytes(video_bytes)
+
+    if not is_admin:
+        if not a._apply_spend(
+            user_id, user_data, cost,
+            {"videos_today": int(user_data.get("videos_today") or 0) + 1},
+        ):
+            raise Exception(f"Retarget needs {cost} credits — you don't have enough.")
+
+    names = ", ".join((c.get("name") or "character") for c in characters[:2])
+    prompt = (
+        f"Motion retarget: {names} mimicking uploaded performance"
+        + (f" (job {payload.get('analysis_job_id')})" if payload.get("analysis_job_id") else "")
+        + f" · {duration_sec:.1f}s CPU skeletal align"
+    )
+    a.supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": prompt, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {
+        "url": video_url,
+        "charged": cost,
+        "mode": "retarget",
+        "type": "video",
+    }
+
+
 @register("spin")
 def handle_spin(user_id: int, payload: dict) -> dict:
     a = _app()
@@ -427,11 +531,19 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
             "images_today": int(u.get("images_today") or 0) + spent_img,
         }).eq("id", user_id).execute()
 
-    row = a.supabase.table("characters").insert({
+    motion_profile = a.build_motion_profile(primary)
+    insert_row = {
         "user_id": user_id, "name": name, "gender": gender,
         "images": images, "primary_image_url": primary,
         "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
-    }).execute()
+    }
+    try:
+        row = a.supabase.table("characters").insert({
+            **insert_row, "motion_profile": motion_profile,
+        }).execute()
+    except Exception:
+        # Column may not exist until migration 20260708_characters_motion_profile.sql
+        row = a.supabase.table("characters").insert(insert_row).execute()
 
     out = {
         "ok": True,

@@ -181,10 +181,18 @@ _ACTION_BASE = (
     "3D animated style."
 )
 
+_ACTION_BASE_SOLO = (
+    "The character from the image performs in a single shared scene {bg}. "
+    "{action} Smooth cinematic animation, fluid natural motion, keep the "
+    "character perfectly consistent in face, body, clothing and proportions, high quality "
+    "3D animated style."
+)
+
 # Arena background presets shown in the dropdown. `scene` is woven into the video
 # prompt. Drop a matching image at static/backgrounds/<key>.jpg to turn any preset
 # into a real backdrop the characters get composited onto (auto-detected at runtime).
 ARENA_BACKGROUNDS = [
+    {"key": "green_stage", "label": "Green Coordinate Stage", "scene": "on a glowing green wireframe coordinate grid floor (chroma-key green stage), feet planted on grid lines, plain green grid room"},
     {"key": "studio", "label": "Clean Studio",     "scene": "in a clean, softly lit photo studio"},
     {"key": "arena",  "label": "Battle Arena",      "scene": "in a grand battle arena with a cheering crowd"},
     {"key": "throne", "label": "Throne Room",       "scene": "in an ornate royal throne room with banners and golden pillars"},
@@ -295,12 +303,68 @@ MOTION_SCENARIOS = {
 }
 
 
-def character_action_prompt(action_key: str, scene: str = None) -> str:
+def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2) -> str:
     act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
     if not act:
         return ""
     bg = scene.strip() if scene and scene.strip() else "on a clean background"
-    return _ACTION_BASE.format(action=act["action"], bg=bg)
+    action = act["action"]
+    # Solo presets: rephrase dual language into singular performance.
+    if char_count == 1:
+        action = action.replace("The two characters", "The character").replace(
+            "the two characters", "the character"
+        )
+        if action.startswith("They "):
+            action = "The character " + action[5:]
+        return _ACTION_BASE_SOLO.format(action=action, bg=bg)
+    return _ACTION_BASE.format(action=action, bg=bg)
+
+
+def _default_motion_profile() -> dict:
+    """Normalized skeletal anchors when pose estimation is unavailable on the main app."""
+    return {
+        "version": 1,
+        "source": "default",
+        "anchor": {
+            "feet_y": 0.92,
+            "center_x": 0.5,
+            "head_y": 0.12,
+            "body_height_norm": 0.80,
+        },
+        "measurements": {
+            "shoulder_width_norm": 0.22,
+            "arm_length_norm": 0.35,
+            "leg_length_norm": 0.45,
+            "torso_length_norm": 0.32,
+        },
+        "bbox_norm": {"x_min": 0.2, "y_min": 0.08, "x_max": 0.8, "y_max": 0.96},
+    }
+
+
+def build_motion_profile(image_url: str = None) -> dict:
+    """Build roster motion_profile anchors for character mapping / skeletal align.
+
+    Main Render app does not ship MediaPipe — returns geometric defaults suitable for
+    full-body white-card ortho shots. Analyzer motion_data.json remains the dynamic track.
+    """
+    profile = _default_motion_profile()
+    if image_url:
+        profile["source_image"] = True
+    return profile
+
+
+def _load_background_image(key: str):
+    """Load static/backgrounds/<key>.jpg|.png if present."""
+    if not key:
+        return None
+    for ext in (".jpg", ".jpeg", ".png", ".webp"):
+        img_path = os.path.join(app.static_folder, "backgrounds", f"{key}{ext}")
+        if os.path.exists(img_path):
+            try:
+                return Image.open(img_path)
+            except Exception:
+                return None
+    return None
 
 
 def _gender_word(gender: str) -> str:
@@ -2908,6 +2972,9 @@ def _user_has_purchased(user_id) -> bool:
 
 
 def _serialize_character(c: dict) -> dict:
+    mp = c.get("motion_profile") or {}
+    if not isinstance(mp, dict) or not mp.get("anchor"):
+        mp = _default_motion_profile()
     return {
         "id": c.get("id"),
         "name": c.get("name"),
@@ -2915,6 +2982,7 @@ def _serialize_character(c: dict) -> dict:
         "images": c.get("images") or [],
         "primary_image_url": c.get("primary_image_url"),
         "spin_video_url": c.get("spin_video_url"),
+        "motion_profile": mp,
     }
 
 
@@ -3189,60 +3257,174 @@ MOTION_ANALYZER_URL = os.getenv(
     "MOTION_ANALYZER_URL", "https://percfect-motion-analyzer.onrender.com"
 ).rstrip("/")
 
+# Motion 4.5 — async track jobs (v2 died on sync 300s proxy timeouts).
+_motion_jobs = {}
+_MOTION_JOB_TTL_SEC = 3600
+_MOTION_ANALYZE_TIMEOUT = 600  # analyzer CPU can take several minutes
+
+
+def _motion_jobs_cleanup():
+    now = datetime.datetime.utcnow().timestamp()
+    dead = [
+        jid for jid, j in _motion_jobs.items()
+        if now - j.get("created_ts", now) > _MOTION_JOB_TTL_SEC
+    ]
+    for jid in dead:
+        _motion_jobs.pop(jid, None)
+
+
+def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
+                            content_type: str, character_count: str, sample_every_n: str):
+    """Background: char extract + BG extract + motion track via analyzer service."""
+    job = _motion_jobs.get(job_id)
+    if not job:
+        return
+    job["status"] = "processing"
+    try:
+        files = {
+            "video": (filename or "upload.mp4", BytesIO(video_bytes), content_type or "video/mp4"),
+        }
+        data = {
+            "character_count": character_count,
+            "sample_every_n": sample_every_n,
+        }
+        resp = requests.post(
+            f"{MOTION_ANALYZER_URL}/analyze-motion",
+            files=files,
+            data=data,
+            timeout=_MOTION_ANALYZE_TIMEOUT,
+        )
+        try:
+            body = resp.json()
+        except ValueError:
+            job["status"] = "failed"
+            job["error"] = "Motion analyzer returned an invalid response."
+            return
+        if resp.status_code >= 400:
+            detail = body.get("detail") if isinstance(body, dict) else None
+            if isinstance(detail, list):
+                detail = "; ".join(
+                    str(d.get("msg") or d) for d in detail
+                )
+            job["status"] = "failed"
+            job["error"] = detail or f"Analyzer error ({resp.status_code})."
+            return
+        job["status"] = "success"
+        job["result"] = body
+    except requests.exceptions.Timeout:
+        job["status"] = "failed"
+        job["error"] = (
+            "Motion analysis timed out after 10 minutes — try a shorter clip "
+            "(under 15s) or sample_every_n=4–5."
+        )
+    except requests.exceptions.RequestException as e:
+        job["status"] = "failed"
+        job["error"] = f"Could not reach the motion analyzer: {e}"
+    except Exception as e:
+        job["status"] = "failed"
+        job["error"] = f"Motion analysis failed: {e}"
+
 
 @app.route("/api/motion-health")
 def motion_health():
     """Wake / health-check the motion analyzer before a long upload."""
     try:
         resp = requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=90)
-        return jsonify(resp.json()), resp.status_code
+        body = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+        if isinstance(body, dict):
+            body["motion_product"] = "4.5"
+            body["async_track"] = True
+        return jsonify(body), resp.status_code
     except requests.exceptions.Timeout:
-        return jsonify({"error": "Motion analyzer is waking up — try again shortly."}), 504
+        return jsonify({"error": "Motion analyzer is waking up — try again shortly.", "motion_product": "4.5"}), 504
     except requests.exceptions.RequestException:
-        return jsonify({"error": "Motion analyzer unreachable."}), 502
+        return jsonify({"error": "Motion analyzer unreachable.", "motion_product": "4.5"}), 502
 
 
 @app.route("/api/analyze-motion", methods=["POST"])
 def analyze_motion_proxy():
-    """Same-origin proxy: browser → Flask → Render motion microservice."""
+    """Motion 4.5 async track: return job_id immediately; client polls status.
+
+    Runs character extract + background extract + motion skeleton on the analyzer
+    microservice (CPU). Fixes v2 failure mode where the browser hung until proxy 504.
+    """
     video = request.files.get("video")
     if not video:
         return jsonify({"detail": "No video file uploaded."}), 400
     try:
         video_bytes = video.read()
-        files = {
-            "video": (
-                video.filename or "upload.mp4",
-                BytesIO(video_bytes),
-                video.content_type or "video/mp4",
-            )
-        }
-        data = {
-            "character_count": request.form.get("character_count", "1"),
-            "sample_every_n": request.form.get("sample_every_n", "1"),
-        }
-        resp = requests.post(
-            f"{MOTION_ANALYZER_URL}/analyze-motion",
-            files=files,
-            data=data,
-            timeout=300,
-        )
-        try:
-            body = resp.json()
-        except ValueError:
-            return jsonify({"detail": "Motion analyzer returned an invalid response."}), 502
-        return jsonify(body), resp.status_code
-    except requests.exceptions.Timeout:
+    except Exception:
+        return jsonify({"detail": "Could not read uploaded video."}), 400
+    if not video_bytes:
+        return jsonify({"detail": "Empty video file."}), 400
+    if len(video_bytes) > 55 * 1024 * 1024:
+        return jsonify({"detail": "Video too large (max ~50MB)."}), 413
+
+    _motion_jobs_cleanup()
+    job_id = uuid.uuid4().hex[:12]
+    character_count = request.form.get("character_count", "1")
+    sample_every_n = request.form.get("sample_every_n", "4")
+    _motion_jobs[job_id] = {
+        "status": "queued",
+        "created_ts": datetime.datetime.utcnow().timestamp(),
+        "result": None,
+        "error": None,
+    }
+    import threading
+    t = threading.Thread(
+        target=_run_motion_analyze_job,
+        args=(
+            job_id,
+            video_bytes,
+            video.filename or "upload.mp4",
+            video.content_type or "video/mp4",
+            character_count,
+            sample_every_n,
+        ),
+        daemon=True,
+    )
+    t.start()
+    return jsonify({
+        "job_id": job_id,
+        "status": "processing",
+        "async": True,
+        "motion_product": "4.5",
+        "message": "Tracking started — poll /api/analyze-motion/status/<job_id>",
+    }), 202
+
+
+@app.route("/api/analyze-motion/status/<job_id>")
+def analyze_motion_status(job_id):
+    """Poll async track job (Motion 4.5)."""
+    _motion_jobs_cleanup()
+    job = _motion_jobs.get(job_id)
+    if not job:
+        return jsonify({"status": "failed", "detail": "Unknown or expired job_id."}), 404
+    if job["status"] in ("queued", "processing"):
         return jsonify({
-            "detail": "Motion analysis timed out — try a shorter clip or wait and retry.",
-        }), 504
-    except requests.exceptions.RequestException:
-        return jsonify({"detail": "Could not reach the motion analyzer."}), 502
+            "job_id": job_id,
+            "status": "processing",
+            "motion_product": "4.5",
+        }), 202
+    if job["status"] == "failed":
+        return jsonify({
+            "job_id": job_id,
+            "status": "failed",
+            "detail": job.get("error") or "Motion analysis failed.",
+            "motion_product": "4.5",
+        }), 200
+    # success — return analyzer payload + wrapper fields
+    result = dict(job.get("result") or {})
+    result["status"] = "success"
+    result["motion_product"] = "4.5"
+    if "job_id" not in result:
+        result["job_id"] = job_id
+    return jsonify(result), 200
 
 
 @app.route("/studios/percfectmotion")
 def percfect_motion():
-    """Percfect Motion — upload reference video, extract character/background/motion data."""
+    """Percfect Motion 4.5 — extract · stage map · skeletal layover (no scene presets)."""
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
@@ -3250,7 +3432,284 @@ def percfect_motion():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template("percfectmotion.html", user=user_data)
+    return render_template(
+        "percfectmotion.html",
+        user=user_data,
+        video_credits_per_second=VIDEO_CREDITS_PER_SECOND,
+        motion_version="4.5",
+    )
+
+
+@app.route("/studios/percfectmotion/generate", methods=["POST"])
+@login_required
+def motion_generate():
+    """Motion studio generate: 1–2 roster characters + preset (or capture-informed) motion.
+
+    Reuses Arena composite + async video job. Better than freeform tools: multi-angle
+    roster lock, curated scenarios, green coordinate stage, dual capture assign.
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
+    action = request.form.get("action", "").strip()
+    if len(ids) < 1:
+        return jsonify({"error": "Pick at least 1 character from your roster."}), 400
+    if len(ids) > 2:
+        return jsonify({"error": "Motion supports 1–2 characters (use The Arena for 3)."}), 400
+
+    bg_mode = request.form.get("bg_mode", "preset")
+    scene = None
+    bg_image = None
+    if bg_mode == "preset":
+        key = request.form.get("bg_preset", "green_stage") or "green_stage"
+        preset = ARENA_BG_BY_KEY.get(key)
+        if preset:
+            scene = preset.get("scene")
+            bg_image = _load_background_image(preset["key"])
+        if bg_image is None and key == "green_stage":
+            scene = ARENA_BG_BY_KEY.get("green_stage", {}).get("scene") or scene
+            bg_image = _load_background_image("green_stage")
+    elif bg_mode == "text":
+        scene = request.form.get("bg_text", "").strip() or None
+    elif bg_mode == "upload":
+        f = request.files.get("bg_file")
+        if f and f.filename:
+            try:
+                bg_image = _load_image_any(_file_to_data_uri(f))
+            except Exception:
+                return jsonify({"error": "Couldn't read that background image."}), 400
+    elif bg_mode == "none":
+        scene = None
+        bg_image = None
+
+    # Capture path: optional freeform motion description (from BYO performance analysis).
+    capture_note = (request.form.get("capture_motion_note") or "").strip()
+    if action:
+        prompt = character_action_prompt(action, scene, char_count=len(ids))
+    elif capture_note:
+        bg = scene.strip() if scene and scene.strip() else "on a clean background"
+        if len(ids) == 1:
+            prompt = _ACTION_BASE_SOLO.format(
+                action=(
+                    f"The character reenacts this performance motion with matching body "
+                    f"language and timing: {capture_note[:500]}"
+                ),
+                bg=bg,
+            )
+        else:
+            prompt = _ACTION_BASE.format(
+                action=(
+                    f"The characters reenact this dual performance with matching body "
+                    f"language and timing: {capture_note[:500]}"
+                ),
+                bg=bg,
+            )
+    else:
+        return jsonify({"error": "Pick a motion preset or finish custom capture."}), 400
+
+    if not prompt:
+        return jsonify({"error": "Could not build motion prompt."}), 400
+
+    # Optional skeletal / mapping metadata for generation log (not charged extra).
+    motion_meta = {
+        "source": request.form.get("motion_source", "preset"),  # preset | capture
+        "job_id": (request.form.get("analysis_job_id") or "").strip() or None,
+        "character_count": len(ids),
+        "sample_every_n": request.form.get("sample_every_n"),
+    }
+
+    try:
+        duration = int(request.form.get("duration", 6))
+    except (TypeError, ValueError):
+        duration = 6
+    duration = max(5, min(15, duration))
+    cost = video_cost(duration)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": (
+                f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) "
+                f"— you have {bal}. Buy credits or redeem a coupon code."
+            )
+        }), 402
+
+    cres = supabase.table("characters").select("*").in_("id", ids).eq(
+        "user_id", current_user.id
+    ).execute()
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    primaries = [
+        rows[i]["primary_image_url"]
+        for i in ids
+        if i in rows and rows[i].get("primary_image_url")
+    ]
+    if len(primaries) != len(ids):
+        return jsonify({"error": "One or more characters could not be loaded."}), 400
+
+    # Prefer green coordinate stage for motion when no BG chosen (mapping skill default).
+    if bg_image is None and bg_mode == "preset":
+        bg_image = _load_background_image("green_stage")
+
+    try:
+        composite = (
+            composite_on_background(primaries, bg_image)
+            if bg_image is not None
+            else composite_characters(primaries)
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+    # Enrich prompt with mapping anchors when profiles exist (skeletal-align hints for model).
+    try:
+        profiles = []
+        for i in ids:
+            if i not in rows:
+                continue
+            mp = rows[i].get("motion_profile") or _default_motion_profile()
+            if isinstance(mp, dict) and mp.get("anchor"):
+                a = mp["anchor"]
+                profiles.append(
+                    f"char feet_y={a.get('feet_y')}, body_h={a.get('body_height_norm')}"
+                )
+        if profiles:
+            prompt = (
+                prompt
+                + " Ground feet on the floor plane; keep body proportions stable. "
+                + " ".join(profiles[:2])
+            )
+    except Exception:
+        pass
+
+    if motion_meta.get("job_id"):
+        prompt += (
+            f" Match the extracted performance timing from motion capture job "
+            f"{motion_meta['job_id']}."
+        )
+
+    payload = {
+        "prompt": prompt,
+        "composite": _persist_data_uri(composite),
+        "duration": duration,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+        "motion_meta": motion_meta,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "arena", payload)))
+
+
+@app.route("/studios/percfectmotion/my-motions")
+@login_required
+def motion_my_motions():
+    """Recent video generations for the Motion gallery."""
+    try:
+        res = (
+            supabase.table("generations")
+            .select("id,type,prompt,output_url,created_at")
+            .eq("user_id", current_user.id)
+            .eq("type", "video")
+            .order("created_at", desc=True)
+            .limit(24)
+            .execute()
+        )
+        return jsonify({"motions": res.data or []})
+    except Exception as e:
+        return jsonify({"motions": [], "error": str(e)}), 200
+
+
+def _motion_output_url(path_or_url: str) -> str:
+    """Resolve analyzer /outputs/... path to absolute URL."""
+    p = (path_or_url or "").strip()
+    if not p:
+        return ""
+    if p.startswith("http://") or p.startswith("https://"):
+        return p
+    if not p.startswith("/"):
+        p = "/" + p
+    return f"{MOTION_ANALYZER_URL}{p}"
+
+
+@app.route("/studios/percfectmotion/retarget", methods=["POST"])
+@login_required
+def motion_retarget():
+    """Plug roster character(s) into an analyzed performance — they mimic the upload.
+
+    CPU retarget: background plate + motion_data landmarks + keyed roster cutouts.
+    No cloud video model, no GPU. Async job.
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
+    if len(ids) < 1:
+        return jsonify({"error": "Pick at least 1 roster character to plug into the video."}), 400
+    if len(ids) > 2:
+        return jsonify({"error": "Retarget supports 1–2 characters."}), 400
+
+    bg_path = (request.form.get("background_video") or "").strip()
+    md1 = (request.form.get("motion_data") or request.form.get("motion_data_1") or "").strip()
+    md2 = (request.form.get("motion_data_2") or "").strip()
+    if not bg_path or not md1:
+        return jsonify({
+            "error": "Missing analysis outputs. Upload a video and wait for capture to finish first.",
+        }), 400
+
+    dual = len(ids) == 2
+    if dual and not md2:
+        return jsonify({
+            "error": "Two characters need dual capture (motion_data_1 + motion_data_2). Re-analyze with 2 Characters.",
+        }), 400
+
+    try:
+        duration_sec = float(request.form.get("duration_sec") or 6)
+    except (TypeError, ValueError):
+        duration_sec = 6.0
+    duration_sec = max(1.0, min(45.0, duration_sec))
+
+    from motion_retarget import estimate_retarget_credits
+    cost = estimate_retarget_credits(duration_sec, VIDEO_CREDITS_PER_SECOND)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": (
+                f"Retarget needs {cost} credits for this clip — you have {bal}. "
+                "Buy credits or redeem a coupon."
+            )
+        }), 402
+
+    cres = supabase.table("characters").select("*").in_("id", ids).eq(
+        "user_id", current_user.id
+    ).execute()
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    char_payload = []
+    for i in ids:
+        if i not in rows or not rows[i].get("primary_image_url"):
+            return jsonify({"error": "One or more characters could not be loaded."}), 400
+        c = rows[i]
+        char_payload.append({
+            "id": c["id"],
+            "name": c.get("name"),
+            "primary_image_url": c["primary_image_url"],
+            "motion_profile": c.get("motion_profile") or _default_motion_profile(),
+        })
+
+    payload = {
+        "characters": char_payload,
+        "background_video": _motion_output_url(bg_path),
+        "motion_data": _motion_output_url(md1),
+        "motion_data_2": _motion_output_url(md2) if dual else None,
+        "duration_sec": duration_sec,
+        "fps": request.form.get("fps") or None,
+        "analysis_job_id": (request.form.get("analysis_job_id") or "").strip() or None,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_retarget", payload)))
 
 
 STREETS_USER_AGENT = (
@@ -3624,12 +4083,7 @@ def arena_generate():
         preset = ARENA_BG_BY_KEY.get(request.form.get("bg_preset", ""))
         if preset:
             scene = preset.get("scene")
-            img_path = os.path.join(app.static_folder, "backgrounds", f"{preset['key']}.jpg")
-            if os.path.exists(img_path):
-                try:
-                    bg_image = Image.open(img_path)
-                except Exception:
-                    bg_image = None
+            bg_image = _load_background_image(preset["key"])
     elif bg_mode == "text":
         scene = request.form.get("bg_text", "").strip() or None
     elif bg_mode == "upload":
@@ -3640,7 +4094,7 @@ def arena_generate():
             except Exception:
                 return jsonify({"error": "Couldn't read that background image."}), 400
 
-    prompt = character_action_prompt(action, scene)
+    prompt = character_action_prompt(action, scene, char_count=len(ids))
     if not prompt:
         return jsonify({"error": "Pick an interaction."}), 400
 

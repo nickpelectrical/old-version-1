@@ -1,214 +1,449 @@
 {% extends "base.html" %}
-{% block title %}Percfect Motion · Performance Capture{% endblock %}
+{% block title %}Percfect Motion 4.5 · Extract · Map · Layover{% endblock %}
 
 {% block content %}
 
-<div class="container motion-dev-wrap">
-  <div class="motion-dev-banner" role="status">
-    <span class="motion-dev-dot"></span>
-    <strong>Still in development</strong> — motion analysis may be slow or unreliable. Not ready to advertise yet.
-  </div>
-</div>
-
 <div class="studio-hero char-hero">
   <div class="container">
-    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Upload · extract · motion data</div>
-    <h1>Percfect <span class="hero-grad">Motion</span></h1>
-    <p class="hero-sub">Upload a short reference performance — fencing, dance, fight choreography. We extract clean character footage, a background plate, and skeletal motion data. No mocap suit required.</p>
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Motion 4.5 · extract · map · skeletal layover</div>
+    <h1>Percfect <span class="hero-grad">Motion</span> <span class="ver-tag">4.5</span></h1>
+    <p class="hero-sub">
+      Full pipeline (replaces broken v2 sync track): <strong>character extraction</strong>,
+      <strong>background extraction</strong>, <strong>motion tracking</strong>, <strong>stage mapping</strong>,
+      then <strong>roster layover with skeletal alignment</strong> (feet / hips / body height).
+      Scene cards stay in <a href="/studios/percfectcharacter/arena">The Arena</a>.
+    </p>
     <div class="hero-credits">
       {% if user %}
-        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
+        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Build characters</a>
-        <a href="/studios/percfectcharacter/arena" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">⚔ Cinematic scenes →</a>
+        <a href="/studios/percfectcharacter/arena" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">⚔ Arena</a>
       {% else %}
-        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to analyze motion</span>
+        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in for full pipeline</span>
       {% endif %}
+    </div>
+    <div class="pipeline-row" id="pipeline-bar">
+      <div class="pipe-step" data-step="upload"><span class="pipe-n">0</span><span>Upload</span><small>clip</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" data-step="char"><span class="pipe-n">1</span><span>Char extract</span><small>cutout plate</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" data-step="bg"><span class="pipe-n">2</span><span>BG extract</span><small>clean plate</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" data-step="motion"><span class="pipe-n">3</span><span>Motion</span><small>skeleton JSON</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" data-step="stage"><span class="pipe-n">4</span><span>Stage map</span><small>grid + bones</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" data-step="align"><span class="pipe-n">5</span><span>Align</span><small>feet · hips · scale</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" data-step="layover"><span class="pipe-n">6</span><span>Layover</span><small>roster on plate</small></div>
     </div>
   </div>
 </div>
 
-<div class="container mb-6">
-  <p class="section-label">Custom Motion · Upload your performance</p>
+{# ── STEP 0: Upload ── #}
+<div class="container mb-4">
+  <p class="section-label">0 · Upload performance</p>
   <div class="custom-motion-panel">
-    <p class="custom-motion-hint">Upload a short reference video (fencing, dance, fight choreography). We extract clean character + background + 3D motion data.</p>
+    <p class="custom-motion-hint">
+      Analyzer (CPU MediaPipe) runs steps 1–4 in one pass: character plate(s), background plate, motion tracks, then we draw the stage map.
+      Step 5–6 map your roster anchors onto that motion and composite the layover. No GPU farm.
+    </p>
     <div class="motion-mode-row">
-      <label class="motion-mode-label" for="motion-character-mode">How many people are in the video?</label>
+      <label class="motion-mode-label" for="motion-character-mode">People in the clip</label>
       <select id="motion-character-mode" class="form-control motion-mode-select" onchange="onMotionModeChange()">
         <option value="1" selected>1 Character</option>
-        <option value="2">2 Characters</option>
+        <option value="2">2 Characters (dual track)</option>
       </select>
     </div>
     <div class="upload-zone" id="motion-upload-zone">
       <input type="file" id="motion-video-input" accept="video/*" hidden>
-      <div class="upload-zone-inner" id="motion-upload-inner">
+      <div class="upload-zone-inner">
         <span class="upload-zone-icon">🎬</span>
-        <p class="upload-zone-title">Drag &amp; drop your reference video here</p>
-        <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse files</button></p>
-        <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45 seconds</p>
+        <p class="upload-zone-title">Drop reference video</p>
+        <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse</button></p>
+        <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45s · cold start 2–8 min</p>
       </div>
     </div>
     <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
-    <div class="motion-analysis-results" id="motion-analysis-results" style="display:none">
-      <p class="motion-analysis-done">✅ Analysis complete</p>
-      <div class="motion-output-links" id="motion-output-links"></div>
-      <div class="motion-char-assign" id="motion-char-assign" style="display:none">
-        <p class="motion-char-assign-label">Assign your roster characters</p>
-        <div class="motion-char-assign-row">
-          <label for="motion-char-1-select">Character 1</label>
-          <select id="motion-char-1-select" class="form-control">
-            <option value="">— Select character —</option>
-          </select>
-        </div>
-        <div class="motion-char-assign-row">
-          <label for="motion-char-2-select">Character 2</label>
-          <select id="motion-char-2-select" class="form-control">
-            <option value="">— Select character —</option>
-          </select>
+    <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
+  </div>
+</div>
+
+{# ── STEPS 1–4: Extraction outputs ── #}
+<div class="container mb-4" id="section-extract" style="display:none">
+  <p class="section-label">1–4 · Character · background · motion · stage map</p>
+  <div class="custom-motion-panel">
+    <p class="motion-analysis-done" id="extract-status">✅ Extraction complete</p>
+    <p class="meta-line" id="extract-meta"></p>
+
+    <div class="extract-grid" id="extract-grid">
+      {# filled by JS: char plate(s), bg plate, motion links #}
+    </div>
+
+    <div class="stage-block">
+      <p class="subhead">4 · Stage mapping</p>
+      <p class="credit-note" style="text-align:left">
+        Green coordinate grid over the <strong>background plate</strong> + tracked skeleton.
+        Pink line = feet / floor. This is the metric stage for skeletal alignment.
+      </p>
+      <div class="stage-preview-wrap" id="stage-preview-wrap" style="display:none">
+        <div class="stage-preview" id="stage-preview">
+          <video id="stage-video" playsinline muted loop controls></video>
+          <canvas id="stage-canvas"></canvas>
         </div>
       </div>
     </div>
-    <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
   </div>
+</div>
+
+{# ── STEPS 5–6: Align + Layover ── #}
+<div class="container mb-4" id="section-layover" style="display:none">
+  <p class="section-label">5–6 · Skeletal alignment + character layover</p>
+  <div class="custom-motion-panel">
+    <div class="align-card">
+      <p class="subhead">5 · Mapping (skeletal alignment)</p>
+      <ul class="align-list">
+        <li><strong>Scale</strong> — match roster <code>body_height_norm</code> to motion (ankles − nose)</li>
+        <li><strong>Feet</strong> — roster <code>feet_y</code> → motion ankle midpoint (floor)</li>
+        <li><strong>Center</strong> — roster <code>center_x</code> → motion hip midpoint</li>
+        <li><strong>Plate</strong> — never scale the background; only the character cutout moves</li>
+      </ul>
+    </div>
+
+    <div id="motion-empty" class="roster-empty" style="display:none">
+      Build roster characters first. <a href="/studios/percfectcharacter">Character studio →</a>
+    </div>
+
+    <p class="subhead" style="margin-top:1rem">6 · Assign roster → layover on tracked motion</p>
+    <div class="motion-char-assign-row">
+      <label for="motion-char-1-select">Track 1 → Character</label>
+      <select id="motion-char-1-select" class="form-control" onchange="updateRetargetCost()">
+        <option value="">— Select character —</option>
+      </select>
+    </div>
+    <div class="motion-char-assign-row" id="motion-char-2-row" style="display:none">
+      <label for="motion-char-2-select">Track 2 → Character</label>
+      <select id="motion-char-2-select" class="form-control" onchange="updateRetargetCost()">
+        <option value="">— Select character —</option>
+      </select>
+    </div>
+    <div class="roster-thumbs" id="roster-thumbs"></div>
+
+    <div class="retarget-cta" style="margin-top:1.25rem">
+      <button type="button" class="generate-btn" id="retarget-btn" onclick="runRetarget()" disabled>
+        <span class="btn-text">▶ Run skeletal align + layover</span>
+        <span class="btn-spinner" style="display:none">Aligning frames · compositing layover…</span>
+      </button>
+      <p class="credit-note" id="retarget-cost">Complete extraction and assign a character.</p>
+      <p class="honest-note">
+        v1 alignment is <strong>rigid</strong> (scale + translate to feet/hips). Limb warp later.
+        Dual tracks: each roster char locks to its own <code>motion_data_N</code> — never cross.
+      </p>
+    </div>
+  </div>
+</div>
+
+{# ── Result ── #}
+<div class="container mb-6" id="section-result">
+  <p class="section-label">Output · character layover video</p>
+  <div class="progress-wrap" id="retarget-wrap" style="display:none">
+    <div class="progress-top">
+      <span id="retarget-progress-label">Skeletal align + layover…</span>
+      <span class="progress-time"><span id="retarget-elapsed">0</span>s</span>
+    </div>
+    <div class="progress-track"><div class="progress-bar" id="retarget-bar"></div></div>
+    <p class="progress-hint">CPU composite · BG plate + roster cutout per motion frame</p>
+  </div>
+  <div class="output-area" id="retarget-out">
+    <div class="output-placeholder" id="retarget-ph"><p class="ph-text">After layover, your character-on-plate video plays here</p></div>
+    <video id="retarget-vid" controls loop playsinline></video>
+  </div>
+  <div class="output-actions" id="retarget-actions" style="display:none">
+    <a id="retarget-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-motion-layover.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
+    <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('retarget-vid').src,'video','Percfect Motion layover')">𝕏 Post to X</button>
+  </div>
+  <div id="retarget-err" class="gen-error" style="display:none"></div>
+</div>
+
+<div class="container mb-6">
+  <p class="section-label">Recent layover outputs</p>
+  <div id="gallery-empty" class="roster-empty" style="display:none">No layover videos yet.</div>
+  <div class="gallery-grid" id="gallery-grid"></div>
 </div>
 
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/studio_jobs.js"></script>
 <style>
-.motion-dev-wrap { padding-top:1.25rem; }
-.motion-dev-banner { display:flex; align-items:flex-start; gap:.65rem; padding:.85rem 1.1rem; border-radius:12px; border:1px solid rgba(251,191,36,.35); background:rgba(251,191,36,.08); color:#fcd34d; font-size:.88rem; line-height:1.45; }
-.motion-dev-banner strong { color:#fde68a; }
-.motion-dev-dot { flex-shrink:0; width:8px; height:8px; margin-top:.35rem; border-radius:50%; background:#fbbf24; animation:pulse 2s ease-in-out infinite; }
-.char-hero { padding:3rem 1rem 1.75rem; position:relative; text-align:center; }
-.char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(124,92,252,.14) 0%,transparent 65%); pointer-events:none; }
+.char-hero { padding:3rem 1rem 1.5rem; position:relative; text-align:center; }
+.char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(0,255,136,.08) 0%,transparent 65%); pointer-events:none; }
 .hero-badge { display:inline-flex; align-items:center; gap:.4rem; background:rgba(124,92,252,.1); border:1px solid rgba(124,92,252,.25); border-radius:99px; padding:.3rem 1rem; margin-bottom:1.25rem; font-family:var(--font-mono); font-size:.72rem; color:var(--accent-3); letter-spacing:.06em; }
-.badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent-2); display:inline-block; }
+.badge-dot { width:6px; height:6px; border-radius:50%; background:#00ff88; display:inline-block; }
 .badge-dot.pulse { animation:pulse 2s ease-in-out infinite; }
-@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 .char-hero h1 { font-size:clamp(2.2rem,6vw,3.6rem); font-weight:900; letter-spacing:-.05em; line-height:1.05; margin-bottom:1rem; }
-.hero-grad { background:linear-gradient(135deg,#fff 0%,var(--accent-3) 40%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
-.hero-sub { color:var(--text-muted); font-size:1rem; max-width:560px; margin:0 auto 1.75rem; }
+.hero-grad { background:linear-gradient(135deg,#fff 0%,#00ff88 45%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.ver-tag { font-size:0.42em; font-family:var(--font-mono); color:#00ff88; vertical-align:super; letter-spacing:.06em; margin-left:.15rem; }
+.hero-sub { color:var(--text-muted); font-size:.98rem; max-width:680px; margin:0 auto 1.25rem; line-height:1.55; }
 .hero-credits { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; }
 .free-badge { border-color:rgba(124,92,252,.4)!important; color:var(--accent-2)!important; }
+.pipeline-row { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.35rem; margin-top:1.35rem; max-width:960px; margin-left:auto; margin-right:auto; }
+.pipe-step { display:flex; flex-direction:column; align-items:center; gap:.1rem; min-width:72px; padding:.5rem .45rem; border-radius:12px; border:1px solid var(--border-2); background:var(--bg-3); opacity:.55; transition:all .2s; }
+.pipe-step.active { opacity:1; border-color:rgba(0,255,136,.45); background:rgba(0,255,136,.08); }
+.pipe-step.done { opacity:1; border-color:rgba(0,255,136,.3); }
+.pipe-step span { font-weight:800; font-size:.72rem; }
+.pipe-step small { font-family:var(--font-mono); font-size:.55rem; color:var(--text-muted); letter-spacing:.03em; text-align:center; }
+.pipe-n { width:20px; height:20px; border-radius:50%; background:var(--border-2); color:var(--text-muted); font-size:.65rem; font-weight:900; display:flex; align-items:center; justify-content:center; margin-bottom:.1rem; }
+.pipe-step.active .pipe-n, .pipe-step.done .pipe-n { background:#00c853; color:#041; }
+.pipe-arrow { color:#00ff88; font-weight:800; opacity:.45; font-size:.85rem; }
 .section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.9rem; }
+.subhead { font-weight:800; font-size:.92rem; margin:0 0 .5rem; color:#86efac; }
+.meta-line { font-family:var(--font-mono); font-size:.75rem; color:var(--text-muted); margin:0 0 1rem; }
+.roster-empty { color:var(--text-muted); font-size:.9rem; padding:1.5rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); margin-bottom:1rem; }
+.generate-btn { width:100%; padding:.8rem; border-radius:14px; border:none; cursor:pointer; background:linear-gradient(135deg,#00c853,#2a4fcf); color:#fff; font-size:1rem; font-weight:700; font-family:var(--font-main); margin-bottom:.5rem; box-shadow:0 4px 24px rgba(0,200,83,.25); }
+.generate-btn:hover { filter:brightness(1.06); }
+.generate-btn:disabled { opacity:.5; cursor:not-allowed; filter:none; box-shadow:none; }
+.credit-note { font-size:.78rem; color:var(--text-muted); text-align:center; margin-bottom:.5rem; }
+.honest-note { font-size:.75rem; color:var(--text-muted); line-height:1.45; margin:.35rem 0 0; max-width:640px; }
+.output-area { background:var(--bg-3); border:1px solid var(--border); border-radius:var(--radius-lg); min-height:280px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.output-area video { max-width:100%; max-height:480px; width:100%; border-radius:var(--radius); display:none; object-fit:contain; }
+.ph-text { font-size:.82rem; color:var(--text-muted); opacity:.6; margin:0; }
+.output-actions { display:flex; gap:.5rem; margin-top:.75rem; }
 .gen-error { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.2); color:var(--danger); border-radius:10px; padding:.75rem 1rem; font-size:.85rem; margin-top:.75rem; }
+.progress-wrap { margin:1rem 0; padding:1rem 1.25rem; background:var(--bg-3); border:1px solid var(--border); border-radius:14px; }
+.progress-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:.6rem; font-size:.85rem; font-weight:600; }
+.progress-time { font-family:var(--font-mono); font-size:.8rem; color:var(--accent-2); }
+.progress-track { background:var(--bg-2); border-radius:99px; height:8px; overflow:hidden; }
+.progress-bar { height:100%; width:0%; background:linear-gradient(90deg,#00c853,var(--accent)); border-radius:99px; transition:width 1s linear; }
+.progress-hint { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; text-align:center; }
+.mb-4 { margin-bottom:2rem; }
 .mb-6 { margin-bottom:4rem; }
 .custom-motion-panel { background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-lg); padding:1.25rem; }
-.custom-motion-hint { color:var(--text-muted); font-size:.88rem; margin:0 0 1rem; }
+.custom-motion-hint { color:var(--text-muted); font-size:.88rem; margin:0 0 1rem; line-height:1.5; }
 .motion-mode-row { margin-bottom:1rem; }
 .motion-mode-label { display:block; font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin-bottom:.45rem; }
-.motion-mode-select { max-width:280px; }
-.motion-char-assign { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); }
-.motion-char-assign-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin:0 0 .75rem; }
+.motion-mode-select { max-width:320px; }
 .motion-char-assign-row { margin-bottom:.65rem; }
 .motion-char-assign-row label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.3rem; }
-.upload-zone { border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2.5rem 1.5rem; text-align:center; transition:border-color .15s, background .15s; cursor:pointer; }
-.upload-zone.dragover { border-color:var(--accent); background:rgba(124,92,252,.06); }
+.upload-zone { border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2.2rem 1.5rem; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; }
+.upload-zone.dragover { border-color:#00ff88; background:rgba(0,255,136,.06); }
 .upload-zone.analyzing { opacity:.7; pointer-events:none; cursor:wait; }
 .upload-zone-inner { pointer-events:none; }
-.upload-zone-icon { font-size:2.2rem; display:block; margin-bottom:.6rem; }
+.upload-zone-icon { font-size:2rem; display:block; margin-bottom:.5rem; }
 .upload-zone-title { font-weight:700; font-size:1rem; margin:0 0 .35rem; }
 .upload-zone-sub { color:var(--text-muted); font-size:.88rem; margin:0 0 .5rem; }
 .upload-zone-btn { background:none; border:none; color:var(--accent-2); font-weight:700; cursor:pointer; text-decoration:underline; padding:0; font-size:inherit; font-family:inherit; pointer-events:auto; }
-.upload-zone-limit { font-family:var(--font-mono); font-size:.7rem; color:var(--text-muted); margin:0; letter-spacing:.04em; }
+.upload-zone-limit { font-family:var(--font-mono); font-size:.7rem; color:var(--text-muted); margin:0; }
 .motion-analysis-status { margin-top:1rem; padding:.85rem 1rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; font-size:.85rem; color:var(--accent-2); }
-.motion-analysis-results { margin-top:1rem; padding:1rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; }
-.motion-analysis-done { font-weight:700; font-size:.9rem; margin:0 0 .6rem; }
-.motion-output-links { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; }
-.motion-output-links a { color:var(--accent-2); word-break:break-all; }
+.motion-analysis-done { font-weight:700; font-size:.95rem; margin:0 0 .35rem; }
+.extract-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:1rem; margin-bottom:1.25rem; }
+.extract-card { background:var(--bg-3); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.extract-card h4 { font-size:.72rem; font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.08em; color:#86efac; margin:0; padding:.55rem .75rem; border-bottom:1px solid var(--border); }
+.extract-card video { width:100%; aspect-ratio:16/9; object-fit:cover; background:#000; display:block; }
+.extract-card .extract-link { display:block; padding:.5rem .75rem; font-size:.78rem; color:var(--accent-2); word-break:break-all; }
+.extract-card .extract-body { padding:.65rem .75rem; font-size:.8rem; color:var(--text-muted); line-height:1.4; }
+.stage-block { margin-top:.5rem; padding-top:1rem; border-top:1px solid var(--border); }
+.stage-preview-wrap { margin-top:.5rem; }
+.stage-preview { position:relative; width:100%; max-width:760px; background:#0a0a12; border-radius:12px; overflow:hidden; border:1px solid rgba(0,255,136,.25); }
+.stage-preview video, .stage-preview canvas { display:block; width:100%; height:auto; }
+.stage-preview canvas { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.align-card { background:var(--bg-3); border:1px solid rgba(0,255,136,.2); border-radius:12px; padding:1rem; margin-bottom:.5rem; }
+.align-list { margin:0; padding-left:1.15rem; color:var(--text-muted); font-size:.85rem; line-height:1.55; }
+.align-list strong { color:var(--text); }
+.gallery-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:1rem; }
+.gcard { background:var(--bg-2); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.gcard video { width:100%; aspect-ratio:16/9; object-fit:cover; background:#000; display:block; }
+.gcard-meta { padding:.6rem .75rem; font-size:.75rem; color:var(--text-muted); max-height:3.2em; overflow:hidden; }
+.roster-thumbs { display:flex; flex-wrap:wrap; gap:.5rem; margin:.75rem 0 0; }
+.rthumb { width:56px; height:56px; border-radius:10px; overflow:hidden; border:2px solid var(--border); cursor:pointer; opacity:.85; }
+.rthumb img { width:100%; height:100%; object-fit:cover; display:block; }
+.rthumb:hover { border-color:#00ff88; opacity:1; }
+code { font-family:var(--font-mono); font-size:.72rem; color:#86efac; }
 </style>
 
 <script>
-const MOTION_API_BASE = "https://percfectstudios.onrender.com";
-const MOTION_OUTPUT_BASE = "https://percfect-motion-analyzer.onrender.com";
 const LOGGED_IN = {{ 'true' if user else 'false' }};
-let chars = [];
+const VIDEO_RATE = {{ video_credits_per_second|default(6) }};
+const MOTION_OUTPUT_BASE = "https://percfect-motion-analyzer.onrender.com";
 
-function show(id){ const e=document.getElementById(id); if(e) e.style.display=''; }
+let chars = [];
+let lastAnalysis = null;
+let retargetTimer = null;
+
+function show(id){ const e=document.getElementById(id); if(e) e.style.display='block'; }
 function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
+function retargetErr(msg){ const e=document.getElementById('retarget-err'); if(e){ e.textContent=msg; e.style.display='block'; } }
+function hideErr(){ hide('retarget-err'); hide('motion-analysis-err'); }
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
-async function loadMotionChars(){
-  if(!LOGGED_IN) return;
-  try{
-    const res=await fetch('/studios/percfectcharacter/characters');
-    const data=await res.json();
-    chars=data.characters||[];
-    populateMotionCharSelects();
-  }catch(e){}
+function setPipeline(active, doneThrough){
+  const order = ['upload','char','bg','motion','stage','align','layover'];
+  const doneIdx = order.indexOf(doneThrough);
+  const activeIdx = order.indexOf(active);
+  document.querySelectorAll('.pipe-step').forEach(el=>{
+    const s = el.getAttribute('data-step');
+    const i = order.indexOf(s);
+    el.classList.remove('active','done');
+    if(i >= 0 && i <= doneIdx) el.classList.add('done');
+    if(i === activeIdx) el.classList.add('active');
+  });
 }
-
-function motionErr(msg){
-  const e=document.getElementById('motion-analysis-err');
-  e.textContent=msg;
-  e.style.display='block';
-}
-function hideMotionErr(){ hide('motion-analysis-err'); }
 
 function getMotionMode(){
   const sel=document.getElementById('motion-character-mode');
   return sel ? sel.value : '1';
 }
-
 function onMotionModeChange(){
-  hide('motion-analysis-results');
-  hide('motion-char-assign');
-  hideMotionErr();
+  hide('section-extract');
+  hide('section-layover');
+  lastAnalysis=null;
+  setPipeline('upload', null);
+  updateRetargetCost();
 }
 
-function populateMotionCharSelects(){
+async function loadChars(){
+  if(!LOGGED_IN){ show('motion-empty'); return; }
+  try{
+    const res=await fetch('/studios/percfectcharacter/characters');
+    const data=await res.json();
+    chars=data.characters||[];
+    if(!chars.length) show('motion-empty');
+    else hide('motion-empty');
+    populateCharSelects();
+    renderThumbs();
+  }catch(e){ show('motion-empty'); }
+}
+
+function populateCharSelects(){
   const opts=['<option value="">— Select character —</option>']
     .concat(chars.map(c=>`<option value="${c.id}">${escapeHtml(c.name||'Unnamed')}</option>`))
     .join('');
+  ['motion-char-1-select','motion-char-2-select'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.innerHTML=opts;
+  });
+}
+function renderThumbs(){
+  const wrap=document.getElementById('roster-thumbs');
+  if(!wrap) return;
+  wrap.innerHTML=chars.map(c=>`
+    <div class="rthumb" title="${escapeHtml(c.name||'')}" onclick="quickPick(${c.id})">
+      <img src="${c.primary_image_url}" alt="" loading="lazy">
+    </div>`).join('');
+}
+function quickPick(id){
   const s1=document.getElementById('motion-char-1-select');
   const s2=document.getElementById('motion-char-2-select');
-  if(s1) s1.innerHTML=opts;
-  if(s2) s2.innerHTML=opts;
+  const dual = lastAnalysis && lastAnalysis.character_count===2;
+  if(s1 && !s1.value) s1.value=String(id);
+  else if(dual && s2 && !s2.value && String(s1.value)!==String(id)) s2.value=String(id);
+  else if(s1) s1.value=String(id);
+  updateRetargetCost();
 }
 
-function showMotionCharAssign(dualAnalysisOk){
-  if(!dualAnalysisOk){ hide('motion-char-assign'); return; }
-  populateMotionCharSelects();
-  if(!chars.length){
-    motionErr('You need saved characters to assign. Build some first.');
-    hide('motion-char-assign');
-    return;
+function estimateRetargetCredits(durationSec){
+  const d = Math.max(1, Math.min(Number(durationSec)||6, 45));
+  return Math.max(6, Math.min(90, Math.ceil(d * VIDEO_RATE * 0.5)));
+}
+function captureAssignOk(dual){
+  const s1=document.getElementById('motion-char-1-select');
+  const s2=document.getElementById('motion-char-2-select');
+  if(!s1||!s1.value) return false;
+  if(dual && (!s2||!s2.value)) return false;
+  return true;
+}
+function updateRetargetCost(){
+  const btn=document.getElementById('retarget-btn');
+  const note=document.getElementById('retarget-cost');
+  if(!btn||!note) return;
+  const dual = lastAnalysis && lastAnalysis.character_count===2;
+  const ready = lastAnalysis && lastAnalysis.status==='success' && captureAssignOk(dual);
+  btn.disabled = !ready;
+  if(ready) setPipeline('align', 'stage');
+  if(!lastAnalysis) note.textContent = 'Run extraction (steps 1–4), then assign roster for align + layover.';
+  else if(!captureAssignOk(dual)) note.textContent = dual ? 'Assign both tracks for dual skeletal layover.' : 'Assign roster character to track 1.';
+  else {
+    const cost = estimateRetargetCredits(lastAnalysis.duration_sec);
+    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · skeletal align + layover`;
   }
-  show('motion-char-assign');
 }
 
+function motionAnalyzeErr(msg){
+  const e=document.getElementById('motion-analysis-err');
+  e.textContent=msg; e.style.display='block';
+}
 async function wakeMotionService(){
-  try{
-    const r=await fetch(`${MOTION_API_BASE}/api/motion-health`);
-    return r.ok;
-  }catch(_){
-    return false;
+  try{ return (await fetch('/api/motion-health')).ok; }
+  catch(_){ return false; }
+}
+
+function renderExtractCards(data, dualOk){
+  const base = MOTION_OUTPUT_BASE;
+  const grid = document.getElementById('extract-grid');
+  let cards = '';
+
+  // 1 Character extraction
+  if(dualOk){
+    cards += extractCard('1 · Character extract (track 1)', data.character_1_video, 'Isolated foreground plate — body A');
+    cards += extractCard('1 · Character extract (track 2)', data.character_2_video, 'Isolated foreground plate — body B');
+  } else {
+    cards += extractCard('1 · Character extract', data.character_video, 'Isolated foreground plate (person only)');
   }
+
+  // 2 BG extraction
+  cards += extractCard('2 · Background extract', data.background_video, 'Scene plate with people removed — layover canvas');
+
+  // 3 Motion
+  if(dualOk){
+    cards += jsonCard('3 · Motion track 1', data.motion_data_1, '33-pt skeleton per frame (hips / feet / head)');
+    cards += jsonCard('3 · Motion track 2', data.motion_data_2, 'Second body skeleton for dual align');
+  } else {
+    cards += jsonCard('3 · Motion data', data.motion_data, '33-pt skeleton per frame for skeletal alignment');
+  }
+
+  grid.innerHTML = cards;
+}
+
+function extractCard(title, path, desc){
+  if(!path) return '';
+  const url = MOTION_OUTPUT_BASE + path;
+  return `<div class="extract-card">
+    <h4>${escapeHtml(title)}</h4>
+    <video src="${url}" controls playsinline muted preload="metadata"></video>
+    <div class="extract-body">${escapeHtml(desc)}</div>
+    <a class="extract-link" href="${url}" target="_blank" rel="noopener">Open full →</a>
+  </div>`;
+}
+function jsonCard(title, path, desc){
+  if(!path) return '';
+  const url = MOTION_OUTPUT_BASE + path;
+  return `<div class="extract-card">
+    <h4>${escapeHtml(title)}</h4>
+    <div class="extract-body">${escapeHtml(desc)}</div>
+    <a class="extract-link" href="${url}" target="_blank" rel="noopener">Download motion JSON →</a>
+  </div>`;
 }
 
 async function analyzeUploadedVideo(file){
-  if(!file){ motionErr('No video file selected.'); return; }
-  if(!file.type.startsWith('video/') && !/\.(mp4|mov|webm|mkv)$/i.test(file.name)){
-    motionErr('Please upload a video file (MP4, MOV, or WebM).');
-    return;
-  }
-
-  hideMotionErr();
-  hide('motion-analysis-results');
-  hide('motion-char-assign');
+  if(!file){ motionAnalyzeErr('No video selected.'); return; }
+  hideErr();
+  hide('section-extract');
+  hide('section-layover');
+  lastAnalysis=null;
+  setPipeline('upload', null);
   const mode=getMotionMode();
   const zone=document.getElementById('motion-upload-zone');
   const status=document.getElementById('motion-analysis-status');
   zone.classList.add('analyzing');
-  status.textContent=mode==='2'
-    ? 'Analyzing dual-character motion… this may take several minutes.'
-    : 'Analyzing motion… this may take several minutes. Do not close the page.';
+  status.textContent = 'Running character extract · BG extract · motion track… stay on this page.';
   show('motion-analysis-status');
+  setPipeline('char', 'upload');
 
   const awake=await wakeMotionService();
   if(!awake){
-    motionErr('Motion service unavailable. Wait a moment and try again.');
+    motionAnalyzeErr('Motion service waking up. Wait ~30s and retry.');
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
     return;
@@ -217,97 +452,288 @@ async function analyzeUploadedVideo(file){
   const formData=new FormData();
   formData.append('video', file);
   formData.append('character_count', mode);
-  formData.append('sample_every_n', '2');
+  formData.append('sample_every_n', '4');
 
   try{
-    const response=await fetch(`${MOTION_API_BASE}/api/analyze-motion`, { method:'POST', body:formData });
-    let data;
-    try{ data=await response.json(); }
-    catch(_){ motionErr('Motion analyzer returned an unexpected response. Please try again.'); return; }
-    if(!response.ok){
-      const detail=typeof data.detail==='string'?data.detail:(Array.isArray(data.detail)?data.detail.map(d=>d.msg||d).join(' '):'Motion analysis failed.');
-      motionErr(detail);
+    // Motion 4.5: async job — no more sync hang/504 (v2 failure mode)
+    const response=await fetch('/api/analyze-motion', { method:'POST', body:formData });
+    let start;
+    try{ start=await response.json(); }
+    catch(_){ motionAnalyzeErr('Unexpected analyzer response.'); return; }
+    if(!response.ok && response.status!==202){
+      motionAnalyzeErr(typeof start.detail==='string'?start.detail:(start.error||'Could not start track job.'));
       return;
     }
-    if(data.status!=='success'){
-      motionErr('Motion analysis did not return success.');
-      return;
-    }
-
-    hide('motion-analysis-status');
-    const links=document.getElementById('motion-output-links');
-    const base=MOTION_OUTPUT_BASE;
-    const dualOk = data.character_count === 2
-      && data.character_1_video
-      && data.character_2_video
-      && data.motion_data_1
-      && data.motion_data_2;
-
-    if(mode==='2' && !dualOk){
-      motionErr('Dual-character analysis did not complete. Try a clearer two-person clip or switch to 1 Character.');
+    const pollId = start.job_id;
+    if(!pollId){
+      // legacy sync success (if any intermediate deploy)
+      if(start.status==='success'){ await onTrackSuccess(start); return; }
+      motionAnalyzeErr('No job_id from tracker.');
       return;
     }
 
-    let outputHtml=`
-      <div>Mode: <strong>${dualOk?'2 Characters':'1 Character'}</strong></div>
-      <div>Job: <strong>${escapeHtml(data.job_id||'')}</strong></div>
-      <div>Frames: ${data.motion_frames||0} motion · ${data.fps||'?'} fps · ${escapeHtml(data.resolution||'')}</div>`;
-    if(dualOk){
-      outputHtml+=`
-      <div><a href="${base}${data.character_1_video}" target="_blank" rel="noopener">Character 1 video</a></div>
-      <div><a href="${base}${data.character_2_video}" target="_blank" rel="noopener">Character 2 video</a></div>
-      <div><a href="${base}${data.motion_data_1}" target="_blank" rel="noopener">Character 1 motion data</a></div>
-      <div><a href="${base}${data.motion_data_2}" target="_blank" rel="noopener">Character 2 motion data</a></div>
-      <div><a href="${base}${data.background_video}" target="_blank" rel="noopener">Background video</a></div>`;
-    } else {
-      outputHtml+=`
-      <div><a href="${base}${data.character_video}" target="_blank" rel="noopener">Character video</a></div>
-      <div><a href="${base}${data.background_video}" target="_blank" rel="noopener">Background video</a></div>
-      <div><a href="${base}${data.motion_data}" target="_blank" rel="noopener">Motion data (JSON)</a></div>`;
-    }
-    links.innerHTML=outputHtml;
-    show('motion-analysis-results');
-    showMotionCharAssign(dualOk);
+    status.textContent = 'Job '+pollId+' · character extract · BG extract · motion track (async)…';
+    const data = await pollTrackJob(pollId, (msg)=>{ status.textContent=msg; });
+    await onTrackSuccess(data);
   }catch(e){
-    motionErr('Upload failed — connection dropped. Wait a moment and try again.');
+    motionAnalyzeErr(e.message || 'Upload/track failed. Retry shorter clip after cold start.');
   }finally{
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
   }
 }
 
+async function pollTrackJob(jobId, onTick){
+  const deadline = Date.now() + 12*60*1000; // 12 min
+  let n = 0;
+  while(Date.now() < deadline){
+    n++;
+    if(onTick) onTick(`Tracking job ${jobId}… ${n*2}s (char · BG · skeleton — stay on page)`);
+    const r = await fetch('/api/analyze-motion/status/' + encodeURIComponent(jobId));
+    let data;
+    try{ data = await r.json(); }
+    catch(_){ throw new Error('Bad status response from tracker.'); }
+    if(data.status==='processing' || data.status==='queued'){
+      await new Promise(res=>setTimeout(res, 2000));
+      continue;
+    }
+    if(data.status==='failed'){
+      throw new Error(data.detail || data.error || 'Track job failed.');
+    }
+    if(data.status==='success') return data;
+    // 202 with processing
+    if(r.status===202){
+      await new Promise(res=>setTimeout(res, 2000));
+      continue;
+    }
+    throw new Error('Unexpected track status.');
+  }
+  throw new Error('Track job still running after 12 minutes — try a shorter clip.');
+}
+
+async function onTrackSuccess(data){
+  lastAnalysis=data;
+  hide('motion-analysis-status');
+
+  const dualOk = data.character_count===2 && data.character_1_video && data.character_2_video
+    && data.motion_data_1 && data.motion_data_2;
+
+  document.getElementById('extract-status').textContent =
+    dualOk ? '✅ Dual extraction complete (char · BG · motion ×2)' : '✅ Extraction complete (char · BG · motion)';
+  document.getElementById('extract-meta').textContent =
+    `Motion 4.5 · job ${data.job_id||''} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${data.duration_sec||'?'}s · fps ${data.fps||'?'}`;
+
+  renderExtractCards(data, dualOk);
+  show('section-extract');
+  setPipeline('stage', 'motion');
+  setupStagePreview(data, dualOk);
+
+  populateCharSelects();
+  renderThumbs();
+  document.getElementById('motion-char-2-row').style.display = dualOk ? 'block' : 'none';
+  if(!chars.length && LOGGED_IN) show('motion-empty');
+  show('section-layover');
+  setPipeline('align', 'stage');
+  updateRetargetCost();
+}
+
+async function setupStagePreview(data, dual){
+  const wrap=document.getElementById('stage-preview-wrap');
+  const video=document.getElementById('stage-video');
+  const canvas=document.getElementById('stage-canvas');
+  if(!wrap||!video||!canvas||!data.background_video){ hide('stage-preview-wrap'); return; }
+  video.src = MOTION_OUTPUT_BASE + data.background_video;
+  show('stage-preview-wrap');
+  setPipeline('stage', 'motion');
+
+  try{
+    const jsonPath = dual ? data.motion_data_1 : data.motion_data;
+    if(!jsonPath) return;
+    const r=await fetch(MOTION_OUTPUT_BASE + jsonPath);
+    const frames=await r.json();
+    const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+    const draw=()=>{
+      if(!video.videoWidth) return;
+      canvas.width=video.videoWidth;
+      canvas.height=video.videoHeight;
+      const ctx=canvas.getContext('2d');
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      // stage grid
+      ctx.strokeStyle='rgba(0,255,136,0.35)';
+      ctx.lineWidth=1;
+      const step=Math.max(24, Math.floor(canvas.width/16));
+      for(let x=0;x<canvas.width;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+      for(let y=0;y<canvas.height;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+      if(!Array.isArray(frames)||!frames.length) return;
+      const ratio = video.duration > 0 ? (video.currentTime / video.duration) : 0;
+      const fi = Math.min(frames.length-1, Math.max(0, Math.floor(ratio * frames.length)));
+      const entry = frames[fi] || frames[0];
+      const lm = entry.landmarks || entry;
+      if(!Array.isArray(lm)||lm.length<29) return;
+      ctx.strokeStyle='#00ff88';
+      ctx.fillStyle='#66ffcc';
+      ctx.lineWidth=2;
+      const px=(i)=>({x:lm[i].x*canvas.width, y:lm[i].y*canvas.height, v:lm[i].visibility??1});
+      BONES.forEach(([a,b])=>{
+        const A=px(a), B=px(b);
+        if(A.v<0.4||B.v<0.4) return;
+        ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.stroke();
+      });
+      [0,11,12,15,16,23,24,27,28].forEach(i=>{
+        const p=px(i); if(p.v<0.4) return;
+        ctx.beginPath(); ctx.arc(p.x,p.y,4,0,Math.PI*2); ctx.fill();
+      });
+      // floor / feet
+      const f=(px(27).y+px(28).y)/2;
+      ctx.strokeStyle='rgba(255,102,204,0.8)';
+      ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(0,f); ctx.lineTo(canvas.width,f); ctx.stroke();
+      // hip center
+      const hx=(px(23).x+px(24).x)/2, hy=(px(23).y+px(24).y)/2;
+      ctx.strokeStyle='rgba(155,123,255,0.9)';
+      ctx.beginPath(); ctx.arc(hx,hy,7,0,Math.PI*2); ctx.stroke();
+    };
+    video.ontimeupdate = draw;
+    video.onloadeddata = ()=>{ video.play().catch(()=>{}); draw(); setPipeline('stage', 'stage'); };
+  }catch(_){}
+}
+
 function initMotionUpload(){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
   if(!zone||!input) return;
-
   zone.addEventListener('click', ()=>{ if(!zone.classList.contains('analyzing')) input.click(); });
-  input.addEventListener('change', ()=>{
-    const file=input.files&&input.files[0];
-    if(file) analyzeUploadedVideo(file);
-  });
-
+  input.addEventListener('change', ()=>{ const f=input.files&&input.files[0]; if(f) analyzeUploadedVideo(f); });
   ['dragenter','dragover'].forEach(evt=>{
-    zone.addEventListener(evt, e=>{
-      e.preventDefault();
-      e.stopPropagation();
-      zone.classList.add('dragover');
-    });
+    zone.addEventListener(evt, e=>{ e.preventDefault(); e.stopPropagation(); zone.classList.add('dragover'); });
   });
   ['dragleave','drop'].forEach(evt=>{
-    zone.addEventListener(evt, e=>{
-      e.preventDefault();
-      e.stopPropagation();
-      zone.classList.remove('dragover');
-    });
+    zone.addEventListener(evt, e=>{ e.preventDefault(); e.stopPropagation(); zone.classList.remove('dragover'); });
   });
   zone.addEventListener('drop', e=>{
-    const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
-    if(file) analyzeUploadedVideo(file);
+    const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(f) analyzeUploadedVideo(f);
   });
 }
 
-loadMotionChars();
+function runRetarget(){
+  if(LOGGED_IN) _runRetarget();
+  else if(typeof openAuthModal==='function') openAuthModal('signup');
+  else retargetErr('Log in to run layover.');
+}
+
+async function _runRetarget(){
+  hideErr();
+  if(!lastAnalysis || lastAnalysis.status!=='success'){
+    retargetErr('Run extraction first.'); return;
+  }
+  const s1=document.getElementById('motion-char-1-select');
+  const s2=document.getElementById('motion-char-2-select');
+  const ids=[];
+  if(s1&&s1.value) ids.push(s1.value);
+  const dual = lastAnalysis.character_count===2;
+  if(dual){
+    if(s2&&s2.value) ids.push(s2.value);
+    if(ids.length<2){ retargetErr('Assign both characters for dual layover.'); return; }
+  } else if(ids.length<1){
+    retargetErr('Assign a roster character.'); return;
+  }
+
+  setPipeline('layover', 'align');
+  const btn=document.getElementById('retarget-btn');
+  btn.disabled=true;
+  btn.querySelector('.btn-text').style.display='none';
+  btn.querySelector('.btn-spinner').style.display='inline';
+  document.getElementById('retarget-ph').style.display='block';
+  document.getElementById('retarget-vid').style.display='none';
+  document.getElementById('retarget-actions').style.display='none';
+  startRetargetProgress();
+
+  const fd=new FormData();
+  fd.append('character_ids', ids.join(','));
+  fd.append('background_video', lastAnalysis.background_video || '');
+  fd.append('analysis_job_id', lastAnalysis.job_id || '');
+  fd.append('duration_sec', lastAnalysis.duration_sec || 6);
+  if(lastAnalysis.fps) fd.append('fps', lastAnalysis.fps);
+  if(dual){
+    fd.append('motion_data_1', lastAnalysis.motion_data_1 || '');
+    fd.append('motion_data_2', lastAnalysis.motion_data_2 || '');
+    fd.append('motion_data', lastAnalysis.motion_data_1 || '');
+  } else {
+    fd.append('motion_data', lastAnalysis.motion_data || '');
+  }
+
+  try{
+    const res=await fetch('/studios/percfectmotion/retarget', { method:'POST', body:fd });
+    let data;
+    try{
+      data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+        onProgress: (_d, label)=>{
+          const el=document.getElementById('retarget-progress-label');
+          if(el) el.textContent=label || 'Skeletal align + layover…';
+        },
+      });
+    }catch(e){ retargetErr(e.message||'Layover failed.'); return; }
+    const v=document.getElementById('retarget-vid');
+    v.src=data.url; v.style.display='block';
+    document.getElementById('retarget-ph').style.display='none';
+    document.getElementById('retarget-dl').dataset.url=data.url;
+    document.getElementById('retarget-actions').style.display='flex';
+    v.play().catch(()=>{});
+    setPipeline('layover', 'layover');
+    const vc=document.getElementById('vid-credits');
+    if(vc){ const n=parseInt(vc.textContent,10); if(!isNaN(n)) vc.textContent=Math.max(0,n-(data.charged||0)); }
+    loadGallery();
+  }catch(e){
+    retargetErr('Network error — try again.');
+  }finally{
+    btn.disabled=false;
+    btn.querySelector('.btn-text').style.display='inline';
+    btn.querySelector('.btn-spinner').style.display='none';
+    stopRetargetProgress();
+    updateRetargetCost();
+  }
+}
+
+function startRetargetProgress(){
+  let el=0; const MAX=180;
+  show('retarget-wrap');
+  document.getElementById('retarget-bar').style.width='0%';
+  document.getElementById('retarget-elapsed').textContent='0';
+  retargetTimer=setInterval(()=>{
+    el++;
+    document.getElementById('retarget-elapsed').textContent=el;
+    document.getElementById('retarget-bar').style.width=Math.min(95,(el/MAX)*100)+'%';
+  },1000);
+}
+function stopRetargetProgress(){
+  if(retargetTimer){ clearInterval(retargetTimer); retargetTimer=null; }
+  const bar=document.getElementById('retarget-bar');
+  if(bar) bar.style.width='100%';
+  setTimeout(()=>hide('retarget-wrap'),400);
+}
+
+async function loadGallery(){
+  if(!LOGGED_IN){ show('gallery-empty'); return; }
+  try{
+    const res=await fetch('/studios/percfectmotion/my-motions');
+    const data=await res.json();
+    const list=data.motions||[];
+    const grid=document.getElementById('gallery-grid');
+    if(!list.length){ show('gallery-empty'); grid.innerHTML=''; return; }
+    hide('gallery-empty');
+    grid.innerHTML=list.map(m=>`
+      <div class="gcard">
+        <video src="${escapeHtml(m.output_url||'')}" controls playsinline preload="metadata"></video>
+        <div class="gcard-meta">${escapeHtml((m.prompt||'').slice(0,120))}</div>
+      </div>`).join('');
+  }catch(_){ show('gallery-empty'); }
+}
+
+setPipeline('upload', null);
+loadChars();
 initMotionUpload();
+updateRetargetCost();
+loadGallery();
 </script>
 {% endblock %}
