@@ -179,15 +179,18 @@ def landmarks_to_list(pose_landmarks) -> List[dict]:
 
 
 def analyze_character_image(im: Image.Image) -> dict:
-    """MediaPipe Pose on roster still → skeletal structure for retarget."""
-    import mediapipe as mp
+    """MediaPipe Pose on roster still → skeletal structure for retarget.
 
+    Never raises — always returns a usable profile so overlay cannot die on pose.
+    """
     rgb = np.array(im.convert("RGB"))
     h, w = rgb.shape[:2]
     profile = default_profile()
     profile["image_size"] = {"width": int(w), "height": int(h)}
 
     try:
+        import mediapipe as mp
+
         landmarker = _get_image_landmarker()
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         result = landmarker.detect(mp_image)
@@ -208,7 +211,7 @@ def analyze_character_image(im: Image.Image) -> dict:
         profile["quality"] = anchors["quality"]
         return profile
     except Exception as e:
-        profile["source"] = f"default_error"
+        profile["source"] = "default_error"
         profile["error"] = str(e)[:200]
         return profile
 

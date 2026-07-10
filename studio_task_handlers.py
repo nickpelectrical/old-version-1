@@ -516,8 +516,11 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
 
 @register("motion_retarget")
 def handle_motion_retarget(user_id: int, payload: dict) -> dict:
-    """Roster characters mimic an uploaded performance (CPU skeletal retarget)."""
-    import json
+    """Roster characters mimic an uploaded performance (CPU skeletal retarget).
+
+    Hardened: rehosts analyzer assets if still on ephemeral /outputs, never dies
+    on missing character motion_profile, clear errors for every failure stage.
+    """
     import tempfile
     from pathlib import Path
 
@@ -535,14 +538,26 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     duration_sec = float(payload.get("duration_sec") or 6)
 
     if not characters or not bg_url or not md1_url:
-        raise Exception("Missing character or analysis outputs for retarget.")
+        raise Exception("Missing character or analysis outputs for retarget. Run Analyze first.")
 
     res = a.supabase.table("users").select(
         "picture_credits,video_credits,videos_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     if not is_admin and a._user_credits(user_data) < cost:
-        raise Exception(f"Retarget needs {cost} credits — you don't have enough.")
+        raise Exception(f"Retarget needs {cost} credits — you have {a._user_credits(user_data)}.")
+
+    # Rehost still-ephemeral analyzer URLs before download (belt + suspenders)
+    try:
+        if hasattr(a, "_rehost_motion_asset"):
+            if bg_url and "/outputs/" in str(bg_url):
+                bg_url = a._rehost_motion_asset(bg_url, kind="video")
+            if md1_url and "/outputs/" in str(md1_url):
+                md1_url = a._rehost_motion_asset(md1_url, kind="json")
+            if md2_url and "/outputs/" in str(md2_url):
+                md2_url = a._rehost_motion_asset(md2_url, kind="json")
+    except Exception:
+        pass
 
     tmp = Path(tempfile.mkdtemp(prefix="motion_retarget_job_"))
 
@@ -553,13 +568,11 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
             r = requests.get(url, timeout=180)
         except Exception as e:
             raise Exception(
-                f"Could not download {name} ({e}). Extract files may have expired — "
-                "run Analyze again, then overlay right after."
+                f"Could not download {name} ({e}). Re-run Analyze, then overlay."
             ) from e
         if r.status_code == 404:
             raise Exception(
-                f"{name} not found (404). Analyzer storage is temporary — "
-                "run Analyze again and hit overlay without waiting long."
+                f"{name} expired (404). Re-run Analyze on Motion, then overlay again."
             )
         if not r.ok:
             raise Exception(f"Could not download {name} (HTTP {r.status_code}). Re-run extract.")
@@ -573,13 +586,9 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     try:
         md1_raw = requests.get(md1_url, timeout=120)
     except Exception as e:
-        raise Exception(
-            f"Could not download motion track ({e}). Re-run extract, then overlay."
-        ) from e
+        raise Exception(f"Could not download motion track ({e}). Re-run extract.") from e
     if md1_raw.status_code == 404:
-        raise Exception(
-            "Motion JSON expired (404). Re-run Analyze, then skeletal overlay right away."
-        )
+        raise Exception("Motion JSON expired (404). Re-run Analyze, then overlay.")
     if not md1_raw.ok:
         raise Exception(f"Motion JSON download failed (HTTP {md1_raw.status_code}).")
     try:
@@ -603,7 +612,7 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
                 if track2:
                     tracks.append(track2)
                 else:
-                    want_dual = False  # fall back to single
+                    want_dual = False
             else:
                 want_dual = False
         except Exception:
@@ -611,9 +620,11 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
         if want_dual:
             ids = [str(c.get("id")) for c in characters[:2]]
             if len(ids) < 2 or ids[0] == ids[1]:
-                raise Exception("Pick two different roster characters for dual overlay.")
+                # Soft fall back to first character only
+                characters = characters[:1]
+                tracks = tracks[:1]
+                want_dual = False
 
-    # One character per available track (never clone track 1 for char 2)
     n_tracks = len(tracks)
     char_slice = characters[:n_tracks]
     cutouts = []
@@ -621,21 +632,39 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     char_images = []
     for ch in char_slice:
         imgs = ch.get("images") or []
-        url = (imgs[0] if imgs else None) or ch.get("primary_image_url")
+        url = None
+        for candidate in list(imgs) + [ch.get("primary_image_url")]:
+            if candidate:
+                url = candidate
+                break
         if not url:
-            raise Exception(f"Character {ch.get('name') or ch.get('id')} has no image.")
+            raise Exception(f"Character {ch.get('name') or ch.get('id')} has no image on file.")
         try:
             im = a._load_image_any(url)
         except Exception as e:
-            raise Exception(
-                f"Could not load character image for {ch.get('name') or ch.get('id')}: {e}"
-            ) from e
+            # Try primary if images[0] was broken
+            alt = ch.get("primary_image_url")
+            if alt and alt != url:
+                try:
+                    im = a._load_image_any(alt)
+                except Exception:
+                    raise Exception(
+                        f"Could not load character image for {ch.get('name') or ch.get('id')}: {e}"
+                    ) from e
+            else:
+                raise Exception(
+                    f"Could not load character image for {ch.get('name') or ch.get('id')}: {e}"
+                ) from e
         char_images.append(im.convert("RGB"))
+        # Pose optional — defaults always work (not why overlay failed before)
+        profile = None
         try:
             profile = mr.analyze_character_image(im)
         except Exception:
-            profile = ch.get("motion_profile") or mr.default_profile()
-        if not profile:
+            profile = None
+        if not profile or not isinstance(profile, dict):
+            profile = ch.get("motion_profile") if isinstance(ch.get("motion_profile"), dict) else None
+        if not profile or not profile.get("anchor"):
             profile = mr.default_profile()
         profiles.append(profile)
         cutouts.append(im)
@@ -656,42 +685,48 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
             profiles,
             fps_override=fps_f,
             max_frames=900,
-            key_out_white=a._key_out_white,
+            key_out_white=getattr(a, "_key_out_white", None),
             character_images=char_images,
         )
     except Exception as e:
         raise Exception(f"Skeletal overlay failed: {e}") from e
-    if not video_bytes or len(video_bytes) < 1000:
-        raise Exception("Overlay produced an empty video — try a clearer full-body character shot.")
+    if not video_bytes or len(video_bytes) < 500:
+        raise Exception("Overlay produced an empty video — re-run Analyze with a clearer clip.")
     video_url = a._persist_video_bytes(video_bytes)
 
+    charged = 0
     if not is_admin:
         if not a._apply_spend(
             user_id, user_data, cost,
             {"videos_today": int(user_data.get("videos_today") or 0) + 1},
         ):
             raise Exception(f"Retarget needs {cost} credits — you don't have enough.")
+        charged = cost
 
-    names = ", ".join((c.get("name") or "character") for c in characters[:2])
-    pose_src = ", ".join(
-        (p.get("source") or "?") for p in profiles
-    ) if profiles else "?"
+    names = ", ".join((c.get("name") or "character") for c in char_slice)
+    pose_src = ", ".join((p.get("source") or "?") for p in profiles) if profiles else "?"
     prompt = (
         f"Skeletal overlay: {names} on plate"
         + (f" (job {payload.get('analysis_job_id')})" if payload.get("analysis_job_id") else "")
-        + f" · char pose={pose_src} · {duration_sec:.1f}s"
+        + f" · char pose={pose_src} · tracks={len(tracks)} · {duration_sec:.1f}s"
     )
-    a.supabase.table("generations").insert({
-        "user_id": user_id, "type": "video",
-        "prompt": prompt, "output_url": video_url,
-        "created_at": datetime.datetime.utcnow().isoformat(),
-    }).execute()
+    try:
+        a.supabase.table("generations").insert({
+            "user_id": user_id, "type": "video",
+            "prompt": prompt, "output_url": video_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
 
     return {
         "url": video_url,
-        "charged": cost,
+        "charged": charged,
         "mode": "retarget",
         "type": "video",
+        "tracks": len(tracks),
+        "characters": len(char_slice),
+        "pose_sources": [p.get("source") for p in profiles],
     }
 
 

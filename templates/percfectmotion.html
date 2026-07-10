@@ -321,7 +321,15 @@ let retargetTimer = null;
 
 function show(id){ const e=document.getElementById(id); if(e) e.style.display='block'; }
 function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
-function retargetErr(msg){ const e=document.getElementById('retarget-err'); if(e){ e.textContent=msg; e.style.display='block'; } }
+function retargetErr(msg){
+  const e=document.getElementById('retarget-err');
+  if(e){
+    e.textContent=msg||'Overlay failed.';
+    e.style.display='block';
+    try{ e.scrollIntoView({behavior:'smooth', block:'center'}); }catch(_){}
+  }
+  console.error('[motion overlay]', msg);
+}
 function hideErr(){ hide('retarget-err'); hide('motion-analysis-err'); }
 function motionAnalyzeErr(msg){
   // Never show green progress + red error together
@@ -404,8 +412,11 @@ function populateCharSelects(){
 
 function isDualAnalysis(data){
   if(!data) return false;
-  if(Number(data.character_count)===2) return true;
-  return !!(data.character_1_video && data.character_2_video && data.motion_data_1 && data.motion_data_2);
+  // Need real dual tracks (not just character_count=2 flag from a weak extract)
+  const hasDualFiles = !!(data.motion_data_1 && data.motion_data_2 && data.character_1_video && data.character_2_video);
+  if(!hasDualFiles) return false;
+  if(Number(data.frames_with_two_poses) === 0) return false;
+  return Number(data.character_count)===2 || hasDualFiles;
 }
 
 function maxMotionSelect(){

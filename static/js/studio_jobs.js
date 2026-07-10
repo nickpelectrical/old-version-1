@@ -30,22 +30,40 @@
     const onProgress = opts && opts.onProgress;
     let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
     let deadlineSet = !!(opts && opts.deadlineMs);
+    // Prefer studio path; fall back to /api for hosts that only rewrite one of them
+    const pollUrls = [
+      '/percfectstudios/generation-job/' + encodeURIComponent(jobId),
+      '/api/generation-job/' + encodeURIComponent(jobId),
+    ];
+    let urlIdx = 0;
 
     while (Date.now() < deadline) {
-      const res = await fetch('/percfectstudios/generation-job/' + encodeURIComponent(jobId), {
+      const res = await fetch(pollUrls[urlIdx], {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
       });
       let data;
       try { data = await res.json(); } catch (_e) { data = {}; }
-      if (!res.ok) throw new Error(data.error || 'Job poll failed.');
+      if (res.status === 404 && urlIdx < pollUrls.length - 1) {
+        urlIdx += 1;
+        continue;
+      }
+      if (!res.ok) throw new Error(data.error || ('Job poll failed (' + res.status + ').'));
       if (!deadlineSet && data.kind) {
         deadline = Date.now() + deadlineForKind(data.kind);
         deadlineSet = true;
       }
       if (onProgress) onProgress(data, queueLabel(data));
-      if (data.status === 'done') return data;
-      if (data.status === 'failed') throw new Error(data.error || 'Generation failed.');
+      if (data.status === 'done') {
+        // Unwrap nested result if present
+        if (data.result && typeof data.result === 'object' && data.result.url && !data.url) {
+          return Object.assign({}, data, data.result);
+        }
+        return data;
+      }
+      if (data.status === 'failed') {
+        throw new Error(data.error || (data.result && data.result.error) || 'Generation failed.');
+      }
       await new Promise((r) => setTimeout(r, interval));
     }
     throw new Error('Still rendering — check your gallery in a minute.');
