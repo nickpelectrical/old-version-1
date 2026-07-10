@@ -275,8 +275,21 @@
   function setTab(name) {
     if (pickMode) {
       const allowed = pickMode.tab || 'characters';
-      if (name !== allowed) {
-        toast(allowed === 'backgrounds' ? 'Pick a background from this list' : 'Pick characters from this list');
+      const kind = pickMode.kind || allowed;
+      // Extend picker: videos tab OR characters (360° spin)
+      if (kind === 'extend' || kind === 'videos_or_spins') {
+        if (name !== 'videos' && name !== 'characters') {
+          toast('Pick a video or a character with 360° spin');
+          return;
+        }
+      } else if (kind === 'photos' || kind === 'photo' || kind === 'images') {
+        // Photo / animate pickers: photos, characters, backgrounds all valid stills
+        if (name !== 'photos' && name !== 'characters' && name !== 'backgrounds') {
+          toast('Pick a photo, character, or background still');
+          return;
+        }
+      } else if (name !== allowed) {
+        toast(allowed === 'backgrounds' ? 'Pick a background from this list' : 'Pick from this list');
         return;
       }
     }
@@ -466,12 +479,18 @@
     if (cache) {
       let list = [];
       if (kind === 'backgrounds') list = cache.backgrounds || [];
-      else if (kind === 'photos') {
+      else if (kind === 'photos' || kind === 'photo' || kind === 'images' || kind === 'image') {
         // Allow photo + character + background stills as image refs
         list = []
           .concat(cache.photos || [])
           .concat(cache.characters || [])
           .concat(cache.backgrounds || []);
+      } else if (kind === 'videos' || kind === 'video') {
+        list = cache.videos || [];
+      } else if (kind === 'extend' || kind === 'videos_or_spins') {
+        list = []
+          .concat(cache.videos || [])
+          .concat(cache.characters || []);
       } else {
         list = cache.characters || [];
       }
@@ -483,7 +502,9 @@
           url: x.url || x.primary_image_url || x.output_url || '',
           thumb: x.thumb || x.primary_image_url || x.url || '',
           primary_image_url: x.primary_image_url || x.url,
-          spin_video_url: x.spin_video_url,
+          spin_video_url: x.spin_video_url || x.spin || '',
+          spin: x.spin_video_url || x.spin || '',
+          type: x.type || x.kind,
         }));
     }
     clearPickUi(true);
@@ -574,6 +595,9 @@
       return itemKind === 'photo' || itemKind === 'image' || itemKind === 'background' || itemKind === 'character';
     }
     if (pk === 'videos' || pk === 'video') return itemKind === 'video';
+    if (pk === 'extend' || pk === 'videos_or_spins') {
+      return itemKind === 'video' || itemKind === 'character';
+    }
     return false;
   }
 
@@ -614,8 +638,8 @@
     ].filter(Boolean).join(' ');
 
     const title = picking
-      ? (selected ? 'Click to deselect' : 'Click to select for overlay')
-      : 'Click to enlarge · drag onto Studio, Arena, or Motion';
+      ? (selected ? 'Click to deselect' : 'Click to select')
+      : 'Click for full-screen · drag onto a studio drop zone';
 
     return `<div class="${cls}" draggable="${picking ? 'false' : 'true'}"
       data-kind="${escapeHtml(kind)}"
@@ -629,7 +653,7 @@
       <div class="lib-thumb">${media}</div>
       <div class="lib-meta">
         <div class="lib-name">${escapeHtml(short)}</div>
-        <div class="lib-kind">${picking ? (selected ? 'Selected' : 'Tap to use') : 'Click to enlarge'}</div>
+        <div class="lib-kind">${picking ? (selected ? 'Selected' : 'Tap to use') : 'Click full-screen'}</div>
       </div>
     </div>`;
   }
@@ -697,16 +721,16 @@
       }
     });
 
-    body.querySelectorAll('.lib-item[data-kind="photo"]').forEach(el => {
+    body.querySelectorAll('.lib-item[data-kind="photo"], .lib-item[data-kind="image"]').forEach(el => {
       el.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (pickMode && (pickMode.kind === 'photos' || pickMode.tab === 'photos')) {
+        if (pickMode && (pickMode.kind === 'photos' || pickMode.tab === 'photos' || pickMode.kind === 'photo' || pickMode.kind === 'images')) {
           togglePickItem(el.dataset.id, el.dataset.name);
           return;
         }
         if (pickMode) return;
-        openItemPreview(el);
+        openItemPreview(el); // full-screen when browsing library
       });
     });
 
@@ -968,19 +992,39 @@
       },
     });
 
-    // Character builder upload
-    registerDropZone(document.querySelector('[data-lib-drop="character-ref"]') || $('upload-zone'), {
-      accept: ['character', 'image', 'photo'],
+    // Character builder reference photo (PERCFECT CHARACTERS)
+    const charDrop =
+      document.querySelector('[data-lib-drop="character-ref"]') ||
+      $('drop') ||
+      $('upload-zone');
+    registerDropZone(charDrop, {
+      accept: ['character', 'image', 'photo', 'background'],
       onDrop: async (p) => {
         if (typeof global.applyLibraryCharacterRef === 'function') {
           await global.applyLibraryCharacterRef(p);
           return;
         }
-        if (!p.url) return;
-        const res = await fetch(p.url);
-        const blob = await res.blob();
-        const file = new File([blob], 'library-ref.jpg', { type: blob.type || 'image/jpeg' });
-        if (typeof global.loadFile === 'function') global.loadFile(file);
+        if (typeof global.applyLibraryImage === 'function') {
+          await global.applyLibraryImage(p);
+          return;
+        }
+        const url = p.url || p.thumb || p.primary_image_url || '';
+        if (!url) return;
+        const urlField = document.getElementById('char-image-url');
+        if (urlField) {
+          urlField.value = url;
+          urlField.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (typeof global.loadImageUrl === 'function') {
+          global.loadImageUrl(url);
+          return;
+        }
+        try {
+          const res = await fetch(url);
+          const blob = await res.blob();
+          const file = new File([blob], 'library-ref.jpg', { type: blob.type || 'image/jpeg' });
+          if (typeof global.loadFile === 'function') global.loadFile(file);
+        } catch (_e) { /* ignore */ }
       },
     });
   }

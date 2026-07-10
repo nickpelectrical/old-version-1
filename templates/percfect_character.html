@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT CHARACTERS · Build · Approve · Spin · Battle</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT CHARACTERS</h1>
-    <p class="hero-sub">Create one shot from a photo or a description. Approve it, and we build the other 3 shots plus a 360° spin — then save it to your roster and take it to The Arena.</p>
+    <p class="hero-sub">Create one shot from a description, an upload, or a photo in your library. Approve it, and we build the other 3 shots plus a 360° spin — then save it to your roster and take it to PERCFECT ARENA.</p>
 
     <div class="hero-credits">
       {% if user %}
@@ -40,7 +40,7 @@
       <!-- Source mode -->
       <div class="mode-toggle">
         <button class="mode-btn active" id="mode-describe" onclick="setMode('describe')">✍️ Describe</button>
-        <button class="mode-btn" id="mode-upload" onclick="setMode('upload')">🖼 Upload photo</button>
+        <button class="mode-btn" id="mode-upload" onclick="setMode('upload')">🖼 Photo reference</button>
       </div>
 
       <div class="mode-pane" id="describe-pane">
@@ -49,13 +49,17 @@
       </div>
 
       <div class="mode-pane" id="upload-pane" style="display:none">
-        <label class="form-label">Upload a reference photo</label>
-        <div class="drop-zone" id="drop" onclick="document.getElementById('file').click()">
-          <span id="drop-label">Drop, click, or paste a photo (Ctrl+V)</span>
+        <label class="form-label">Reference photo</label>
+        <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openCharacterPhotoPicker()">
+          📚 Pick from library (photos · backgrounds · characters)
+        </button>
+        <div class="drop-zone lib-drop-zone" id="drop" data-lib-drop="character-ref" onclick="document.getElementById('file').click()">
+          <span id="drop-label">Drop, click, paste (Ctrl+V) · or drag from 📚 Library</span>
           <img id="drop-preview" src="" alt="" style="display:none;max-height:90px;border-radius:8px;margin-top:.5rem;" />
         </div>
         <input type="file" id="file" accept="image/*" style="display:none" onchange="handleFile(this)" />
         <input class="form-control mt-2" id="char-image-url" type="url" placeholder="…or paste an image URL" style="font-size:.8rem;padding:.45rem .75rem;" />
+        <p class="credit-note" style="text-align:left;margin-top:.35rem">Library stills work as the seed for your front shot (same as upload).</p>
       </div>
 
       <button class="generate-btn" id="gen-btn" onclick="generateOne()">
@@ -369,9 +373,43 @@ function loadFile(file){
 function loadImageUrl(url){
   if(!url) return;
   state.imageUrl=url; state.file=null;
+  const urlEl=document.getElementById('char-image-url');
+  if(urlEl) urlEl.value=url;
   showDropPreview(url, 'Image URL');
   if(state.mode!=='upload') setMode('upload');
 }
+
+/** Library photo / background / character still → character seed (upload mode). */
+window.applyLibraryCharacterRef = async function(p){
+  if(!p) return;
+  const url = p.url || p.thumb || p.primary_image_url || '';
+  if(!url) throw new Error('No image on that library item');
+  loadImageUrl(url);
+  const label = document.getElementById('drop-label');
+  if(label) label.textContent = '✓ Library: ' + (p.name || p.kind || 'photo');
+  document.getElementById('upload-pane')?.scrollIntoView({ behavior:'smooth', block:'nearest' });
+};
+window.applyLibraryImage = window.applyLibraryCharacterRef;
+window.applyLibraryBackground = window.applyLibraryCharacterRef;
+
+function openCharacterPhotoPicker(){
+  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openPhotoPicker !== 'function'){
+    if(typeof PercfectLibrary !== 'undefined' && PercfectLibrary.open) PercfectLibrary.open();
+    else { loudErr('gen-err','Library unavailable — log in and try again.'); }
+    return;
+  }
+  setMode('upload');
+  PercfectLibrary.openPhotoPicker({
+    title: 'Pick photo for PERCFECT CHARACTERS',
+    max: 1,
+    open: true,
+    onDone: async (_ids, items) => {
+      const item = items && items[0];
+      if(item) await applyLibraryCharacterRef(item);
+    },
+  });
+}
+
 (function(){
   const z=document.getElementById('drop');
   if(!z) return;
@@ -380,6 +418,13 @@ function loadImageUrl(url){
   z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('drag-over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);});
   if(window.PercfectPasteDrop){
     PercfectPasteDrop.bind({ zone:'drop', accept:'image', urlInputId:'char-image-url', onFile:loadFile, onUrl:loadImageUrl });
+  }
+  // Wire library drag even if auto-wire ran before this page script
+  if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone === 'function'){
+    PercfectLibrary.registerDropZone(z, {
+      accept: ['character', 'image', 'photo', 'background'],
+      onDrop: async (p) => { await applyLibraryCharacterRef(p); },
+    });
   }
 })();
 

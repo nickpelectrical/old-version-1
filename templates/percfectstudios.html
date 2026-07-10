@@ -161,13 +161,17 @@
         </div>
 
         <div class="mb-3">
-          <label class="form-label">Animate an image <span class="form-hint">optional</span></label>
+          <label class="form-label">Animate an image <span class="form-hint">optional — photo · character · background</span></label>
+          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioVideoImagePicker()">
+            📚 Pick from library (photos · characters · backgrounds)
+          </button>
           <div id="drop-zone" data-lib-drop="image" onclick="document.getElementById('vid-file-input').click()">
-            <span id="drop-label">Drop / paste · or drag from 📚 Library (character or photo)</span>
+            <span id="drop-label">Drop / paste · or drag from 📚 Library</span>
             <img id="drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
           </div>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="handleFileSelect(this)" />
           <input class="form-control mt-2" id="vid-image-url" type="url" placeholder="…or paste an image URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
+          <p class="credit-note" style="text-align:left;margin-top:.35rem">Not only drag-and-drop — use the library button for any still in your account.</p>
         </div>
 
         <div class="mb-3">
@@ -221,8 +225,11 @@
         <div id="vid-extend" style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
           <p class="credit-note" style="text-align:left;margin-bottom:0.65rem;">⤢ <strong>Extend video</strong> — adds seamless footage to the end · 1 credit per second</p>
           <label class="form-label">Bring your own video <span class="form-hint">optional — or extend the clip above</span></label>
+          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioExtendPicker()">
+            📚 Pick from library (videos · character 360°)
+          </button>
           <div id="extend-drop-zone" data-lib-drop="video" onclick="document.getElementById('extend-file-input').click()">
-            <span id="extend-drop-label">Drop / paste MP4 · or open 📚 Library → Videos (click or drag)</span>
+            <span id="extend-drop-label">Drop / paste MP4 · or drag from 📚 Library</span>
             <video id="extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
@@ -1206,22 +1213,60 @@ function openStudioPhotoPicker(){
   });
 }
 
-/** Video “animate an image” start frame — character or photo */
+/** Video “animate an image” start frame — character, photo, or background still */
 window.applyLibraryVideoImage = async function(p){
   if(!p) return;
   const url = p.url || p.thumb || p.primary_image_url || '';
   if(!url) throw new Error('No image on that library item');
   window._droppedImageFile = null;
-  document.getElementById('vid-image-url').value = url;
+  const urlEl = document.getElementById('vid-image-url');
+  if(urlEl) urlEl.value = url;
   const prev = document.getElementById('drop-preview');
   const zone = document.getElementById('drop-zone');
   const label = document.getElementById('drop-label');
   if(prev){ prev.src = url; prev.style.display = 'block'; }
   if(zone) zone.classList.add('has-image');
-  if(label){ label.style.display = 'block'; label.textContent = '✓ ' + (p.name || 'Library image'); }
+  if(label){ label.style.display = 'block'; label.textContent = '✓ ' + (p.name || p.kind || 'Library image'); }
   if(typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
   document.getElementById('vid-panel')?.scrollIntoView({ behavior:'smooth', block:'center' });
 };
+
+/** Library picker for animate-start (photos · characters · backgrounds) */
+function openStudioVideoImagePicker(){
+  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openPhotoPicker !== 'function'){
+    if(typeof PercfectLibrary !== 'undefined' && PercfectLibrary.open) PercfectLibrary.open();
+    return;
+  }
+  PercfectLibrary.openPhotoPicker({
+    title: 'Pick image to animate (photo · character · background)',
+    max: 1,
+    open: true,
+    onDone: async (_ids, items) => {
+      const item = items && items[0];
+      if(item) await applyLibraryVideoImage(item);
+    },
+  });
+}
+
+/** Library picker for extend source (videos · character 360°) */
+function openStudioExtendPicker(){
+  if(typeof PercfectLibrary === 'undefined') return;
+  if(typeof PercfectLibrary.openPicker === 'function'){
+    PercfectLibrary.openPicker({
+      tab: 'videos',
+      kind: 'extend',
+      max: 1,
+      title: 'Pick video to extend (or character with 360°)',
+      open: true,
+      onDone: async (_ids, items) => {
+        const item = items && items[0];
+        if(item) await applyLibraryExtend(item);
+      },
+    });
+    return;
+  }
+  if(PercfectLibrary.open) PercfectLibrary.open();
+}
 
 /** Extend source — library video or character 360° spin */
 window.applyLibraryExtend = async function(p){
