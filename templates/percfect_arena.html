@@ -28,15 +28,17 @@
     No characters in your account yet. <a href="/studios/percfectcharacter">Build one in PERCFECT CHARACTERS →</a>
   </div>
 
-  {# Single selection surface — IBM-style: one action + selected slots #}
+  {# ONE source only: the same 📚 Library sidebar (with full-screen zoom) #}
   <div class="arena-fighter-panel" style="border:1px solid var(--border);border-radius:14px;background:var(--bg-2);padding:1rem 1.1rem;margin-bottom:1rem">
     <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;justify-content:space-between;margin-bottom:.85rem">
       <div>
         <div style="font-weight:800;font-size:.95rem;letter-spacing:-.02em">Select 2–3 characters</div>
-        <div style="font-size:.78rem;color:var(--text-muted);margin-top:.2rem">One roster · pick from Library · optional Version 1 / Version 2 per fighter</div>
+        <div style="font-size:.78rem;color:var(--text-muted);margin-top:.2rem">
+          Opens your <strong>Library</strong> (same as 📚) · tap to select · <strong>⛶</strong> to zoom full-screen · then <strong>Use these</strong>
+        </div>
       </div>
       <button type="button" class="btn-accent" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="padding:.55rem 1.1rem;border-radius:10px;border:none;font-weight:700;white-space:nowrap">
-        Select characters
+        Open Library
       </button>
     </div>
     <div id="arena-pick-summary" style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem">
@@ -44,8 +46,6 @@
     </div>
     <div id="arena-selected-preview" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.75rem;min-height:2rem"></div>
   </div>
-  {# hidden legacy grid id kept for any scripts #}
-  <div class="roster-grid" id="char-grid" style="display:none" aria-hidden="true"></div>
 </div>
 
 <div class="container mb-4">
@@ -453,8 +453,8 @@ function refreshSelection(){
   const sum=document.getElementById('arena-pick-summary');
   const prev=document.getElementById('arena-selected-preview');
   if(sum){
-    if(!n) sum.innerHTML = 'None selected — click <strong>Select characters</strong>, tap 2 or 3 in the library, then <strong>Use these</strong>.';
-    else sum.innerHTML = `<strong>${n}</strong> selected · ready when you have an action`;
+    if(!n) sum.innerHTML = 'None selected — <strong>Open Library</strong>, tap 2–3 characters (⛶ zooms), then <strong>Use these</strong> (works at 2).';
+    else sum.innerHTML = `<strong>${n}</strong> selected · set Version per fighter if needed · pick an action below`;
   }
   if(prev){
     if(!n){
@@ -489,7 +489,7 @@ function refreshSelection(){
   }
   const pickBtn=document.getElementById('arena-pick-chars-btn');
   if(pickBtn){
-    pickBtn.textContent = n>=2 ? `Change selection (${n})` : 'Select characters';
+    pickBtn.textContent = n>=2 ? `Change in Library (${n})` : 'Open Library';
   }
   updateCost();
 }

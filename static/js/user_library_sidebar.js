@@ -660,6 +660,11 @@
       ? (selected ? 'Click to deselect' : 'Click to select')
       : 'Click for full-screen · drag onto a studio drop zone';
 
+    // Zoom control always available (same full-screen lightbox) — even while picking
+    const zoomBtn = (url || (kind === 'video'))
+      ? `<button type="button" class="lib-zoom-btn" data-lib-zoom="1" title="Full screen preview" aria-label="Zoom">⛶</button>`
+      : '';
+
     return `<div class="${cls}" draggable="${picking ? 'false' : 'true'}"
       data-kind="${escapeHtml(kind)}"
       data-url="${escapeHtml(url)}"
@@ -669,10 +674,10 @@
       data-type="${escapeHtml(type)}"
       data-spin="${escapeHtml(item.spin_video_url || '')}"
       title="${escapeHtml(title)}">
-      <div class="lib-thumb">${media}</div>
+      <div class="lib-thumb">${media}${zoomBtn}</div>
       <div class="lib-meta">
         <div class="lib-name">${escapeHtml(short)}</div>
-        <div class="lib-kind">${picking ? (selected ? 'Selected' : 'Tap to use') : 'Click full-screen'}</div>
+        <div class="lib-kind">${picking ? (selected ? 'Selected · ⛶ to zoom' : 'Tap to select · ⛶ zoom') : 'Click full-screen'}</div>
       </div>
     </div>`;
   }
@@ -706,16 +711,27 @@
       body.querySelectorAll('.lib-item').forEach(bindDrag);
     }
 
+    // Full-screen zoom (same lightbox everywhere — Arena / Motion pick included)
+    body.querySelectorAll('[data-lib-zoom]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = btn.closest('.lib-item');
+        if (el) openItemPreview(el);
+      });
+    });
+
     body.querySelectorAll('.lib-item[data-kind="character"]').forEach(el => {
-      if (pickMode && (pickMode.kind === 'characters' || pickMode.tab === 'characters' || !pickMode.kind)) {
+      if (pickMode && (pickMode.kind === 'characters' || pickMode.tab === 'characters' || !pickMode.kind || pickMode.kind === 'character')) {
         el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-lib-zoom]')) return;
           e.preventDefault();
           e.stopPropagation();
           togglePickItem(el.dataset.id, el.dataset.name);
         });
       } else if (!pickMode) {
-        // Single click = full-screen preview (was no-op when no apply* handler)
         el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-lib-zoom]')) return;
           e.preventDefault();
           e.stopPropagation();
           openItemPreview(el);
@@ -732,6 +748,8 @@
                 spin_video_url: c.spin_video_url,
                 gender: c.gender,
                 prompt: c.prompt,
+                versions: c.versions,
+                active_version_id: c.active_version_id,
               })), true);
             }
             CharProfile.open(Number(id) || id);
@@ -742,6 +760,7 @@
 
     body.querySelectorAll('.lib-item[data-kind="photo"], .lib-item[data-kind="image"]').forEach(el => {
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lib-zoom]')) return;
         e.preventDefault();
         e.stopPropagation();
         if (pickMode && (pickMode.kind === 'photos' || pickMode.tab === 'photos' || pickMode.kind === 'photo' || pickMode.kind === 'images')) {
@@ -749,14 +768,19 @@
           return;
         }
         if (pickMode) return;
-        openItemPreview(el); // full-screen when browsing library
+        openItemPreview(el);
       });
     });
 
     body.querySelectorAll('.lib-item[data-kind="video"]').forEach(el => {
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lib-zoom]')) return;
         e.preventDefault();
         e.stopPropagation();
+        if (pickMode && (pickMode.kind === 'extend' || pickMode.kind === 'videos' || pickMode.kind === 'video' || pickMode.kind === 'videos_or_spins')) {
+          togglePickItem(el.dataset.id, el.dataset.name);
+          return;
+        }
         if (pickMode) return;
         openItemPreview(el);
       });
@@ -764,9 +788,10 @@
 
     body.querySelectorAll('.lib-item[data-kind="background"]').forEach(el => {
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lib-zoom]')) return;
         e.preventDefault();
         e.stopPropagation();
-        if (pickMode && (pickMode.kind === 'backgrounds' || pickMode.tab === 'backgrounds')) {
+        if (pickMode && (pickMode.kind === 'backgrounds' || pickMode.tab === 'backgrounds' || pickMode.kind === 'photos')) {
           togglePickItem(el.dataset.id, el.dataset.name);
           return;
         }
