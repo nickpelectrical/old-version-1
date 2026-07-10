@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}Percfect Globe Snap · Real-World Backgrounds{% endblock %}
+
+{% block content %}
+
+<div class="container globe-dev-wrap">
+  <div class="globe-dev-banner" role="status">
+    <span class="globe-dev-dot"></span>
+    <strong>Still in development</strong> — explore the map, frame your shot, then snap it as an Arena background.
+  </div>
+</div>
+
+<div class="studio-hero char-hero">
+  <div class="container">
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Real landmarks · Street View · snap</div>
+    <h1>Percfect <span class="hero-grad">Globe Snap</span></h1>
+    <p class="hero-sub">Fly around the world, zoom into a landmark or Street View, and snap the frame as a photo background for The Arena.</p>
+    <div class="hero-credits">
+      <a href="/studios/percfectcharacter/arena" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">⚔ The Arena</a>
+      <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Build characters</a>
+    </div>
+  </div>
+</div>
+
+<div class="container mb-4">
+  {% if not maps_configured %}
+  <div class="globe-setup-msg">
+    <p><strong>Google Maps API key required.</strong> Add <code>GOOGLE_MAPS_API_KEY</code> to the server environment (Maps JavaScript API + Street View Static API + Maps Static API enabled).</p>
+  </div>
+  {% else %}
+  <div class="globe-toolbar">
+    <input id="globe-search" class="form-control globe-search" type="text" placeholder="Search a landmark, address, or city…" autocomplete="off" />
+    <div class="globe-view-modes">
+      <button type="button" class="globe-mode selected" id="gmode-map" onclick="setGlobeMode('map')">🗺 Map</button>
+      <button type="button" class="globe-mode" id="gmode-satellite" onclick="setGlobeMode('satellite')">🛰 Satellite</button>
+      <button type="button" class="globe-mode" id="gmode-street" onclick="setGlobeMode('streetview')">🚶 Street View</button>
+    </div>
+    <button type="button" class="btn-accent globe-snap-btn" id="globe-snap-btn" onclick="snapGlobeView()">📸 Snap this view</button>
+  </div>
+
+  <div class="globe-viewer-wrap" id="globe-viewer-wrap">
+    <div id="globe-map" class="globe-map"></div>
+    <div id="globe-street" class="globe-street" style="display:none"></div>
+    <p class="globe-hint">Tip: drag the yellow pegman onto the map for Street View, or search a famous place.</p>
+  </div>
+  {% endif %}
+</div>
+
+<div class="container mb-6" id="globe-snap-result" style="display:none">
+  <p class="section-label">Your snap</p>
+  <div class="globe-snap-preview">
+    <img id="globe-snap-img" alt="Globe snap preview" />
+  </div>
+  <div class="globe-snap-actions">
+    <button type="button" class="btn-accent" onclick="useSnapInArena()">⚔ Use in The Arena</button>
+    <button type="button" class="btn-outline-accent" onclick="downloadGlobeSnap()">↓ Download</button>
+    <button type="button" class="btn-outline-accent" onclick="clearGlobeSnap()">Clear</button>
+  </div>
+  <div id="globe-snap-err" class="gen-error" style="display:none"></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<style>
+.globe-dev-wrap { padding-top:1.25rem; }
+.globe-dev-banner { display:flex; align-items:flex-start; gap:.65rem; padding:.85rem 1.1rem; border-radius:12px; border:1px solid rgba(251,191,36,.35); background:rgba(251,191,36,.08); color:#fcd34d; font-size:.88rem; line-height:1.45; }
+.globe-dev-banner strong { color:#fde68a; }
+.globe-dev-dot { flex-shrink:0; width:8px; height:8px; margin-top:.35rem; border-radius:50%; background:#fbbf24; animation:pulse 2s ease-in-out infinite; }
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
+.char-hero { padding:2.5rem 1rem 1.5rem; position:relative; text-align:center; }
+.char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(61,110,232,.12) 0%,transparent 65%); pointer-events:none; }
+.hero-badge { display:inline-flex; align-items:center; gap:.4rem; background:rgba(61,110,232,.1); border:1px solid rgba(61,110,232,.25); border-radius:99px; padding:.3rem 1rem; margin-bottom:1.25rem; font-family:var(--font-mono); font-size:.72rem; color:#7cb3ff; letter-spacing:.06em; }
+.badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent-2); display:inline-block; }
+.char-hero h1 { font-size:clamp(2.2rem,6vw,3.6rem); font-weight:900; letter-spacing:-.05em; line-height:1.05; margin-bottom:1rem; }
+.hero-grad { background:linear-gradient(135deg,#fff 0%,#7cb3ff 40%,#3d6ee8 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.hero-sub { color:var(--text-muted); font-size:1rem; max-width:620px; margin:0 auto 1.5rem; }
+.hero-credits { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; }
+.section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.9rem; }
+.globe-setup-msg { padding:1.25rem; border:1px dashed var(--border-2); border-radius:14px; color:var(--text-muted); font-size:.9rem; }
+.globe-toolbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin-bottom:.75rem; }
+.globe-search { flex:1; min-width:220px; }
+.globe-view-modes { display:flex; gap:.4rem; flex-wrap:wrap; }
+.globe-mode { padding:.5rem .9rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.82rem; font-weight:600; cursor:pointer; transition:all .15s; }
+.globe-mode:hover { border-color:var(--accent); }
+.globe-mode.selected { border-color:#3d6ee8; background:#3d6ee8; color:#fff; }
+.globe-snap-btn { white-space:nowrap; padding:.55rem 1.1rem; font-size:.88rem; }
+.globe-viewer-wrap { position:relative; border:1px solid var(--border); border-radius:16px; overflow:hidden; background:var(--bg-3); }
+.globe-map, .globe-street { width:100%; height:min(62vh,520px); min-height:360px; }
+.globe-hint { margin:0; padding:.65rem 1rem; font-size:.78rem; color:var(--text-muted); border-top:1px solid var(--border); background:var(--bg-2); }
+.globe-snap-preview { background:var(--bg-3); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+.globe-snap-preview img { width:100%; max-height:420px; object-fit:contain; display:block; }
+.globe-snap-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.85rem; }
+.gen-error { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.2); color:var(--danger); border-radius:10px; padding:.75rem 1rem; font-size:.85rem; margin-top:.75rem; }
+.mb-6 { margin-bottom:4rem; }
+</style>
+
+{% if maps_configured %}
+<script>
+const MAPS_API_KEY = {{ maps_api_key|tojson }};
+let globeMap = null;
+let globePanorama = null;
+let globeAutocomplete = null;
+let globeMode = 'map';
+let currentSnapDataUrl = null;
+
+function show(id){ const e=document.getElementById(id); if(e) e.style.display=''; }
+function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
+function snapErr(msg){
+  const e=document.getElementById('globe-snap-err');
+  e.textContent=msg;
+  e.style.display='block';
+}
+function hideSnapErr(){ hide('globe-snap-err'); }
+
+function setGlobeMode(mode){
+  globeMode = mode;
+  document.getElementById('gmode-map').classList.toggle('selected', mode==='map');
+  document.getElementById('gmode-satellite').classList.toggle('selected', mode==='satellite');
+  document.getElementById('gmode-street').classList.toggle('selected', mode==='streetview');
+
+  const mapEl=document.getElementById('globe-map');
+  const streetEl=document.getElementById('globe-street');
+  if(mode==='streetview'){
+    mapEl.style.display='none';
+    streetEl.style.display='block';
+    if(globePanorama && globeMap){
+      const pos=globeMap.getCenter();
+      globePanorama.setPosition(pos);
+      globePanorama.setVisible(true);
+    }
+  } else {
+    streetEl.style.display='none';
+    mapEl.style.display='block';
+    if(globeMap){
+      globeMap.setMapTypeId(mode==='satellite' ? 'satellite' : 'roadmap');
+    }
+  }
+}
+
+function getSnapPayload(){
+  if(globeMode==='streetview' && globePanorama){
+    const pos=globePanorama.getPosition();
+    const pov=globePanorama.getPov();
+    const zoom=globePanorama.getZoom();
+    const fov=180 / Math.pow(2, (zoom||1)-1);
+    return {
+      mode:'streetview',
+      lat:pos.lat(),
+      lng:pos.lng(),
+      heading:pov.heading||0,
+      pitch:pov.pitch||0,
+      fov:Math.max(10, Math.min(120, fov)),
+    };
+  }
+  if(globeMap){
+    const center=globeMap.getCenter();
+    return {
+      mode:'map',
+      lat:center.lat(),
+      lng:center.lng(),
+      zoom:globeMap.getZoom(),
+      maptype:globeMode==='satellite' ? 'satellite' : 'roadmap',
+    };
+  }
+  return null;
+}
+
+async function snapGlobeView(){
+  hideSnapErr();
+  const payload=getSnapPayload();
+  if(!payload){ snapErr('Map is still loading — wait a moment.'); return; }
+
+  const btn=document.getElementById('globe-snap-btn');
+  btn.disabled=true;
+  btn.textContent='Snapping…';
+
+  try{
+    const res=await fetch('/studios/percfect-globe-snap/capture',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload),
+    });
+    const data=await res.json();
+    if(!res.ok){ snapErr(data.error||'Snap failed.'); return; }
+    currentSnapDataUrl=data.image;
+    document.getElementById('globe-snap-img').src=data.image;
+    show('globe-snap-result');
+    document.getElementById('globe-snap-result').scrollIntoView({behavior:'smooth', block:'nearest'});
+  }catch(e){
+    snapErr('Network error — try again.');
+  }finally{
+    btn.disabled=false;
+    btn.textContent='📸 Snap this view';
+  }
+}
+
+function useSnapInArena(){
+  if(!currentSnapDataUrl){ snapErr('Snap a view first.'); return; }
+  try{
+    sessionStorage.setItem('percfect_globe_snap', currentSnapDataUrl);
+    window.location.href='/studios/percfectcharacter/arena?bg=globe';
+  }catch(e){
+    snapErr('Could not save snap — image may be too large. Try downloading and uploading manually.');
+  }
+}
+
+function downloadGlobeSnap(){
+  if(!currentSnapDataUrl) return;
+  const a=document.createElement('a');
+  a.href=currentSnapDataUrl;
+  a.download='percfect-globe-snap.jpg';
+  a.click();
+}
+
+function clearGlobeSnap(){
+  currentSnapDataUrl=null;
+  hide('globe-snap-result');
+  hideSnapErr();
+}
+
+function initGlobeSnap(){
+  const defaultCenter={lat:40.7580, lng:-73.9855}; // Times Sq
+  globeMap=new google.maps.Map(document.getElementById('globe-map'),{
+    center:defaultCenter,
+    zoom:14,
+    mapTypeControl:false,
+    streetViewControl:true,
+    fullscreenControl:true,
+  });
+
+  globePanorama=new google.maps.StreetViewPanorama(document.getElementById('globe-street'),{
+    position:defaultCenter,
+    pov:{heading:34, pitch:10},
+    visible:false,
+  });
+  globeMap.setStreetView(globePanorama);
+
+  globePanorama.addListener('position_changed', ()=>{
+    if(globeMode==='streetview') setGlobeMode('streetview');
+  });
+
+  const input=document.getElementById('globe-search');
+  globeAutocomplete=new google.maps.places.Autocomplete(input, {fields:['geometry','name']});
+  globeAutocomplete.bindTo('bounds', globeMap);
+  globeAutocomplete.addListener('place_changed', ()=>{
+    const place=globeAutocomplete.getPlace();
+    if(!place.geometry||!place.geometry.location) return;
+    if(place.geometry.viewport){
+      globeMap.fitBounds(place.geometry.viewport);
+    } else {
+      globeMap.setCenter(place.geometry.location);
+      globeMap.setZoom(17);
+    }
+    globePanorama.setPosition(place.geometry.location);
+  });
+}
+
+window.initGlobeSnap=initGlobeSnap;
+</script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key={{ maps_api_key }}&libraries=places&callback=initGlobeSnap"></script>
+{% endif %}
+{% endblock %}

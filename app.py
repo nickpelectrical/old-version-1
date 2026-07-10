@@ -5,14 +5,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from supabase import create_client, Client
 from functools import wraps
-from contextlib import contextmanager
 import os
 import re
 import json
-import random
-import threading
-import tempfile
-import time
 from pathlib import Path
 import base64
 import urllib.parse
@@ -23,22 +18,6 @@ import stripe
 from io import BytesIO
 from PIL import Image, ImageOps
 from dotenv import load_dotenv
-
-from credit_wallet import (
-    CREDIT_PACKAGES,
-    IMAGE_CREDIT_COST,
-    SUBSCRIPTION_PLANS,
-    VIDEO_CREDITS_PER_SECOND,
-    add_credits_update,
-    attach_stripe_price_ids,
-    credit_balance,
-    deduct_update,
-    image_cost,
-    package_line_item,
-    subscription_line_item,
-    topup_bonus_credits,
-    video_cost,
-)
 
 from perchance_princess import (
     PERCHANCE_URL as PRINCESS_PERCHANCE_URL,
@@ -67,9 +46,6 @@ def _princess_page_enabled() -> bool:
     return os.getenv("PRINCESS_PAGE_ENABLED", "1").strip().lower() in ("1", "true", "yes")
 
 
-
-
-
 def _princess_disabled_response():
     """503 JSON when princess features are turned off (PRINCESS_PAGE_ENABLED=0)."""
     if _princess_page_enabled():
@@ -91,110 +67,15 @@ from whitenoise import WhiteNoise
 app.wsgi_app = WhiteNoise(app.wsgi_app, root=os.path.join(os.path.dirname(__file__), 'static'), prefix='static')
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-MOTION_CORS_ORIGINS = {
-    "https://percfectai.com",
-    "https://www.percfectai.com",
-    "https://percfectai-site.vercel.app",
-}
-
-
-@app.after_request
-def motion_cors_headers(response):
-    origin = request.headers.get("Origin")
-    if origin in MOTION_CORS_ORIGINS and (
-        request.path in ("/api/analyze-motion", "/api/motion-health")
-    ):
-        response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
-    return response
-
-
 # ── Supabase ──────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # ── xAI ───────────────────────────────────────────────────
+XAI_API_KEY = os.getenv("XAI_API_KEY")
 XAI_BASE_URL = "https://api.x.ai/v1"
-# Wall-clock budget for a single video job (poll + composite + rehost). 15s clips can
-# take many minutes on xAI; keep gunicorn timeout >= this value on Render.
-XAI_VIDEO_POLL_SLEEP_SEC = 5
-XAI_VIDEO_MAX_WALL_SEC = int(os.getenv("XAI_VIDEO_MAX_WALL_SEC", "1200"))
-MOTION_ANALYZER_PROXY_TIMEOUT_SEC = int(os.getenv("MOTION_ANALYZER_PROXY_TIMEOUT_SEC", "1200"))
-_xai_key_lock = threading.Lock()
-_xai_key_index = 0
-_xai_keys_in_use = set()
-
-
-def _load_xai_api_keys() -> list:
-    """Collect keys from XAI_API_KEYS (comma/newline), XAI_API_KEY_1..N, or XAI_API_KEY."""
-    keys = []
-    bulk = (os.getenv("XAI_API_KEYS") or "").strip()
-    if bulk:
-        for part in bulk.replace("\n", ",").split(","):
-            k = part.strip()
-            if k and k not in keys:
-                keys.append(k)
-    for i in range(1, 11):
-        k = (os.getenv(f"XAI_API_KEY_{i}") or "").strip()
-        if k and k not in keys:
-            keys.append(k)
-    single = (os.getenv("XAI_API_KEY") or "").strip()
-    if single and single not in keys:
-        keys.insert(0, single)
-    return keys
-
-
-XAI_API_KEYS = _load_xai_api_keys()
-if len(XAI_API_KEYS) > 1:
-    random.shuffle(XAI_API_KEYS)
-# Back-compat for anything still reading a single key.
-XAI_API_KEY = XAI_API_KEYS[0] if XAI_API_KEYS else os.getenv("XAI_API_KEY")
-
-
-def _reserve_xai_api_key() -> str:
-    """Pick a free key from the pool; shuffle among idle keys before falling back."""
-    global _xai_key_index
-    if not XAI_API_KEYS:
-        k = (os.getenv("XAI_API_KEY") or "").strip()
-        if not k:
-            raise Exception("No xAI API keys configured (set XAI_API_KEYS or XAI_API_KEY).")
-        return k
-    with _xai_key_lock:
-        idle = [k for k in XAI_API_KEYS if k not in _xai_keys_in_use]
-        if idle:
-            random.shuffle(idle)
-            key = idle[0]
-        else:
-            key = XAI_API_KEYS[_xai_key_index % len(XAI_API_KEYS)]
-            _xai_key_index += 1
-        _xai_keys_in_use.add(key)
-        return key
-
-
-def _release_xai_api_key(key: str) -> None:
-    with _xai_key_lock:
-        _xai_keys_in_use.discard(key)
-
-
-@contextmanager
-def xai_key_lease():
-    """Hold a key for the full xAI job (submit + poll); released when the job ends."""
-    key = _reserve_xai_api_key()
-    try:
-        yield key
-    finally:
-        _release_xai_api_key(key)
-
-
-def xai_auth_headers(api_key: str) -> dict:
-    return {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
-
-
+GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
 FAL_KEY = os.getenv("FAL_KEY")
 FAL_MODEL = "fal-ai/flux/schnell"
 
@@ -236,7 +117,7 @@ PRINCESS_STYLES = {
 # ── Percfect Characters ───────────────────────────────────
 # Suffix appended to a user's text description (text → character image).
 CHARACTER_TEXT_SUFFIX = (
-    ", full body view, casual standing pose, facing forward, plain white background, "
+    ", full body view, casual standing pose, plain white background, "
     "high quality 3D animated Pixar-style character, smooth shading, "
     "professional 3D render, clean character design"
 )
@@ -244,12 +125,13 @@ CHARACTER_TEXT_SUFFIX = (
 # Prompt used when the user uploads a reference photo (image → character image).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Show full body, standing straight in casual pose, facing forward. Keep the "
+    "pure white background. Show full body, standing straight in casual pose. Keep the "
     "exact face, hairstyle, clothing, colors, and proportions as the original character. "
     "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
     "character design like a modern animated video game render."
 )
 
+# Prompt for the 360° character-select spin video.
 CHARACTER_SPIN_PROMPT = (
     "Create a smooth, slow-motion 360-degree rotation of the character on a clean white "
     "background. The character should rotate like a 3D model on a video game character "
@@ -257,7 +139,6 @@ CHARACTER_SPIN_PROMPT = (
     "during every angle. High-quality animation, smooth movement, slow speed, completing one "
     "full 360-degree slow-motion rotation."
 )
-CHARACTER_SPIN_DURATION_SEC = 6
 
 # Two-character action videos. Each uses both approved character images (composited
 # side-by-side into one frame) plus the action prompt below, sent to the video generator.
@@ -294,59 +175,18 @@ ARENA_BACKGROUNDS = [
     {"key": "rooftop","label": "City Rooftop",       "scene": "on a city rooftop at night with the skyline glowing behind"},
 ]
 ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS}
-ARENA_ACTIONS_MAIN = {
+CHARACTER_ACTIONS = {
     "fight":    {"label": "Fight",      "emoji": "🥊", "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
     "romance":  {"label": "Romance",    "emoji": "💕", "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
     "dance":    {"label": "Dance",      "emoji": "💃", "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
-    "lust":     {"label": "Lust",       "emoji": "🤗", "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
-    "highfive": {"label": "Wednesday is hump day", "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
+    "hug":      {"label": "Hug",        "emoji": "🤗", "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
+    "highfive": {"label": "High Five",  "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
 
-# Innocent chip labels · coded prompts — Arena "Other interactions" dropdown + Lewd random
-ARENA_ACTIONS_OTHER = {
-    "yoga":     {"label": "Partner yoga", "emoji": "🧘", "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},
-    "netflix":  {"label": "Movie night",  "emoji": "🍿", "action": "They sink into the couch together, blankets tangled, bodies gravitating closer until the screen is forgotten and only close, restless cuddling remains."},
-    "sunscreen":{"label": "Beach day",    "emoji": "🏖️", "action": "One offers to help with sunscreen — slow hands tracing shoulders and back, lingering strokes, playful squirming and grateful leaning into the touch."},
-    "massage":  {"label": "Shoulder rub", "emoji": "💆", "action": "They trade a shoulder rub that starts professional then drifts lower, firmer pressure, soft sighs, neither asking the other to stop."},
-    "rain":     {"label": "Caught in rain", "emoji": "🌧️", "action": "Soaked shirts clinging, they duck under an awning pressed together for warmth, foreheads close, sharing heat until the storm feels like an excuse."},
-    "cooking":  {"label": "Kitchen chemistry", "emoji": "👩‍🍳", "action": "They cook side by side — reaching for the same spoon, hips brushing at the counter, tasting from the same spoon, laughter turning slow and hungry."},
-    "photoshoot":{"label": "Photoshoot",   "emoji": "📸", "action": "A flirty photoshoot — suggestive poses, come-hither glances, one adjusting the other's outfit with hands that stay too long, chemistry obvious between shutter clicks."},
-    "sleepover":{"label": "Sleepover",    "emoji": "🛏️", "action": "Pillow fight escalates to wrestling on the bed, tangled limbs, breathless giggling settling into stillness face-to-face, neither rolling away."},
-    "wine":     {"label": "After the wine", "emoji": "🍷", "action": "After the wine, the female attacks the male with animalistic arousal, hypnotized and in an immensely determined state, unable to stop herself."},
-    "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
-}
-
-LEWD_ACTION_KEY = "lewd"
-LEWD_EXTRA_CREDITS = 2
-# Any lustful action (Lewd random or Other interactions) + exactly two males → fixed smack scene.
-ARENA_TWO_MALE_LEWD_ACTION = (
-    "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
-    "and then suddenly the more dominant character smacks the other, and says, "
-    "do I look like I go that way ??"
-)
-CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
-
-
-def is_lewd_random_action(action_key: str) -> bool:
-    """Lewd (or legacy brandon) = random pick from lewd/other interactions only."""
-    return action_key in (LEWD_ACTION_KEY, "brandon")
-
-
-def is_lustful_arena_action(action_key: str) -> bool:
-    """Lewd random or any Other interactions chip — all use the lustful prompt set."""
-    return is_lewd_random_action(action_key) or action_key in ARENA_ACTIONS_OTHER
-
-
-def resolve_arena_action(action_key: str) -> str:
-    """Lewd = random pick from ARENA_ACTIONS_OTHER (server-side at generate time)."""
-    if is_lewd_random_action(action_key):
-        return random.choice(list(ARENA_ACTIONS_OTHER.keys()))
-    return action_key
-
-# Percfect Motion — curated cinematic 2-character motion scenarios. These keys resolve
-# through character_action_prompt (below), so they reuse the whole Arena engine. Each has
-# a default background key so picking a scene auto-suggests the right backdrop.
+# The Arena — curated cinematic 2-character scenarios (Combat/Sports/Dance/Racing). These keys
+# resolve through character_action_prompt (below). Each has a default background key so picking
+# a scene auto-suggests the right backdrop.
 MOTION_SCENARIOS = {
     # ── Combat ──
     "fencing":   {"label": "Fencing Duel", "emoji": "🤺", "category": "Combat", "bg": "arena",
@@ -424,7 +264,6 @@ MOTION_SCENARIOS = {
 
 
 def character_action_prompt(action_key: str, scene: str = None) -> str:
-    action_key = resolve_arena_action(action_key)
     act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
     if not act:
         return ""
@@ -441,29 +280,13 @@ def _gender_word(gender: str) -> str:
     return ""
 
 
-def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
-    if len(ids) != 2:
-        return False
-    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
-    return len(genders) == 2 and all(g == "male" for g in genders)
-
-
-def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None) -> tuple:
-    """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
-    if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
-        bg = scene.strip() if scene and scene.strip() else "on a clean background"
-        return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
-    picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
-    return character_action_prompt(picked, scene), picked
-
-
 # The 4 profile shots, in order. Index 0 (front) is the approved shot; the rest are
 # image-edits of it so the character stays identical from every angle.
 CHARACTER_POSES = [
-    ("front", "full front view, facing the camera, facing forward"),
+    ("front", "full front view, facing the camera"),
+    ("back",  "full back view, turned around facing directly away from the camera, showing the back of the head and body"),
     ("left",  "full left-side profile view"),
     ("right", "full right-side profile view"),
-    ("back",  "full back view, turned around facing directly away from the camera, showing the back of the head and body"),
 ]
 
 
@@ -473,44 +296,6 @@ def pose_edit_prompt(pose_desc: str) -> str:
         f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
         "clean high-quality 3D animated style, consistent lighting, no distortion."
     )
-
-
-def _generate_extra_character_shots(primary_url: str) -> tuple[list, list]:
-    """Build left / right / back from the approved front. Persist front first so xAI
-    edits hit a stable public URL; retry failures sequentially after parallel pass."""
-    from concurrent.futures import ThreadPoolExecutor
-
-    edit_source = _persist_image(primary_url)
-    extras = CHARACTER_POSES[1:]
-    results = [None] * len(extras)
-    shot_errors = []
-
-    def _make_shot(desc):
-        rr = generate_image_xai(pose_edit_prompt(desc), edit_source)
-        return rr["data"][0]["url"]
-
-    with ThreadPoolExecutor(max_workers=len(extras)) as ex:
-        futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
-        for fut in futs:
-            i, key = futs[fut]
-            try:
-                results[i] = fut.result()
-            except Exception as e:
-                shot_errors.append(f"{key}: {e}")
-
-    for i, (key, desc) in enumerate(extras):
-        if results[i]:
-            continue
-        for attempt in range(2):
-            try:
-                results[i] = _make_shot(desc)
-                shot_errors = [e for e in shot_errors if not e.startswith(f"{key}:")]
-                break
-            except Exception as e:
-                if attempt == 1:
-                    shot_errors.append(f"{key}: {e}")
-
-    return results, shot_errors, edit_source
 
 
 def build_character_prompt(description: str, gender: str, has_image: bool) -> str:
@@ -537,158 +322,6 @@ def _load_image_any(url: str) -> Image.Image:
         resp.raise_for_status()
         raw = resp.content
     return Image.open(BytesIO(raw)).convert("RGB")
-
-
-_CHARACTER_POSE_LANDMARKER = None
-_POSE_MODEL_PATH = Path("/tmp/pose_landmarker_heavy.task")
-_POSE_MODEL_URL = (
-    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
-    "pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task"
-)
-
-
-def _default_motion_profile(width: int, height: int) -> dict:
-    return {
-        "version": 1,
-        "pose_detected": False,
-        "source_view": "front",
-        "image_size": {"width": width, "height": height},
-        "landmarks": [],
-        "anchor": {
-            "feet_y": 0.92,
-            "center_x": 0.5,
-            "head_y": 0.12,
-            "body_height_norm": 0.8,
-        },
-        "measurements": {
-            "shoulder_width_norm": 0.22,
-            "arm_length_norm": 0.35,
-            "leg_length_norm": 0.48,
-            "torso_length_norm": 0.3,
-        },
-    }
-
-
-def _lm_xy(lm: dict) -> tuple:
-    return float(lm["x"]), float(lm["y"])
-
-
-def _lm_dist(a: dict, b: dict) -> float:
-    ax, ay = _lm_xy(a)
-    bx, by = _lm_xy(b)
-    return float(((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5)
-
-
-def _motion_profile_from_landmarks(landmarks: list, width: int, height: int) -> dict:
-    if len(landmarks) < 29:
-        return _default_motion_profile(width, height)
-
-    ls, rs = landmarks[11], landmarks[12]
-    lw, rw = landmarks[15], landmarks[16]
-    lh, rh = landmarks[23], landmarks[24]
-    la, ra = landmarks[27], landmarks[28]
-    nose = landmarks[0]
-
-    center_x = (lh["x"] + rh["x"]) * 0.5
-    feet_y = (la["y"] + ra["y"]) * 0.5
-    head_y = float(nose["y"])
-    body_h = max(0.05, feet_y - head_y)
-
-    shoulder_mid = {"x": (ls["x"] + rs["x"]) * 0.5, "y": (ls["y"] + rs["y"]) * 0.5}
-    hip_mid = {"x": center_x, "y": (lh["y"] + rh["y"]) * 0.5}
-
-    vis = [landmarks[i].get("visibility", 0.0) for i in (0, 11, 12, 15, 16, 23, 24, 27, 28)]
-    xs = [lm["x"] for lm in landmarks if lm.get("visibility", 0) > 0.3]
-    ys = [lm["y"] for lm in landmarks if lm.get("visibility", 0) > 0.3]
-    bbox = {
-        "x": min(xs) if xs else 0.25,
-        "y": min(ys) if ys else 0.08,
-        "w": (max(xs) - min(xs)) if xs else 0.5,
-        "h": (max(ys) - min(ys)) if ys else 0.84,
-    }
-
-    return {
-        "version": 1,
-        "pose_detected": True,
-        "source_view": "front",
-        "image_size": {"width": width, "height": height},
-        "landmarks": landmarks,
-        "anchor": {
-            "feet_y": round(feet_y, 4),
-            "center_x": round(center_x, 4),
-            "head_y": round(head_y, 4),
-            "body_height_norm": round(body_h, 4),
-        },
-        "measurements": {
-            "shoulder_width_norm": round(_lm_dist(ls, rs) / body_h, 4),
-            "arm_length_norm": round(
-                (_lm_dist(ls, lw) + _lm_dist(rs, rw)) * 0.5 / body_h, 4
-            ),
-            "leg_length_norm": round(
-                (_lm_dist(lh, la) + _lm_dist(rh, ra)) * 0.5 / body_h, 4
-            ),
-            "torso_length_norm": round(_lm_dist(shoulder_mid, hip_mid) / body_h, 4),
-        },
-        "bbox_norm": {k: round(float(v), 4) for k, v in bbox.items()},
-        "confidence": round(sum(vis) / len(vis), 4),
-    }
-
-
-def _get_character_pose_landmarker():
-    global _CHARACTER_POSE_LANDMARKER
-    if _CHARACTER_POSE_LANDMARKER is not None:
-        return _CHARACTER_POSE_LANDMARKER
-    import urllib.request
-    import mediapipe as mp
-    from mediapipe.tasks import python as mp_tasks
-    from mediapipe.tasks.python import vision
-
-    if not _POSE_MODEL_PATH.exists():
-        urllib.request.urlretrieve(_POSE_MODEL_URL, _POSE_MODEL_PATH)
-    options = vision.PoseLandmarkerOptions(
-        base_options=mp_tasks.BaseOptions(
-            model_asset_path=str(_POSE_MODEL_PATH),
-            delegate=mp_tasks.BaseOptions.Delegate.CPU,
-        ),
-        running_mode=vision.RunningMode.IMAGE,
-        num_poses=1,
-    )
-    _CHARACTER_POSE_LANDMARKER = vision.PoseLandmarker.create_from_options(options)
-    return _CHARACTER_POSE_LANDMARKER
-
-
-def build_motion_profile(image_urls: list) -> dict:
-    """Skeletal layout coords from front shot — saved on roster for motion overlay later."""
-    if not image_urls:
-        return _default_motion_profile(1024, 1024)
-    try:
-        import numpy as np
-        import cv2
-        import mediapipe as mp
-
-        pil = _load_image_any(image_urls[0])
-        width, height = pil.size
-        rgb = np.array(pil)
-        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        result = _get_character_pose_landmarker().detect(mp_image)
-        if not result.pose_landmarks:
-            return _default_motion_profile(width, height)
-        landmarks = [
-            {
-                "x": float(lm.x),
-                "y": float(lm.y),
-                "z": float(lm.z),
-                "visibility": float(getattr(lm, "visibility", 1.0)),
-            }
-            for lm in result.pose_landmarks[0]
-        ]
-        return _motion_profile_from_landmarks(landmarks, width, height)
-    except Exception:
-        try:
-            pil = _load_image_any(image_urls[0])
-            return _default_motion_profile(pil.size[0], pil.size[1])
-        except Exception:
-            return _default_motion_profile(1024, 1024)
 
 
 def composite_characters(urls: list) -> str:
@@ -810,54 +443,12 @@ def generate_character_shots(prompt: str, image_url: str = None, count: int = 4)
     return urls[:count]
 
 
-attach_stripe_price_ids()
-
-
-def _user_credits(row) -> int:
-    return credit_balance(row)
-
-
-def _spend_credits(user_id, amount: int, row=None) -> bool:
-    """Deduct from unified wallet. Returns False if insufficient."""
-    if row is None:
-        res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
-        row = res.data or {}
-    new_vals = deduct_update(row, amount)
-    if new_vals is None:
-        return False
-    supabase.table("users").update(new_vals).eq("id", user_id).execute()
-    return True
-
-
-def _grant_credits(user_id, amount: int) -> None:
-    res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
-    row = res.data or {"picture_credits": 0, "video_credits": 0}
-    supabase.table("users").update(add_credits_update(row, amount)).eq("id", user_id).execute()
-
-
-def _apply_spend(user_id, row: dict, amount: int, extra: dict = None) -> bool:
-    new_vals = deduct_update(row, amount)
-    if new_vals is None:
-        return False
-    if extra:
-        new_vals.update(extra)
-    supabase.table("users").update(new_vals).eq("id", user_id).execute()
-    return True
-
-
-def _subscription_bonus_pct(user_id) -> int:
-    """Top-up bonus if user has an active subscription (checked via Stripe customer)."""
-    try:
-        res = supabase.table("users").select("stripe_customer_id,stripe_subscription_plan").eq("id", user_id).single().execute()
-        plan_key = (res.data or {}).get("stripe_subscription_plan")
-        if plan_key and plan_key in SUBSCRIPTION_PLANS:
-            return int(SUBSCRIPTION_PLANS[plan_key].get("topup_bonus_pct") or 0)
-    except Exception:
-        pass
-    return 0
-
-CHARACTER_PACK_CREDIT_COST = 50
-CHARACTER_REGEN_CREDIT_COST = 1
+# Credit packages: price_id -> (image_credits, video_credits)
+CREDIT_PACKAGES = {
+    "starter":   {"name": "Starter",  "price": 500,  "image_credits": 50,  "video_credits": 6,   "price_id": os.getenv("STRIPE_PRICE_STARTER")},
+    "creator":   {"name": "Creator",  "price": 1000, "image_credits": 100, "video_credits": 15,  "price_id": os.getenv("STRIPE_PRICE_CREATOR")},
+    "pro":       {"name": "Pro",      "price": 2500, "image_credits": 200, "video_credits": 40,  "price_id": os.getenv("STRIPE_PRICE_PRO")},
+}
 
 # ── Flask-Login ───────────────────────────────────────────
 login_manager = LoginManager(app)
@@ -880,7 +471,6 @@ class User(UserMixin):
         self.username = data["username"]
         self.picture_credits = data.get("picture_credits", 0)
         self.video_credits = data.get("video_credits", 0)
-        self.credits = credit_balance(data)
         self.images_today = data.get("images_today", 0)
         self.videos_today = data.get("videos_today", 0)
         self.last_reset = data.get("last_reset")
@@ -1426,32 +1016,6 @@ def _persist_image(src_url: str) -> str:
         return src_url
 
 
-def _file_to_video_data_uri(file_storage):
-    """Encode an uploaded MP4 as a data URI for xAI — same pattern as image uploads."""
-    data = file_storage.read()
-    if not data:
-        raise ValueError("Empty video upload")
-    if len(data) > 48 * 1024 * 1024:
-        raise ValueError("Video must be 48 MB or smaller")
-    mime = (file_storage.mimetype or "video/mp4").split(";")[0].strip()
-    if mime not in ("video/mp4", "video/quicktime", "video/webm"):
-        mime = "video/mp4"
-    b64 = base64.b64encode(data).decode()
-    return f"data:{mime};base64,{b64}"
-
-
-def _get_extend_video_input():
-    """Resolve extend source: uploaded MP4 (data URI) or fetchable URL — mirrors image flow."""
-    video_file = request.files.get("video_file")
-    if video_file and video_file.filename:
-        return {"url": _file_to_video_data_uri(video_file)}
-    video_url = (request.form.get("video_url") or "").strip()
-    if not video_url or video_url.startswith("blob:"):
-        return None
-    video_url = video_url.split("?")[0].split("#")[0]
-    return {"url": video_url}
-
-
 def _persist_video(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) video and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL — so a
@@ -1476,23 +1040,6 @@ def _persist_video(src_url: str) -> str:
     except Exception as e:
         print(f"[persist_video] failed for {src_url[:80]}: {e}", flush=True)
         return src_url
-
-
-def _persist_video_bytes(data: bytes, suffix: str = ".mp4") -> str:
-    """Upload rendered MP4 bytes to Supabase previews bucket."""
-    if not data:
-        raise ValueError("Empty video payload.")
-    if not SUPABASE_URL:
-        path = Path(tempfile.gettempdir()) / f"spin_{uuid.uuid4().hex}{suffix}"
-        path.write_bytes(data)
-        return f"/media/{path.name}"
-    path = f"vid/{uuid.uuid4().hex}{suffix}"
-    supabase.storage.from_("previews").upload(
-        path,
-        data,
-        file_options={"content-type": "video/mp4", "upsert": "true"},
-    )
-    return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
 
 
 # ── Hidden prompt engine ("secret sauce") ─────────────────
@@ -1527,26 +1074,28 @@ def _apply_style(prompt: str, style: str) -> str:
 
 
 def generate_image_xai(prompt: str, image_url: str = None, n: int = 1) -> dict:
-    with xai_key_lease() as api_key:
-        headers = xai_auth_headers(api_key)
-        if image_url:
-            payload = {
-                "model": "grok-imagine-image",
-                "prompt": prompt,
-                "image": {"url": image_url},
-            }
-            endpoint = f"{XAI_BASE_URL}/images/edits"
-        else:
-            payload = {
-                "model": "grok-imagine-image",
-                "prompt": prompt,
-                "n": n,
-            }
-            endpoint = f"{XAI_BASE_URL}/images/generations"
-        resp = requests.post(endpoint, json=payload, headers=headers, timeout=90)
-        if not resp.ok:
-            raise Exception(f"xAI image error {resp.status_code}: {resp.text}")
-        return resp.json()
+    headers = {
+        "Authorization": f"Bearer {XAI_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    if image_url:
+        payload = {
+            "model": "grok-imagine-image",
+            "prompt": prompt,
+            "image": {"url": image_url},
+        }
+        endpoint = f"{XAI_BASE_URL}/images/edits"
+    else:
+        payload = {
+            "model": "grok-imagine-image",
+            "prompt": prompt,
+            "n": n,
+        }
+        endpoint = f"{XAI_BASE_URL}/images/generations"
+    resp = requests.post(endpoint, json=payload, headers=headers, timeout=90)
+    if not resp.ok:
+        raise Exception(f"xAI image error {resp.status_code}: {resp.text}")
+    return resp.json()
 
 
 def generate_image_fal(prompt: str, num_images: int = 10) -> list:
@@ -1597,98 +1146,93 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
     raise Exception("fal generation timed out")
 
 
-def _xai_video_url_from_result(result: dict, *, label: str = "Video") -> str:
-    """Pull playable URL from a completed xAI /videos/{id} poll result."""
-    video = result.get("video") or {}
-    if video.get("respect_moderation") is False:
-        raise Exception(f"{label} was blocked by moderation — try a different prompt.")
-    url = (
-        video.get("url")
-        or result.get("url")
-        or (result.get("data") or [{}])[0].get("url")
-        or ((video.get("file_output") or {}).get("public_url"))
-    )
-    if not url:
-        err = result.get("error") or {}
-        detail = err.get("message") if isinstance(err, dict) else (str(err) if err else "")
-        raise Exception(
-            f"{label} finished but returned no video URL."
-            + (f" {detail}" if detail else "")
-        )
-    return url
-
-
-def _poll_xai_video_job(job_id: str, headers: dict, *, label: str = "Video generation") -> dict:
-    """Poll GET /v1/videos/{request_id} until done/failed/expired (xAI docs)."""
+def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
     import time
+    headers = {
+        "Authorization": f"Bearer {XAI_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "model": "grok-imagine-video",
+        "prompt": prompt,
+        "duration": duration,
+        "resolution": "480p",
+    }
+    if image_url:
+        payload["image"] = {"url": image_url}
 
-    max_polls = max(1, XAI_VIDEO_MAX_WALL_SEC // XAI_VIDEO_POLL_SLEEP_SEC)
-    for _ in range(max_polls):
-        time.sleep(XAI_VIDEO_POLL_SLEEP_SEC)
-        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=30)
+    # Submit job
+    resp = requests.post(f"{XAI_BASE_URL}/videos/generations", json=payload, headers=headers, timeout=30)
+    if not resp.ok:
+        raise Exception(f"xAI video error {resp.status_code}: {resp.text}")
+
+    job = resp.json()
+    job_id = job.get("request_id") or job.get("id")
+    if not job_id:
+        # Synchronous response with URL already
+        return job
+
+    # Poll until complete (max 5 min — xAI's video queue routinely exceeds 3 min)
+    for _ in range(60):
+        time.sleep(5)
+        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
         if not poll.ok:
             continue
         result = poll.json()
         status = result.get("status", "")
         if status in ("done", "succeeded"):
-            _xai_video_url_from_result(result, label=label)
             return result
-        if status in ("failed", "cancelled", "expired"):
-            err = result.get("error") or {}
-            detail = err.get("message") if isinstance(err, dict) else (str(err) if err else status)
-            raise Exception(f"{label} {status}: {detail}")
-    raise Exception(f"{label} timed out after {XAI_VIDEO_MAX_WALL_SEC // 60} minutes.")
+        if status in ("failed", "cancelled"):
+            raise Exception(f"Video generation {status}: {result.get('error', '')}")
+
+    raise Exception("Video generation timed out after 5 minutes.")
 
 
-def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
-    with xai_key_lease() as api_key:
-        headers = xai_auth_headers(api_key)
-        payload = {
-            "model": "grok-imagine-video",
-            "prompt": prompt,
-            "duration": duration,
-            "resolution": "480p",
-        }
-        if image_url:
-            payload["image"] = {"url": image_url}
-
-        resp = requests.post(f"{XAI_BASE_URL}/videos/generations", json=payload, headers=headers, timeout=30)
-        if not resp.ok:
-            raise Exception(f"xAI video error {resp.status_code}: {resp.text}")
-
-        job = resp.json()
-        job_id = job.get("request_id") or job.get("id")
-        if not job_id:
-            _xai_video_url_from_result(job, label="Video generation")
-            return job
-        return _poll_xai_video_job(job_id, headers, label="Video generation")
-
-
-# xAI extension segment is 2–10s (POST /v1/videos/extensions). Billed via video_cost().
+# Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
+# input clip must be 2–15s). 1 video credit = 1 second, so a pass costs 6 credits.
 EXTEND_SECONDS = 6
-EXTEND_MAX_SECONDS = 10
 
 
-def extend_video_xai(prompt: str, video: dict, duration: int = EXTEND_SECONDS) -> dict:
-    """Extend via POST /v1/videos/extensions — video is {url: ...} or {file_id: ...}."""
-    with xai_key_lease() as api_key:
-        headers = xai_auth_headers(api_key)
-        payload = {
-            "model": "grok-imagine-video",
-            "prompt": prompt,
-            "video": video,
-            "duration": duration,
-        }
-        resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
-        if not resp.ok:
-            raise Exception(f"xAI extend error {resp.status_code}: {resp.text}")
+def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS) -> dict:
+    """Continue an existing video from its last frame via xAI's native extend.
 
-        job = resp.json()
-        job_id = job.get("request_id") or job.get("id")
-        if not job_id:
-            _xai_video_url_from_result(job, label="Video extension")
-            return job
-        return _poll_xai_video_job(job_id, headers, label="Video extension")
+    Schema confirmed against POST /videos/extensions:
+        {"model": "grok-imagine-video", "prompt": ..., "video": {"url": ...}, "duration": N}
+    Polls the same way as generate_video_xai.
+    """
+    import time
+    headers = {
+        "Authorization": f"Bearer {XAI_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": "grok-imagine-video",
+        "prompt": prompt,
+        "video": {"url": video_url},
+        "duration": duration,
+    }
+    resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
+    if not resp.ok:
+        raise Exception(f"xAI extend error {resp.status_code}: {resp.text}")
+
+    job = resp.json()
+    job_id = job.get("request_id") or job.get("id")
+    if not job_id:
+        return job  # already-complete synchronous response
+
+    for _ in range(60):  # up to 5 min
+        time.sleep(5)
+        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+        if not poll.ok:
+            continue
+        result = poll.json()
+        status = result.get("status", "")
+        if status in ("done", "succeeded"):
+            return result
+        if status in ("failed", "cancelled"):
+            raise Exception(f"Video extend {status}: {result.get('error', '')}")
+
+    raise Exception("Video extension timed out after 5 minutes.")
 
 
 # ── Auth Routes ───────────────────────────────────────────
@@ -1978,7 +1522,7 @@ def _safe_user_update(user_id, updates: dict):
             return True, payload
         except Exception:
             optional = (
-                "display_name", "stripe_customer_id", "stripe_subscription_plan",
+                "display_name", "stripe_customer_id",
                 "social_twitter", "social_instagram", "social_tiktok",
                 "social_youtube", "social_website",
             )
@@ -2218,54 +1762,18 @@ def percfectstudios():
     return render_template("percfectstudios.html", user=user_data)
 
 
-def _studio_library_rows(user_id):
-    res = supabase.table("generations")\
-        .select("id,output_url,prompt,type,created_at")\
-        .eq("user_id", user_id)\
-        .in_("type", ["image", "video"])\
-        .order("created_at", desc=True)\
-        .limit(100)\
-        .execute()
-    return res.data or []
-
-
 @app.route("/percfectstudios/recent")
 def recent_generations():
-    """Legacy alias — returns [] when logged out."""
-    if not current_user.is_authenticated:
-        return jsonify([])
     try:
-        return jsonify(_studio_library_rows(current_user.id))
+        res = supabase.table("generations")\
+            .select("output_url,prompt,type")\
+            .eq("type", "image")\
+            .order("created_at", desc=True)\
+            .limit(9)\
+            .execute()
+        return jsonify(res.data or [])
     except Exception:
         return jsonify([])
-
-
-@app.route("/percfectstudios/library")
-@login_required
-def studio_library():
-    """Images and videos the current user generated in Studios (for the bottom gallery)."""
-    try:
-        return jsonify(_studio_library_rows(current_user.id))
-    except Exception:
-        return jsonify([])
-
-
-@app.route("/percfectstudios/delete-generation", methods=["POST"])
-@login_required
-def delete_studio_generation():
-    """Remove one saved image/video from the user's library."""
-    gen_id = (request.form.get("id") or "").strip()
-    if not gen_id:
-        body = request.get_json(silent=True) or {}
-        gen_id = (body.get("id") or "").strip()
-    if not gen_id:
-        return jsonify({"error": "Missing generation id."}), 400
-    try:
-        supabase.table("generations").delete()\
-            .eq("id", gen_id).eq("user_id", current_user.id).execute()
-        return jsonify({"ok": True})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
 
 def _friendly_image_error(e) -> str:
@@ -2285,11 +1793,11 @@ def _friendly_image_error(e) -> str:
 @login_required
 def generate_image():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
-    if not current_user.is_admin and _user_credits(user_data) <= 0:
-        return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon."}), 402
+    if not current_user.is_admin and user_data["picture_credits"] <= 0:
+        return jsonify({"error": "No image credits remaining."}), 402
 
     prompt = request.form.get("prompt", "").strip()
     style = request.form.get("style", "")
@@ -2316,8 +1824,10 @@ def generate_image():
         image_url = _persist_image(image_url)
 
         if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, 1, {"images_today": user_data["images_today"] + 1}):
-                return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon."}), 402
+            supabase.table("users").update({
+                "picture_credits": user_data["picture_credits"] - 1,
+                "images_today": user_data["images_today"] + 1
+            }).eq("id", current_user.id).execute()
 
         supabase.table("generations").insert({
             "user_id": current_user.id,
@@ -2340,17 +1850,16 @@ def generate_batch():
     per image that actually succeeds (failures are free), and returns all the URLs."""
     BATCH_N = 10
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
     style = request.form.get("style", "")
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < BATCH_N:
-        return jsonify({"error": f"A batch of {BATCH_N} needs {BATCH_N} credits — you have "
-                                 f"{bal}. Buy credits or redeem a coupon code."}), 402
+    if not current_user.is_admin and user_data["picture_credits"] < BATCH_N:
+        return jsonify({"error": f"A batch of {BATCH_N} needs {BATCH_N} image credits — you have "
+                                 f"{user_data['picture_credits']}. Buy credits or redeem a coupon code."}), 402
 
     full_prompt = _apply_style(prompt, style)
     source_image = _get_form_image_url()
@@ -2375,7 +1884,10 @@ def generate_batch():
 
     made = len(urls)
     if made and not current_user.is_admin:
-        _apply_spend(current_user.id, user_data, made, {"images_today": user_data["images_today"] + made})
+        supabase.table("users").update({
+            "picture_credits": max(0, user_data["picture_credits"] - made),
+            "images_today": user_data["images_today"] + made,
+        }).eq("id", current_user.id).execute()
 
     now = datetime.datetime.utcnow().isoformat()
     for u in urls:
@@ -2397,7 +1909,7 @@ def generate_batch():
 @login_required
 def generate_video():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -2405,13 +1917,8 @@ def generate_video():
     duration = int(request.form.get("duration", 6))
     duration = max(5, min(15, duration))  # clamp 5-15 seconds
 
-    cost = video_cost(duration)
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < cost:
-        return jsonify({
-            "error": f"Not enough credits. This {duration}s video needs {cost} credits "
-                     f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}.",
-        }), 402
+    if not current_user.is_admin and user_data["video_credits"] < duration:
+        return jsonify({"error": f"Not enough video seconds. You have {user_data['video_credits']}s remaining."}), 402
 
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
@@ -2424,8 +1931,10 @@ def generate_video():
         video_url = _persist_video(video_url)  # rehost so the clip doesn't expire
 
         if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, cost, {"videos_today": user_data["videos_today"] + 1}):
-                return jsonify({"error": "Not enough credits for this video length."}), 402
+            supabase.table("users").update({
+                "video_credits": user_data["video_credits"] - duration,
+                "videos_today": user_data["videos_today"] + 1
+            }).eq("id", current_user.id).execute()
 
         supabase.table("generations").insert({
             "user_id": current_user.id,
@@ -2435,7 +1944,7 @@ def generate_video():
             "created_at": datetime.datetime.utcnow().isoformat()
         }).execute()
 
-        return jsonify({"url": video_url, "type": "video", "charged": cost})
+        return jsonify({"url": video_url, "type": "video"})
 
     except Exception as e:
         app.logger.exception("video generation failed")
@@ -2446,49 +1955,46 @@ def generate_video():
 @login_required
 def extend_video():
     """Add a fixed 6-second continuation to an existing video via xAI's native
-    extend. Costs EXTEND_SECONDS credits. Used by both the studio and the
+    extend. Costs EXTEND_SECONDS video credits. Used by both the studio and the
     character page (same cost, same behaviour)."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
-    prompt = (request.form.get("prompt") or "").strip()
-    if not prompt:
-        prompt = "extend this video"
-    elif not prompt.lower().startswith("extend this video"):
-        prompt = f"extend this video {prompt}"
+    video_url = (request.form.get("video_url") or "").strip()
+    prompt = (request.form.get("prompt") or "").strip() \
+        or "Continue the video naturally, keeping the same subject, motion, style and lighting."
 
     # User picks how many seconds to add (defaults to 6); clamp to a safe range.
     try:
         secs = int(request.form.get("duration", EXTEND_SECONDS))
     except (TypeError, ValueError):
         secs = EXTEND_SECONDS
-    secs = max(2, min(EXTEND_MAX_SECONDS, secs))
+    secs = max(2, min(15, secs))
 
-    try:
-        video_input = _get_extend_video_input()
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-    if not video_input:
-        return jsonify({"error": "No video to extend — drop an MP4 or paste a public video URL."}), 400
+    if not video_url:
+        return jsonify({"error": "No video to extend."}), 400
 
-    cost = video_cost(secs)
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < cost:
-        return jsonify({"error": f"Extending by {secs}s costs {cost} credits "
-                                 f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}. "
+    # 1 credit = 1 second, so an N-second extend costs N credits.
+    if not current_user.is_admin and user_data["video_credits"] < secs:
+        return jsonify({"error": f"Extending by {secs} seconds costs {secs} video credits — "
+                                 f"you only have {user_data['video_credits']}s. "
                                  f"Grab more credits or pick a shorter extend."}), 402
 
     try:
-        result = extend_video_xai(prompt, video_input, secs)
-        new_url = _xai_video_url_from_result(result, label="Video extension")
-        new_url = _persist_video(new_url)  # rehost so the extended clip doesn't expire
+        result = extend_video_xai(prompt, video_url, secs)
+        new_url = (result.get("video") or {}).get("url") \
+            or result.get("url") \
+            or (result.get("data") or [{}])[0].get("url")
         if not new_url:
-            raise Exception("Extended video could not be saved.")
+            raise Exception("no video url returned")
+        new_url = _persist_video(new_url)  # rehost so the extended clip doesn't expire
 
         if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, cost, {"videos_today": user_data["videos_today"] + 1}):
-                return jsonify({"error": "Not enough credits to extend this video."}), 402
+            supabase.table("users").update({
+                "video_credits": user_data["video_credits"] - secs,
+                "videos_today": user_data["videos_today"] + 1,
+            }).eq("id", current_user.id).execute()
 
         supabase.table("generations").insert({
             "user_id": current_user.id,
@@ -2572,7 +2078,10 @@ def _redeem_db_promo(user_id, code: str):
 
     user_res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
     u = user_res.data or {}
-    _grant_credits(user_id, img + vid)
+    supabase.table("users").update({
+        "picture_credits": (u.get("picture_credits") or 0) + img,
+        "video_credits": (u.get("video_credits") or 0) + vid,
+    }).eq("id", user_id).execute()
 
     try:
         supabase.table("promo_redemptions").insert({
@@ -2587,7 +2096,7 @@ def _redeem_db_promo(user_id, code: str):
 
     parts = []
     if img:
-        parts.append(f"{img} credits")
+        parts.append(f"{img} image credits")
     if vid:
         parts.append(f"{vid} video seconds")
     msg = f"Code redeemed! Added {' and '.join(parts)}."
@@ -2653,8 +2162,6 @@ def buy_credits():
     return render_template(
         "buy_credits.html",
         packages=CREDIT_PACKAGES,
-        subscriptions=SUBSCRIPTION_PLANS,
-        video_rate=VIDEO_CREDITS_PER_SECOND,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
         checkout_promo=session.get("stripe_promo_code"),
     )
@@ -2665,29 +2172,22 @@ def buy_credits():
 def create_checkout_session():
     package_key = request.form.get("package")
     pkg = CREDIT_PACKAGES.get(package_key)
-    if not pkg:
+    if not pkg or not pkg.get("price_id"):
         flash("Invalid package.", "danger")
-        return redirect(url_for("buy_credits"))
-    if not stripe.api_key:
-        flash("Payments are not configured.", "danger")
         return redirect(url_for("buy_credits"))
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
     base_url = request.host_url.rstrip("/")
-    bonus_pct = _subscription_bonus_pct(current_user.id)
-    grant_credits = topup_bonus_credits(pkg["credits"], bonus_pct)
     checkout_kwargs = {
         "payment_method_types": ["card"],
-        "line_items": [package_line_item(pkg)],
+        "line_items": [{"price": pkg["price_id"], "quantity": 1}],
         "mode": "payment",
         "success_url": f"{base_url}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{base_url}/buy-credits",
         "metadata": {
             "user_id": str(current_user.id),
             "package": package_key,
-            "credits": str(grant_credits),
-            "bonus_pct": str(bonus_pct),
         },
     }
     if customer_id:
@@ -2707,169 +2207,53 @@ def create_checkout_session():
     return redirect(session_stripe.url, code=303)
 
 
-@app.route("/create-subscription-checkout", methods=["POST"])
-@login_required
-def create_subscription_checkout():
-    plan_key = request.form.get("plan")
-    plan = SUBSCRIPTION_PLANS.get(plan_key)
-    if not plan:
-        flash("Invalid subscription plan.", "danger")
-        return redirect(url_for("buy_credits"))
-    if not stripe.api_key:
-        flash("Payments are not configured.", "danger")
-        return redirect(url_for("buy_credits"))
+def _grant_purchase(session_id, user_id, package_key) -> bool:
+    """Grant a purchase's credits EXACTLY ONCE, keyed on the Stripe checkout session id.
 
-    user_data = _load_settings_user(current_user.id)
-    customer_id = _ensure_stripe_customer(user_data)
-    base_url = request.host_url.rstrip("/")
-    checkout_kwargs = {
-        "payment_method_types": ["card"],
-        "line_items": [subscription_line_item(plan)],
-        "mode": "subscription",
-        "success_url": f"{base_url}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
-        "cancel_url": f"{base_url}/buy-credits",
-        "metadata": {
-            "user_id": str(current_user.id),
-            "subscription_plan": plan_key,
-            "credits": str(plan["credits_per_month"]),
-        },
-    }
-    if customer_id:
-        checkout_kwargs["customer"] = customer_id
-    elif user_data.get("email"):
-        checkout_kwargs["customer_email"] = user_data["email"]
-
-    session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
-    return redirect(session_stripe.url, code=303)
-
-
-@app.route("/create-embedded-checkout-session", methods=["POST"])
-@login_required
-def create_embedded_checkout_session():
-    """Stripe Embedded Checkout — pay in-page without losing builder state."""
-    payload = request.get_json(silent=True) or {}
-    package_key = request.form.get("package") or payload.get("package")
+    Both /payment-success and the /webhook call this. The processed_payments table's
+    primary key on session_id is the idempotency lock: we claim the session first, and
+    only the caller that wins the insert grants credits. Returns True if credits were
+    granted, False if this session was already processed (or invalid).
+    """
+    if not session_id or user_id is None:
+        return False
     pkg = CREDIT_PACKAGES.get(package_key)
     if not pkg:
-        return jsonify({"error": "Invalid package."}), 400
-    if not stripe.api_key:
-        return jsonify({"error": "Payments are not configured."}), 503
-
-    user_data = _load_settings_user(current_user.id)
-    customer_id = _ensure_stripe_customer(user_data)
-    base_url = request.host_url.rstrip("/")
-    return_flow = request.form.get("return_flow") or payload.get("return_flow") or ""
-    return_path = "/studios/percfectcharacter" if return_flow == "character_pack" else "/buy-credits"
-    bonus_pct = _subscription_bonus_pct(current_user.id)
-    grant_credits = topup_bonus_credits(pkg["credits"], bonus_pct)
-    checkout_kwargs = {
-        "payment_method_types": ["card"],
-        "line_items": [package_line_item(pkg)],
-        "mode": "payment",
-        "ui_mode": "embedded",
-        "return_url": f"{base_url}{return_path}?payment=complete&session_id={{CHECKOUT_SESSION_ID}}",
-        "metadata": {
-            "user_id": str(current_user.id),
-            "package": package_key,
-            "return_flow": return_flow,
-            "credits": str(grant_credits),
-            "bonus_pct": str(bonus_pct),
-        },
-    }
-    if customer_id:
-        checkout_kwargs["customer"] = customer_id
-    elif user_data.get("email"):
-        checkout_kwargs["customer_email"] = user_data["email"]
-
-    promo_id = session.get("stripe_promo_id")
-    if promo_id:
-        checkout_kwargs["discounts"] = [{"promotion_code": promo_id}]
-    else:
-        code = request.form.get("promo_code") or payload.get("promo_code")
-        if code:
-            stripe_id = _lookup_stripe_promo(code)
-            if stripe_id:
-                checkout_kwargs["discounts"] = [{"promotion_code": stripe_id}]
-
-    try:
-        session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
-        return jsonify({"client_secret": session_stripe.client_secret})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/api/user-credits")
-@login_required
-def api_user_credits():
-    reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits").eq(
-        "id", current_user.id
-    ).single().execute()
-    u = res.data or {}
-    bal = _user_credits(u)
-    return jsonify({
-        "credits": bal,
-        "picture_credits": bal,
-        "video_credits": bal,
-    })
-
-
-def _grant_credits_once(payment_id, user_id, credits: int, *, package_key: str = "", meta: dict = None) -> bool:
-    """Idempotent credit grant keyed on Stripe session or invoice id."""
-    if not payment_id or user_id is None or credits <= 0:
         return False
     try:
         uid = int(user_id)
     except (TypeError, ValueError):
         return False
 
+    # Claim the session — a duplicate session_id raises (unique PK) → already processed.
     try:
         supabase.table("processed_payments").insert({
-            "session_id": payment_id,
+            "session_id": session_id,
             "user_id": uid,
-            "package": package_key or (meta or {}).get("subscription_plan") or "credits",
-            "image_credits": int(credits),
-            "video_credits": 0,
+            "package": package_key,
+            "image_credits": pkg["image_credits"],
+            "video_credits": pkg["video_credits"],
         }).execute()
     except Exception:
-        return False
+        return False  # already granted for this session
 
+    # We won the claim → grant once. If the grant fails, release the claim so a retry works.
     try:
-        _grant_credits(uid, int(credits))
-        _safe_user_update(uid, {"has_purchased": True})
-        plan = (meta or {}).get("subscription_plan")
-        if plan:
-            _safe_user_update(uid, {"stripe_subscription_plan": plan})
+        res = supabase.table("users").select("picture_credits,video_credits").eq("id", uid).single().execute()
+        if not res.data:
+            raise Exception("user not found")
+        supabase.table("users").update({
+            "picture_credits": res.data["picture_credits"] + pkg["image_credits"],
+            "video_credits": res.data["video_credits"] + pkg["video_credits"],
+            "has_purchased": True,
+        }).eq("id", uid).execute()
         return True
     except Exception:
         try:
-            supabase.table("processed_payments").delete().eq("session_id", payment_id).execute()
+            supabase.table("processed_payments").delete().eq("session_id", session_id).execute()
         except Exception:
             pass
         raise
-
-
-def _grant_purchase(session_id, user_id, package_key, meta=None) -> bool:
-    """One-time pack purchase."""
-    if not session_id or user_id is None:
-        return False
-    meta = meta or {}
-    credits = int(meta.get("credits") or 0)
-    pkg = CREDIT_PACKAGES.get(package_key or "")
-    if credits <= 0 and pkg:
-        bonus_pct = int(meta.get("bonus_pct") or 0)
-        credits = topup_bonus_credits(pkg["credits"], bonus_pct)
-    if credits <= 0:
-        return False
-    return _grant_credits_once(session_id, user_id, credits, package_key=package_key or "", meta=meta)
-
-
-def _grant_subscription(payment_id, user_id, plan_key, meta=None) -> bool:
-    plan = SUBSCRIPTION_PLANS.get(plan_key or "")
-    if not plan:
-        return False
-    credits = int((meta or {}).get("credits") or plan["credits_per_month"])
-    return _grant_credits_once(payment_id, user_id, credits, package_key=f"sub:{plan_key}", meta={"subscription_plan": plan_key, **(meta or {})})
 
 
 @app.route("/payment-success")
@@ -2880,31 +2264,17 @@ def payment_success():
         return redirect(url_for("dashboard"))
 
     session = stripe.checkout.Session.retrieve(session_id)
-    meta = session.metadata or {}
-    if str(meta.get("user_id")) != str(current_user.id):
-        return redirect(url_for("account_settings") + "#billing")
-
-    if session.customer:
-        _safe_user_update(current_user.id, {"stripe_customer_id": session.customer})
-
-    granted = False
-    credits_added = int(meta.get("credits") or 0)
-    if session.mode == "subscription" and session.payment_status in ("paid", "no_payment_required"):
-        granted = _grant_subscription(session_id, current_user.id, meta.get("subscription_plan"), meta)
-        plan = SUBSCRIPTION_PLANS.get(meta.get("subscription_plan") or "")
-        if granted and plan:
-            credits_added = plan["credits_per_month"]
-    elif session.payment_status == "paid":
-        granted = _grant_purchase(session_id, current_user.id, meta.get("package"), meta)
-        if credits_added <= 0:
-            pkg = CREDIT_PACKAGES.get(meta.get("package") or "")
-            if pkg:
-                credits_added = topup_bonus_credits(pkg["credits"], int(meta.get("bonus_pct") or 0))
-
-    if granted and credits_added:
-        flash(f"Payment successful! Added {credits_added} credits to your wallet.", "success")
-    elif credits_added or meta.get("package") or meta.get("subscription_plan"):
-        flash("Payment received — your credits are on your account.", "info")
+    if session.payment_status == "paid" and str(session.metadata.get("user_id")) == str(current_user.id):
+        if session.customer:
+            _safe_user_update(current_user.id, {"stripe_customer_id": session.customer})
+        pkg = CREDIT_PACKAGES.get(session.metadata.get("package"))
+        granted = _grant_purchase(session_id, current_user.id, session.metadata.get("package"))
+        if granted and pkg:
+            flash(f"Payment successful! Added {pkg['image_credits']} image credits"
+                  + (f" and {pkg['video_credits']} video credits" if pkg["video_credits"] else "") + ".", "success")
+        elif pkg:
+            # Already credited (e.g. webhook beat us here, or page refreshed) — no double grant.
+            flash("Payment received — your credits are on your account.", "info")
 
     return redirect(url_for("account_settings") + "#billing")
 
@@ -2921,42 +2291,10 @@ def stripe_webhook():
 
     if event["type"] == "checkout.session.completed":
         session = event["data"]["object"]
-        meta = session.get("metadata", {}) or {}
-        sid = session.get("id")
-        if session.get("mode") == "subscription":
-            if session.get("payment_status") in ("paid", "no_payment_required"):
-                _grant_subscription(sid, meta.get("user_id"), meta.get("subscription_plan"), meta)
-        elif session.get("payment_status") == "paid":
-            _grant_purchase(sid, meta.get("user_id"), meta.get("package"), meta)
-
-    elif event["type"] == "invoice.payment_succeeded":
-        inv = event["data"]["object"]
-        if inv.get("billing_reason") == "subscription_cycle":
-            sub_id = inv.get("subscription")
-            meta = inv.get("metadata", {}) or {}
-            user_id = meta.get("user_id")
-            plan_key = meta.get("subscription_plan")
-            if sub_id:
-                try:
-                    sub = stripe.Subscription.retrieve(sub_id)
-                    sm = sub.get("metadata") or {}
-                    user_id = user_id or sm.get("user_id")
-                    plan_key = plan_key or sm.get("subscription_plan")
-                except Exception:
-                    pass
-            if not user_id and inv.get("customer"):
-                try:
-                    ures = supabase.table("users").select("id,stripe_subscription_plan")\
-                        .eq("stripe_customer_id", inv.get("customer")).limit(1).execute()
-                    if ures.data:
-                        user_id = ures.data[0]["id"]
-                        plan_key = plan_key or ures.data[0].get("stripe_subscription_plan")
-                except Exception:
-                    pass
-            plan = SUBSCRIPTION_PLANS.get(plan_key or "")
-            if user_id and plan:
-                inv_meta = {"credits": str(plan["credits_per_month"]), "subscription_plan": plan_key}
-                _grant_subscription(inv.get("id"), user_id, plan_key, inv_meta)
+        if session.get("payment_status") == "paid":
+            meta = session.get("metadata", {}) or {}
+            # Idempotent: only grants if this session hasn't been credited yet.
+            _grant_purchase(session.get("id"), meta.get("user_id"), meta.get("package"))
 
     return "", 200
 
@@ -3019,9 +2357,8 @@ def api_generate_image():
 @require_api_key
 def api_generate_video():
     user = g.api_user
-    bal = _user_credits(user)
-    if bal <= 0:
-        return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon."}), 402
+    if user["video_credits"] <= 0:
+        return jsonify({"error": "No video credits remaining."}), 402
 
     body = request.get_json(silent=True) or {}
     prompt = body.get("prompt", "").strip()
@@ -3030,9 +2367,8 @@ def api_generate_video():
     duration = max(5, min(15, duration))
     if not prompt:
         return jsonify({"error": "prompt is required"}), 400
-    cost = video_cost(duration)
-    if bal < cost:
-        return jsonify({"error": f"Not enough credits. Need {cost} for {duration}s video — you have {bal}."}), 402
+    if user["video_credits"] < duration:
+        return jsonify({"error": f"Not enough video seconds. You have {user['video_credits']}s remaining."}), 402
 
     try:
         result = generate_video_xai(prompt, image_url, duration)
@@ -3040,7 +2376,10 @@ def api_generate_video():
             or result.get("url") \
             or (result.get("data") or [{}])[0].get("url")
 
-        _apply_spend(user["id"], user, cost, {"videos_today": user.get("videos_today", 0) + 1})
+        supabase.table("users").update({
+            "video_credits": user["video_credits"] - duration,
+            "videos_today": user["videos_today"] + 1,
+        }).eq("id", user["id"]).execute()
 
         supabase.table("generations").insert({
             "user_id": user["id"], "type": "video",
@@ -3312,14 +2651,12 @@ def session_info():
     if not current_user.is_authenticated:
         return jsonify({"logged_in": False})
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits").eq(
+    res = supabase.table("users").select("picture_credits").eq(
         "id", current_user.id
     ).single().execute()
-    bal = _user_credits(res.data or {})
     return jsonify({
         "logged_in": True,
-        "credits": bal,
-        "picture_credits": bal,
+        "picture_credits": (res.data or {}).get("picture_credits", 0),
     })
 
 
@@ -3405,11 +2742,9 @@ def _serialize_character(c: dict) -> dict:
         "id": c.get("id"),
         "name": c.get("name"),
         "gender": c.get("gender"),
-        "prompt": c.get("prompt") or "",
         "images": c.get("images") or [],
         "primary_image_url": c.get("primary_image_url"),
         "spin_video_url": c.get("spin_video_url"),
-        "motion_profile": c.get("motion_profile") or {},
     }
 
 
@@ -3422,25 +2757,19 @@ def percfect_character():
             "picture_credits,video_credits,images_today,videos_today,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template(
-        "percfect_character.html",
-        user=user_data,
-        packages=CREDIT_PACKAGES,
-        stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
-        pack_cost=CHARACTER_PACK_CREDIT_COST,
-    )
+    return render_template("percfect_character.html", user=user_data)
 
 
 @app.route("/studios/percfectcharacter/generate-one", methods=["POST"])
 @login_required
 def character_generate_one():
-    """Step 1: generate a SINGLE shot for the user to approve (1 credit)."""
+    """Step 1: generate a SINGLE shot for the user to approve (1 image credit)."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     u = res.data
 
     if not current_user.is_admin and u["picture_credits"] < 1:
-        return jsonify({"error": "You need 1 credit. Buy credits or redeem a coupon code."}), 402
+        return jsonify({"error": "You need 1 image credit. Buy credits or redeem a coupon code."}), 402
 
     source_image = _get_form_image_url()
     description = request.form.get("description", "").strip()
@@ -3451,7 +2780,7 @@ def character_generate_one():
     prompt = build_character_prompt(description, gender, bool(source_image))
     try:
         r = generate_image_xai(prompt, source_image)
-        url = _persist_image(r["data"][0]["url"])
+        url = r["data"][0]["url"]
         if not current_user.is_admin:
             supabase.table("users").update({
                 "picture_credits": max(0, u["picture_credits"] - 1),
@@ -3466,11 +2795,11 @@ def character_generate_one():
 @login_required
 def character_finalize():
     """Step 2 (after approval): generate the other 3 shots and save the character to the
-    roster. Requires CHARACTER_PACK_CREDIT_COST balance; credits are deducted when the
-    pack 360° spin completes (generate-spin with pack_included)."""
+    roster. Costs 3 image credits. The 360 spin is a separate request (generate-spin) so
+    neither call exceeds the proxy timeout."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "picture_credits,images_today"
     ).eq("id", current_user.id).single().execute()
     u = res.data
 
@@ -3482,49 +2811,61 @@ def character_finalize():
     if not primary:
         return jsonify({"error": "Approve a shot first."}), 400
 
-    pack_cost = CHARACTER_PACK_CREDIT_COST
-    if not current_user.is_admin and u["picture_credits"] < pack_cost:
-        return jsonify({
-            "error": (
-                f"You need {pack_cost} image credits for the complete character profile. "
-                "Buy credits or redeem a coupon code."
-            ),
-            "needed": pack_cost,
-            "have": u["picture_credits"],
-        }), 402
+    extra_n = 3
+    if not current_user.is_admin and u["picture_credits"] < extra_n:
+        return jsonify({"error": f"You need {extra_n} image credits to build the full character. Buy credits or redeem a coupon code."}), 402
 
     try:
+        # other 3 shots — back / left / right, image-edits of the approved front shot.
+        # Generate them CONCURRENTLY: running these xAI edits one after another blew
+        # past the gunicorn worker timeout, so the worker was killed and every extra
+        # shot was lost (you'd get only the front shot). In parallel the request
+        # finishes in roughly the time of a single edit.
         from concurrent.futures import ThreadPoolExecutor
+        extras = CHARACTER_POSES[1:]
 
-        results, shot_errors, primary = _generate_extra_character_shots(primary)
-        if not all(results):
-            return jsonify({
-                "error": (
-                    f"Only {sum(1 for r in results if r)} of 3 extra angles were generated. "
-                    "Your front shot is fine — try Approve again in a moment."
-                ),
-                "shot_errors": shot_errors,
-            }), 502
+        def _make_shot(desc):
+            rr = generate_image_xai(pose_edit_prompt(desc), primary)
+            return rr["data"][0]["url"]
 
-        images = [primary] + results
+        results = [None] * len(extras)
+        shot_errors = []
+        with ThreadPoolExecutor(max_workers=len(extras)) as ex:
+            futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
+            for fut in futs:
+                i, key = futs[fut]
+                try:
+                    results[i] = fut.result()
+                except Exception as e:
+                    shot_errors.append(f"{key}: {e}")
+        images = [primary] + [r for r in results if r]
+        # Rehost every shot to permanent storage. xAI image URLs expire in ~a day —
+        # that expiry is exactly why saved characters were vanishing from the roster.
+        # Persist AFTER the pose edits above (they need the live temp URL as their edit
+        # source) but before we save anything to the DB. Do it concurrently so the extra
+        # download+upload doesn't push this route past the worker timeout.
         with ThreadPoolExecutor(max_workers=len(images)) as ex:
             images = list(ex.map(_persist_image, images))
         primary = images[0]
 
-        row_payload = {
+        if not current_user.is_admin:
+            spent_img = len(images) - 1
+            supabase.table("users").update({
+                "picture_credits": max(0, u["picture_credits"] - spent_img),
+                "images_today": u["images_today"] + spent_img,
+            }).eq("id", current_user.id).execute()
+
+        row = supabase.table("characters").insert({
             "user_id": current_user.id, "name": name, "gender": gender,
             "images": images, "primary_image_url": primary,
             "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
-        }
-        row = supabase.table("characters").insert(row_payload).execute()
+        }).execute()
 
-        return jsonify({
-            "ok": True,
-            "character": _serialize_character(row.data[0]),
-            "images": images,
-            "charged": 0,
-            "pack_cost": pack_cost,
-        })
+        resp = {"ok": True, "character": _serialize_character(row.data[0]), "images": images}
+        if shot_errors:
+            resp["warning"] = f"{len(shot_errors)} of {len(extras)} extra shots failed."
+            resp["shot_errors"] = shot_errors
+        return jsonify(resp)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -3533,7 +2874,7 @@ def character_finalize():
 @login_required
 def character_refine():
     """Fix one of the 4 profile shots from a text note (e.g. 'ponytail not hair down').
-    Edits just that pose; the frontend re-runs generate-spin afterward. Costs 1 credit."""
+    Edits just that pose; the frontend re-runs generate-spin afterward. Costs 1 image credit."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     u = res.data
@@ -3556,7 +2897,7 @@ def character_refine():
         return jsonify({"error": "Pick which photo to fix."}), 400
 
     if not current_user.is_admin and u["picture_credits"] < 1:
-        return jsonify({"error": "You need 1 credit. Buy credits or redeem a coupon code."}), 402
+        return jsonify({"error": "You need 1 image credit. Buy credits or redeem a coupon code."}), 402
 
     pose_desc = CHARACTER_POSES[slot][1] if slot < len(CHARACTER_POSES) else "full body view"
     edit_prompt = (
@@ -3593,7 +2934,7 @@ def character_refine():
 def character_restyle():
     """Re-style an existing character into a new outfit: edit the front shot into the
     new outfit, rebuild the 3 poses to match, and save it as a NEW character so the
-    original is kept. Costs 1 credit per shot that succeeds (up to 4)."""
+    original is kept. Costs 1 image credit per shot that succeeds (up to 4)."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     u = res.data
@@ -3610,17 +2951,31 @@ def character_restyle():
 
     COST = 4
     if not current_user.is_admin and u["picture_credits"] < COST:
-        return jsonify({"error": f"Restyling needs {COST} credits — you have {u['picture_credits']}. Buy credits or redeem a coupon code."}), 402
+        return jsonify({"error": f"Restyling needs {COST} image credits — you have {u['picture_credits']}. Buy credits or redeem a coupon code."}), 402
 
     src = char["primary_image_url"]
     try:
         front_prompt = (
             f"Show the EXACT same character — identical face, hairstyle, body and proportions — "
-            f"but now wearing {outfit}. Full front view, standing, facing forward, plain white background, clean "
+            f"but now wearing {outfit}. Full front view, standing, plain white background, clean "
             f"high-quality 3D animated style, consistent lighting, no distortion."
         )
-        new_front = _persist_image(generate_image_xai(front_prompt, src)["data"][0]["url"])
-        results, _, new_front = _generate_extra_character_shots(new_front)
+        new_front = generate_image_xai(front_prompt, src)["data"][0]["url"]
+
+        from concurrent.futures import ThreadPoolExecutor
+        extras = CHARACTER_POSES[1:]
+
+        def _mk(desc):
+            return generate_image_xai(pose_edit_prompt(desc), new_front)["data"][0]["url"]
+
+        results = [None] * len(extras)
+        with ThreadPoolExecutor(max_workers=len(extras)) as ex:
+            futs = {ex.submit(_mk, desc): i for i, (k, desc) in enumerate(extras)}
+            for f in futs:
+                try:
+                    results[futs[f]] = f.result()
+                except Exception:
+                    pass
         images = [new_front] + [r for r in results if r]
         # Rehost to permanent storage (persist after the pose edits that use new_front
         # as their source, before saving) so the restyled character never expires.
@@ -3651,9 +3006,7 @@ def character_restyle():
 @login_required
 def character_generate_spin():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select(
-        "picture_credits,video_credits,videos_today,images_today"
-    ).eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     char_id = request.form.get("character_id", "").strip()
@@ -3661,54 +3014,25 @@ def character_generate_spin():
     char = cres.data if cres else None
     if not char:
         return jsonify({"error": "Character not found."}), 404
-    images = char.get("images") or []
     image_url = char.get("primary_image_url")
-    if len(images) < 4:
-        if image_url:
-            return jsonify({
-                "error": "Need all 4 ortho shots before the 360° spin. Re-run Approve to finish the pack.",
-            }), 400
-        return jsonify({"error": "This character has no images."}), 400
     if not image_url:
-        image_url = images[0]
+        return jsonify({"error": "This character has no image."}), 400
 
-    duration = CHARACTER_SPIN_DURATION_SEC
-    pack_included = request.form.get("pack_included", "").lower() in ("1", "true", "yes")
-    regen_cost = CHARACTER_REGEN_CREDIT_COST
-    pack_cost = CHARACTER_PACK_CREDIT_COST
-    if not current_user.is_admin:
-        if pack_included and user_data["picture_credits"] < pack_cost:
-            return jsonify({
-                "error": (
-                    f"You need {pack_cost} image credits for the complete character profile. "
-                    "Buy credits or redeem a coupon code."
-                ),
-                "needed": pack_cost,
-                "have": user_data["picture_credits"],
-            }), 402
-        if not pack_included and user_data["picture_credits"] < regen_cost:
-            return jsonify({
-                "error": f"You need {regen_cost} image credit to re-render the 360° spin.",
-                "needed": regen_cost,
-                "have": user_data["picture_credits"],
-            }), 402
+    duration = 6
+    if not current_user.is_admin and user_data["video_credits"] < duration:
+        return jsonify({"error": f"Not enough video seconds. Buy credits or redeem a coupon code."}), 402
 
     try:
         result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
-        video_url = _persist_video(_xai_video_url_from_result(result, label="360° spin"))
+        video_url = (result.get("video") or {}).get("url") \
+            or result.get("url") \
+            or (result.get("data") or [{}])[0].get("url")
 
-        charged = 0
         if not current_user.is_admin:
-            spin_update = {"videos_today": user_data["videos_today"] + 1}
-            if pack_included:
-                charged = pack_cost
-                spin_update["picture_credits"] = max(0, user_data["picture_credits"] - pack_cost)
-                spin_update["images_today"] = user_data["images_today"] + len(char.get("images") or [1])
-            else:
-                charged = regen_cost
-                spin_update["picture_credits"] = max(0, user_data["picture_credits"] - regen_cost)
-                spin_update["images_today"] = user_data["images_today"] + regen_cost
-            supabase.table("users").update(spin_update).eq("id", current_user.id).execute()
+            supabase.table("users").update({
+                "video_credits": user_data["video_credits"] - duration,
+                "videos_today": user_data["videos_today"] + 1,
+            }).eq("id", current_user.id).execute()
 
         supabase.table("characters").update({
             "spin_video_url": video_url,
@@ -3721,97 +3045,7 @@ def character_generate_spin():
             "created_at": datetime.datetime.utcnow().isoformat(),
         }).execute()
 
-        images = char.get("images") or []
-        return jsonify({
-            "url": video_url,
-            "images": images,
-            "download_url": f"/studios/percfectcharacter/download/{char_id}",
-            "charged": charged,
-            "duration": duration,
-            "engine": "grok-imagine-video",
-            "picture_credits": max(0, user_data["picture_credits"] - charged) if not current_user.is_admin else user_data["picture_credits"],
-        })
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/studios/percfectcharacter/spin-from-pictures", methods=["POST"])
-@login_required
-def character_spin_from_pictures():
-    """4 pictures in → 360° spin video out. Order: front, left, right, back."""
-    reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select(
-        "picture_credits,video_credits,videos_today,images_today"
-    ).eq("id", current_user.id).single().execute()
-    user_data = res.data
-
-    duration = CHARACTER_SPIN_DURATION_SEC
-    regen_cost = CHARACTER_REGEN_CREDIT_COST
-    if not current_user.is_admin and user_data["picture_credits"] < regen_cost:
-        return jsonify({
-            "error": f"You need {regen_cost} image credit to render the 360° spin.",
-            "needed": regen_cost,
-            "have": user_data["picture_credits"],
-        }), 402
-
-    pil_images = []
-    for key in ("image_front", "image_left", "image_right", "image_back"):
-        f = request.files.get(key)
-        if f and f.filename:
-            pil_images.append(Image.open(f.stream).convert("RGB"))
-    if len(pil_images) < 4:
-        batch = request.files.getlist("images") or request.files.getlist("images[]")
-        if len(batch) >= 4:
-            pil_images = [Image.open(b.stream).convert("RGB") for b in batch[:4]]
-    if len(pil_images) < 1:
-        return jsonify({
-            "error": "Upload 4 pictures in order: front, left side, right side, back.",
-            "order": ["front", "left", "right", "back"],
-        }), 400
-    if len(pil_images) < 4:
-        return jsonify({
-            "error": "Need all 4 angles: front, left, right, back.",
-            "got": len(pil_images),
-            "order": ["front", "left", "right", "back"],
-        }), 400
-
-    try:
-        buf = BytesIO()
-        pil_images[0].save(buf, format="JPEG", quality=92)
-        path = f"gen/{uuid.uuid4().hex}.jpg"
-        supabase.storage.from_("previews").upload(
-            path,
-            buf.getvalue(),
-            file_options={"content-type": "image/jpeg", "upsert": "true"},
-        )
-        image_url = f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
-
-        result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
-        video_url = _persist_video(_xai_video_url_from_result(result, label="360° spin"))
-
-        charged = 0
-        if not current_user.is_admin:
-            charged = regen_cost
-            supabase.table("users").update({
-                "picture_credits": max(0, user_data["picture_credits"] - regen_cost),
-                "videos_today": user_data["videos_today"] + 1,
-                "images_today": user_data["images_today"] + regen_cost,
-            }).eq("id", current_user.id).execute()
-
-        supabase.table("generations").insert({
-            "user_id": current_user.id, "type": "video",
-            "prompt": CHARACTER_SPIN_PROMPT, "output_url": video_url,
-            "created_at": datetime.datetime.utcnow().isoformat(),
-        }).execute()
-
-        return jsonify({
-            "url": video_url,
-            "charged": charged,
-            "duration": duration,
-            "engine": "grok-imagine-video",
-            "poses": ["front", "left", "right", "back"],
-            "picture_credits": max(0, user_data["picture_credits"] - charged) if not current_user.is_admin else user_data["picture_credits"],
-        })
+        return jsonify({"url": video_url})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -3833,16 +3067,14 @@ def character_edit():
         updates["name"] = name[:80]
     if gender:
         updates["gender"] = gender
-    if "prompt" in request.form:
-        updates["prompt"] = request.form.get("prompt", "").strip()
 
     if adjust:
-        # Re-generate the primary image with an edit prompt (costs 1 credit)
+        # Re-generate the primary image with an edit prompt (costs 1 image credit)
         reset_daily_if_needed(current_user.id)
         ures = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
         u = ures.data
         if not current_user.is_admin and u["picture_credits"] < 1:
-            return jsonify({"error": "You need 1 credit to adjust the picture."}), 402
+            return jsonify({"error": "You need 1 image credit to adjust the picture."}), 402
         try:
             r = generate_image_xai(adjust, char.get("primary_image_url"))
             new_url = _persist_image(r["data"][0]["url"])
@@ -3895,22 +3127,20 @@ def character_download(char_id):
     name = (char.get("name") or "character").strip() or "character"
     safe = re.sub(r"[^A-Za-z0-9 _-]", "", name).strip().replace(" ", "_") or "character"
     images = char.get("images") or []
-    angle_names = ("front", "left", "right", "back")
 
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(f"{safe}/info.txt",
                    f"Name: {name}\nGender: {char.get('gender','')}\nPrompt: {char.get('prompt','')}\n")
-        for i, url in enumerate(images):
+        for i, url in enumerate(images, 1):
             try:
-                label = angle_names[i] if i < len(angle_names) else f"shot{i + 1}"
-                z.writestr(f"{safe}/{label}.jpg", _load_bytes(url))
+                z.writestr(f"{safe}/shot{i}.jpg", _load_bytes(url))
             except Exception:
                 pass
         spin = char.get("spin_video_url")
         if spin:
             try:
-                z.writestr(f"{safe}/360_spin.mp4", _load_bytes(spin))
+                z.writestr(f"{safe}/{safe}_360.mp4", _load_bytes(spin))
             except Exception:
                 pass
     buf.seek(0)
@@ -3927,103 +3157,13 @@ def percfect_arena():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template(
-        "percfect_arena.html",
-        user=user_data,
-        actions=ARENA_ACTIONS_MAIN,
-        other_actions=ARENA_ACTIONS_OTHER,
-        lewd_extra=LEWD_EXTRA_CREDITS,
-        backgrounds=ARENA_BACKGROUNDS,
-    )
+    return render_template("percfect_arena.html", user=user_data, actions=CHARACTER_ACTIONS,
+                           scenarios=MOTION_SCENARIOS, backgrounds=ARENA_BACKGROUNDS)
 
 
 MOTION_ANALYZER_URL = os.getenv(
     "MOTION_ANALYZER_URL", "https://percfect-motion-analyzer.onrender.com"
 ).rstrip("/")
-
-
-@app.route("/api/motion-health", methods=["OPTIONS"])
-@app.route("/api/analyze-motion", methods=["OPTIONS"])
-def motion_api_options():
-    return "", 204
-
-
-_motion_jobs = {}
-_motion_jobs_lock = threading.Lock()
-
-
-def _motion_job_cleanup():
-    """Drop finished motion jobs older than 2 hours."""
-    cutoff = time.time() - 7200
-    with _motion_jobs_lock:
-        stale = [k for k, v in _motion_jobs.items() if v.get("created", 0) < cutoff]
-        for k in stale:
-            _motion_jobs.pop(k, None)
-
-
-def _run_motion_job(job_id, tmp_path, filename, content_type, character_count, sample_every_n):
-    try:
-        with open(tmp_path, "rb") as fh:
-            files = {
-                "video": (filename, fh, content_type or "video/mp4"),
-            }
-            data = {
-                "character_count": character_count,
-                "sample_every_n": sample_every_n,
-            }
-            resp = requests.post(
-                f"{MOTION_ANALYZER_URL}/analyze-motion",
-                files=files,
-                data=data,
-                timeout=MOTION_ANALYZER_PROXY_TIMEOUT_SEC,
-            )
-        try:
-            body = resp.json()
-        except ValueError:
-            body = {
-                "detail": (
-                    f"Motion analyzer failed (HTTP {resp.status_code}). "
-                    "Please wait a minute and retry."
-                ),
-            }
-        with _motion_jobs_lock:
-            if resp.ok and body.get("status") == "success":
-                _motion_jobs[job_id] = {
-                    "status": "success",
-                    "result": body,
-                    "created": time.time(),
-                }
-            else:
-                detail = body.get("detail") if isinstance(body, dict) else str(body)
-                if isinstance(detail, list):
-                    detail = " ".join(str(x) for x in detail)
-                _motion_jobs[job_id] = {
-                    "status": "error",
-                    "detail": detail or "Motion analysis failed.",
-                    "created": time.time(),
-                }
-    except requests.exceptions.Timeout:
-        with _motion_jobs_lock:
-            _motion_jobs[job_id] = {
-                "status": "error",
-                "detail": (
-                    "Motion analysis is still running on the server — "
-                    "this can take several minutes for 6s clips. Please retry in a moment."
-                ),
-                "created": time.time(),
-            }
-    except requests.exceptions.RequestException:
-        with _motion_jobs_lock:
-            _motion_jobs[job_id] = {
-                "status": "error",
-                "detail": "Could not reach the motion analyzer.",
-                "created": time.time(),
-            }
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
 
 
 @app.route("/api/motion-health")
@@ -4038,96 +3178,47 @@ def motion_health():
         return jsonify({"error": "Motion analyzer unreachable."}), 502
 
 
-@app.route("/api/analyze-motion/status/<job_id>")
-def analyze_motion_status(job_id):
-    """Poll async motion analysis started by POST /api/analyze-motion."""
-    _motion_job_cleanup()
-    with _motion_jobs_lock:
-        job = _motion_jobs.get(job_id)
-    if not job:
-        return jsonify({"detail": "Unknown or expired analysis job."}), 404
-    if job["status"] == "processing":
-        return jsonify({"status": "processing", "job_id": job_id}), 202
-    if job["status"] == "success":
-        return jsonify(job["result"]), 200
-    return jsonify({"detail": job.get("detail", "Motion analysis failed.")}), 500
-
-
 @app.route("/api/analyze-motion", methods=["POST"])
 def analyze_motion_proxy():
-    """Same-origin proxy: returns immediately with job_id; client polls /status/<id>.
-
-    Avoids Render/browser HTTP timeouts while a 6s clip is analyzed (often 2–8 min)."""
+    """Same-origin proxy: browser → Flask → Render motion microservice."""
     video = request.files.get("video")
     if not video:
         return jsonify({"detail": "No video file uploaded."}), 400
-    _motion_job_cleanup()
     try:
         video_bytes = video.read()
-        suffix = Path(video.filename or "upload.mp4").suffix or ".mp4"
-        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-        tmp.write(video_bytes)
-        tmp.close()
-        job_id = uuid.uuid4().hex[:12]
-        with _motion_jobs_lock:
-            _motion_jobs[job_id] = {"status": "processing", "created": time.time()}
-        threading.Thread(
-            target=_run_motion_job,
-            args=(
-                job_id,
-                tmp.name,
+        files = {
+            "video": (
                 video.filename or "upload.mp4",
+                BytesIO(video_bytes),
                 video.content_type or "video/mp4",
-                request.form.get("character_count", "1"),
-                request.form.get("sample_every_n", "3"),
-            ),
-            daemon=True,
-        ).start()
-        return jsonify({"status": "processing", "job_id": job_id}), 202
-    except Exception as e:
-        return jsonify({"detail": str(e)}), 500
-
-
-def _default_stage_json(width: int = 1280, height: int = 720) -> dict:
-    """Metric 3D performance stage — world space, not a flat background plate."""
-    return {
-        "version": 1,
-        "type": "3d_stage",
-        "world": {
-            "up": [0, 1, 0],
-            "floor_y": 0,
-            "grid": {"spacing": 1.0, "extent_x": 10, "extent_z": 10, "show_axes": True},
-        },
-        "camera": {
-            "fov_deg": 50,
-            "position": [0, 1.6, 5],
-            "target": [0, 0, 0],
-            "near": 0.1,
-            "far": 100,
-        },
-        "floor_plane": {"normal": [0, 1, 0], "point": [0, 0, 0]},
-        "projection": {
-            "image_width": width,
-            "image_height": height,
-            "K": [[900, 0, width / 2], [0, 900, height / 2], [0, 0, 1]],
-        },
-        "calibration_source": "green_grid",
-    }
-
-
-@app.route("/api/calibrate-stage", methods=["POST"])
-def calibrate_stage():
-    """Return stage.json for the 3D performance volume (green-grid default)."""
-    payload = request.get_json(silent=True) or {}
-    w = int(payload.get("image_width") or payload.get("width") or 1280)
-    h = int(payload.get("image_height") or payload.get("height") or 720)
-    return jsonify(_default_stage_json(w, h))
+            )
+        }
+        data = {
+            "character_count": request.form.get("character_count", "1"),
+            "sample_every_n": request.form.get("sample_every_n", "1"),
+        }
+        resp = requests.post(
+            f"{MOTION_ANALYZER_URL}/analyze-motion",
+            files=files,
+            data=data,
+            timeout=300,
+        )
+        try:
+            body = resp.json()
+        except ValueError:
+            return jsonify({"detail": "Motion analyzer returned an invalid response."}), 502
+        return jsonify(body), resp.status_code
+    except requests.exceptions.Timeout:
+        return jsonify({
+            "detail": "Motion analysis timed out — try a shorter clip or wait and retry.",
+        }), 504
+    except requests.exceptions.RequestException:
+        return jsonify({"detail": "Could not reach the motion analyzer."}), 502
 
 
 @app.route("/studios/percfectmotion")
 def percfect_motion():
-    """Percfect Motion — curated cinematic scenes. Same engine as The Arena
-    (posts to /arena/generate), but with baked motion scenarios instead of freeform."""
+    """Percfect Motion — upload reference video, extract character/background/motion data."""
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
@@ -4135,21 +3226,109 @@ def percfect_motion():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template("percfectmotion.html", user=user_data,
-                           scenarios=MOTION_SCENARIOS, backgrounds=ARENA_BACKGROUNDS)
+    return render_template("percfectmotion.html", user=user_data)
+
+
+@app.route("/studios/percfect-globe-snap")
+def percfect_globe_snap():
+    """Percfect Globe Snap — pick a real-world map or Street View, snap as Arena background."""
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,has_purchased"
+        ).eq("id", current_user.id).single().execute()
+        user_data = res.data
+    return render_template(
+        "percfect_globe_snap.html",
+        user=user_data,
+        maps_api_key=GOOGLE_MAPS_API_KEY,
+        maps_configured=bool(GOOGLE_MAPS_API_KEY),
+    )
+
+
+@app.route("/studios/percfect-globe-snap/capture", methods=["POST"])
+def globe_snap_capture():
+    """Fetch a high-res Static Map or Street View image for the user's current framing."""
+    if not GOOGLE_MAPS_API_KEY:
+        return jsonify({"error": "Google Maps API key is not configured on the server."}), 503
+
+    data = request.get_json(silent=True) or {}
+    mode = (data.get("mode") or "streetview").strip().lower()
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid map coordinates."}), 400
+
+    try:
+        if mode == "streetview":
+            heading = max(0, min(360, float(data.get("heading", 0))))
+            pitch = max(-90, min(90, float(data.get("pitch", 0))))
+            fov = max(10, min(120, float(data.get("fov", 90))))
+            resp = requests.get(
+                "https://maps.googleapis.com/maps/api/streetview",
+                params={
+                    "size": "1280x720",
+                    "location": f"{lat},{lng}",
+                    "heading": heading,
+                    "pitch": pitch,
+                    "fov": fov,
+                    "source": "outdoor",
+                    "key": GOOGLE_MAPS_API_KEY,
+                },
+                timeout=30,
+            )
+        else:
+            zoom = max(1, min(21, int(data.get("zoom", 16))))
+            maptype = data.get("maptype", "satellite")
+            if maptype not in ("satellite", "roadmap", "hybrid", "terrain"):
+                maptype = "satellite"
+            resp = requests.get(
+                "https://maps.googleapis.com/maps/api/staticmap",
+                params={
+                    "center": f"{lat},{lng}",
+                    "zoom": zoom,
+                    "size": "1280x720",
+                    "maptype": maptype,
+                    "scale": 2,
+                    "key": GOOGLE_MAPS_API_KEY,
+                },
+                timeout=30,
+            )
+    except requests.exceptions.RequestException:
+        return jsonify({"error": "Could not reach Google Maps."}), 502
+
+    if resp.status_code != 200 or not resp.content:
+        return jsonify({"error": "Google Maps returned no image for this view."}), 400
+
+    # Street View returns a gray placeholder when no panorama exists.
+    if mode == "streetview" and len(resp.content) < 8000:
+        return jsonify({"error": "No Street View imagery here — try map/satellite or drag the pegman elsewhere."}), 400
+
+    mime = resp.headers.get("Content-Type", "image/jpeg").split(";")[0]
+    if mime not in ("image/jpeg", "image/png"):
+        mime = "image/jpeg"
+    b64 = base64.b64encode(resp.content).decode("ascii")
+    return jsonify({
+        "image": f"data:{mime};base64,{b64}",
+        "filename": "percfect-globe-snap.jpg",
+    })
 
 
 @app.route("/studios/percfectcharacter/arena/generate", methods=["POST"])
 @login_required
 def arena_generate():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
     action = request.form.get("action", "")
-    if len(ids) != 2:
-        return jsonify({"error": "Pick exactly 2 characters."}), 400
+    if len(ids) < 2:
+        return jsonify({"error": "Pick at least 2 characters."}), 400
+    if len(ids) > 3:
+        return jsonify({"error": "The Arena supports up to 3 characters."}), 400
 
     # Background: dropdown preset, free-text scene, or an uploaded image. Image-backed
     # backgrounds (uploads, or presets with a static/backgrounds/<key>.jpg) get the
@@ -4177,7 +3356,8 @@ def arena_generate():
             except Exception:
                 return jsonify({"error": "Couldn't read that background image."}), 400
 
-    if not action:
+    prompt = character_action_prompt(action, scene)
+    if not prompt:
         return jsonify({"error": "Pick an interaction."}), 400
 
     # User-chosen length (paid per second). xAI caps a single clip at 15s.
@@ -4186,28 +3366,14 @@ def arena_generate():
     except (TypeError, ValueError):
         duration = 6
     duration = max(5, min(15, duration))
-    lewd_surcharge = LEWD_EXTRA_CREDITS if is_lewd_random_action(action) else 0
-    charge = video_cost(duration) + lewd_surcharge
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < charge:
-        err_extra = f" (+{lewd_surcharge} Lewd)" if lewd_surcharge else ""
-        return jsonify({
-            "error": f"This needs {charge} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec{err_extra}) — "
-                     f"you have {bal}. Buy credits or redeem a coupon code.",
-        }), 402
+    if not current_user.is_admin and user_data["video_credits"] < duration:
+        return jsonify({"error": f"This needs {duration} video seconds — you have {user_data['video_credits']}. Buy credits or redeem a coupon code."}), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
     primaries = [rows[i]["primary_image_url"] for i in ids if i in rows and rows[i].get("primary_image_url")]
     if len(primaries) != len(ids):
         return jsonify({"error": "One or more characters could not be loaded."}), 400
-
-    prompt, picked_action = arena_action_prompt(action, scene, rows=rows, ids=ids)
-    if not prompt:
-        return jsonify({"error": "Pick an interaction."}), 400
-    custom_prompt = (request.form.get("custom_prompt") or "").strip()
-    if custom_prompt:
-        prompt = f"{prompt} Additional direction: {custom_prompt}"
 
     try:
         composite = composite_on_background(primaries, bg_image) if bg_image is not None \
@@ -4219,8 +3385,10 @@ def arena_generate():
         video_url = _persist_video(video_url)  # rehost so arena clips don't expire
 
         if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, charge, {"videos_today": user_data["videos_today"] + 1}):
-                return jsonify({"error": "Not enough credits for this arena clip."}), 402
+            supabase.table("users").update({
+                "video_credits": user_data["video_credits"] - duration,
+                "videos_today": user_data["videos_today"] + 1,
+            }).eq("id", current_user.id).execute()
 
         supabase.table("generations").insert({
             "user_id": current_user.id, "type": "video",
@@ -4228,10 +3396,7 @@ def arena_generate():
             "created_at": datetime.datetime.utcnow().isoformat(),
         }).execute()
 
-        resp = {"url": video_url, "charged": charge}
-        if is_lewd_random_action(action):
-            resp["lewd_pick"] = picked_action
-        return jsonify(resp)
+        return jsonify({"url": video_url})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -4532,14 +3697,15 @@ def preview_unlock():
     if gen.get("unlocked"):
         return jsonify({"url": _rehost_download_url(int(gen_id))})
 
-    credits_res = supabase.table("users").select("picture_credits,video_credits")\
+    credits_res = supabase.table("users").select("picture_credits")\
         .eq("id", current_user.id).single().execute()
-    row = credits_res.data or {}
-    if not current_user.is_admin and _user_credits(row) < 1:
-        return jsonify({"error": "You need 1 credit to unlock this."}), 402
+    credits = (credits_res.data or {}).get("picture_credits", 0)
+    if not current_user.is_admin and credits < 1:
+        return jsonify({"error": "You need 1 image credit to unlock this."}), 402
 
     if not current_user.is_admin:
-        _spend_credits(current_user.id, 1, row)
+        supabase.table("users").update({"picture_credits": credits - 1})\
+            .eq("id", current_user.id).execute()
 
     supabase.table("generations").update({"unlocked": True})\
         .eq("id", gen_id).execute()
@@ -4707,7 +3873,7 @@ def chatroom_send():
 def chatroom_fight():
     """Generate a fight clip between 2 of the user's characters and post it to the room."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
     u = res.data
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
@@ -4715,10 +3881,8 @@ def chatroom_fight():
         return jsonify({"error": "Pick exactly 2 characters to fight."}), 400
 
     duration = 6
-    cost = video_cost(duration)
-    if not current_user.is_admin and _user_credits(u) < cost:
-        return jsonify({"error": f"A fight needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) — "
-                                 f"you have {_user_credits(u)}. Buy credits or redeem a coupon code."}), 402
+    if not current_user.is_admin and u["video_credits"] < duration:
+        return jsonify({"error": f"A fight needs {duration} video seconds — you have {u['video_credits']}. Buy credits or redeem a coupon code."}), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
@@ -4736,7 +3900,10 @@ def chatroom_fight():
             return jsonify({"error": "The fight video didn't generate. You were NOT charged."}), 502
 
         if not current_user.is_admin:
-            _apply_spend(current_user.id, u, cost, {"videos_today": u["videos_today"] + 1})
+            supabase.table("users").update({
+                "video_credits": u["video_credits"] - duration,
+                "videos_today": u["videos_today"] + 1,
+            }).eq("id", current_user.id).execute()
 
         row = supabase.table("chat_messages").insert({
             "user_id": current_user.id, "username": current_user.username,
@@ -4805,13 +3972,13 @@ def picture_percfect_page():
 @app.route("/studios/picturepercfect/process", methods=["POST"])
 @login_required
 def picture_percfect_process():
-    """Process ONE photo (1 credit): optional smart split, upscale, watermark.
+    """Process ONE photo (1 image credit): optional smart split, upscale, watermark.
     Returns finished JPEGs as data URIs — nothing is stored server-side."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
     if not current_user.is_admin and user_data["picture_credits"] <= 0:
-        return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon. Buy credits or redeem a coupon code."}), 402
+        return jsonify({"error": "No image credits remaining. Buy credits or redeem a coupon code."}), 402
 
     photo = request.files.get("photo")
     logo = request.files.get("logo")
@@ -4863,12 +4030,12 @@ def picture_percfect_process():
 @app.route("/studios/picturepercfect/generate-logo", methods=["POST"])
 @login_required
 def picture_percfect_generate_logo():
-    """Generate a watermark logo with AI (1 credit) — same engine as image gen."""
+    """Generate a watermark logo with AI (1 image credit) — same engine as image gen."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
     if not current_user.is_admin and user_data["picture_credits"] <= 0:
-        return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon."}), 402
+        return jsonify({"error": "No image credits remaining."}), 402
 
     brand = request.form.get("brand", "").strip()
     style = request.form.get("logo_style", "clean minimal").strip()
