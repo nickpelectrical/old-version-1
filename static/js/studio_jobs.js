@@ -1,6 +1,6 @@
 /**
  * Async studio jobs — instant ack, background render, poll for result.
- * Up to 15 parallel task operators (one xAI key each); extras queue fairly.
+ * Browser UI uses SESSION cookies only — never X-API-Key.
  */
 (function (global) {
   const POLL_MS = 1000;
@@ -30,55 +30,73 @@
     const onProgress = opts && opts.onProgress;
     let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
     let deadlineSet = !!(opts && opts.deadlineMs);
-    // Session-auth poll paths only (never require X-API-Key for the website UI).
-    // /api/generation-job also accepts login cookies now; keep it as last fallback.
+
+    // WEBSITE ONLY — session login routes. Do NOT use /api/generation-job here:
+    // that path is for Kodi/API keys and used to show "API key required" in the browser.
     const pollUrls = [
       '/percfectstudios/generation-job/' + encodeURIComponent(jobId),
       '/studios/generation-job/' + encodeURIComponent(jobId),
-      '/api/generation-job/' + encodeURIComponent(jobId),
     ];
     let urlIdx = 0;
+    let hardFailStreak = 0;
 
     while (Date.now() < deadline) {
-      const res = await fetch(pollUrls[urlIdx], {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-      });
-      let data;
-      try { data = await res.json(); } catch (_e) { data = {}; }
+      let res;
+      let data = {};
+      try {
+        res = await fetch(pollUrls[urlIdx], {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        try { data = await res.json(); } catch (_e) { data = {}; }
+      } catch (_net) {
+        await new Promise((r) => setTimeout(r, interval));
+        continue;
+      }
 
-      // Soft 404 = job not written yet — keep polling same path (do NOT jump to API-key route)
+      // Job not in store yet — normal race, keep waiting on same URL
       if (res.status === 404) {
+        hardFailStreak = 0;
         if (onProgress) onProgress({ status: 'queued' }, 'Starting…');
         await new Promise((r) => setTimeout(r, interval));
         continue;
       }
 
-      // Wrong host path (hard 404 HTML) or route missing — try next URL once
-      if (res.status === 405 || res.status === 502 || res.status === 503) {
-        if (urlIdx < pollUrls.length - 1) {
-          urlIdx += 1;
-          continue;
+      // Auth / session
+      if (res.status === 401 || res.status === 403) {
+        const msg = String((data && data.error) || '');
+        if (/api key/i.test(msg)) {
+          // Wrong endpoint flavor — try next session path, never surface API key to UI
+          if (urlIdx < pollUrls.length - 1) {
+            urlIdx += 1;
+            continue;
+          }
+          throw new Error('Session expired — refresh and log in, then try again.');
         }
+        throw new Error(msg || 'Log in to continue.');
       }
 
-      // Legacy: if a path still demands API key, skip it (browser has cookies, not X-API-Key)
-      if (res.status === 401 && data && /api key/i.test(String(data.error || ''))) {
-        if (urlIdx < pollUrls.length - 1) {
+      if (res.status >= 500 || res.status === 502 || res.status === 503) {
+        hardFailStreak += 1;
+        if (hardFailStreak > 2 && urlIdx < pollUrls.length - 1) {
           urlIdx += 1;
-          continue;
+          hardFailStreak = 0;
         }
-        throw new Error('Session expired — log in again and retry.');
+        await new Promise((r) => setTimeout(r, interval));
+        continue;
       }
 
-      if (!res.ok) throw new Error(data.error || ('Job poll failed (' + res.status + ').'));
+      if (!res.ok) {
+        throw new Error((data && data.error) || ('Job poll failed (' + res.status + ').'));
+      }
+
+      hardFailStreak = 0;
       if (!deadlineSet && data.kind) {
         deadline = Date.now() + deadlineForKind(data.kind);
         deadlineSet = true;
       }
       if (onProgress) onProgress(data, queueLabel(data));
       if (data.status === 'done') {
-        // Unwrap nested result if present
         if (data.result && typeof data.result === 'object' && data.result.url && !data.url) {
           return Object.assign({}, data, data.result);
         }
