@@ -18,8 +18,12 @@ services:
         sync: false
       - key: XAI_API_KEYS
         sync: false
+      - key: STUDIO_QUEUE_BACKEND
+        value: "postgres"
+      - key: STUDIO_INLINE_WORKERS
+        value: "0"
       - key: STUDIO_MAX_CONCURRENT_JOBS
-        value: "5"
+        value: "100"
       - key: GOOGLE_MAPS_IFRAME_DEMO_KEY
         sync: false
       - key: GOOGLE_MAPS_SNAP_DEMO_KEY
@@ -47,4 +51,34 @@ services:
       - key: STRIPE_PRICE_CREATOR
         sync: false
       - key: STRIPE_PRICE_PRO
+        sync: false
+
+  - type: worker
+    name: percfectstudios-workers
+    runtime: docker
+    dockerfilePath: ./Dockerfile.worker
+    envVars:
+      - key: PRINCESS_PAGE_ENABLED
+        value: "1"
+      - key: PERCHANCE_HEADLESS
+        value: "1"
+      - key: PERCHANCE_PROFILE_DIR
+        value: "/tmp/perchance_chrome"
+      - key: SITE_URL
+        value: "https://percfectai.com"
+      - key: XAI_API_KEY
+        sync: false
+      - key: XAI_API_KEYS
+        sync: false
+      - key: STUDIO_QUEUE_BACKEND
+        value: "postgres"
+      - key: STUDIO_INLINE_WORKERS
+        value: "0"
+      - key: STUDIO_MAX_CONCURRENT_JOBS
+        value: "100"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: FAL_KEY
         sync: false

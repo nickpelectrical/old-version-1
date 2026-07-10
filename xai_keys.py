@@ -30,7 +30,13 @@ def load_xai_keys() -> List[str]:
 
 def max_concurrent_jobs() -> int:
     keys = load_xai_keys()
-    cap = max(1, int(os.getenv("STUDIO_MAX_CONCURRENT_JOBS", "5")))
+    raw = (os.getenv("STUDIO_MAX_CONCURRENT_JOBS") or "").strip()
+    if raw:
+        cap = max(1, int(raw))
+    elif keys:
+        cap = len(keys)
+    else:
+        cap = 5
     if keys:
         return min(cap, len(keys))
     return cap

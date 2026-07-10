@@ -75,6 +75,9 @@ values
   ('PRINCESS25', 'Princess launch — 25 images + 15 video seconds', 25, 15, 500, true)
 on conflict (code) do nothing;
 
+-- Distributed generation queue (see migrations/20260710_generation_jobs.sql)
+-- create table generation_jobs (...); claim_studio_job(); studio_queue_ahead();
+
 -- Storage bucket for user uploads (optional, since xAI returns URLs directly)
 -- Create a public bucket named "generations" in Supabase Storage dashboard
 -- if you want to mirror/cache generated files.

@@ -1,10 +1,16 @@
 /**
- * Async studio jobs — Viggle-style: instant ack, background render, poll for result.
- * Supports up to 5 parallel generations server-side; others queue fairly.
+ * Async studio jobs — instant ack, background render, poll for result.
+ * Worker fleet runs up to 100 parallel xAI slots (one key each); extras queue fairly.
  */
 (function (global) {
-  const POLL_MS = 2000;
-  const DEADLINE_MS = 600000;
+  const POLL_MS = 1000;
+  const DEADLINE_IMAGE_MS = 90000;
+  const DEADLINE_VIDEO_MS = 600000;
+
+  function deadlineForKind(kind) {
+    if (kind === 'image') return DEADLINE_IMAGE_MS;
+    return DEADLINE_VIDEO_MS;
+  }
 
   function queueLabel(data) {
     if (data.status === 'queued' && data.queue_ahead > 0) {
@@ -21,8 +27,9 @@
 
   async function pollStudioJob(jobId, opts) {
     const interval = (opts && opts.intervalMs) || POLL_MS;
-    const deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_MS);
     const onProgress = opts && opts.onProgress;
+    let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
+    let deadlineSet = !!(opts && opts.deadlineMs);
 
     while (Date.now() < deadline) {
       const res = await fetch('/percfectstudios/generation-job/' + encodeURIComponent(jobId), {
@@ -32,6 +39,10 @@
       let data;
       try { data = await res.json(); } catch (_e) { data = {}; }
       if (!res.ok) throw new Error(data.error || 'Job poll failed.');
+      if (!deadlineSet && data.kind) {
+        deadline = Date.now() + deadlineForKind(data.kind);
+        deadlineSet = true;
+      }
       if (onProgress) onProgress(data, queueLabel(data));
       if (data.status === 'done') return data;
       if (data.status === 'failed') throw new Error(data.error || 'Generation failed.');

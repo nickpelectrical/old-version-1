@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/playwright/python:v1.49.0-jammy
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PERCHANCE_HEADLESS=1
+ENV PERCHANCE_PROFILE_DIR=/tmp/perchance_chrome
+ENV STUDIO_QUEUE_BACKEND=postgres
+ENV STUDIO_INLINE_WORKERS=0
+
+CMD ["python", "studio_worker.py"]
