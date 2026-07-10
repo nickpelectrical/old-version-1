@@ -2038,15 +2038,64 @@ def account_settings():
     )
 
 
-# ── PercfectStudios ───────────────────────────────────────
-@app.route("/percfectstudios")
-def percfectstudios():
+# ── PercfectStudios hub + dedicated pages ─────────────────
+def _studio_user_credits():
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select("picture_credits,video_credits,images_today,videos_today").eq("id", current_user.id).single().execute()
+        res = (
+            supabase.table("users")
+            .select("picture_credits,video_credits,images_today,videos_today,has_purchased")
+            .eq("id", current_user.id)
+            .single()
+            .execute()
+        )
         user_data = res.data
-    return render_template("percfectstudios.html", user=user_data)
+    return user_data
+
+
+@app.route("/percfectstudios")
+def percfectstudios():
+    """Hub: Photos · Videos · Characters · Arena · Motion."""
+    return render_template("percfect_studio_hub.html", user=_studio_user_credits())
+
+
+@app.route("/studios/percfectphotos")
+@app.route("/percfectphotos")
+def percfect_photos():
+    """Percfect Photos — image generation only."""
+    return render_template(
+        "percfectstudios.html",
+        user=_studio_user_credits(),
+        studio_mode="photos",
+    )
+
+
+@app.route("/studios/percfectvideos")
+@app.route("/percfectvideos")
+def percfect_videos():
+    """Percfect Videos — video generation + extend only."""
+    return render_template(
+        "percfectstudios.html",
+        user=_studio_user_credits(),
+        studio_mode="videos",
+    )
+
+
+@app.route("/studios/characters")
+def studios_characters_alias():
+    return redirect("/studios/percfectcharacter")
+
+
+@app.route("/studios/the-arena")
+@app.route("/studios/arena")
+def studios_arena_alias():
+    return redirect("/studios/percfectcharacter/arena")
+
+
+@app.route("/studios/motion")
+def studios_motion_alias():
+    return redirect("/studios/percfectmotion")
 
 
 @app.route("/percfectstudios/recent")

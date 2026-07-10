@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}PercfectStudios · AI Image & Video Generation{% endblock %}
+{% set mode = studio_mode|default('photos') %}
+{% block title %}{% if mode == 'videos' %}PERCFECT VIDEOS{% else %}PERCFECT PHOTOS{% endif %}{% endblock %}
 
 {% block content %}
 
@@ -8,16 +9,37 @@
   <div class="container">
     <div class="hero-badge">
       <span class="badge-dot"></span>
-      Powered by xAI Aurora &nbsp;·&nbsp; New: image-to-video
+      {% if mode == 'videos' %}
+      PERCFECT VIDEOS &nbsp;·&nbsp; text-to-video · animate · extend
+      {% else %}
+      PERCFECT PHOTOS &nbsp;·&nbsp; powered by xAI Aurora
+      {% endif %}
     </div>
-    <h1>Create anything<br><span class="hero-grad">you can imagine</span></h1>
-    <p class="hero-sub">Type a prompt, pick a style, get a stunning AI image or video in seconds.</p>
+    {% if mode == 'videos' %}
+    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT VIDEOS</h1>
+    <p class="hero-sub">Describe a clip, animate a still, or extend an MP4. Full video studio on this page.</p>
+    {% else %}
+    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT PHOTOS</h1>
+    <p class="hero-sub">Prompt, style, image-to-image, and batch of 10. Full photo studio on this page.</p>
+    {% endif %}
 
     <div class="hero-credits">
       {% if user %}
+        {% if mode != 'videos' %}
         <span class="credit-badge"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> image credits</span>
+        {% endif %}
+        {% if mode == 'videos' %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
+        {% else %}
+        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
+        {% endif %}
         <a href="/buy-credits" class="btn-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">+ Buy credits</a>
+        <a href="/percfectstudios" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">All studios</a>
+        {% if mode == 'photos' %}
+        <a href="/studios/percfectvideos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ Videos</a>
+        {% else %}
+        <a href="/studios/percfectphotos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ Photos</a>
+        {% endif %}
       {% else %}
         <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Sign up, then buy credits or redeem a coupon</span>
       {% endif %}
@@ -29,14 +51,18 @@
 <div class="container mb-5">
   <p class="section-label">Try one of these</p>
   <div class="prompt-pills" id="prompt-pills">
+    {% if mode == 'photos' %}
     <button class="prompt-pill" onclick="usePill(this,'img')">Neon samurai in rain, cinematic</button>
     <button class="prompt-pill" onclick="usePill(this,'img')">Floating island at sunset, fantasy art</button>
     <button class="prompt-pill" onclick="usePill(this,'img')">Close-up of a robot eye, 8K photorealistic</button>
     <button class="prompt-pill" onclick="usePill(this,'img')">Underwater city, bioluminescent glow</button>
+    <button class="prompt-pill" onclick="usePill(this,'img')">Cozy cabin in snowstorm, warm light</button>
+    {% else %}
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Dragon soaring over mountains at dawn</button>
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Timelapse of a galaxy forming</button>
-    <button class="prompt-pill" onclick="usePill(this,'img')">Cozy cabin in snowstorm, warm light</button>
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Ocean waves crashing in slow motion</button>
+    <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Neon city drive in the rain, cinematic</button>
+    {% endif %}
   </div>
 </div>
 
@@ -44,10 +70,11 @@
 <div class="container mb-5">
   <div class="row g-4">
 
+    {% if mode == 'photos' %}
     <!-- Image panel -->
     <div class="col-12">
       <div class="studio-panel" id="img-panel">
-        <div class="panel-label">🖼&nbsp; Image Generation</div>
+        <div class="panel-label">🖼&nbsp; PERCFECT Photos</div>
 
         <div class="mb-3">
           <label class="form-label">Describe your image</label>
@@ -119,11 +146,13 @@
         <div id="img-error" class="gen-error" style="display:none"></div>
       </div>
     </div>
+    {% endif %}{# photos image panel #}
 
-    <!-- Video panel (below image) -->
+    {% if mode == 'videos' %}
+    <!-- Video panel -->
     <div class="col-12">
       <div class="studio-panel" id="vid-panel">
-        <div class="panel-label">🎬&nbsp; Video Generation</div>
+        <div class="panel-label">🎬&nbsp; PERCFECT Video Generation</div>
 
         <div class="mb-3">
           <label class="form-label">Describe your video</label>
@@ -229,10 +258,12 @@
         <div id="vid-error" class="gen-error" style="display:none"></div>
       </div>
     </div>
+    {% endif %}{# videos panel #}
 
   </div>
 </div>
 
+{% if mode == 'photos' %}
 <!-- ── Free Preview Generator ─────────────────────────── -->
 <div class="container mb-6">
   <p class="section-label" style="margin-bottom:1rem;">Preview Generator <span style="font-size:0.75rem;background:rgba(124,110,247,0.15);color:var(--accent);border:1px solid rgba(124,110,247,0.3);border-radius:99px;padding:2px 10px;vertical-align:middle;margin-left:8px;">Preview it · 1 credit to download</span></p>
@@ -274,18 +305,24 @@
   </div>
 </div>
 
-<!-- ── Saved library (images + videos) ─────────────────────── -->
+{% endif %}{# free preview photos only #}
+
+<!-- ── Saved library ───────────────────────────────────── -->
 <div class="container mb-6" id="gallery-section" style="display:{% if user %}block{% else %}none{% endif %}">
-  <p class="section-label">Your saved creations</p>
+  <p class="section-label">{% if mode == 'videos' %}Your PERCFECT Videos{% else %}Your PERCFECT Photos{% endif %}</p>
   <p class="library-hint">Click any item to enlarge · check boxes to download or delete in bulk</p>
 
-  <p class="section-label library-sub">Pictures</p>
+  {% if mode == 'photos' %}
   <div id="gallery-images-empty" class="library-empty" style="display:none">No saved pictures yet — generate one or run a batch of 10.</div>
   <div class="library-grid" id="gallery-images"></div>
-
-  <p class="section-label library-sub" style="margin-top:1.5rem;">Videos</p>
+  <div id="gallery-videos-empty" class="library-empty" style="display:none"></div>
+  <div class="library-grid" id="gallery-videos" style="display:none"></div>
+  {% else %}
+  <div id="gallery-images-empty" class="library-empty" style="display:none"></div>
+  <div class="library-grid" id="gallery-images" style="display:none"></div>
   <div id="gallery-videos-empty" class="library-empty" style="display:none">No saved videos yet — generate one above.</div>
   <div class="library-grid" id="gallery-videos"></div>
+  {% endif %}
 
   <div id="library-toolbar" class="batch-toolbar" style="display:none">
     <button type="button" class="btn-accent btn-sm" id="lib-download-btn" onclick="downloadSelectedLibrary()" disabled>↓ Download <span id="lib-sel-count">0</span> selected</button>
@@ -486,6 +523,8 @@
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
+
+<script>const STUDIO_MODE = {{ mode|tojson }};</script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const ANIMATE_DEFAULT_PROMPT = 'animate this';
@@ -707,7 +746,18 @@ async function downloadSelectedLibrary() {
 
 function loadImageAsReference(url) {
   if (!url) return;
-  document.getElementById('img-image-url').value = url;
+  if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'videos') {
+    // On videos page, load as animate start frame
+    sendToVideo(url);
+    return;
+  }
+  const urlField = document.getElementById('img-image-url');
+  if (!urlField) {
+    try { sessionStorage.setItem('percfect_photo_ref', url); } catch (_e) {}
+    window.location.href = '/studios/percfectphotos';
+    return;
+  }
+  urlField.value = url;
   window._droppedImgFile = null;
   const prev = document.getElementById('img-drop-preview');
   const zone = document.getElementById('img-drop-zone');
@@ -722,7 +772,19 @@ function loadImageAsReference(url) {
 function sendToVideo(url) {
   const src = url || document.getElementById('img-result')?.src;
   if (!src) return;
-  document.getElementById('vid-image-url').value = src;
+  // Photos page → hand off to PERCFECT Videos page
+  if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'photos') {
+    try { sessionStorage.setItem('percfect_animate_url', src); } catch (_e) {}
+    window.location.href = '/studios/percfectvideos?animate=1';
+    return;
+  }
+  const urlEl = document.getElementById('vid-image-url');
+  if (!urlEl) {
+    try { sessionStorage.setItem('percfect_animate_url', src); } catch (_e) {}
+    window.location.href = '/studios/percfectvideos?animate=1';
+    return;
+  }
+  urlEl.value = src;
   window._droppedImageFile = null;
   const prev = document.getElementById('drop-preview');
   const zone = document.getElementById('drop-zone');
@@ -730,9 +792,21 @@ function sendToVideo(url) {
   if (prev) { prev.src = src; prev.style.display = 'block'; }
   if (zone) zone.classList.add('has-image');
   if (label) label.style.display = 'none';
-  document.getElementById('vid-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  ensureAnimatePrompt();
-  document.getElementById('vid-prompt').focus();
+  document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
+  document.getElementById('vid-prompt')?.focus();
+}
+
+function applyAnimateHandoff() {
+  if (typeof STUDIO_MODE === 'undefined' || STUDIO_MODE !== 'videos') return;
+  let src = null;
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('animate')) src = sessionStorage.getItem('percfect_animate_url');
+  } catch (_e) {}
+  if (!src) return;
+  try { sessionStorage.removeItem('percfect_animate_url'); } catch (_e) {}
+  sendToVideo(src);
 }
 
 function sendToVideoFromUrl(url) {
@@ -870,8 +944,12 @@ function paintLibrary() {
     return;
   }
   if (section) section.style.display = 'block';
-  paintLibraryGrid('gallery-images', _library.images, 'gallery-images-empty', false);
-  paintLibraryGrid('gallery-videos', _library.videos, 'gallery-videos-empty', true);
+  const mode = (typeof STUDIO_MODE !== 'undefined') ? STUDIO_MODE : 'photos';
+  if (mode === 'videos') {
+    paintLibraryGrid('gallery-videos', _library.videos, 'gallery-videos-empty', true);
+  } else {
+    paintLibraryGrid('gallery-images', _library.images, 'gallery-images-empty', false);
+  }
   updateLibraryToolbar();
 }
 
@@ -1332,5 +1410,6 @@ async function freePreviewUnlock() {
     unlockBtn.textContent = '🔓 Unlock Full Image — 1 Credit';
   }
 }
+document.addEventListener("DOMContentLoaded", () => { try { applyAnimateHandoff(); } catch(_e){} });
 </script>
 {% endblock %}
