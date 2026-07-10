@@ -1054,6 +1054,17 @@ def _persist_video(src_url: str) -> str:
         return src_url
 
 
+def _persist_video_bytes(content: bytes, *, content_type: str = "video/mp4") -> str:
+    """Upload raw video bytes to Supabase previews — for BYO extend uploads."""
+    path = f"vid/{uuid.uuid4().hex}.mp4"
+    supabase.storage.from_("previews").upload(
+        path,
+        content,
+        file_options={"content-type": content_type, "upsert": "true"},
+    )
+    return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+
+
 # ── Hidden prompt engine ("secret sauce") ─────────────────
 # Users only see the short style label; the site invisibly wraps their prompt
 # with the rich descriptor below + the base boost. Tweak this wording anytime —
@@ -1932,6 +1943,8 @@ def generate_video():
     if not current_user.is_admin and user_data["video_credits"] < duration:
         return jsonify({"error": f"Not enough video seconds. You have {user_data['video_credits']}s remaining."}), 402
 
+    if not prompt and image_url:
+        prompt = "animate this"
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
@@ -1974,6 +1987,14 @@ def extend_video():
     user_data = res.data
 
     video_url = (request.form.get("video_url") or "").strip()
+    video_file = request.files.get("video_file")
+    if not video_url and video_file and video_file.filename:
+        try:
+            video_url = _persist_video_bytes(video_file.read())
+        except Exception:
+            app.logger.exception("extend BYO upload failed")
+            return jsonify({"error": "Could not upload your video — try a shorter MP4 or paste a URL."}), 500
+
     prompt = (request.form.get("prompt") or "").strip() \
         or "Continue the video naturally, keeping the same subject, motion, style and lighting."
 

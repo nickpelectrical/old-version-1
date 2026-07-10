@@ -476,8 +476,26 @@
 .duration-chips { display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem; }
 </style>
 
+<script src="/static/js/paste_drop.js"></script>
+<script src="/static/js/video_extend.js"></script>
+<script src="/static/js/extend_byo.js"></script>
+
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
+const ANIMATE_DEFAULT_PROMPT = 'animate this';
+
+function hasVideoReference() {
+  if (window._droppedImageFile) return true;
+  const url = document.getElementById('vid-image-url')?.value?.trim();
+  if (url) return true;
+  const prev = document.getElementById('drop-preview');
+  return !!(prev && prev.style.display !== 'none' && prev.src);
+}
+
+function ensureAnimatePrompt() {
+  const ta = document.getElementById('vid-prompt');
+  if (ta && !ta.value.trim() && hasVideoReference()) ta.value = ANIMATE_DEFAULT_PROMPT;
+}
 
 /* ── Auth callback ─────────────────────────────── */
 function onAuthSuccess(data) {
@@ -699,6 +717,7 @@ function sendToVideo(url) {
   if (zone) zone.classList.add('has-image');
   if (label) label.style.display = 'none';
   document.getElementById('vid-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ensureAnimatePrompt();
   document.getElementById('vid-prompt').focus();
 }
 
@@ -878,7 +897,11 @@ async function _generateBatch() {
 let _vidTimer = null;
 
 async function _generateVideo() {
-  const prompt = document.getElementById('vid-prompt').value.trim();
+  let prompt = document.getElementById('vid-prompt').value.trim();
+  if (!prompt && hasVideoReference()) {
+    prompt = ANIMATE_DEFAULT_PROMPT;
+    document.getElementById('vid-prompt').value = prompt;
+  }
   if (!prompt) { showError('vid','Please describe what you want to generate.'); return; }
   setLoading('vid', true);
   startVideoProgress();
@@ -1068,6 +1091,7 @@ function loadDroppedFile(file, zoneId, previewId, labelId, urlInputId, fileVarSe
     fileVarSetter(file);
     const urlEl = document.getElementById(urlInputId);
     if (urlEl) urlEl.value = '';
+    if (zoneId === 'drop-zone') ensureAnimatePrompt();
   };
   reader.readAsDataURL(file);
 }
@@ -1085,6 +1109,7 @@ function loadImageUrlRef(url, zoneId, previewId, labelId, urlInputId, fileVarSet
   fileVarSetter(null);
   const urlEl = document.getElementById(urlInputId);
   if (urlEl) urlEl.value = url;
+  if (urlInputId === 'vid-image-url') ensureAnimatePrompt();
 }
 
 /* extend BYO wired via PercfectExtendByo above */
