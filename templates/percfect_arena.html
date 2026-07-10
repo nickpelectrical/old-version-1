@@ -23,19 +23,29 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">1 · Choose your characters <span id="sel-count" class="sel-count"></span></p>
+  <p class="section-label">1 · Fighters <span id="sel-count" class="sel-count"></span></p>
   <div id="arena-empty" class="roster-empty" style="display:none">
-    You have no characters yet. <a href="/studios/percfectcharacter">Build some first →</a>
+    No characters in your account yet. <a href="/studios/percfectcharacter">Build one in PERCFECT CHARACTERS →</a>
   </div>
-  <button type="button" class="use-char-btn lit" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="width:100%;margin-bottom:.75rem">
-    ✦ Pick characters from library (2–3)
-  </button>
-  <div id="arena-pick-summary" class="motion-assign-summary" style="margin-bottom:.75rem;padding:.55rem .75rem;background:var(--bg-3);border:1px solid var(--border);border-radius:10px;font-size:.85rem;color:var(--text-muted)">
-    No characters selected — open library and tap 2–3, then <strong>Use these</strong> (works at 2). Or tap cards below.
+
+  {# Single selection surface — IBM-style: one action + selected slots #}
+  <div class="arena-fighter-panel" style="border:1px solid var(--border);border-radius:14px;background:var(--bg-2);padding:1rem 1.1rem;margin-bottom:1rem">
+    <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;justify-content:space-between;margin-bottom:.85rem">
+      <div>
+        <div style="font-weight:800;font-size:.95rem;letter-spacing:-.02em">Select 2–3 characters</div>
+        <div style="font-size:.78rem;color:var(--text-muted);margin-top:.2rem">One roster · pick from Library · optional Version 1 / Version 2 per fighter</div>
+      </div>
+      <button type="button" class="btn-accent" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="padding:.55rem 1.1rem;border-radius:10px;border:none;font-weight:700;white-space:nowrap">
+        Select characters
+      </button>
+    </div>
+    <div id="arena-pick-summary" style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem">
+      None selected
+    </div>
+    <div id="arena-selected-preview" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.75rem;min-height:2rem"></div>
   </div>
-  {# On-page roster fallback — click to select without library popup #}
-  <div class="roster-grid" id="char-grid" style="display:none;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:.65rem;margin-bottom:.85rem"></div>
-  <div class="roster-grid" id="arena-selected-preview" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:.65rem"></div>
+  {# hidden legacy grid id kept for any scripts #}
+  <div class="roster-grid" id="char-grid" style="display:none" aria-hidden="true"></div>
 </div>
 
 <div class="container mb-4">
@@ -250,20 +260,68 @@ function err(msg){
 }
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
+/** Normalize any roster payload into Arena character objects. */
+function normalizeRosterList(list){
+  return (list || []).map(c => ({
+    id: c.id,
+    name: c.name || c.label || 'Unnamed',
+    gender: c.gender,
+    primary_image_url: c.primary_image_url || c.url || c.thumb || '',
+    images: c.images || [],
+    spin_video_url: c.spin_video_url || c.spin || '',
+    versions: c.versions || [],
+    active_version_id: c.active_version_id || 'v1',
+    prompt: c.prompt,
+  })).filter(c => c.id != null && c.primary_image_url);
+}
+
+/**
+ * Load roster from the SAME sources as the Library sidebar.
+ * Prefer /api/my-library (what user already sees), fall back to /characters.
+ */
 async function loadChars(){
   if(!LOGGED_IN){ show('arena-empty'); return; }
+  chars = [];
+  let lastErr = '';
+  // 1) Library API — same list as 📚 sidebar
   try{
-    const res=await fetch('/studios/percfectcharacter/characters', {
+    const res = await fetch('/api/my-library', {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });
-    const data=await res.json();
-    if(!res.ok){ show('arena-empty'); err(data.error||'Could not load your characters.'); return; }
-    chars=data.characters||[];
-    if(!chars.length){ show('arena-empty'); return; }
-    hide('arena-empty');
+    const data = await res.json().catch(() => ({}));
+    if(res.ok && Array.isArray(data.characters)){
+      chars = normalizeRosterList(data.characters);
+    } else if(!res.ok){
+      lastErr = data.error || ('Library HTTP '+res.status);
+    }
+  }catch(e){ lastErr = e.message || 'Library fetch failed'; }
+
+  // 2) Fallback character endpoint
+  if(!chars.length){
+    try{
+      const res = await fetch('/studios/percfectcharacter/characters', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if(res.ok){
+        chars = normalizeRosterList(data.characters || []);
+      } else {
+        lastErr = data.error || lastErr || ('Characters HTTP '+res.status);
+      }
+    }catch(e){ lastErr = e.message || lastErr; }
+  }
+
+  if(!chars.length){
+    show('arena-empty');
+    if(lastErr) err('Could not load roster: '+lastErr);
     refreshSelection();
-  }catch(e){}
+    return;
+  }
+  hide('arena-empty');
+  hide('arena-err');
+  refreshSelection();
 }
 
 /** charId -> version id (v1, v2, …) for Arena generation */
@@ -271,39 +329,71 @@ const selectedVersions = {};
 
 function openArenaCharacterPicker(){
   if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
-  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
-    err('Library unavailable — hard-refresh the page.');
-    return;
-  }
-  PercfectLibrary.openCharacterPicker({
-    min: 2,
-    max: 3,
-    selected: selected.map(String),
-    title: 'Pick 2–3 characters for The Arena',
-    autoDone: false, // multi-pick: use "Use selected" when ready (enabled at 2)
-    open: true,
-    onChange: (ids) => {
-      selected = (ids || []).map(id => {
-        const n = Number(id);
-        return Number.isFinite(n) && String(n) === String(id) ? n : id;
-      });
-      // drop version keys for deselected
-      Object.keys(selectedVersions).forEach(k => {
-        if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
-      });
-      refreshSelection();
-    },
-    onDone: (ids) => {
-      selected = (ids || []).map(id => {
-        const n = Number(id);
-        return Number.isFinite(n) && String(n) === String(id) ? n : id;
-      }).slice(0, 3);
-      Object.keys(selectedVersions).forEach(k => {
-        if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
-      });
-      hide('arena-err');
-      refreshSelection();
-    },
+  // Refresh roster from library so pick list is never stale / empty
+  loadChars().then(() => {
+    if(!chars.length){
+      err('No characters found. Build one in PERCFECT CHARACTERS, then come back.');
+      return;
+    }
+    if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
+      err('Library sidebar failed to load — hard-refresh (Cmd+Shift+R).');
+      return;
+    }
+    // Warm library cache with our roster if library empty
+    try{
+      if(window.PercfectLibrary && PercfectLibrary.reload) PercfectLibrary.reload();
+    }catch(_e){}
+
+    PercfectLibrary.openCharacterPicker({
+      min: 2,
+      max: 3,
+      selected: selected.map(String),
+      title: 'Arena fighters — select 2 or 3',
+      autoDone: false,
+      open: true,
+      onChange: (ids) => {
+        selected = (ids || []).map(id => {
+          const n = Number(id);
+          return Number.isFinite(n) && String(n) === String(id) ? n : id;
+        });
+        Object.keys(selectedVersions).forEach(k => {
+          if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
+        });
+        refreshSelection();
+      },
+      onDone: async (ids, items) => {
+        selected = (ids || []).map(id => {
+          const n = Number(id);
+          return Number.isFinite(n) && String(n) === String(id) ? n : id;
+        }).slice(0, 3);
+        // Merge library item payloads into chars so names/images exist even if loadChars lagged
+        if(items && items.length){
+          items.forEach(it => {
+            if(!it || it.id == null) return;
+            const existing = chars.find(x => String(x.id)===String(it.id));
+            if(existing){
+              if(it.url || it.primary_image_url) existing.primary_image_url = it.primary_image_url || it.url;
+              if(it.name) existing.name = it.name;
+              if(it.versions) existing.versions = it.versions;
+            } else {
+              chars.push(normalizeRosterList([it])[0] || {
+                id: it.id,
+                name: it.name || 'Character',
+                primary_image_url: it.primary_image_url || it.url || '',
+                versions: it.versions || [],
+                active_version_id: it.active_version_id || 'v1',
+              });
+            }
+          });
+        }
+        Object.keys(selectedVersions).forEach(k => {
+          if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
+        });
+        hide('arena-err');
+        hide('arena-empty');
+        refreshSelection();
+      },
+    });
   });
 }
 
@@ -363,46 +453,43 @@ function refreshSelection(){
   const sum=document.getElementById('arena-pick-summary');
   const prev=document.getElementById('arena-selected-preview');
   if(sum){
-    if(!n) sum.innerHTML = 'No characters selected — open library and tap 2–3 characters. Choose Version 1 / 2 if they have outfit looks.';
-    else {
-      const names = selected.map((id, idx)=>{
+    if(!n) sum.innerHTML = 'None selected — click <strong>Select characters</strong>, tap 2 or 3 in the library, then <strong>Use these</strong>.';
+    else sum.innerHTML = `<strong>${n}</strong> selected · ready when you have an action`;
+  }
+  if(prev){
+    if(!n){
+      prev.innerHTML = '<div style="font-size:.8rem;color:var(--text-muted);padding:.5rem 0">Fighter slots will appear here.</div>';
+    } else {
+      prev.innerHTML = selected.map((id, idx)=>{
         const c = chars.find(x => String(x.id)===String(id));
         const vers = charVersions(c);
         const vid = selectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
-        if(!selectedVersions[String(id)]) selectedVersions[String(id)] = vid;
-        const vlab = (vers.find(v=>String(v.id)===String(vid))||{}).label || vid;
-        return `<strong>#${idx+1}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))} <span style="color:var(--accent-3)">(${escapeHtml(vlab)})</span>`;
-      });
-      sum.innerHTML = names.join(' · ');
+        selectedVersions[String(id)] = vid;
+        const look = versionLook(c||{}, vid);
+        const img = look.primary_image_url || (c && c.primary_image_url) || '';
+        const name = c && c.name ? c.name : ('#'+id);
+        const opts = vers.map(v =>
+          `<option value="${escapeHtml(String(v.id))}" ${String(v.id)===String(vid)?'selected':''}>${escapeHtml(v.label||v.id)}</option>`
+        ).join('');
+        return `<div style="border:1px solid var(--border-2);border-radius:12px;overflow:hidden;background:var(--bg-3);position:relative">
+          <div style="position:absolute;top:.35rem;left:.35rem;background:var(--accent);color:#fff;font-size:.65rem;font-weight:800;padding:.15rem .45rem;border-radius:6px;z-index:1">#${idx+1}</div>
+          ${img?`<div style="aspect-ratio:1;overflow:hidden;background:#0a0a12"><img src="${escapeHtml(img)}" alt="" style="width:100%;height:100%;object-fit:cover"></div>`:''}
+          <div style="padding:.5rem .55rem">
+            <div style="font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(name)}</div>
+            <label style="display:block;font-size:.68rem;color:var(--text-muted);margin-top:.35rem">Version
+              <select class="form-control" style="font-size:.75rem;padding:.3rem;margin-top:.2rem"
+                onchange="setSelectedVersion(${JSON.stringify(String(id))}, this.value)">${opts}</select>
+            </label>
+            <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-top:.4rem;padding:.3rem;font-size:.7rem"
+              onclick="toggleChar(${JSON.stringify(String(id))})">Remove</button>
+          </div>
+        </div>`;
+      }).join('');
     }
-  }
-  if(prev){
-    prev.innerHTML = selected.map((id, idx)=>{
-      const c = chars.find(x => String(x.id)===String(id));
-      const vers = charVersions(c);
-      const vid = selectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
-      selectedVersions[String(id)] = vid;
-      const look = versionLook(c||{}, vid);
-      const img = look.primary_image_url || '';
-      const name = c && c.name ? c.name : ('#'+id);
-      const opts = vers.map(v =>
-        `<option value="${escapeHtml(v.id)}" ${String(v.id)===String(vid)?'selected':''}>${escapeHtml(v.label||v.id)}</option>`
-      ).join('');
-      return `<div class="acard selected" style="border:2px solid var(--accent);border-radius:12px;overflow:hidden;position:relative">
-        <div style="position:absolute;top:.35rem;left:.35rem;background:var(--accent);color:#fff;font-size:.65rem;font-weight:800;padding:.1rem .4rem;border-radius:6px;z-index:1">#${idx+1}</div>
-        ${img?`<div class="acard-img"><img src="${escapeHtml(img)}" alt=""></div>`:''}
-        <div class="acard-name" style="padding:.4rem;font-size:.78rem;font-weight:700">${escapeHtml(name)}</div>
-        <label style="display:block;padding:0 .4rem .45rem;font-size:.65rem;color:var(--text-muted)">Version
-          <select class="form-control" style="font-size:.75rem;padding:.25rem;margin-top:.2rem" onchange="setSelectedVersion('${String(id).replace(/'/g,'')}', this.value)">${opts}</select>
-        </label>
-      </div>`;
-    }).join('');
   }
   const pickBtn=document.getElementById('arena-pick-chars-btn');
   if(pickBtn){
-    pickBtn.textContent = n>=2
-      ? `✓ ${n} characters selected · change`
-      : '✦ Pick characters from library (2–3)';
+    pickBtn.textContent = n>=2 ? `Change selection (${n})` : 'Select characters';
   }
   updateCost();
 }

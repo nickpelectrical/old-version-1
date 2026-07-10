@@ -3686,8 +3686,42 @@ def character_edit():
 @app.route("/studios/percfectcharacter/characters")
 @login_required
 def character_list():
-    res = supabase.table("characters").select("*").eq("user_id", current_user.id).order("created_at", desc=True).execute()
-    chars = [_serialize_character(c) for c in (res.data or [])]
+    """Same roster as library — never 500 the whole list if one row is messy."""
+    try:
+        res = (
+            supabase.table("characters")
+            .select("*")
+            .eq("user_id", current_user.id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+    except Exception as e:
+        app.logger.exception("character_list select failed")
+        return jsonify({"characters": [], "error": str(e)[:200]}), 500
+    chars = []
+    for c in (res.data or []):
+        try:
+            chars.append(_serialize_character(c))
+        except Exception as e:
+            app.logger.warning("serialize character %s failed: %s", c.get("id"), e)
+            # Minimal safe row so Arena/Motion still see the character
+            chars.append({
+                "id": c.get("id"),
+                "name": c.get("name") or "Unnamed",
+                "gender": c.get("gender"),
+                "images": c.get("images") or [],
+                "primary_image_url": c.get("primary_image_url"),
+                "spin_video_url": c.get("spin_video_url"),
+                "versions": [{
+                    "id": "v1",
+                    "label": "Original",
+                    "images": c.get("images") or [],
+                    "primary_image_url": c.get("primary_image_url"),
+                    "spin_video_url": c.get("spin_video_url"),
+                }] if c.get("primary_image_url") else [],
+                "active_version_id": "v1",
+                "motion_profile": _default_motion_profile(),
+            })
     return jsonify({"characters": chars, "can_download": _user_has_purchased(current_user.id)})
 
 
