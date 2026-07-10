@@ -813,12 +813,19 @@ async function saveBackgroundFromExtract(bgVideoPath, btn){
     btn.textContent = '✓ Saved to Backgrounds';
     const box = document.getElementById('bg-result') || (btn.parentElement && btn.parentElement.querySelector('.extract-bg-result'));
     if(box){
+      const seeds = (data.seed_urls && data.seed_urls.length) ? data.seed_urls : (data.seed_url ? [data.seed_url] : []);
+      const seedTiles = seeds.map((u,i)=>`
+        <div style="text-align:center">
+          <img src="${escapeHtml(u)}" alt="BG ref ${i+1}" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--border)" />
+          <div style="font-size:.62rem;color:var(--text-muted);margin-top:.2rem">Ref ${i+1}${i===0?' · best scene':''}</div>
+        </div>`).join('');
       box.style.display = 'block';
       box.innerHTML = `
+        ${seeds.length ? `<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.4rem 0">${seedTiles}</div>` : ''}
         <img src="${escapeHtml(url)}" alt="Filled background" style="width:100%;border-radius:8px;margin:.5rem 0" />
         <a class="extract-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">Open full still →</a>
         <a class="extract-btn arena-link" href="/studios/percfectcharacter/arena?motion_bg=1">⚔ Use in Arena →</a>
-        <p class="extract-cost">Filled via photo system · in <strong>Library → Backgrounds</strong> · drag onto Arena</p>`;
+        <p class="extract-cost">3 timed plates → photo fill · <strong>Library → Backgrounds</strong> · drag onto Arena</p>`;
     }
     try{
       const resC = await fetch('/api/user-credits');

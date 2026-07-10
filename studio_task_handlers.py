@@ -442,28 +442,39 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     r.raise_for_status()
     vid_path.write_bytes(r.content)
 
-    # Seed still from plate (holes visible — photo model fills them)
+    # 3 stills from start / mid / end (best scene in each third; best-first order)
     try:
-        if hasattr(mea, "background_seed_jpeg"):
-            jpeg = mea.background_seed_jpeg(str(vid_path))
+        if hasattr(mea, "background_seed_triple_jpegs"):
+            seed_blobs = mea.background_seed_triple_jpegs(str(vid_path))
+        elif hasattr(mea, "background_seed_jpeg"):
+            seed_blobs = [mea.background_seed_jpeg(str(vid_path))]
         else:
-            jpeg = mea.background_still_jpeg(str(vid_path))
+            seed_blobs = [mea.background_still_jpeg(str(vid_path))]
     except Exception as e:
-        raise Exception(f"Could not pull a background still from the extract: {e}") from e
+        raise Exception(f"Could not pull background stills from the extract: {e}") from e
 
-    seed_path = f"motion_bg_seed/{user_id}_{uuid.uuid4().hex}.jpg"
-    a.supabase.storage.from_("previews").upload(
-        seed_path, jpeg,
-        file_options={"content-type": "image/jpeg", "upsert": "true"},
-    )
-    seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
+    seed_urls = []
+    for i, jpeg in enumerate(seed_blobs):
+        seed_path = f"motion_bg_seed/{user_id}_{uuid.uuid4().hex}_{i}.jpg"
+        a.supabase.storage.from_("previews").upload(
+            seed_path, jpeg,
+            file_options={"content-type": "image/jpeg", "upsert": "true"},
+        )
+        seed_urls.append(f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}")
 
+    seed_url = seed_urls[0]
     fill_prompt = getattr(a, "MOTION_BG_FILL_PROMPT", None) or (
         "Fill in the blanks: reconstruct missing areas, black holes, and cutouts where "
         "people were removed. Complete empty background, no people, match original scene."
     )
     try:
-        filled_raw = a.generate_image_xai(fill_prompt, seed_url)["data"][0]["url"]
+        # Multi-ref when we have 2–3 timed plates (same photo fill system)
+        if len(seed_urls) > 1:
+            filled_raw = a.generate_image_xai(
+                fill_prompt, image_urls=seed_urls, aspect_ratio="1:1",
+            )["data"][0]["url"]
+        else:
+            filled_raw = a.generate_image_xai(fill_prompt, seed_url)["data"][0]["url"]
         image_url = a._persist_image(filled_raw)
     except Exception as e:
         raise Exception(
@@ -496,6 +507,9 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         "arena_ready": True,
         "label": label,
         "library": "backgrounds",
+        "seed_url": seed_url,
+        "seed_urls": seed_urls,
+        "refs": len(seed_urls),
         "message": "Background filled and saved to your library · drag onto Arena as backdrop.",
     }
 

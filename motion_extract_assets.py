@@ -204,6 +204,68 @@ def background_seed_jpeg(video_path: str) -> bytes:
     return bgr_to_jpeg_bytes(frame, quality=92)
 
 
+def _bg_frame_score(frame_bgr: np.ndarray) -> float:
+    """Higher = better BG reference: sharp, real scene detail, not empty black."""
+    if frame_bgr is None:
+        return -1.0
+    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    holes = float((gray < 10).mean())
+    content = float((gray > 18).mean())
+    sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    # Prefer visible environment over pure cutout void
+    return sharp * 2.0 + content * 8000.0 - holes * 12000.0
+
+
+def frames_start_mid_end_background(video_path: str, n: int = 3) -> list:
+    """Three BG plate frames from start / mid / end thirds.
+
+    Same timing idea as character seeds (thirds of the clip). In each third pick
+    the sharpest frame with the most real scene (fewest black removal holes).
+    Order best-scene first so multi-image fill's primary ref isn't a black void.
+    """
+    n = max(1, min(3, int(n)))
+    frames = _read_all_frames(video_path)
+    total = len(frames)
+    regions = []
+    for k in range(n):
+        a = int(total * k / n)
+        b = max(a + 1, int(total * (k + 1) / n))
+        regions.append((a, b))
+
+    picked = []
+    for lo, hi in regions:
+        best_f, best_s = None, -1e18
+        for i in range(lo, hi):
+            s = _bg_frame_score(frames[i])
+            if s > best_s:
+                best_s, best_f = s, frames[i]
+        if best_f is None:
+            best_f = frames[min(total - 1, (lo + hi) // 2)]
+            best_s = _bg_frame_score(best_f)
+        picked.append((best_f.copy(), float(best_s)))
+
+    # Best scene first (not a near-black end frame)
+    picked.sort(key=lambda x: x[1], reverse=True)
+    out, seen = [], set()
+    for fr, sc in picked:
+        key = (fr.shape, int(fr.mean()), int(fr.std() * 10))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(fr)
+        if len(out) >= n:
+            break
+    while len(out) < n:
+        out.append(frames[len(out) * total // (n + 1)].copy())
+    return out[:n]
+
+
+def background_seed_triple_jpegs(video_path: str) -> list:
+    """Up to 3 JPEG seeds (start/mid/end regions) for multi-image BG fill."""
+    frames = frames_start_mid_end_background(video_path, n=3)
+    return [bgr_to_jpeg_bytes(f, quality=93) for f in frames]
+
+
 def character_seed_jpeg(video_path: str) -> bytes:
     frame = best_frame_bgr(video_path, prefer_content=True)
     return character_seed_on_white(frame)
