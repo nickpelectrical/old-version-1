@@ -129,9 +129,8 @@
     font-size: .78rem;
     cursor: pointer;
   }
-  body.lib-pick-mode .lib-tab:not([data-tab="characters"]) {
-    opacity: .4;
-    pointer-events: none;
+  body.lib-pick-mode .lib-tab {
+    /* active tab lock is applied in JS per pickMode.tab */
   }
   .lib-thumb {
     width: 56px; height: 56px; border-radius: 10px; overflow: hidden;

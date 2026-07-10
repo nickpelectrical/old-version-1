@@ -9,7 +9,7 @@
   let tab = 'characters';
   let cache = null;
   let loading = false;
-  /** @type {null | { max: number, selected: string[], title?: string, onChange?: Function, onDone?: Function, onCancel?: Function }} */
+  /** @type {null | { max: number, selected: string[], tab?: string, kind?: string, title?: string, autoDone?: boolean, onChange?: Function, onDone?: Function, onCancel?: Function }} */
   let pickMode = null;
 
   function $(id) { return document.getElementById(id); }
@@ -57,9 +57,12 @@
   function toggle() { setOpen(!open); }
 
   function setTab(name) {
-    if (pickMode && name !== 'characters') {
-      toast('Pick characters from this list');
-      return;
+    if (pickMode) {
+      const allowed = pickMode.tab || 'characters';
+      if (name !== allowed) {
+        toast(allowed === 'backgrounds' ? 'Pick a background from this list' : 'Pick characters from this list');
+        return;
+      }
     }
     tab = name;
     document.querySelectorAll('.lib-tab').forEach(el => {
@@ -77,10 +80,14 @@
     if (ban) { ban.classList.remove('show'); ban.innerHTML = ''; }
     if (acts) acts.classList.remove('show');
     if (foot) foot.style.display = '';
+    document.querySelectorAll('.lib-tab').forEach(el => {
+      el.style.opacity = '';
+      el.style.pointerEvents = '';
+    });
     if (!keepOpen) {
       // leave open state to caller
     }
-    render();
+    if (cache) render();
   }
 
   function updatePickChrome() {
@@ -89,11 +96,18 @@
     const n = pickMode.selected.length;
     const ban = $('lib-pick-banner');
     const done = $('lib-pick-done');
+    const kind = pickMode.kind || pickMode.tab || 'characters';
+    const isBg = kind === 'backgrounds' || kind === 'background';
     if (ban) {
-      const need = max === 1
-        ? 'Tap a character for the skeletal overlay.'
-        : `Tap <strong>${max}</strong> characters (order = track 1, then track 2).`;
-      const title = pickMode.title || 'Use my character';
+      let need;
+      if (isBg) {
+        need = 'Tap a background to use it.';
+      } else if (max === 1) {
+        need = 'Tap a character to select it.';
+      } else {
+        need = `Tap <strong>${max}</strong> characters (order = #1, #2${max > 2 ? ', …' : ''}).`;
+      }
+      const title = pickMode.title || (isBg ? 'Pick background' : 'Pick character');
       const picked = n
         ? ` · <strong>${n}/${max}</strong> selected`
         : ` · select <strong>${max}</strong>`;
@@ -102,19 +116,29 @@
     }
     if (done) {
       done.disabled = n < max;
-      done.textContent = n >= max
-        ? (max === 1 ? '✓ Use this character' : `✓ Use these ${max} characters`)
-        : (max === 1 ? 'Select a character' : `Select ${max - n} more`);
+      if (isBg) {
+        done.textContent = n >= max ? '✓ Use this background' : 'Select a background';
+      } else {
+        done.textContent = n >= max
+          ? (max === 1 ? '✓ Use this character' : `✓ Use these ${max} characters`)
+          : (max === 1 ? 'Select a character' : `Select ${max - n} more`);
+      }
     }
     const acts = $('lib-pick-actions');
     if (acts) acts.classList.add('show');
     const foot = $('lib-foot');
     if (foot) foot.style.display = 'none';
     document.body.classList.add('lib-pick-mode');
+    // Lock non-target tabs visually
+    document.querySelectorAll('.lib-tab').forEach(el => {
+      const allowed = pickMode.tab || 'characters';
+      el.style.opacity = el.dataset.tab === allowed ? '1' : '0.35';
+      el.style.pointerEvents = el.dataset.tab === allowed ? '' : 'none';
+    });
   }
 
-  function togglePickCharacter(id, name) {
-    if (!pickMode || !id) return;
+  function togglePickItem(id, name) {
+    if (!pickMode || id == null || id === '') return;
     const max = Math.max(1, Number(pickMode.max) || 1);
     id = String(id);
     const i = pickMode.selected.indexOf(id);
@@ -123,13 +147,11 @@
     } else if (max === 1) {
       pickMode.selected = [id];
     } else if (pickMode.selected.length >= max) {
-      // replace last slot
       pickMode.selected.pop();
       pickMode.selected.push(id);
     } else {
       pickMode.selected.push(id);
     }
-    // de-dupe
     pickMode.selected = pickMode.selected.filter((v, idx, a) => a.indexOf(v) === idx);
     updatePickChrome();
     render();
@@ -138,47 +160,128 @@
         pickMode.onChange(pickMode.selected.slice(), { id, name });
       } catch (_e) { /* ignore */ }
     }
+    // Auto-finish when full (one tap for single pick)
+    const auto = pickMode.autoDone !== false;
+    if (auto && pickMode.selected.length >= max) {
+      setTimeout(() => finishPick(), 120);
+    }
+  }
+
+  function togglePickCharacter(id, name) {
+    togglePickItem(id, name);
   }
 
   /**
-   * Open library on Characters for selection (does not auto-open unless open:true).
-   * opts: { max, selected, title, open, onChange, onDone, onCancel }
+   * Open library for selection.
+   * opts: { tab, kind, max, selected, title, open, autoDone, onChange, onDone, onCancel }
    */
-  function openCharacterPicker(opts) {
+  function openPicker(opts) {
     const o = opts || {};
+    const pickTab = o.tab || o.kind || 'characters';
+    const tabName = pickTab === 'background' ? 'backgrounds' : pickTab;
     pickMode = {
       max: Math.max(1, Number(o.max) || 1),
       selected: (o.selected || []).map(String).filter(Boolean),
-      title: o.title || 'Use my character',
+      tab: tabName,
+      kind: tabName,
+      title: o.title || (tabName === 'backgrounds' ? 'Pick background' : 'Pick character'),
+      autoDone: o.autoDone !== false,
       onChange: o.onChange || null,
       onDone: o.onDone || null,
       onCancel: o.onCancel || null,
     };
-    tab = 'characters';
+    tab = tabName;
     document.querySelectorAll('.lib-tab').forEach(el => {
-      el.classList.toggle('active', el.dataset.tab === 'characters');
+      el.classList.toggle('active', el.dataset.tab === tabName);
     });
     updatePickChrome();
-    if (o.open !== false) setOpen(true);
-    else if (cache) render();
-    else if (!loading) loadLibrary();
+    // Always refresh so list is current when picking
+    cache = null;
+    if (o.open !== false) {
+      open = false; // force visual re-open
+      setOpen(true);
+    }
+    loadLibrary();
+  }
+
+  function openCharacterPicker(opts) {
+    const o = opts || {};
+    openPicker(Object.assign({}, o, { tab: 'characters', kind: 'characters' }));
+  }
+
+  function openBackgroundPicker(opts) {
+    const o = opts || {};
+    openPicker(Object.assign({}, o, {
+      tab: 'backgrounds',
+      kind: 'backgrounds',
+      max: 1,
+      title: o.title || 'Pick background',
+    }));
+  }
+
+  /** Photos (and character/background stills) for image-to-image / prompt reference */
+  function openPhotoPicker(opts) {
+    const o = opts || {};
+    openPicker(Object.assign({}, o, {
+      tab: 'photos',
+      kind: 'photos',
+      max: Math.max(1, Number(o.max) || 1),
+      title: o.title || 'Pick photo reference',
+    }));
   }
 
   function finishPick() {
     if (!pickMode) return;
     const max = Math.max(1, Number(pickMode.max) || 1);
     if (pickMode.selected.length < max) {
-      toast(max === 1 ? 'Pick a character first' : `Pick ${max} characters`);
+      const k = pickMode.kind || '';
+      toast(
+        k === 'backgrounds' ? 'Pick a background first'
+          : k === 'photos' ? 'Pick a photo first'
+          : (max === 1 ? 'Pick a character first' : `Pick ${max} characters`)
+      );
       return;
     }
     const ids = pickMode.selected.slice();
     const onDone = pickMode.onDone;
+    const kind = pickMode.kind;
+    // Full item payloads (need URLs for photos/backgrounds)
+    let items = [];
+    if (cache) {
+      let list = [];
+      if (kind === 'backgrounds') list = cache.backgrounds || [];
+      else if (kind === 'photos') {
+        // Allow photo + character + background stills as image refs
+        list = []
+          .concat(cache.photos || [])
+          .concat(cache.characters || [])
+          .concat(cache.backgrounds || []);
+      } else {
+        list = cache.characters || [];
+      }
+      items = ids.map(id => list.find(x => String(x.id) === String(id))).filter(Boolean)
+        .map(x => ({
+          kind: x.kind,
+          id: x.id,
+          name: x.name || x.label || x.prompt,
+          url: x.url || x.primary_image_url || x.output_url || '',
+          thumb: x.thumb || x.primary_image_url || x.url || '',
+          primary_image_url: x.primary_image_url || x.url,
+          spin_video_url: x.spin_video_url,
+        }));
+    }
     clearPickUi(true);
+    document.querySelectorAll('.lib-tab').forEach(el => {
+      el.style.opacity = '';
+      el.style.pointerEvents = '';
+    });
     setOpen(false);
     if (typeof onDone === 'function') {
-      try { onDone(ids); } catch (_e) { /* ignore */ }
+      try { onDone(ids, items); } catch (_e) { /* ignore */ }
     }
-    toast(ids.length === 1 ? 'Character ready for overlay' : 'Characters ready for overlay');
+    if (kind === 'backgrounds') toast('Background selected');
+    else if (kind === 'photos') toast(items.length === 1 ? 'Photo reference set' : 'Photo references set');
+    else toast(ids.length === 1 ? 'Character selected' : `${ids.length} characters selected`);
   }
 
   function cancelPick() {
@@ -246,6 +349,18 @@
     });
   }
 
+  function pickKindMatches(itemKind) {
+    if (!pickMode) return false;
+    const pk = pickMode.kind || pickMode.tab || 'characters';
+    if (pk === 'characters' || pk === 'character') return itemKind === 'character';
+    if (pk === 'backgrounds' || pk === 'background') return itemKind === 'background';
+    if (pk === 'photos' || pk === 'photo' || pk === 'images' || pk === 'image') {
+      return itemKind === 'photo' || itemKind === 'image' || itemKind === 'background' || itemKind === 'character';
+    }
+    if (pk === 'videos' || pk === 'video') return itemKind === 'video';
+    return false;
+  }
+
   function itemHtml(item) {
     const kind = item.kind;
     const url = item.url || item.primary_image_url || item.output_url || '';
@@ -254,7 +369,7 @@
     const id = item.id != null ? String(item.id) : '';
     const type = item.type || kind;
     const short = (name || '').slice(0, 48);
-    const picking = !!(pickMode && kind === 'character');
+    const picking = pickKindMatches(kind);
     const selected = picking && pickMode.selected.indexOf(id) >= 0;
     const pickIdx = picking ? pickMode.selected.indexOf(id) : -1;
     const orderBadge = pickIdx >= 0
@@ -333,31 +448,29 @@
     }
 
     body.querySelectorAll('.lib-item[data-kind="character"]').forEach(el => {
-      if (pickMode) {
+      if (pickMode && (pickMode.kind === 'characters' || pickMode.tab === 'characters' || !pickMode.kind)) {
         el.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          togglePickCharacter(el.dataset.id, el.dataset.name);
+          togglePickItem(el.dataset.id, el.dataset.name);
         });
-      } else {
+      } else if (!pickMode) {
         el.addEventListener('click', async (e) => {
-          // Studio / pages: one click applies character as image reference
           if (typeof global.applyLibraryImage === 'function' || typeof global.applyLibraryCharacter === 'function') {
             e.preventDefault();
             try {
               const p = payloadFromEl(el);
-              if (typeof global.applyLibraryImage === 'function') {
-                await global.applyLibraryImage(p);
-                toast('Character set as photo reference');
-              } else if (typeof global.applyLibraryCharacter === 'function') {
+              if (typeof global.applyLibraryCharacter === 'function' && !global.applyLibraryImage) {
                 global.applyLibraryCharacter(p);
                 toast('Character selected');
+              } else if (typeof global.applyLibraryImage === 'function') {
+                await global.applyLibraryImage(p);
+                toast('Character set as photo reference');
               }
               setOpen(false);
             } catch (err) {
               toast(err.message || 'Could not apply character');
             }
-            return;
           }
         });
         el.addEventListener('dblclick', () => {
@@ -380,12 +493,16 @@
       }
     });
 
-    // Click photo → Studio image reference (or any applyLibraryImage host)
     body.querySelectorAll('.lib-item[data-kind="photo"]').forEach(el => {
       el.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pickMode && (pickMode.kind === 'photos' || pickMode.tab === 'photos')) {
+          togglePickItem(el.dataset.id, el.dataset.name);
+          return;
+        }
         if (pickMode) return;
         if (typeof global.applyLibraryImage !== 'function') return;
-        e.preventDefault();
         try {
           await global.applyLibraryImage(payloadFromEl(el));
           toast('Photo set as reference');
@@ -396,7 +513,6 @@
       });
     });
 
-    // Click video → extend source on Studio / pages with applyLibraryExtend or applyLibraryVideo
     body.querySelectorAll('.lib-item[data-kind="video"]').forEach(el => {
       el.addEventListener('click', async (e) => {
         if (pickMode) return;
@@ -413,11 +529,15 @@
       });
     });
 
-    // Click background → Arena upload bg, or Studio photo reference
     body.querySelectorAll('.lib-item[data-kind="background"]').forEach(el => {
       el.addEventListener('click', async (e) => {
-        if (pickMode) return;
         e.preventDefault();
+        e.stopPropagation();
+        if (pickMode && (pickMode.kind === 'backgrounds' || pickMode.tab === 'backgrounds')) {
+          togglePickItem(el.dataset.id, el.dataset.name);
+          return;
+        }
+        if (pickMode) return;
         try {
           const p = payloadFromEl(el);
           if (typeof global.applyLibraryBackground === 'function') {
@@ -695,7 +815,10 @@
     toggle,
     reload: () => { cache = null; return loadLibrary(); },
     registerDropZone,
+    openPicker,
     openCharacterPicker,
+    openBackgroundPicker,
+    openPhotoPicker,
     isPickMode: () => !!pickMode,
     MIME,
   };

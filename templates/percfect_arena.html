@@ -26,7 +26,15 @@
   <div id="arena-empty" class="roster-empty" style="display:none">
     You have no characters yet. <a href="/studios/percfectcharacter">Build some first →</a>
   </div>
-  <div class="roster-grid" id="char-grid"></div>
+  <button type="button" class="use-char-btn lit" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="width:100%;margin-bottom:.75rem">
+    ✦ Pick characters from library (2–3)
+  </button>
+  <div id="arena-pick-summary" class="motion-assign-summary" style="margin-bottom:.75rem;padding:.55rem .75rem;background:var(--bg-3);border:1px solid var(--border);border-radius:10px;font-size:.85rem;color:var(--text-muted)">
+    No characters selected — open library and tap 2–3 characters.
+  </div>
+  {# Compact preview of picks only (not full roster for selection) #}
+  <div class="roster-grid" id="char-grid" style="display:none"></div>
+  <div class="roster-grid" id="arena-selected-preview" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:.65rem"></div>
 </div>
 
 <div class="container mb-4">
@@ -74,7 +82,8 @@
     <button class="bg-mode selected" id="bgm-none"   onclick="setBgMode('none')">None</button>
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
     <button class="bg-mode"          id="bgm-text"   onclick="setBgMode('text')">Describe</button>
-    <button class="bg-mode"          id="bgm-upload" onclick="setBgMode('upload')">Upload</button>
+    <button class="bg-mode"          id="bgm-upload" onclick="setBgMode('upload')">Upload / Library</button>
+    <button class="bg-mode"          id="bgm-library" onclick="openArenaBackgroundPicker()">📚 Library</button>
     <button class="bg-mode"          id="bgm-globe"  onclick="openGlobeSelect()">Street View</button>
   </div>
   <div id="bg-preset-wrap" class="bg-input" style="display:none">
@@ -86,11 +95,19 @@
     <input id="bg-text" class="form-control" maxlength="200" placeholder='Describe the scene, e.g. "on a rooftop at night in the rain"' />
   </div>
   <div id="bg-upload-wrap" class="bg-input" style="display:none" data-lib-drop="background">
+    <button type="button" class="use-char-btn lit" id="arena-pick-bg-btn" onclick="openArenaBackgroundPicker()" style="width:100%;margin-bottom:.65rem">
+      📚 Pick background from library
+    </button>
     <p class="credit-note" style="text-align:left;margin-bottom:.5rem">
-      Upload a photo, or open <strong>📚 Library → Backgrounds</strong> and drag a Motion-filled scene here.
+      Or upload a photo / drag from Library.
     </p>
     <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
     <p class="credit-note" id="bg-file-name" style="display:none"></p>
+  </div>
+  <div id="bg-library-wrap" class="bg-input" style="display:none">
+    <button type="button" class="use-char-btn lit" onclick="openArenaBackgroundPicker()" style="width:100%">
+      📚 Pick background from library
+    </button>
   </div>
 </div>
 
@@ -236,23 +253,71 @@ async function loadChars(){
       headers: { Accept: 'application/json' },
     });
     const data=await res.json();
-    const grid=document.getElementById('char-grid');
-    if(!res.ok){ show('arena-empty'); grid.innerHTML=''; err(data.error||'Could not load your characters.'); return; }
+    if(!res.ok){ show('arena-empty'); err(data.error||'Could not load your characters.'); return; }
     chars=data.characters||[];
-    if(!chars.length){ show('arena-empty'); grid.innerHTML=''; return; }
+    if(!chars.length){ show('arena-empty'); return; }
     hide('arena-empty');
-    grid.innerHTML=chars.map(c=>`
-      <div class="acard" id="ac-${c.id}" onclick="toggleChar(${c.id})">
-        <div class="acard-order" id="ord-${c.id}" style="display:none"></div>
-        <div class="acard-check">✓</div>
-        <div class="acard-img"><img src="${c.primary_image_url}" alt=""></div>
-        <div class="acard-name">${escapeHtml(c.name||'Unnamed')}</div>
-      </div>`).join('');
+    refreshSelection();
   }catch(e){}
 }
 
+function openArenaCharacterPicker(){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
+  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
+    err('Library unavailable — hard-refresh the page.');
+    return;
+  }
+  PercfectLibrary.openCharacterPicker({
+    max: 3,
+    selected: selected.map(String),
+    title: 'Pick 2–3 characters for The Arena',
+    autoDone: false, // multi-pick: use "Use selected" when ready
+    open: true,
+    onChange: (ids) => {
+      selected = (ids || []).map(id => {
+        const n = Number(id);
+        return Number.isFinite(n) && String(n) === String(id) ? n : id;
+      });
+      refreshSelection();
+    },
+    onDone: (ids) => {
+      selected = (ids || []).map(id => {
+        const n = Number(id);
+        return Number.isFinite(n) && String(n) === String(id) ? n : id;
+      }).slice(0, 3);
+      hide('arena-err');
+      refreshSelection();
+    },
+  });
+}
+
+function openArenaBackgroundPicker(){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
+  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openBackgroundPicker !== 'function'){
+    err('Library unavailable — hard-refresh the page.');
+    return;
+  }
+  setBgMode('upload');
+  PercfectLibrary.openBackgroundPicker({
+    title: 'Pick Arena background',
+    open: true,
+    onDone: async (ids, items) => {
+      const item = (items && items[0]) || null;
+      if(!item || !item.url){
+        // resolve from id via library not available — try apply if url-less
+        err('Could not load that background.');
+        return;
+      }
+      try{
+        await applyLibraryBackground(item);
+      }catch(e){ err(e.message || 'Could not apply background'); }
+    },
+  });
+}
+
 function toggleChar(id){
-  const i=selected.indexOf(id);
+  // Selection is via library popup; keep for compatibility
+  const i=selected.findIndex(x => String(x)===String(id));
   if(i>=0){ selected.splice(i,1); }
   else {
     if(selected.length>=3){ err('You can pick up to 3 characters.'); return; }
@@ -262,15 +327,39 @@ function toggleChar(id){
   refreshSelection();
 }
 function refreshSelection(){
-  chars.forEach(c=>{
-    const card=document.getElementById('ac-'+c.id);
-    const ord=document.getElementById('ord-'+c.id);
-    const pos=selected.indexOf(c.id);
-    if(pos>=0){ card.classList.add('selected'); ord.style.display='block'; ord.textContent='#'+(pos+1); }
-    else { card.classList.remove('selected'); ord.style.display='none'; }
-  });
   const n=selected.length;
-  document.getElementById('sel-count').textContent = n? `(${n} selected)` : '';
+  const sc=document.getElementById('sel-count');
+  if(sc) sc.textContent = n? `(${n} selected)` : '';
+  const sum=document.getElementById('arena-pick-summary');
+  const prev=document.getElementById('arena-selected-preview');
+  if(sum){
+    if(!n) sum.innerHTML = 'No characters selected — open library and tap 2–3 characters.';
+    else {
+      const names = selected.map((id, idx)=>{
+        const c = chars.find(x => String(x.id)===String(id));
+        return `<strong>#${idx+1}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))}`;
+      });
+      sum.innerHTML = names.join(' · ');
+    }
+  }
+  if(prev){
+    prev.innerHTML = selected.map((id, idx)=>{
+      const c = chars.find(x => String(x.id)===String(id));
+      const img = c && c.primary_image_url ? c.primary_image_url : '';
+      const name = c && c.name ? c.name : ('#'+id);
+      return `<div class="acard selected" style="border:2px solid var(--accent);border-radius:12px;overflow:hidden">
+        <div style="position:absolute;top:.35rem;left:.35rem;background:var(--accent);color:#fff;font-size:.65rem;font-weight:800;padding:.1rem .4rem;border-radius:6px;z-index:1">#${idx+1}</div>
+        ${img?`<div class="acard-img"><img src="${escapeHtml(img)}" alt=""></div>`:''}
+        <div class="acard-name" style="padding:.4rem;font-size:.78rem;font-weight:700">${escapeHtml(name)}</div>
+      </div>`;
+    }).join('');
+  }
+  const pickBtn=document.getElementById('arena-pick-chars-btn');
+  if(pickBtn){
+    pickBtn.textContent = n>=2
+      ? `✓ ${n} characters selected · change`
+      : '✦ Pick characters from library (2–3)';
+  }
   updateCost();
 }
 function selectAction(key){

@@ -97,22 +97,14 @@
   </div>
 </div>
 
-{# ── Roster always available (profile + 360 hover) ── #}
-<div class="container mb-4" id="section-roster">
-  <p class="section-label">Your roster</p>
-  <div class="custom-motion-panel">
-    <div id="motion-empty" class="roster-empty" style="display:none">
-      Build roster characters first. <a href="/studios/percfectcharacter">Character studio →</a>
-    </div>
-    <p class="credit-note" style="text-align:left;margin-bottom:.65rem">
-      <strong>Hover</strong> a 360° card to preview spin · <strong>click</strong> to assign for layover · <strong>double-click</strong> for full profile (all shots + 360°).
-    </p>
-    <div class="motion-assign-summary" id="motion-assign-summary">No characters selected yet.</div>
-    <div class="roster-grid motion-roster-grid" id="motion-roster-grid"></div>
-    <select id="motion-char-1-select" class="form-control" style="display:none" aria-hidden="true"><option value="">—</option></select>
-    <select id="motion-char-2-select" class="form-control" style="display:none" aria-hidden="true"><option value="">—</option></select>
-    <div id="motion-char-2-row" style="display:none"></div>
-  </div>
+{# Hidden selects keep track assignment for retarget — selection is via Library popup only #}
+<div id="section-roster" style="display:none" aria-hidden="true">
+  <div id="motion-empty" style="display:none"></div>
+  <div class="motion-assign-summary" id="motion-assign-summary" style="display:none"></div>
+  <div class="roster-grid motion-roster-grid" id="motion-roster-grid" style="display:none"></div>
+  <select id="motion-char-1-select" class="form-control" style="display:none" aria-hidden="true"><option value="">—</option></select>
+  <select id="motion-char-2-select" class="form-control" style="display:none" aria-hidden="true"><option value="">—</option></select>
+  <div id="motion-char-2-row" style="display:none"></div>
 </div>
 
 {# ── Layover (after extract) ── #}
