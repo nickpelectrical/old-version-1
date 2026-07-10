@@ -13,7 +13,7 @@
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Build characters</a>
-        <a href="/studios/percfect-globe-snap" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">🌍 Globe Snap</a>
+        <a href="/studios/take-it-to-the-streets" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">🛣️ Take it to the Streets</a>
         <a href="/studios/chatroom" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">💬 Lounge</a>
       {% else %}
         <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to enter The Arena</span>
@@ -74,7 +74,7 @@
   <div id="bg-upload-wrap" class="bg-input" style="display:none">
     <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
     <p class="credit-note" id="bg-file-name" style="display:none"></p>
-    <p class="globe-snap-link"><a href="/studios/percfect-globe-snap">🌍 Pick a real-world shot with Percfect Globe Snap →</a></p>
+    <p class="globe-snap-link"><a href="/studios/take-it-to-the-streets">🛣️ Pick a real-world shot with Take it to the Streets →</a></p>
   </div>
 </div>
 
@@ -307,16 +307,22 @@ async function _generateArena(){
 function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
 function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
 
-async function applyGlobeSnapFromStorage(){
+async function applySnapBackgroundFromStorage(){
   const params=new URLSearchParams(window.location.search);
-  if(params.get('bg')!=='globe') return;
-  const dataUrl=sessionStorage.getItem('percfect_globe_snap');
+  const bg=params.get('bg');
+  const sources={
+    globe:{key:'percfect_globe_snap', name:'globe-snap.jpg', label:'Globe Snap'},
+    streets:{key:'percfect_streets_snap', name:'streets-snap.jpg', label:'Take it to the Streets'},
+  };
+  const src=sources[bg];
+  if(!src) return;
+  const dataUrl=sessionStorage.getItem(src.key);
   if(!dataUrl) return;
-  sessionStorage.removeItem('percfect_globe_snap');
+  sessionStorage.removeItem(src.key);
   try{
     const res=await fetch(dataUrl);
     const blob=await res.blob();
-    const file=new File([blob], 'globe-snap.jpg', {type:blob.type||'image/jpeg'});
+    const file=new File([blob], src.name, {type:blob.type||'image/jpeg'});
     bgFile=file;
     setBgMode('upload');
     const input=document.getElementById('bg-file');
@@ -326,13 +332,13 @@ async function applyGlobeSnapFromStorage(){
       input.files=dt.files;
     }
     const n=document.getElementById('bg-file-name');
-    n.textContent='✓ Globe Snap background';
+    n.textContent='✓ '+src.label+' background';
     n.style.display='block';
     history.replaceState({}, '', '/studios/percfectcharacter/arena');
   }catch(e){}
 }
 
 loadChars();
-applyGlobeSnapFromStorage();
+applySnapBackgroundFromStorage();
 </script>
 {% endblock %}

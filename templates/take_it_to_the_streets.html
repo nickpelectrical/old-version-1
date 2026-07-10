@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}Take it to the Streets · Real-World Backgrounds{% endblock %}
+
+{% block content %}
+
+<div class="container streets-dev-wrap">
+  <div class="streets-dev-banner" role="status">
+    <span class="streets-dev-dot"></span>
+    <strong>Still in development</strong> — free real-world map backgrounds, no Google billing required.
+  </div>
+</div>
+
+<div class="studio-hero char-hero">
+  <div class="container">
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Real streets · snap · Arena</div>
+    <h1>Take it to the <span class="hero-grad">Streets</span></h1>
+    <p class="hero-sub">Pan and zoom a real city map, frame your shot, and snap it as a photo background for The Arena. Powered by OpenStreetMap — free to use.</p>
+    <div class="hero-credits">
+      <a href="/studios/percfectcharacter/arena" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">⚔ The Arena</a>
+      <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Build characters</a>
+    </div>
+  </div>
+</div>
+
+<div class="container mb-4">
+  <div class="streets-toolbar">
+    <div class="streets-search-wrap">
+      <input id="streets-search" class="form-control streets-search" type="text" placeholder="Search a city, landmark, or address…" autocomplete="off" />
+      <div id="streets-results" class="streets-results" style="display:none"></div>
+    </div>
+    <div class="streets-view-modes">
+      <button type="button" class="streets-mode selected" id="smode-streets" onclick="setStreetsLayer('streets')">🗺 Streets</button>
+      <button type="button" class="streets-mode" id="smode-satellite" onclick="setStreetsLayer('satellite')">🛰 Satellite</button>
+    </div>
+    <button type="button" class="btn-accent streets-snap-btn" id="streets-snap-btn" onclick="snapStreetsView()">📸 Snap this view</button>
+  </div>
+
+  <div class="streets-viewer-wrap">
+    <div id="streets-map" class="streets-map"></div>
+    <p class="streets-hint">Pan and zoom to frame your scene · data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+  </div>
+</div>
+
+<div class="container mb-6" id="streets-snap-result" style="display:none">
+  <p class="section-label">Your snap</p>
+  <div class="streets-snap-preview">
+    <img id="streets-snap-img" alt="Street snap preview" />
+  </div>
+  <div class="streets-snap-actions">
+    <button type="button" class="btn-accent" onclick="useSnapInArena()">⚔ Use in The Arena</button>
+    <button type="button" class="btn-outline-accent" onclick="downloadStreetsSnap()">↓ Download</button>
+    <button type="button" class="btn-outline-accent" onclick="clearStreetsSnap()">Clear</button>
+  </div>
+  <div id="streets-snap-err" class="gen-error" style="display:none"></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<style>
+.streets-dev-wrap { padding-top:1.25rem; }
+.streets-dev-banner { display:flex; align-items:flex-start; gap:.65rem; padding:.85rem 1.1rem; border-radius:12px; border:1px solid rgba(52,211,153,.35); background:rgba(52,211,153,.08); color:#6ee7b7; font-size:.88rem; line-height:1.45; }
+.streets-dev-banner strong { color:#a7f3d0; }
+.streets-dev-dot { flex-shrink:0; width:8px; height:8px; margin-top:.35rem; border-radius:50%; background:#34d399; animation:pulse 2s ease-in-out infinite; }
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
+.char-hero { padding:2.5rem 1rem 1.5rem; position:relative; text-align:center; }
+.char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(52,211,153,.1) 0%,transparent 65%); pointer-events:none; }
+.hero-badge { display:inline-flex; align-items:center; gap:.4rem; background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.25); border-radius:99px; padding:.3rem 1rem; margin-bottom:1.25rem; font-family:var(--font-mono); font-size:.72rem; color:#6ee7b7; letter-spacing:.06em; }
+.badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent-2); display:inline-block; }
+.char-hero h1 { font-size:clamp(2.2rem,6vw,3.6rem); font-weight:900; letter-spacing:-.05em; line-height:1.05; margin-bottom:1rem; }
+.hero-grad { background:linear-gradient(135deg,#fff 0%,#6ee7b7 40%,#059669 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.hero-sub { color:var(--text-muted); font-size:1rem; max-width:620px; margin:0 auto 1.5rem; }
+.hero-credits { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; }
+.section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.9rem; }
+.streets-toolbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:flex-start; margin-bottom:.75rem; }
+.streets-search-wrap { flex:1; min-width:220px; position:relative; }
+.streets-results { position:absolute; z-index:900; left:0; right:0; top:calc(100% + 4px); background:var(--bg-2); border:1px solid var(--border); border-radius:10px; max-height:220px; overflow:auto; }
+.streets-result-item { display:block; width:100%; text-align:left; padding:.65rem .85rem; border:none; background:none; color:var(--text); font-size:.85rem; cursor:pointer; border-bottom:1px solid var(--border); }
+.streets-result-item:hover { background:var(--bg-3); }
+.streets-view-modes { display:flex; gap:.4rem; flex-wrap:wrap; }
+.streets-mode { padding:.5rem .9rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.82rem; font-weight:600; cursor:pointer; }
+.streets-mode.selected { border-color:#059669; background:#059669; color:#fff; }
+.streets-snap-btn { white-space:nowrap; padding:.55rem 1.1rem; font-size:.88rem; }
+.streets-viewer-wrap { border:1px solid var(--border); border-radius:16px; overflow:hidden; background:var(--bg-3); }
+.streets-map { width:100%; height:min(62vh,520px); min-height:360px; z-index:1; }
+.streets-hint { margin:0; padding:.65rem 1rem; font-size:.78rem; color:var(--text-muted); border-top:1px solid var(--border); background:var(--bg-2); }
+.streets-hint a { color:var(--accent-2); }
+.streets-snap-preview { background:var(--bg-3); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+.streets-snap-preview img { width:100%; max-height:420px; object-fit:contain; display:block; }
+.streets-snap-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.85rem; }
+.gen-error { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.2); color:var(--danger); border-radius:10px; padding:.75rem 1rem; font-size:.85rem; margin-top:.75rem; }
+.mb-6 { margin-bottom:4rem; }
+</style>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+let streetsMap = null;
+let streetsLayer = 'streets';
+let osmLayer = null;
+let satLayer = null;
+let currentSnapDataUrl = null;
+let searchTimer = null;
+
+const OSM_TILE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const SAT_TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+function show(id){ const e=document.getElementById(id); if(e) e.style.display=''; }
+function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
+function snapErr(msg){
+  const e=document.getElementById('streets-snap-err');
+  e.textContent=msg;
+  e.style.display='block';
+}
+function hideSnapErr(){ hide('streets-snap-err'); }
+
+function initStreetsMap(){
+  streetsMap = L.map('streets-map', { zoomControl:true }).setView([40.7580, -73.9855], 14);
+  osmLayer = L.tileLayer(OSM_TILE, {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(streetsMap);
+  satLayer = L.tileLayer(SAT_TILE, {
+    maxZoom: 19,
+    attribution: 'Tiles &copy; Esri'
+  });
+  document.getElementById('streets-search').addEventListener('input', onStreetsSearchInput);
+  document.addEventListener('click', e=>{
+    if(!e.target.closest('.streets-search-wrap')) hide('streets-results');
+  });
+}
+
+function setStreetsLayer(layer){
+  streetsLayer = layer;
+  document.getElementById('smode-streets').classList.toggle('selected', layer==='streets');
+  document.getElementById('smode-satellite').classList.toggle('selected', layer==='satellite');
+  if(!streetsMap) return;
+  if(layer==='satellite'){
+    streetsMap.removeLayer(osmLayer);
+    satLayer.addTo(streetsMap);
+  } else {
+    streetsMap.removeLayer(satLayer);
+    osmLayer.addTo(streetsMap);
+  }
+}
+
+function onStreetsSearchInput(){
+  clearTimeout(searchTimer);
+  const q=document.getElementById('streets-search').value.trim();
+  if(q.length<2){ hide('streets-results'); return; }
+  searchTimer=setTimeout(()=>runStreetsSearch(q), 400);
+}
+
+async function runStreetsSearch(q){
+  try{
+    const res=await fetch('/studios/take-it-to-the-streets/search?q='+encodeURIComponent(q));
+    const data=await res.json();
+    const box=document.getElementById('streets-results');
+    if(!Array.isArray(data)||!data.length){
+      box.innerHTML='<div class="streets-result-item" style="cursor:default;opacity:.7">No results</div>';
+      show('streets-results');
+      return;
+    }
+    box.innerHTML=data.map(p=>`
+      <button type="button" class="streets-result-item" onclick="flyToPlace(${p.lat},${p.lon})">
+        ${escapeHtml(p.display_name||'Unknown')}
+      </button>`).join('');
+    show('streets-results');
+  }catch(e){}
+}
+
+function flyToPlace(lat, lon){
+  hide('streets-results');
+  if(streetsMap) streetsMap.setView([lat, lon], 15);
+}
+
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+async function snapStreetsView(){
+  hideSnapErr();
+  if(!streetsMap){ snapErr('Map is still loading.'); return; }
+  const c=streetsMap.getCenter();
+  const btn=document.getElementById('streets-snap-btn');
+  btn.disabled=true;
+  btn.textContent='Snapping…';
+  try{
+    const res=await fetch('/studios/take-it-to-the-streets/capture',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        lat:c.lat,
+        lng:c.lng,
+        zoom:streetsMap.getZoom(),
+        layer:streetsLayer,
+      }),
+    });
+    const data=await res.json();
+    if(!res.ok){ snapErr(data.error||'Snap failed.'); return; }
+    currentSnapDataUrl=data.image;
+    document.getElementById('streets-snap-img').src=data.image;
+    show('streets-snap-result');
+    document.getElementById('streets-snap-result').scrollIntoView({behavior:'smooth', block:'nearest'});
+  }catch(e){
+    snapErr('Network error — try again.');
+  }finally{
+    btn.disabled=false;
+    btn.textContent='📸 Snap this view';
+  }
+}
+
+function useSnapInArena(){
+  if(!currentSnapDataUrl){ snapErr('Snap a view first.'); return; }
+  try{
+    sessionStorage.setItem('percfect_streets_snap', currentSnapDataUrl);
+    window.location.href='/studios/percfectcharacter/arena?bg=streets';
+  }catch(e){
+    snapErr('Could not save snap — try downloading and uploading manually.');
+  }
+}
+
+function downloadStreetsSnap(){
+  if(!currentSnapDataUrl) return;
+  const a=document.createElement('a');
+  a.href=currentSnapDataUrl;
+  a.download='take-it-to-the-streets.jpg';
+  a.click();
+}
+
+function clearStreetsSnap(){
+  currentSnapDataUrl=null;
+  hide('streets-snap-result');
+  hideSnapErr();
+}
+
+initStreetsMap();
+</script>
+{% endblock %}

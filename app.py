@@ -8,6 +8,7 @@ from functools import wraps
 import os
 import re
 import json
+import math
 from pathlib import Path
 import base64
 import urllib.parse
@@ -3229,9 +3230,64 @@ def percfect_motion():
     return render_template("percfectmotion.html", user=user_data)
 
 
+OSM_USER_AGENT = (
+    "PercfectAI-TakeItToTheStreets/1.0 (https://percfectai.com; support@percfectproposal.com)"
+)
+
+
+def _osm_tile_xy(lat: float, lng: float, zoom: int):
+    n = 2 ** zoom
+    x = int((lng + 180.0) / 360.0 * n)
+    lat_rad = math.radians(lat)
+    y = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
+    return x, y
+
+
+def _capture_osm_map(lat: float, lng: float, zoom: int, layer: str = "streets") -> bytes:
+    """Stitch map tiles into a 1280×720 JPEG — no Google billing required."""
+    zoom = max(1, min(18, int(zoom)))
+    cx, cy = _osm_tile_xy(lat, lng, zoom)
+    grid = 4
+    tile_size = 256
+    canvas = grid * tile_size
+    img = Image.new("RGB", (canvas, canvas), (210, 210, 210))
+    for tx in range(grid):
+        for ty in range(grid):
+            x = cx - grid // 2 + tx
+            y = cy - grid // 2 + ty
+            if layer == "satellite":
+                url = (
+                    "https://server.arcgisonline.com/ArcGIS/rest/services/"
+                    f"World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
+                )
+            else:
+                url = f"https://tile.openstreetmap.org/{zoom}/{x}/{y}.png"
+            try:
+                resp = requests.get(url, headers={"User-Agent": OSM_USER_AGENT}, timeout=15)
+                if resp.ok:
+                    tile = Image.open(BytesIO(resp.content)).convert("RGB")
+                    img.paste(tile, (tx * tile_size, ty * tile_size))
+            except Exception:
+                continue
+    target_w, target_h = 1280, 720
+    left = max(0, (canvas - target_w) // 2)
+    top = max(0, (canvas - target_h) // 2)
+    cropped = img.crop((left, top, left + target_w, top + target_h))
+    buf = BytesIO()
+    cropped.save(buf, format="JPEG", quality=88)
+    return buf.getvalue()
+
+
 @app.route("/studios/percfect-globe-snap")
-def percfect_globe_snap():
-    """Percfect Globe Snap — pick a real-world map or Street View, snap as Arena background."""
+@app.route("/studios/percfect-globe-snap/<path:_unused>")
+def percfect_globe_snap_redirect(_unused=None):
+    """Globe Snap hidden — free Take it to the Streets replaces it."""
+    return redirect("/studios/take-it-to-the-streets", code=302)
+
+
+@app.route("/studios/take-it-to-the-streets")
+def take_it_to_the_streets():
+    """Take it to the Streets — free OpenStreetMap backgrounds for The Arena."""
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
@@ -3239,12 +3295,49 @@ def percfect_globe_snap():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template(
-        "percfect_globe_snap.html",
-        user=user_data,
-        maps_api_key=GOOGLE_MAPS_API_KEY,
-        maps_configured=bool(GOOGLE_MAPS_API_KEY),
-    )
+    return render_template("take_it_to_the_streets.html", user=user_data)
+
+
+@app.route("/studios/take-it-to-the-streets/search")
+def streets_search():
+    q = (request.args.get("q") or "").strip()
+    if len(q) < 2:
+        return jsonify([])
+    try:
+        resp = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": q, "format": "json", "limit": 6},
+            headers={"User-Agent": OSM_USER_AGENT},
+            timeout=12,
+        )
+        return jsonify(resp.json()), resp.status_code
+    except requests.exceptions.RequestException:
+        return jsonify({"error": "Place search unavailable — try again."}), 502
+
+
+@app.route("/studios/take-it-to-the-streets/capture", methods=["POST"])
+def streets_capture():
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+        zoom = int(data.get("zoom", 16))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid map coordinates."}), 400
+    layer = (data.get("layer") or "streets").strip().lower()
+    if layer not in ("streets", "satellite"):
+        layer = "streets"
+    try:
+        image_bytes = _capture_osm_map(lat, lng, zoom, layer)
+    except Exception:
+        return jsonify({"error": "Could not build map image — try again."}), 500
+    if not image_bytes:
+        return jsonify({"error": "No map tiles returned for this view."}), 400
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    return jsonify({
+        "image": f"data:image/jpeg;base64,{b64}",
+        "filename": "take-it-to-the-streets.jpg",
+    })
 
 
 @app.route("/studios/percfect-globe-snap/capture", methods=["POST"])
