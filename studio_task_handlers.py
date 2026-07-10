@@ -211,7 +211,10 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    return {"url": video_url, "charged": cost}
+    out = {"url": video_url, "charged": cost}
+    if payload.get("lewd_pick"):
+        out["lewd_pick"] = payload["lewd_pick"]
+    return out
 
 
 @register("motion_retarget")

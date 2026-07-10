@@ -215,7 +215,7 @@ ARENA_BACKGROUNDS = [
     {"key": "rooftop","label": "City Rooftop",       "scene": "on a city rooftop at night with the skyline glowing behind"},
 ]
 ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS}
-CHARACTER_ACTIONS = {
+ARENA_ACTIONS_MAIN = {
     "fight":    {"label": "Fight",      "emoji": "🥊", "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
     "romance":  {"label": "Romance",    "emoji": "💕", "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
     "dance":    {"label": "Dance",      "emoji": "💃", "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
@@ -223,6 +223,26 @@ CHARACTER_ACTIONS = {
     "highfive": {"label": "High Five",  "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
+ARENA_ACTIONS_OTHER = {
+    "yoga":      {"label": "Partner yoga", "emoji": "🧘", "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},
+    "netflix":   {"label": "Movie night",  "emoji": "🍿", "action": "They sink into the couch together, blankets tangled, bodies gravitating closer until the screen is forgotten and only close, restless cuddling remains."},
+    "sunscreen": {"label": "Beach day",    "emoji": "🏖️", "action": "One offers to help with sunscreen — slow hands tracing shoulders and back, lingering strokes, playful squirming and grateful leaning into the touch."},
+    "massage":   {"label": "Shoulder rub", "emoji": "💆", "action": "They trade a shoulder rub that starts professional then drifts lower, firmer pressure, soft sighs, neither asking the other to stop."},
+    "rain":      {"label": "Caught in rain", "emoji": "🌧️", "action": "Soaked shirts clinging, they duck under an awning pressed together for warmth, foreheads close, sharing heat until the storm feels like an excuse."},
+    "cooking":   {"label": "Kitchen chemistry", "emoji": "👩‍🍳", "action": "They cook side by side — reaching for the same spoon, hips brushing at the counter, tasting from the same spoon, laughter turning slow and hungry."},
+    "photoshoot":{"label": "Photoshoot",   "emoji": "📸", "action": "A flirty photoshoot — suggestive poses, come-hither glances, one adjusting the other's outfit with hands that stay too long, chemistry obvious between shutter clicks."},
+    "sleepover": {"label": "Sleepover",    "emoji": "🛏️", "action": "Pillow fight escalates to wrestling on the bed, tangled limbs, breathless giggling settling into stillness face-to-face, neither rolling away."},
+    "wine":      {"label": "After the wine", "emoji": "🍷", "action": "After the wine, the female attacks the male with animalistic arousal, hypnotized and in an immensely determined state, unable to stop herself."},
+    "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
+}
+LEWD_ACTION_KEY = "lewd"
+LEWD_EXTRA_CREDITS = 2
+ARENA_TWO_MALE_LEWD_ACTION = (
+    "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
+    "and then suddenly the more dominant character smacks the other, and says, "
+    "do I look like I go that way ??"
+)
+CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
 
 # The Arena — curated cinematic 2-character scenarios (Combat/Sports/Dance/Racing). These keys
 # resolve through character_action_prompt (below). Each has a default background key so picking
@@ -303,7 +323,39 @@ MOTION_SCENARIOS = {
 }
 
 
+def is_lewd_random_action(action_key: str) -> bool:
+    return action_key in (LEWD_ACTION_KEY, "brandon")
+
+
+def is_lustful_arena_action(action_key: str) -> bool:
+    return is_lewd_random_action(action_key) or action_key in ARENA_ACTIONS_OTHER
+
+
+def resolve_arena_action(action_key: str) -> str:
+    import random
+    if is_lewd_random_action(action_key):
+        return random.choice(list(ARENA_ACTIONS_OTHER.keys()))
+    return action_key
+
+
+def _gender_word(gender: str) -> str:
+    g = (gender or "").strip().lower()
+    if g in ("male", "m", "man", "boy"):
+        return "male"
+    if g in ("female", "f", "woman", "girl"):
+        return "female"
+    return ""
+
+
+def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    return len(genders) == 2 and all(g == "male" for g in genders)
+
+
 def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2) -> str:
+    action_key = resolve_arena_action(action_key)
     act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
     if not act:
         return ""
@@ -318,6 +370,15 @@ def character_action_prompt(action_key: str, scene: str = None, char_count: int 
             action = "The character " + action[5:]
         return _ACTION_BASE_SOLO.format(action=action, bg=bg)
     return _ACTION_BASE.format(action=action, bg=bg)
+
+
+def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None) -> tuple:
+    """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
+    if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
+        bg = scene.strip() if scene and scene.strip() else "on a clean background"
+        return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
+    picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
+    return character_action_prompt(picked, scene), picked
 
 
 def _default_motion_profile() -> dict:
@@ -3249,8 +3310,15 @@ def percfect_arena():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template("percfect_arena.html", user=user_data, actions=CHARACTER_ACTIONS,
-                           scenarios=MOTION_SCENARIOS, backgrounds=ARENA_BACKGROUNDS)
+    return render_template(
+        "percfect_arena.html",
+        user=user_data,
+        actions=ARENA_ACTIONS_MAIN,
+        other_actions=ARENA_ACTIONS_OTHER,
+        lewd_extra=LEWD_EXTRA_CREDITS,
+        scenarios=MOTION_SCENARIOS,
+        backgrounds=ARENA_BACKGROUNDS,
+    )
 
 
 MOTION_ANALYZER_URL = os.getenv(
@@ -4154,8 +4222,7 @@ def arena_generate():
             except Exception:
                 return jsonify({"error": "Couldn't read that background image."}), 400
 
-    prompt = character_action_prompt(action, scene, char_count=len(ids))
-    if not prompt:
+    if not action:
         return jsonify({"error": "Pick an interaction."}), 400
 
     try:
@@ -4163,13 +4230,25 @@ def arena_generate():
     except (TypeError, ValueError):
         duration = 6
     duration = max(5, min(15, duration))
-    cost = video_cost(duration)
+    lewd_surcharge = LEWD_EXTRA_CREDITS if is_lewd_random_action(action) else 0
+    cost = video_cost(duration) + lewd_surcharge
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
-        return jsonify({"error": f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}. Buy credits or redeem a coupon code."}), 402
+        err_extra = f" (+{lewd_surcharge} Lewd)" if lewd_surcharge else ""
+        return jsonify({
+            "error": f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec{err_extra}) — "
+                     f"you have {bal}. Buy credits or redeem a coupon code.",
+        }), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
+    prompt, picked_action = arena_action_prompt(action, scene, rows=rows, ids=ids)
+    if not prompt:
+        return jsonify({"error": "Pick an interaction."}), 400
+    custom_prompt = (request.form.get("custom_prompt") or "").strip()
+    if custom_prompt:
+        prompt = f"{prompt} Additional direction: {custom_prompt}"
+
     primaries = [rows[i]["primary_image_url"] for i in ids if i in rows and rows[i].get("primary_image_url")]
     if len(primaries) != len(ids):
         return jsonify({"error": "One or more characters could not be loaded."}), 400
@@ -4187,7 +4266,13 @@ def arena_generate():
         "cost": cost,
         "is_admin": current_user.is_admin,
     }
-    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "arena", payload)))
+    if is_lewd_random_action(action):
+        payload["lewd_pick"] = picked_action
+    job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
+    resp = async_payload(job_id)
+    if is_lewd_random_action(action):
+        resp["lewd_pick"] = picked_action
+    return jsonify(resp)
 
 
 
