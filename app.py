@@ -2164,26 +2164,39 @@ def my_library():
     backgrounds = []
 
     try:
-        cres = (
-            supabase.table("characters")
-            .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at")
-            .eq("user_id", uid)
-            .order("created_at", desc=True)
-            .limit(80)
-            .execute()
-        )
+        try:
+            cres = (
+                supabase.table("characters")
+                .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at,versions,active_version_id")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(80)
+                .execute()
+            )
+        except Exception:
+            cres = (
+                supabase.table("characters")
+                .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(80)
+                .execute()
+            )
         for c in (cres.data or []):
+            ser = _serialize_character(c)
             characters.append({
                 "kind": "character",
-                "id": c.get("id"),
-                "name": c.get("name") or "Unnamed",
-                "url": c.get("primary_image_url") or "",
-                "primary_image_url": c.get("primary_image_url"),
-                "images": c.get("images") or [],
-                "spin_video_url": c.get("spin_video_url"),
-                "gender": c.get("gender"),
-                "prompt": c.get("prompt"),
-                "thumb": c.get("primary_image_url"),
+                "id": ser.get("id"),
+                "name": ser.get("name") or "Unnamed",
+                "url": ser.get("primary_image_url") or "",
+                "primary_image_url": ser.get("primary_image_url"),
+                "images": ser.get("images") or [],
+                "spin_video_url": ser.get("spin_video_url"),
+                "gender": ser.get("gender"),
+                "prompt": ser.get("prompt") or c.get("prompt"),
+                "thumb": ser.get("primary_image_url"),
+                "versions": ser.get("versions") or [],
+                "active_version_id": ser.get("active_version_id") or "v1",
             })
     except Exception:
         pass
@@ -3278,18 +3291,119 @@ def _user_has_purchased(user_id) -> bool:
         return False
 
 
+def _parse_versions_field(raw) -> list:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return []
+    return raw if isinstance(raw, list) else []
+
+
+def _character_versions(c: dict) -> list:
+    """List of looks: v1 original + outfit versions. Always at least one entry."""
+    if not c:
+        return []
+    vers = _parse_versions_field(c.get("versions"))
+    cleaned = []
+    for v in vers:
+        if not isinstance(v, dict):
+            continue
+        vid = str(v.get("id") or "").strip() or f"v{len(cleaned)+1}"
+        primary = v.get("primary_image_url") or ""
+        imgs = v.get("images") or ([] if not primary else [primary])
+        if not primary and imgs:
+            primary = imgs[0]
+        if not primary:
+            continue
+        cleaned.append({
+            "id": vid,
+            "label": (v.get("label") or vid)[:80],
+            "images": imgs,
+            "primary_image_url": primary,
+            "spin_video_url": v.get("spin_video_url"),
+            "created_at": v.get("created_at"),
+        })
+    # Seed Original from top-level fields if missing
+    if not any(v["id"] == "v1" for v in cleaned):
+        primary = c.get("primary_image_url")
+        imgs = c.get("images") or ([] if not primary else [primary])
+        if primary or imgs:
+            cleaned.insert(0, {
+                "id": "v1",
+                "label": "Original",
+                "images": imgs if imgs else ([primary] if primary else []),
+                "primary_image_url": primary or (imgs[0] if imgs else None),
+                "spin_video_url": c.get("spin_video_url"),
+                "created_at": c.get("created_at"),
+            })
+    if not cleaned and c.get("primary_image_url"):
+        cleaned = [{
+            "id": "v1",
+            "label": "Original",
+            "images": c.get("images") or [c.get("primary_image_url")],
+            "primary_image_url": c.get("primary_image_url"),
+            "spin_video_url": c.get("spin_video_url"),
+        }]
+    return cleaned
+
+
+def _resolve_character_version(c: dict, version_id: str = None) -> dict:
+    """Active look for a character (images + primary + spin)."""
+    vers = _character_versions(c)
+    if not vers:
+        return {
+            "id": "v1",
+            "label": "Original",
+            "images": c.get("images") or [],
+            "primary_image_url": c.get("primary_image_url"),
+            "spin_video_url": c.get("spin_video_url"),
+        }
+    want = (version_id or c.get("active_version_id") or "v1")
+    want = str(want).strip()
+    for v in vers:
+        if str(v.get("id")) == want:
+            return v
+    return vers[0]
+
+
+def _primaries_for_ids(rows: dict, ids: list, version_ids: list = None) -> list:
+    """Resolve primary stills for character id list + optional parallel version ids."""
+    vids = list(version_ids or [])
+    while len(vids) < len(ids):
+        vids.append("")
+    out = []
+    for idx, i in enumerate(ids):
+        key = str(i)
+        if key not in rows:
+            continue
+        look = _resolve_character_version(rows[key], vids[idx] or None)
+        url = look.get("primary_image_url")
+        if url:
+            out.append(url)
+    return out
+
+
 def _serialize_character(c: dict) -> dict:
     mp = c.get("motion_profile") or {}
     if not isinstance(mp, dict) or not mp.get("anchor"):
         mp = _default_motion_profile()
+    vers = _character_versions(c)
+    active = _resolve_character_version(c, c.get("active_version_id"))
     return {
         "id": c.get("id"),
         "name": c.get("name"),
         "gender": c.get("gender"),
-        "images": c.get("images") or [],
-        "primary_image_url": c.get("primary_image_url"),
-        "spin_video_url": c.get("spin_video_url"),
+        # Active look (backward compatible fields)
+        "images": active.get("images") or c.get("images") or [],
+        "primary_image_url": active.get("primary_image_url") or c.get("primary_image_url"),
+        "spin_video_url": active.get("spin_video_url") if active.get("spin_video_url") is not None else c.get("spin_video_url"),
+        "versions": vers,
+        "active_version_id": active.get("id") or "v1",
         "motion_profile": mp,
+        "prompt": c.get("prompt"),
     }
 
 
@@ -3438,9 +3552,16 @@ def character_restyle():
 
     COST = 4
     if not current_user.is_admin and u["picture_credits"] < COST:
-        return jsonify({"error": f"Restyling needs {COST} image credits — you have {u['picture_credits']}. Buy credits or redeem a coupon code."}), 402
+        return jsonify({
+            "error": f"Outfit / accessories need {COST} image credits — you have {u['picture_credits']}. Buy credits or redeem a coupon code.",
+            "needed": COST,
+        }), 402
 
-    payload = {"char_id": char_id, "outfit": outfit, "is_admin": current_user.is_admin}
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+    payload = {"char_id": cid, "outfit": outfit, "is_admin": current_user.is_admin}
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
 
 
@@ -3504,19 +3625,25 @@ def character_edit():
         updates["gender"] = gender
 
     if adjust:
+        # Same product as accessories: full 4-angle version on this character (4 credits)
         reset_daily_if_needed(current_user.id)
         ures = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
         u = ures.data
-        if not current_user.is_admin and u["picture_credits"] < 1:
-            return jsonify({"error": "You need 1 image credit to adjust the picture."}), 402
+        COST = 4
+        if not current_user.is_admin and u["picture_credits"] < COST:
+            return jsonify({
+                "error": f"Outfit / accessories need {COST} image credits — you have {u['picture_credits']}.",
+                "needed": COST,
+            }), 402
         payload = {
             "char_id": char_id,
+            "outfit": adjust,
             "adjust": adjust,
             "name": name,
             "gender": gender,
             "is_admin": current_user.is_admin,
         }
-        return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_adjust", payload)))
+        return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
 
     if not updates:
         return jsonify({"error": "Nothing to update."}), 400
@@ -3993,11 +4120,8 @@ def motion_generate():
         "user_id", current_user.id
     ).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
-    primaries = [
-        rows[i]["primary_image_url"]
-        for i in ids
-        if i in rows and rows[i].get("primary_image_url")
-    ]
+    raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
+    primaries = _primaries_for_ids(rows, ids, raw_vids)
     if len(primaries) != len(ids):
         return jsonify({"error": "One or more characters could not be loaded."}), 400
 
@@ -4211,18 +4335,28 @@ def motion_retarget():
         "user_id", current_user.id
     ).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
+    raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
+    while len(raw_vids) < len(ids):
+        raw_vids.append("")
     char_payload = []
-    for i in ids:
+    for idx, i in enumerate(ids):
         c = rows.get(str(i))
-        if not c or not c.get("primary_image_url"):
+        if not c:
+            return jsonify({
+                "error": f"Could not load character id={i} from your roster. Re-pick from Library.",
+            }), 400
+        look = _resolve_character_version(c, raw_vids[idx] or None)
+        primary = look.get("primary_image_url")
+        if not primary:
             return jsonify({
                 "error": f"Could not load character id={i} from your roster. Re-pick from Library.",
             }), 400
         char_payload.append({
             "id": c["id"],
             "name": c.get("name"),
-            "primary_image_url": c["primary_image_url"],
-            "images": c.get("images") or [],
+            "primary_image_url": primary,
+            "images": look.get("images") or [primary],
+            "version_id": look.get("id") or "v1",
             "motion_profile": c.get("motion_profile") or _default_motion_profile(),
         })
 
@@ -4771,7 +4905,8 @@ def arena_generate():
     if custom_prompt:
         prompt = f"{prompt} Additional direction: {custom_prompt}"
 
-    primaries = [rows[i]["primary_image_url"] for i in ids if i in rows and rows[i].get("primary_image_url")]
+    raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
+    primaries = _primaries_for_ids(rows, ids, raw_vids)
     if len(primaries) != len(ids):
         return jsonify({"error": "One or more characters could not be loaded."}), 400
 

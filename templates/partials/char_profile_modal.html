@@ -106,9 +106,9 @@
                   <button type="button" class="profile-gender-btn" id="profile-gender-male" onclick="CharProfile.setProfileGender('male')">♂ Male</button>
                   <button type="button" class="profile-gender-btn" id="profile-gender-female" onclick="CharProfile.setProfileGender('female')">♀ Female</button>
                 </div>
-                <div class="profile-label">Adjust whole character <span style="font-weight:400;text-transform:none;letter-spacing:0">· optional · 1 image credit</span></div>
-                <input class="form-control" id="profile-adjust-input" placeholder='e.g. give them golden armor and a blue cape' />
-                <button type="button" class="rbtn" id="profile-adjust-btn" onclick="CharProfile.applyAdjust()">✎ Apply adjustment (1 credit)</button>
+                <div class="profile-label">Looks / versions</div>
+                <div id="profile-versions" class="profile-versions" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.65rem"></div>
+                <p class="credit-note" style="text-align:left;margin:0 0 .5rem;font-size:.72rem">Original is Version 1. Outfit changes save as Version 2, 3… on this same character.</p>
               </div>
 
               <div class="profile-desc-wrap">
@@ -128,10 +128,13 @@
               </div>
 
               <div class="profile-panel">
-                <div class="profile-label">Accessories &amp; outfit</div>
-                <input class="form-control" id="profile-accessories-input" placeholder='e.g. "golden crown", "knight armor", "red cape"' />
-                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">👗 Apply accessories (4 credits)</button>
-                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">Creates a new roster character with the outfit applied.</p>
+                <div class="profile-label">Accessories &amp; outfit <span style="font-weight:400;text-transform:none;letter-spacing:0">· 4 image credits · new version</span></div>
+                <input class="form-control" id="profile-accessories-input" placeholder='e.g. golden crown, knight armor, red cape' />
+                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">👗 Apply outfit (4 credits)</button>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">Builds all 4 angles and saves as Version 2+ on this character — not a separate roster entry.</p>
+                <!-- keep id for legacy adjust button if any script references it -->
+                <input type="hidden" id="profile-adjust-input" value="" />
+                <button type="button" id="profile-adjust-btn" style="display:none" onclick="CharProfile.applyAccessories()"></button>
               </div>
 
               <div class="profile-panel" id="profile-shot-panel" style="display:none">

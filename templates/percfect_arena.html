@@ -262,6 +262,9 @@ async function loadChars(){
   }catch(e){}
 }
 
+/** charId -> version id (v1, v2, …) for Arena generation */
+const selectedVersions = {};
+
 function openArenaCharacterPicker(){
   if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
   if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
@@ -279,6 +282,10 @@ function openArenaCharacterPicker(){
         const n = Number(id);
         return Number.isFinite(n) && String(n) === String(id) ? n : id;
       });
+      // drop version keys for deselected
+      Object.keys(selectedVersions).forEach(k => {
+        if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
+      });
       refreshSelection();
     },
     onDone: (ids) => {
@@ -286,6 +293,9 @@ function openArenaCharacterPicker(){
         const n = Number(id);
         return Number.isFinite(n) && String(n) === String(id) ? n : id;
       }).slice(0, 3);
+      Object.keys(selectedVersions).forEach(k => {
+        if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
+      });
       hide('arena-err');
       refreshSelection();
     },
@@ -327,6 +337,20 @@ function toggleChar(id){
   }
   refreshSelection();
 }
+function charVersions(c){
+  if(c && c.versions && c.versions.length) return c.versions;
+  if(!c) return [{id:'v1',label:'Original',primary_image_url:''}];
+  return [{id:'v1',label:'Original',primary_image_url:c.primary_image_url,images:c.images}];
+}
+function versionLook(c, vid){
+  const vers = charVersions(c);
+  const v = vers.find(x => String(x.id)===String(vid||c.active_version_id||'v1')) || vers[0];
+  return v || {primary_image_url:c.primary_image_url,images:c.images};
+}
+function setSelectedVersion(charId, versionId){
+  selectedVersions[String(charId)] = versionId;
+  refreshSelection();
+}
 function refreshSelection(){
   const n=selected.length;
   const sc=document.getElementById('sel-count');
@@ -334,11 +358,15 @@ function refreshSelection(){
   const sum=document.getElementById('arena-pick-summary');
   const prev=document.getElementById('arena-selected-preview');
   if(sum){
-    if(!n) sum.innerHTML = 'No characters selected — open library and tap 2–3 characters.';
+    if(!n) sum.innerHTML = 'No characters selected — open library and tap 2–3 characters. Choose Version 1 / 2 if they have outfit looks.';
     else {
       const names = selected.map((id, idx)=>{
         const c = chars.find(x => String(x.id)===String(id));
-        return `<strong>#${idx+1}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))}`;
+        const vers = charVersions(c);
+        const vid = selectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
+        if(!selectedVersions[String(id)]) selectedVersions[String(id)] = vid;
+        const vlab = (vers.find(v=>String(v.id)===String(vid))||{}).label || vid;
+        return `<strong>#${idx+1}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))} <span style="color:var(--accent-3)">(${escapeHtml(vlab)})</span>`;
       });
       sum.innerHTML = names.join(' · ');
     }
@@ -346,12 +374,22 @@ function refreshSelection(){
   if(prev){
     prev.innerHTML = selected.map((id, idx)=>{
       const c = chars.find(x => String(x.id)===String(id));
-      const img = c && c.primary_image_url ? c.primary_image_url : '';
+      const vers = charVersions(c);
+      const vid = selectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
+      selectedVersions[String(id)] = vid;
+      const look = versionLook(c||{}, vid);
+      const img = look.primary_image_url || '';
       const name = c && c.name ? c.name : ('#'+id);
-      return `<div class="acard selected" style="border:2px solid var(--accent);border-radius:12px;overflow:hidden">
+      const opts = vers.map(v =>
+        `<option value="${escapeHtml(v.id)}" ${String(v.id)===String(vid)?'selected':''}>${escapeHtml(v.label||v.id)}</option>`
+      ).join('');
+      return `<div class="acard selected" style="border:2px solid var(--accent);border-radius:12px;overflow:hidden;position:relative">
         <div style="position:absolute;top:.35rem;left:.35rem;background:var(--accent);color:#fff;font-size:.65rem;font-weight:800;padding:.1rem .4rem;border-radius:6px;z-index:1">#${idx+1}</div>
         ${img?`<div class="acard-img"><img src="${escapeHtml(img)}" alt=""></div>`:''}
         <div class="acard-name" style="padding:.4rem;font-size:.78rem;font-weight:700">${escapeHtml(name)}</div>
+        <label style="display:block;padding:0 .4rem .45rem;font-size:.65rem;color:var(--text-muted)">Version
+          <select class="form-control" style="font-size:.75rem;padding:.25rem;margin-top:.2rem" onchange="setSelectedVersion('${String(id).replace(/'/g,'')}', this.value)">${opts}</select>
+        </label>
       </div>`;
     }).join('');
   }
@@ -477,6 +515,7 @@ async function _generateArena(){
   startProgress();
   const fd=new FormData();
   fd.append('character_ids',selected.join(','));
+  fd.append('character_version_ids', selected.map(id => selectedVersions[String(id)] || 'v1').join(','));
   fd.append('action',selectedAction);
   fd.append('duration',selectedDuration);
   fd.append('bg_mode',bgMode);

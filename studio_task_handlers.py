@@ -1078,114 +1078,168 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
 
 @register("character_restyle")
 def handle_character_restyle(user_id: int, payload: dict) -> dict:
+    """Outfit/accessories: full 4-angle look as a NEW VERSION on the same character (not a new roster row).
+
+    Always 4 image credits. Original remains Version 1; new look is Version 2, 3, …
+    """
     a = _app()
     is_admin = bool(payload.get("is_admin"))
     char_id = payload["char_id"]
-    outfit = payload["outfit"]
+    try:
+        char_id = int(char_id)
+    except (TypeError, ValueError):
+        pass
+    outfit = (payload.get("outfit") or payload.get("adjust") or "").strip()
+    if not outfit:
+        raise Exception("Describe the accessories or outfit.")
     cost = 4
 
     res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
     u = res.data or {}
     if not is_admin and int(u.get("picture_credits") or 0) < cost:
-        raise Exception(f"Restyling needs {cost} image credits — you have {u.get('picture_credits', 0)}.")
+        raise Exception(
+            f"Outfit / accessories need {cost} image credits — you have {u.get('picture_credits', 0)}."
+        )
 
-    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
+    cres = (
+        a.supabase.table("characters")
+        .select("*")
+        .eq("id", char_id)
+        .eq("user_id", user_id)
+        .maybe_single()
+        .execute()
+    )
     char = cres.data if cres else None
     if not char or not char.get("primary_image_url"):
         raise Exception("Character not found.")
 
-    src = char["primary_image_url"]
+    # Base still = active look (or original)
+    base = a._resolve_character_version(char, char.get("active_version_id") or "v1")
+    src = base.get("primary_image_url") or char["primary_image_url"]
+
     front_prompt = (
         f"Show the EXACT same character — identical face, hairstyle, body and proportions — "
-        f"but now wearing {outfit}. Full front view, standing, plain white background, clean "
-        f"high-quality 3D animated style, consistent lighting, no distortion."
+        f"with this outfit/accessories applied: {outfit}. Full front view, standing, plain white "
+        f"background, clean high-quality 3D animated style, consistent lighting, no distortion."
     )
     new_front = a.generate_image_xai(front_prompt, src)["data"][0]["url"]
-    extras = a.CHARACTER_POSES[1:]
+    extras = a.CHARACTER_POSES[1:]  # left, right, back (after front)
 
     def _mk(desc):
-        return a.generate_image_xai(a.pose_edit_prompt(desc), new_front)["data"][0]["url"]
+        # Keep outfit on every angle
+        desc_with = f"{desc}, still wearing / with: {outfit}"
+        return a.generate_image_xai(a.pose_edit_prompt(desc_with), new_front)["data"][0]["url"]
 
     results = [None] * len(extras)
+    shot_errors = []
     with ThreadPoolExecutor(max_workers=len(extras)) as ex:
-        futs = {ex.submit(_mk, desc): i for i, (k, desc) in enumerate(extras)}
+        futs = {ex.submit(_mk, desc): (i, key) for i, (key, desc) in enumerate(extras)}
         for f in futs:
+            i, key = futs[f]
             try:
-                results[futs[f]] = f.result()
-            except Exception:
-                pass
+                results[i] = f.result()
+            except Exception as e:
+                shot_errors.append(f"{key}: {e}")
 
-    images = [new_front] + [r for r in results if r]
+    if any(r is None for r in results):
+        raise Exception(
+            "Could not build all 4 angles for this outfit. You were NOT charged. "
+            + ("; ".join(shot_errors[:3]) if shot_errors else "Try again.")
+        )
+
+    images = [new_front] + list(results)
     with ThreadPoolExecutor(max_workers=len(images)) as ex:
         images = list(ex.map(a._persist_image, images))
     new_front = images[0]
-    made = len(images)
+
+    # Existing versions (ensures v1 exists)
+    versions = a._character_versions(char)
+    # Next version id: v2, v3, …
+    nums = []
+    for v in versions:
+        vid = str(v.get("id") or "")
+        if vid.startswith("v") and vid[1:].isdigit():
+            nums.append(int(vid[1:]))
+    next_n = max(nums) + 1 if nums else 2
+    new_vid = f"v{next_n}"
+    label = (outfit[:40] + ("…" if len(outfit) > 40 else "")) or new_vid
+    new_version = {
+        "id": new_vid,
+        "label": label,
+        "images": images,
+        "primary_image_url": new_front,
+        "spin_video_url": None,
+        "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    versions = list(versions) + [new_version]
 
     if not is_admin:
         a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - made),
-            "images_today": int(u.get("images_today") or 0) + made,
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - cost),
+            "images_today": int(u.get("images_today") or 0) + cost,
         }).eq("id", user_id).execute()
 
-    name = ((char.get("name") or "Character") + f" ({outfit[:24]})")[:80]
-    row = a.supabase.table("characters").insert({
-        "user_id": user_id, "name": name, "gender": char.get("gender"),
-        "images": images, "primary_image_url": new_front, "spin_video_url": None,
-        "prompt": char.get("prompt"), "source_mode": char.get("source_mode") or "describe",
-    }).execute()
+    updates = {
+        # Active look = new version (default when picking character)
+        "images": images,
+        "primary_image_url": new_front,
+        "active_version_id": new_vid,
+        "versions": versions,
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    try:
+        row = (
+            a.supabase.table("characters")
+            .update(updates)
+            .eq("id", char_id)
+            .eq("user_id", user_id)
+            .select("*")
+            .execute()
+        )
+        saved = (row.data or [None])[0]
+    except Exception as e:
+        # Column versions may be missing until migration — still update images in place
+        a.app.logger.warning("character versions update failed, fallback: %s", e)
+        fallback = {
+            "images": images,
+            "primary_image_url": new_front,
+            "updated_at": updates["updated_at"],
+        }
+        row = (
+            a.supabase.table("characters")
+            .update(fallback)
+            .eq("id", char_id)
+            .eq("user_id", user_id)
+            .select("*")
+            .execute()
+        )
+        saved = (row.data or [None])[0]
+        if saved is not None:
+            saved = dict(saved)
+            saved["versions"] = versions
+            saved["active_version_id"] = new_vid
+
+    if not saved:
+        raise Exception("Outfit applied but could not save the character. Contact support.")
 
     return {
         "ok": True,
-        "character": a._serialize_character(row.data[0]),
+        "character": a._serialize_character(saved),
         "images": images,
-        "charged": made,
+        "charged": cost,
+        "version_id": new_vid,
         "type": "character",
+        "message": f"Saved as {new_vid} on this character (not a new roster entry).",
     }
 
 
 @register("character_adjust")
 def handle_character_adjust(user_id: int, payload: dict) -> dict:
-    a = _app()
-    is_admin = bool(payload.get("is_admin"))
-    char_id = payload["char_id"]
-    adjust = payload["adjust"]
-    name = (payload.get("name") or "").strip()
-    gender = (payload.get("gender") or "").strip()
-
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
-    u = res.data or {}
-    if not is_admin and int(u.get("picture_credits") or 0) < 1:
-        raise Exception("You need 1 image credit to adjust the picture.")
-
-    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
-    char = cres.data if cres else None
-    if not char:
-        raise Exception("Character not found.")
-
-    r = a.generate_image_xai(adjust, char.get("primary_image_url"))
-    new_url = a._persist_image(r["data"][0]["url"])
-    imgs = char.get("images") or []
-    images = [new_url] + [i for i in imgs if i != char.get("primary_image_url")]
-
-    if not is_admin:
-        a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
-            "images_today": int(u.get("images_today") or 0) + 1,
-        }).eq("id", user_id).execute()
-
-    updates = {
-        "primary_image_url": new_url,
-        "images": images,
-        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    }
-    if name:
-        updates["name"] = name[:80]
-    if gender:
-        updates["gender"] = gender
-
-    row = a.supabase.table("characters").update(updates).eq("id", char_id).execute()
-
-    return {"ok": True, "character": a._serialize_character(row.data[0]), "type": "image", "charged": 1}
+    """Same as outfit restyle — full 4-angle version on same character for 4 credits."""
+    outfit = (payload.get("adjust") or payload.get("outfit") or "").strip()
+    payload = dict(payload)
+    payload["outfit"] = outfit
+    return handle_character_restyle(user_id, payload)
 
 
 # ── Other generators ──────────────────────────────────────────

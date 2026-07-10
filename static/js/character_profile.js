@@ -376,9 +376,9 @@
       const descEl = $('profile-desc');
       descEl.textContent = desc || 'No description saved for this character yet.';
       descEl.classList.toggle('empty', !desc);
-      $('profile-accessories-input').value = '';
-      $('profile-adjust-input').value = '';
-      $('profile-shot-fix').value = '';
+      if ($('profile-accessories-input')) $('profile-accessories-input').value = '';
+      if ($('profile-adjust-input')) $('profile-adjust-input').value = '';
+      if ($('profile-shot-fix')) $('profile-shot-fix').value = '';
 
       const g = c.gender === 'female' ? 'female' : (c.gender === 'male' ? 'male' : 'female');
       this.setProfileGenderUI(g);
@@ -394,6 +394,7 @@
         this.showHeroSpin(c);
       }
       this.renderSideShots(c, shots);
+      this.renderVersions(c);
       this.renderProfileActions(c);
 
       if (!this.modal) this.modal = new bootstrap.Modal($('profileModal'));
@@ -556,56 +557,117 @@
       }
     },
 
-    async applyAdjust() {
-      const id = this.profileId;
-      const adj = ($('profile-adjust-input').value || '').trim();
-      if (!adj) { this.profileErr('Describe the adjustment first.'); return; }
-      this.profileErr('');
-      const btn = $('profile-adjust-btn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Applying…'; }
-      const fd = new FormData();
-      fd.append('character_id', id);
-      fd.append('adjust', adj);
-      if (this.profileGender) fd.append('gender', this.profileGender);
-      try {
-        const res = await fetch('/studios/percfectcharacter/edit', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) { this.profileErr(data.error || 'Adjust failed.'); return; }
-        if (data.character) this.chars[id] = data.character;
-        $('profile-adjust-input').value = '';
-        this.adjImgCredits(-1);
-        if (this.opts.onReload) await this.opts.onReload();
-        this.open(id);
-      } catch (e) { this.profileErr('Network error — please try again.'); }
-      finally {
-        if (btn) { btn.disabled = false; btn.textContent = '✎ Apply adjustment (1 credit)'; }
+    versionsOf(c) {
+      const list = (c && c.versions && c.versions.length) ? c.versions : null;
+      if (list) return list;
+      if (!c) return [];
+      return [{
+        id: 'v1',
+        label: 'Original',
+        primary_image_url: c.primary_image_url,
+        images: c.images || (c.primary_image_url ? [c.primary_image_url] : []),
+        spin_video_url: c.spin_video_url,
+      }];
+    },
+
+    renderVersions(c) {
+      const wrap = $('profile-versions');
+      if (!wrap) return;
+      const vers = this.versionsOf(c);
+      const active = c.active_version_id || 'v1';
+      if (vers.length <= 1) {
+        wrap.innerHTML = '<span style="font-size:.78rem;color:var(--text-muted)">Version 1 · Original (add an outfit to create Version 2)</span>';
+        return;
       }
+      wrap.innerHTML = vers.map(v => {
+        const on = String(v.id) === String(active);
+        return `<button type="button" class="profile-gender-btn${on ? ' active' : ''}" data-vid="${escapeHtml(v.id)}"
+          onclick="CharProfile.selectVersion('${String(v.id).replace(/'/g, '')}')"
+          style="${on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}">${escapeHtml(v.label || v.id)}</button>`;
+      }).join('');
+    },
+
+    selectVersion(versionId) {
+      const c = this.charById(this.profileId);
+      if (!c) return;
+      const vers = this.versionsOf(c);
+      const v = vers.find(x => String(x.id) === String(versionId));
+      if (!v) return;
+      c.active_version_id = v.id;
+      c.images = v.images || [];
+      c.primary_image_url = v.primary_image_url;
+      if (v.spin_video_url !== undefined) c.spin_video_url = v.spin_video_url;
+      this._storeChar(c);
+      this.renderVersions(c);
+      const shotList = this.shots(c);
+      this.profileView = 'shot';
+      this.profileSlot = 0;
+      this.showHeroShot(c, shotList);
+      this.renderSideShots(c, shotList);
+    },
+
+    /** Adjust + accessories are the same: 4 credits, new version on this character. */
+    async applyAdjust() {
+      const adj = ($('profile-adjust-input')?.value || '').trim()
+        || ($('profile-accessories-input')?.value || '').trim();
+      if (adj && $('profile-accessories-input')) {
+        $('profile-accessories-input').value = adj;
+      }
+      return this.applyAccessories();
     },
 
     async applyAccessories() {
       const id = this.profileId;
-      const outfit = ($('profile-accessories-input').value || '').trim();
+      const outfit = ($('profile-accessories-input')?.value || '').trim()
+        || ($('profile-adjust-input')?.value || '').trim();
       if (!outfit) { this.profileErr('Describe the accessories or outfit first.'); return; }
       this.profileErr('');
       const btn = $('profile-accessories-btn');
-      if (btn) { btn.disabled = true; btn.textContent = '👗 Applying…'; }
+      if (btn) { btn.disabled = true; btn.textContent = '👗 Building Version… (4 credits)'; }
       const fd = new FormData();
-      fd.append('character_id', id);
+      fd.append('character_id', String(id));
       fd.append('outfit', outfit);
       try {
-        const data = global.PercfectStudioJobs
-          ? await global.PercfectStudioJobs.postQueued('/studios/percfectcharacter/restyle', fd, { deadlineMs: 600000 })
-          : await (await fetch('/studios/percfectcharacter/restyle', { method: 'POST', body: fd })).json();
-        if (!data.ok && !data.character) { this.profileErr(data.error || 'Accessories failed.'); return; }
-        if (this.opts.onReload) await this.opts.onReload();
-        if (data.character) {
-          this.chars[data.character.id] = data.character;
-          this.open(data.character.id);
+        if (!global.PercfectStudioJobs) {
+          this.profileErr('Job system unavailable — hard-refresh the page.');
+          return;
         }
-        this.adjImgCredits(-(data.charged || 4));
-      } catch (e) { this.profileErr('Network error — please try again.'); }
-      finally {
-        if (btn) { btn.disabled = false; btn.textContent = '👗 Apply accessories (4 credits)'; }
+        const data = await global.PercfectStudioJobs.postQueued(
+          '/studios/percfectcharacter/restyle',
+          fd,
+          {
+            deadlineMs: 600000,
+            onProgress: (_d, label) => {
+              if (btn) btn.textContent = label || '👗 Building Version…';
+            },
+          }
+        );
+        if (!data.ok && !data.character) {
+          this.profileErr(data.error || 'Outfit failed.');
+          return;
+        }
+        const saved = data.character;
+        if (saved) {
+          this._storeChar(saved);
+          this.adjImgCredits(-(data.charged || 4));
+          if (this.opts.onReload) {
+            try { await this.opts.onReload(); } catch (_e) { /* keep local */ }
+          }
+          // Prefer the newly returned character (has versions)
+          this.open(saved.id);
+          if (data.version_id) this.selectVersion(data.version_id);
+          if ($('profile-accessories-input')) $('profile-accessories-input').value = '';
+          this.profileErr('');
+          const meta = $('profile-meta');
+          if (meta) {
+            meta.textContent = (this.metaLine(saved) || '') +
+              (data.version_id ? ` · ${data.version_id} saved on this character` : '');
+          }
+        }
+      } catch (e) {
+        this.profileErr(e.message || e.data?.error || 'Outfit failed — try again.');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '👗 Apply outfit (4 credits)'; }
       }
     },
 

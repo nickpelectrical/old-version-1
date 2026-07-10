@@ -364,6 +364,8 @@ function onMotionModeChange(){
 }
 
 let motionSelected = []; // ordered track assignments [track1Id, track2Id?]
+/** charId -> version id (v1 Original, v2 outfit, …) */
+const motionSelectedVersions = {};
 
 async function loadChars(){
   if(!LOGGED_IN){ show('motion-empty'); return; }
@@ -472,14 +474,28 @@ function refreshMotionSelectionUI(){
   const sumText = (()=>{
     if(!motionSelected.length){
       return dual
-        ? 'Need <strong>2</strong> characters for dual overlay — click <strong>Use my character</strong>.'
-        : 'Click <strong>Use my character</strong> to pick from your library.';
+        ? 'Need <strong>2</strong> characters for dual overlay — click <strong>Use my character</strong>. Pick Version 1 or 2 if they have outfit looks.'
+        : 'Click <strong>Use my character</strong> to pick from your library. Choose Version 1 / 2 for outfit looks.';
     }
     return motionSelected.map((id, idx)=>{
       const c = chars.find(x => String(x.id) === String(id));
+      const vers = (c && c.versions && c.versions.length) ? c.versions : [{id:'v1',label:'Original'}];
+      const vid = motionSelectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
+      motionSelectedVersions[String(id)] = vid;
+      const vlab = (vers.find(v => String(v.id)===String(vid))||{}).label || vid;
       const label = dual ? ('Track '+(idx+1)) : 'Layover';
-      return `<strong>${label}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))}`;
-    }).join(' · ');
+      const opts = vers.map(v =>
+        `<option value="${escapeHtml(String(v.id))}" ${String(v.id)===String(vid)?'selected':''}>${escapeHtml(v.label||v.id)}</option>`
+      ).join('');
+      return `<span style="display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin:.15rem .35rem .15rem 0">
+        <strong>${label}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))}
+        <select class="form-control" style="width:auto;display:inline-block;font-size:.72rem;padding:.2rem .4rem"
+          onchange="motionSelectedVersions['${String(id).replace(/'/g,'')}']=this.value;refreshMotionSelectionUI();">
+          ${opts}
+        </select>
+        <span style="font-size:.7rem;color:var(--accent-3)">${escapeHtml(vlab)}</span>
+      </span>`;
+    }).join(' ');
   })();
 
   const sum = document.getElementById('motion-assign-summary');
@@ -1252,6 +1268,7 @@ async function _runRetarget(){
 
   const fd=new FormData();
   fd.append('character_ids', ids.join(','));
+  fd.append('character_version_ids', ids.map(id => motionSelectedVersions[String(id)] || 'v1').join(','));
   fd.append('background_video', lastAnalysis.background_video || '');
   fd.append('analysis_job_id', lastAnalysis.job_id || '');
   fd.append('duration_sec', lastAnalysis.duration_sec || 6);
