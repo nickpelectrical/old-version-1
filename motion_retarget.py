@@ -157,8 +157,7 @@ def prepare_cutout(
     key_out_white: Optional[Callable[[Image.Image], Image.Image]] = None,
 ) -> Image.Image:
     """
-    RGBA cutout. Prefer white-card key, but NEVER return a fully transparent image
-    (that was the 'background only' bug — key ate the whole character).
+    RGBA cutout. Prefer mild white-card key, but prefer VISIBLE character over perfect key.
     """
     base = im.convert("RGBA")
     if key_out_white is None:
@@ -170,24 +169,29 @@ def prepare_cutout(
         return _opaque_rgba(base)
 
     cov = _alpha_coverage(keyed)
-    # If key wiped most pixels, keep opaque original (slight white box better than invisible)
-    if cov < 0.04:
+    # Too transparent → key failed; use full opaque
+    if cov < 0.08:
         return _opaque_rgba(base)
-    # If key barely removed anything but image has white corners, still OK
-    if cov > 0.98:
-        # Try a gentler near-white key on border only already done; keep keyed
-        pass
+    # Healthy cutout
+    if 0.08 <= cov <= 0.95:
+        return keyed
+    # Almost no keying happened — still OK (white box around character)
     return keyed
 
 
 def _fallback_place(frame_h: int, frame_w: int, cut_w: int, cut_h: int) -> Tuple[int, int, int, int]:
-    """Match composite_on_background spirit: ~86% height, feet on bottom, centered."""
-    target_h = max(32, int(frame_h * 0.86))
+    """Reliable default: ~75% of frame height, feet on bottom, centered."""
+    target_h = max(48, int(frame_h * 0.75))
     scale = target_h / max(1, cut_h)
-    nw = max(8, int(round(cut_w * scale)))
-    nh = max(8, int(round(cut_h * scale)))
+    nw = max(16, int(round(cut_w * scale)))
+    nh = max(16, int(round(cut_h * scale)))
+    # Never exceed frame
+    if nw > frame_w:
+        s = frame_w / nw
+        nw = frame_w
+        nh = max(16, int(nh * s))
     x = (frame_w - nw) // 2
-    y = frame_h - nh
+    y = max(0, frame_h - nh)
     return x, y, nw, nh
 
 
@@ -224,24 +228,28 @@ def place_cutout_on_frame(
         _, motion_feet_y = feet_xy(landmarks)
         motion_hip_x = hip_x(landmarks)
 
-        target_body_px = motion_h * h
+        # Prefer skeleton height, but never go tiny — floor at 45% frame height
+        target_body_px = max(h * 0.45, motion_h * h)
         roster_body_px = max(1.0, roster_h_norm * cut_h0)
         scale = target_body_px / roster_body_px
-        scale = max(0.2, min(scale, 4.0))
+        scale = max(0.25, min(scale, 3.5))
 
-        new_w = max(16, int(round(cut_w0 * scale)))
-        new_h = max(16, int(round(cut_h0 * scale)))
-        # Cap so character isn't larger than frame
-        if new_h > int(h * 0.98):
-            s2 = (h * 0.98) / new_h
-            new_w = max(16, int(new_w * s2))
-            new_h = max(16, int(new_h * s2))
+        new_w = max(24, int(round(cut_w0 * scale)))
+        new_h = max(24, int(round(cut_h0 * scale)))
+        if new_h > int(h * 0.92):
+            s2 = (h * 0.92) / new_h
+            new_w = max(24, int(new_w * s2))
+            new_h = max(24, int(new_h * s2))
+        if new_w > int(w * 0.95):
+            s2 = (w * 0.95) / new_w
+            new_w = max(24, int(new_w * s2))
+            new_h = max(24, int(new_h * s2))
 
         place_x = int(round(motion_hip_x * w - roster_cx * new_w))
         place_y = int(round(motion_feet_y * h - roster_feet_y * new_h))
-        # Keep mostly on-screen
-        place_x = int(max(-new_w * 0.4, min(place_x, w - new_w * 0.6)))
-        place_y = int(max(-new_h * 0.1, min(place_y, h - new_h * 0.2)))
+        # Keep fully usable on-screen (prefer visible over perfect feet lock)
+        place_x = int(max(0, min(place_x, w - new_w)))
+        place_y = int(max(0, min(place_y, h - new_h)))
     elif last_placement is not None:
         place_x, place_y, new_w, new_h = last_placement
     else:

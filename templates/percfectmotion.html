@@ -97,48 +97,36 @@
   </div>
 </div>
 
-{# ── STEPS 5–6: Align + Layover ── #}
-<div class="container mb-4" id="section-layover" style="display:none">
-  <p class="section-label">5–6 · Skeletal alignment + character layover</p>
+{# ── Roster always available (profile + 360 hover) ── #}
+<div class="container mb-4" id="section-roster">
+  <p class="section-label">Your roster</p>
   <div class="custom-motion-panel">
-    <div class="align-card">
-      <p class="subhead">5 · Mapping (skeletal alignment)</p>
-      <ul class="align-list">
-        <li><strong>Scale</strong> — match roster <code>body_height_norm</code> to motion (ankles − nose)</li>
-        <li><strong>Feet</strong> — roster <code>feet_y</code> → motion ankle midpoint (floor)</li>
-        <li><strong>Center</strong> — roster <code>center_x</code> → motion hip midpoint</li>
-        <li><strong>Plate</strong> — never scale the background; only the character cutout moves</li>
-      </ul>
-    </div>
-
     <div id="motion-empty" class="roster-empty" style="display:none">
       Build roster characters first. <a href="/studios/percfectcharacter">Character studio →</a>
     </div>
-
-    <p class="subhead" style="margin-top:1rem">6 · Assign roster → layover on tracked motion</p>
     <p class="credit-note" style="text-align:left;margin-bottom:.65rem">
-      Hover a card with <strong>360°</strong> to preview the spin · click to select for a track · double-click (or Profile) for full shots + 360° profile.
+      <strong>Hover</strong> a 360° card to preview spin · <strong>click</strong> to assign for layover · <strong>double-click</strong> for full profile (all shots + 360°).
     </p>
     <div class="motion-assign-summary" id="motion-assign-summary">No characters selected yet.</div>
     <div class="roster-grid motion-roster-grid" id="motion-roster-grid"></div>
-    <!-- Hidden selects kept for retarget form values (synced from grid) -->
-    <select id="motion-char-1-select" class="form-control" style="display:none" aria-hidden="true">
-      <option value="">—</option>
-    </select>
-    <select id="motion-char-2-select" class="form-control" style="display:none" aria-hidden="true">
-      <option value="">—</option>
-    </select>
+    <select id="motion-char-1-select" class="form-control" style="display:none" aria-hidden="true"><option value="">—</option></select>
+    <select id="motion-char-2-select" class="form-control" style="display:none" aria-hidden="true"><option value="">—</option></select>
     <div id="motion-char-2-row" style="display:none"></div>
+  </div>
+</div>
 
-    <div class="retarget-cta" style="margin-top:1.25rem">
+{# ── Layover (after extract) ── #}
+<div class="container mb-4" id="section-layover" style="display:none">
+  <p class="section-label">Layover · put selected character on the plate</p>
+  <div class="custom-motion-panel">
+    <div class="retarget-cta">
       <button type="button" class="generate-btn" id="retarget-btn" onclick="runRetarget()" disabled>
-        <span class="btn-text">▶ Run skeletal align + layover</span>
-        <span class="btn-spinner" style="display:none">Aligning frames · compositing layover…</span>
+        <span class="btn-text">▶ Layover character on tracked motion</span>
+        <span class="btn-spinner" style="display:none">Compositing frames…</span>
       </button>
-      <p class="credit-note" id="retarget-cost">Complete extraction and assign a character.</p>
+      <p class="credit-note" id="retarget-cost">Finish extract + select a roster character above.</p>
       <p class="honest-note">
-        v1 alignment is <strong>rigid</strong> (scale + translate to feet/hips). Limb warp later.
-        Dual tracks: each roster char locks to its own <code>motion_data_N</code> — never cross.
+        Places your roster still on the background plate, locked to feet/hips each frame (CPU). Not full limb warp.
       </p>
     </div>
   </div>
@@ -456,10 +444,15 @@ function estimateRetargetCredits(durationSec){
   return Math.max(6, Math.min(90, Math.ceil(d * VIDEO_RATE * 0.5)));
 }
 function captureAssignOk(dual){
+  // Prefer motionSelected (grid); fall back to hidden selects
+  if(motionSelected && motionSelected.length){
+    if(dual) return motionSelected.length >= 2 && Number(motionSelected[0]) !== Number(motionSelected[1]);
+    return motionSelected.length >= 1;
+  }
   const s1=document.getElementById('motion-char-1-select');
   const s2=document.getElementById('motion-char-2-select');
   if(!s1||!s1.value) return false;
-  if(dual && (!s2||!s2.value)) return false;
+  if(dual && (!s2||!s2.value || s2.value===s1.value)) return false;
   return true;
 }
 function updateRetargetCost(){
@@ -540,33 +533,45 @@ function renderExtractCards(data, dualOk){
   }
 
   grid.innerHTML = cards;
+  // Event delegation — avoids broken onclick path encoding
+  grid.querySelectorAll('.js-build-char').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const path = btn.getAttribute('data-path');
+      buildCharacterFromExtract(path, btn);
+    });
+  });
+  grid.querySelectorAll('.js-save-bg').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const path = btn.getAttribute('data-path');
+      saveBackgroundFromExtract(path, btn);
+    });
+  });
 }
 
 function extractCard(title, path, desc, action){
   if(!path) return '';
   const url = MOTION_OUTPUT_BASE + path;
+  const safePath = escapeHtml(path);
   let actionsHtml = `<a class="extract-link" href="${url}" target="_blank" rel="noopener">Open full →</a>`;
   if(action && action.kind==='character'){
-    const p = encodeURIComponent(action.path||'');
     const lab = escapeHtml(action.label||'Extract');
     actionsHtml += `
       <div class="extract-actions">
-        <input class="form-control extract-name" id="name-for-${p.slice(0,12)}" maxlength="80" placeholder="Character name (optional)" value="${lab}" />
-        <button type="button" class="extract-btn" onclick="buildCharacterFromExtract(decodeURIComponent('${p}'), this)">
+        <input class="form-control extract-name" maxlength="80" placeholder="Character name (optional)" value="${lab}" />
+        <button type="button" class="extract-btn js-build-char" data-path="${safePath}">
           ✦ Build character → roster
         </button>
-        <p class="extract-cost">Uses Character technique · <strong>3 image credits</strong> (front + 3 angles)</p>
+        <p class="extract-cost">Character pack · <strong>3 image credits</strong></p>
       </div>`;
   }
   if(action && action.kind==='background'){
-    const p = encodeURIComponent(action.path||'');
     actionsHtml += `
       <div class="extract-actions">
-        <button type="button" class="extract-btn bg-btn" onclick="saveBackgroundFromExtract(decodeURIComponent('${p}'), this)">
+        <button type="button" class="extract-btn bg-btn js-save-bg" data-path="${safePath}">
           🖼 Fill shadows → Arena still
         </button>
-        <p class="extract-cost">Inpaint holes · <strong>1 image credit</strong> · opens ready for Arena upload</p>
-        <div class="extract-bg-result" id="bg-result" style="display:none"></div>
+        <p class="extract-cost">Inpaint holes · <strong>1 image credit</strong> · then Use in Arena</p>
+        <div class="extract-bg-result" style="display:none"></div>
       </div>`;
   }
   return `<div class="extract-card">
@@ -889,18 +894,22 @@ async function _runRetarget(){
   if(!lastAnalysis || lastAnalysis.status!=='success'){
     retargetErr('Run extraction first.'); return;
   }
-  const s1=document.getElementById('motion-char-1-select');
-  const s2=document.getElementById('motion-char-2-select');
-  const ids=[];
-  if(s1&&s1.value) ids.push(s1.value);
+  populateCharSelects();
   const dual = isDualAnalysis(lastAnalysis);
+  let ids = (motionSelected || []).map(String);
+  if(!ids.length){
+    const s1=document.getElementById('motion-char-1-select');
+    const s2=document.getElementById('motion-char-2-select');
+    if(s1&&s1.value) ids.push(s1.value);
+    if(dual && s2&&s2.value) ids.push(s2.value);
+  }
   if(dual){
-    if(s2&&s2.value) ids.push(s2.value);
-    if(ids.length<2){ retargetErr('Dual track: pick a different roster character for Track 1 and Track 2.'); return; }
+    if(ids.length<2){ retargetErr('Dual track: select two different roster characters (click the cards).'); return; }
     if(ids[0]===ids[1]){ retargetErr('Pick two different roster characters for dual layover.'); return; }
   } else if(ids.length<1){
-    retargetErr('Assign a roster character.'); return;
+    retargetErr('Click a roster character card to select them first.'); return;
   }
+  ids = ids.slice(0, dual ? 2 : 1);
 
   setPipeline('layover', 'align');
   const btn=document.getElementById('retarget-btn');
