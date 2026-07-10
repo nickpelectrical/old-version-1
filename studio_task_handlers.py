@@ -560,16 +560,31 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     if not isinstance(track1, list):
         track1 = track1.get("frames") or track1.get("motion") or []
     tracks = [track1]
-    if md2_url and len(characters) >= 2:
+
+    want_dual = len(characters) >= 2
+    if want_dual:
+        if not md2_url:
+            raise Exception(
+                "Dual overlay needs motion_data_2. Re-run extract with 2 Characters mode "
+                "and a clip where both people are visible."
+            )
         md2_raw = requests.get(md2_url, timeout=120)
         md2_raw.raise_for_status()
         track2 = md2_raw.json()
         if not isinstance(track2, list):
             track2 = track2.get("frames") or track2.get("motion") or []
+        if not track2:
+            raise Exception("Track 2 motion is empty — re-run dual extract.")
         tracks.append(track2)
+        # Distinct roster characters required (same id twice stacks as one)
+        ids = [str(c.get("id")) for c in characters[:2]]
+        if len(ids) < 2 or ids[0] == ids[1]:
+            raise Exception("Pick two different roster characters for dual overlay.")
 
-    # One character per motion track; analyze each SHOT's skeleton (MediaPipe)
-    char_slice = characters[: max(1, len(tracks) or 1)]
+    # One character per motion track — never clone char[0] onto track 2
+    char_slice = characters[: len(tracks)]
+    if want_dual and len(char_slice) < 2:
+        raise Exception("Dual overlay needs two roster characters.")
     cutouts = []
     profiles = []
     char_images = []
@@ -597,8 +612,12 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     except (TypeError, ValueError):
         fps_f = None
 
-    while len(tracks) < len(cutouts):
-        tracks.append(tracks[0] if tracks else [])
+    # Do NOT pad missing tracks by cloning track 1 — that stacks both on one skeleton
+    if len(tracks) < len(cutouts):
+        raise Exception(
+            f"Need {len(cutouts)} motion tracks for {len(cutouts)} characters "
+            f"(got {len(tracks)}). Re-run dual extract."
+        )
 
     try:
         video_bytes = mr.retarget_video(

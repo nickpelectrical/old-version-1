@@ -3987,6 +3987,9 @@ def motion_retarget():
             )
         }), 402
 
+    if dual and len(set(ids)) < 2:
+        return jsonify({"error": "Pick two different roster characters for dual overlay."}), 400
+
     cres = supabase.table("characters").select("*").in_("id", ids).eq(
         "user_id", current_user.id
     ).execute()
@@ -4000,6 +4003,7 @@ def motion_retarget():
             "id": c["id"],
             "name": c.get("name"),
             "primary_image_url": c["primary_image_url"],
+            "images": c.get("images") or [],
             "motion_profile": c.get("motion_profile") or _default_motion_profile(),
         })
 

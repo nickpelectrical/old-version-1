@@ -616,6 +616,9 @@ class PercfectMotionAnalyzer:
                     continue
 
                 poses_list = list(poses) if poses else []
+                dual_ready = False
+                centers = None
+
                 if len(poses_list) >= 2:
                     poses_list = poses_list[:2]
                     centers = [_pose_center(p, proc_w, proc_h) for p in poses_list]
@@ -623,46 +626,52 @@ class PercfectMotionAnalyzer:
                     if centers[0][0] > centers[1][0]:
                         poses_list = [poses_list[1], poses_list[0]]
                         centers = [centers[1], centers[0]]
-                    last_poses = poses_list
-                    last_centers = centers
-                    frames_with_two_poses += 1
-                elif len(poses_list) == 1 and last_poses is not None:
-                    # One body this frame — hold previous dual layout by X order
+                    # Reject near-identical "two" poses (same body counted twice)
+                    dx = abs(centers[0][0] - centers[1][0])
+                    dy = abs(centers[0][1] - centers[1][1])
+                    if dx >= proc_w * 0.08 or dy >= proc_h * 0.12:
+                        last_poses = poses_list
+                        last_centers = centers
+                        frames_with_two_poses += 1
+                        dual_ready = True
+                    elif last_poses is not None:
+                        poses_list = last_poses
+                        centers = last_centers
+                        dual_ready = True
+                    else:
+                        poses_list = [poses_list[0]]
+                        centers = [centers[0]]
+
+                if not dual_ready and len(poses_list) == 1 and last_poses is not None:
+                    # One body this frame but dual was locked earlier — hold last dual layout
                     poses_list = last_poses
                     centers = last_centers
-                elif len(poses_list) == 1:
-                    # First sighting of only one person in dual mode — duplicate split later
-                    p0 = poses_list[0]
-                    c0 = _pose_center(p0, proc_w, proc_h)
-                    # Place second "ghost" center opposite side for mask split
-                    c1 = (min(proc_w - 1, c0[0] + proc_w * 0.25), c0[1])
-                    poses_list = [p0, p0]
-                    centers = [c0, c1]
-                    last_poses = poses_list
-                    last_centers = centers
-                elif last_poses is not None:
-                    poses_list = last_poses
-                    centers = last_centers
+                    dual_ready = True
+
+                if dual_ready and poses_list and centers and len(poses_list) >= 2:
+                    mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
+                    both_people = _as_2d_mask(mask1 | mask2)
+                    bg_mask = _as_2d_mask(1 - both_people)
+                    char1_writer.write(cv2.bitwise_and(frame, frame, mask=mask1))
+                    char2_writer.write(cv2.bitwise_and(frame, frame, mask=mask2))
+                    bg_writer.write(cv2.bitwise_and(frame, frame, mask=bg_mask))
+                    motion_data_1.append(
+                        {"frame": frame_idx, "landmarks": _landmarks_to_dict(poses_list[0])}
+                    )
+                    motion_data_2.append(
+                        {"frame": frame_idx, "landmarks": _landmarks_to_dict(poses_list[1])}
+                    )
+                elif len(poses_list) == 1 and mask is not None:
+                    # Only one person so far — NEVER clone onto track 2 (that made both
+                    # plates + both skeletons the same person).
+                    fg = _as_2d_mask(mask)
+                    char1_writer.write(cv2.bitwise_and(frame, frame, mask=fg))
+                    char2_writer.write(np.zeros_like(frame))
+                    bg_writer.write(cv2.bitwise_and(frame, frame, mask=_as_2d_mask(1 - fg)))
                 else:
                     char1_writer.write(np.zeros_like(frame))
                     char2_writer.write(np.zeros_like(frame))
                     bg_writer.write(frame)
-                    frame_idx += 1
-                    processed_count += 1
-                    continue
-
-                mask1, mask2 = _split_foreground_mask(mask, centers[0], centers[1])
-                both_people = _as_2d_mask(mask1 | mask2)
-                bg_mask = _as_2d_mask(1 - both_people)
-                char1_writer.write(cv2.bitwise_and(frame, frame, mask=mask1))
-                char2_writer.write(cv2.bitwise_and(frame, frame, mask=mask2))
-                bg_writer.write(cv2.bitwise_and(frame, frame, mask=bg_mask))
-                motion_data_1.append(
-                    {"frame": frame_idx, "landmarks": _landmarks_to_dict(poses_list[0])}
-                )
-                motion_data_2.append(
-                    {"frame": frame_idx, "landmarks": _landmarks_to_dict(poses_list[1])}
-                )
                 processed_count += 1
                 frame_idx += 1
                 if processed_count > (max_seconds * fps * 1.5):
@@ -677,15 +686,12 @@ class PercfectMotionAnalyzer:
             char2_writer.release()
             bg_writer.release()
 
-        if frames_with_two_poses < 1 and len(motion_data_1) < 1:
+        if frames_with_two_poses < 1 or len(motion_data_1) < 1 or len(motion_data_2) < 1:
             raise ValueError(
-                "Could not detect people for 2-character mode. "
-                "Use a side-by-side / duel clip with both bodies visible, "
-                "or switch to 1 Character mode."
+                "2-character mode needs BOTH people visible in the same frames. "
+                "Only one body was tracked, so dual plates would be the same person twice. "
+                "Use a side-by-side / duel clip with both fully in view, or switch to 1 Character."
             )
-        if frames_with_two_poses < 1:
-            # Only ever saw one body — still return dual tracks (same pose twice) so UI works
-            pass
 
         validation_report = {"ran": False}
         if motion_data_1:
@@ -743,6 +749,7 @@ class PercfectMotionAnalyzer:
             "motion_frames": len(motion_data_1),
             "motion_frames_1": len(motion_data_1),
             "motion_frames_2": len(motion_data_2),
+            "frames_with_two_poses": frames_with_two_poses,
             "coordinate_validation": validation_report,
             "fps": round(fps, 3),
             "resolution": f"{proc_w}x{proc_h}",

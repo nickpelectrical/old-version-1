@@ -959,10 +959,22 @@ async function onTrackSuccess(data){
     // Still show whatever single outputs we got
   }
 
+  const dualFrames = Number(data.frames_with_two_poses || data.motion_frames_2 || 0);
   document.getElementById('extract-status').textContent =
-    dualOk ? '✅ Dual extraction complete (char · BG · motion ×2)' : '✅ Extraction complete (char · BG · motion)';
+    dualOk
+      ? `✅ Dual extraction complete (char · BG · motion ×2 · ${dualFrames||'?'} dual pose frames)`
+      : '✅ Extraction complete (char · BG · motion)';
   document.getElementById('extract-meta').textContent =
     `Motion 4.5 · job ${data.job_id||''} · mode ${dualOk?'2-char':'1-char'} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${data.duration_sec||'?'}s · fps ${data.fps||'?'}`;
+  if(wantedDual && dualOk){
+    // dualOk true but remind to pick TWO different roster characters
+    const tip = document.createElement('p');
+    tip.className = 'credit-note';
+    tip.style.textAlign = 'left';
+    tip.innerHTML = 'Dual tracks ready · green = Track 1 · blue = Track 2 on stage map · pick <strong>two different</strong> characters for overlay.';
+    const grid = document.getElementById('extract-grid');
+    if(grid && grid.parentElement) grid.parentElement.insertBefore(tip, grid);
+  }
 
   renderExtractCards(data, dualOk);
   show('section-extract');
@@ -1005,51 +1017,72 @@ async function setupStagePreview(data, dual){
   setPipeline('stage', 'motion');
 
   try{
-    const jsonPath = dual ? data.motion_data_1 : data.motion_data;
-    if(!jsonPath) return;
-    const r=await fetch(MOTION_OUTPUT_BASE + jsonPath);
-    const frames=await r.json();
+    // Dual: load BOTH motion tracks (was only track 1 — looked like a single skeleton)
+    const paths = [];
+    if(dual){
+      if(data.motion_data_1) paths.push({ path: data.motion_data_1, color: '#00ff88', fill: '#66ffcc', label: 'T1' });
+      if(data.motion_data_2) paths.push({ path: data.motion_data_2, color: '#66b3ff', fill: '#9ad0ff', label: 'T2' });
+    } else if(data.motion_data){
+      paths.push({ path: data.motion_data, color: '#00ff88', fill: '#66ffcc', label: 'T1' });
+    }
+    if(!paths.length) return;
+
+    const tracks = await Promise.all(paths.map(async (p)=>{
+      const r = await fetch(MOTION_OUTPUT_BASE + p.path);
+      let frames = await r.json();
+      if(!Array.isArray(frames)) frames = frames.frames || frames.motion || [];
+      return { frames, color: p.color, fill: p.fill, label: p.label };
+    }));
+
     const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
-    const draw=()=>{
-      if(!video.videoWidth) return;
-      canvas.width=video.videoWidth;
-      canvas.height=video.videoHeight;
-      const ctx=canvas.getContext('2d');
-      ctx.clearRect(0,0,canvas.width,canvas.height);
-      // stage grid
-      ctx.strokeStyle='rgba(0,255,136,0.35)';
-      ctx.lineWidth=1;
-      const step=Math.max(24, Math.floor(canvas.width/16));
-      for(let x=0;x<canvas.width;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
-      for(let y=0;y<canvas.height;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+    const drawTrack=(ctx, frames, color, fill)=>{
       if(!Array.isArray(frames)||!frames.length) return;
       const ratio = video.duration > 0 ? (video.currentTime / video.duration) : 0;
       const fi = Math.min(frames.length-1, Math.max(0, Math.floor(ratio * frames.length)));
       const entry = frames[fi] || frames[0];
       const lm = entry.landmarks || entry;
       if(!Array.isArray(lm)||lm.length<29) return;
-      ctx.strokeStyle='#00ff88';
-      ctx.fillStyle='#66ffcc';
+      ctx.strokeStyle=color;
+      ctx.fillStyle=fill;
       ctx.lineWidth=2;
       const px=(i)=>({x:lm[i].x*canvas.width, y:lm[i].y*canvas.height, v:lm[i].visibility??1});
       BONES.forEach(([a,b])=>{
         const A=px(a), B=px(b);
-        if(A.v<0.4||B.v<0.4) return;
+        if(A.v<0.35||B.v<0.35) return;
         ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.stroke();
       });
       [0,11,12,15,16,23,24,27,28].forEach(i=>{
-        const p=px(i); if(p.v<0.4) return;
+        const p=px(i); if(p.v<0.35) return;
         ctx.beginPath(); ctx.arc(p.x,p.y,4,0,Math.PI*2); ctx.fill();
       });
-      // floor / feet
+      // floor / feet for this track
       const f=(px(27).y+px(28).y)/2;
-      ctx.strokeStyle='rgba(255,102,204,0.8)';
-      ctx.lineWidth=2;
+      ctx.strokeStyle=color;
+      ctx.globalAlpha=0.55;
+      ctx.lineWidth=1.5;
       ctx.beginPath(); ctx.moveTo(0,f); ctx.lineTo(canvas.width,f); ctx.stroke();
-      // hip center
+      ctx.globalAlpha=1;
       const hx=(px(23).x+px(24).x)/2, hy=(px(23).y+px(24).y)/2;
-      ctx.strokeStyle='rgba(155,123,255,0.9)';
       ctx.beginPath(); ctx.arc(hx,hy,7,0,Math.PI*2); ctx.stroke();
+    };
+    const draw=()=>{
+      if(!video.videoWidth) return;
+      canvas.width=video.videoWidth;
+      canvas.height=video.videoHeight;
+      const ctx=canvas.getContext('2d');
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.strokeStyle='rgba(0,255,136,0.35)';
+      ctx.lineWidth=1;
+      const step=Math.max(24, Math.floor(canvas.width/16));
+      for(let x=0;x<canvas.width;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+      for(let y=0;y<canvas.height;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+      tracks.forEach(t=>drawTrack(ctx, t.frames, t.color, t.fill));
+      // legend
+      if(tracks.length>1){
+        ctx.font='12px sans-serif';
+        ctx.fillStyle='#00ff88'; ctx.fillText('Track 1', 10, 18);
+        ctx.fillStyle='#66b3ff'; ctx.fillText('Track 2', 10, 34);
+      }
     };
     video.ontimeupdate = draw;
     video.onloadeddata = ()=>{ video.play().catch(()=>{}); draw(); setPipeline('stage', 'stage'); };
