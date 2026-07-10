@@ -689,9 +689,10 @@ function extractCard(title, path, desc, action){
       <div class="extract-actions">
         <input class="form-control extract-name" maxlength="80" placeholder="Character name (optional)" value="${lab}" />
         <button type="button" class="extract-btn js-build-char" data-path="${safePath}">
-          ✦ Build full pack → roster
+          ✦ Generate first photo
         </button>
-        <p class="extract-cost">New photo + sides + back + 360° · <strong>50 credits</strong></p>
+        <p class="extract-cost"><strong>1 credit</strong> for the first photo · approve only if you like it · then <strong>50 credits</strong> for sides + back + 360°</p>
+        <div class="extract-char-preview" style="display:none"></div>
       </div>`;
   }
   if(action && action.kind==='background'){
@@ -721,28 +722,132 @@ function jsonCard(title, path, desc){
   </div>`;
 }
 
+async function refreshCreditBadges(){
+  try{
+    const resC = await fetch('/api/user-credits');
+    if(resC.ok){
+      const c = await resC.json();
+      const ie = document.getElementById('img-credits');
+      const ve = document.getElementById('vid-credits');
+      if(ie && c.picture_credits!=null) ie.textContent = c.picture_credits;
+      if(ve && c.video_credits!=null) ve.textContent = c.video_credits;
+    }
+  }catch(_){}
+}
+
+/** Step 1: 1 credit — front photo only. User must approve before 50-credit pack. */
 async function buildCharacterFromExtract(charVideoPath, btn){
   if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
   if(!charVideoPath){ motionAnalyzeErr('No character plate path.'); return; }
-  const nameInput = btn.parentElement && btn.parentElement.querySelector('.extract-name');
+  const actions = btn.parentElement;
+  const nameInput = actions && actions.querySelector('.extract-name');
   const name = (nameInput && nameInput.value.trim()) || 'Motion Character';
   const old = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Building full pack (new photo → sides → 360)…';
+  btn.textContent = 'Generating first photo (1 credit)…';
   try{
     const fd = new FormData();
     fd.append('character_video', charVideoPath);
     fd.append('name', name);
+    const res = await fetch('/studios/percfectmotion/build-character-preview', { method:'POST', body:fd, credentials:'same-origin' });
+    const data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+      deadlineMs: 600000,
+      onProgress: (_d, label)=>{ btn.textContent = label || 'First photo…'; },
+    });
+    if(!data.url) throw new Error(data.error || 'No preview photo returned.');
+    await refreshCreditBadges();
+    btn.textContent = '✦ Generate another first photo (1 credit)';
+    btn.disabled = false;
+
+    const box = actions && actions.querySelector('.extract-char-preview');
+    if(box){
+      const seeds = (data.seed_urls && data.seed_urls.length) ? data.seed_urls : (data.seed_url ? [data.seed_url] : []);
+      const seedTiles = seeds.map((u,i)=>`
+        <div style="text-align:center">
+          <img src="${escapeHtml(u)}" alt="Ref ${i+1}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border);background:#fff" />
+          <div style="font-size:.6rem;color:var(--text-muted);margin-top:.15rem">Ref ${i+1}</div>
+        </div>`).join('');
+      const packCost = data.pack_cost || 50;
+      box.style.display = 'block';
+      box.innerHTML = `
+        <p class="extract-ok" style="margin:.5rem 0 .35rem">First photo ready · <strong>${data.charged||1} credit</strong> used · review before packing</p>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-start;margin:.4rem 0">
+          ${seedTiles}
+          <div style="text-align:center">
+            <img src="${escapeHtml(data.url)}" alt="First photo" style="width:120px;height:120px;object-fit:cover;border-radius:12px;border:2px solid #00ff88;background:#fff" />
+            <div style="font-size:.65rem;color:#86efac;margin-top:.2rem;font-weight:700">First photo</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.55rem">
+          <button type="button" class="extract-btn js-approve-pack" style="flex:1;min-width:140px">
+            ✓ I like it — full pack (${packCost} credits)
+          </button>
+          <button type="button" class="extract-btn js-reject-preview" style="background:var(--bg-3);border:1px solid var(--border)">
+            ✕ Skip / try again
+          </button>
+        </div>
+        <p class="extract-cost" style="margin-top:.45rem">Pack = sides + back + 360° · <strong>${packCost} credits</strong> only if you approve · no pack charge if you skip</p>`;
+
+      const approveBtn = box.querySelector('.js-approve-pack');
+      const rejectBtn = box.querySelector('.js-reject-preview');
+      if(approveBtn){
+        approveBtn.addEventListener('click', ()=>{
+          approveCharacterPack({
+            primary_image_url: data.url,
+            prompt: data.prompt || '',
+            name: data.name || name,
+            gender: data.gender || '',
+            seed_url: data.seed_url || '',
+            seed_urls: data.seed_urls || [],
+            pack_cost: packCost,
+          }, approveBtn, box, btn);
+        });
+      }
+      if(rejectBtn){
+        rejectBtn.addEventListener('click', ()=>{
+          box.style.display = 'none';
+          box.innerHTML = '';
+          btn.textContent = old || '✦ Generate first photo';
+          btn.disabled = false;
+        });
+      }
+    }
+  }catch(e){
+    btn.disabled = false;
+    btn.textContent = old;
+    motionAnalyzeErr(e.message || 'Could not generate first photo.');
+  }
+}
+
+/** Step 2: 50 credits — sides + back + 360 after user liked the front */
+async function approveCharacterPack(preview, approveBtn, box, previewBtn){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
+  if(!preview || !preview.primary_image_url){
+    motionAnalyzeErr('Missing approved front photo.');
+    return;
+  }
+  const packCost = preview.pack_cost || 50;
+  approveBtn.disabled = true;
+  approveBtn.textContent = `Building pack (${packCost} credits)…`;
+  try{
+    const fd = new FormData();
+    fd.append('primary_image_url', preview.primary_image_url);
+    fd.append('prompt', preview.prompt || '');
+    fd.append('name', preview.name || 'Motion Character');
+    fd.append('gender', preview.gender || '');
+    if(preview.seed_url) fd.append('seed_url', preview.seed_url);
+    if(preview.seed_urls && preview.seed_urls.length){
+      fd.append('seed_urls', preview.seed_urls.join(','));
+    }
     const res = await fetch('/studios/percfectmotion/build-character', { method:'POST', body:fd, credentials:'same-origin' });
     const data = await PercfectStudioJobs.resolveGenerationResponse(res, {
       deadlineMs: 900000,
-      onProgress: (_d, label)=>{ btn.textContent = label || 'Building pack…'; },
+      onProgress: (_d, label)=>{ approveBtn.textContent = label || 'Building pack…'; },
     });
+    await refreshCreditBadges();
+    await loadChars();
     const charged = data.charged || 0;
     const complete = !!(data.complete || data.spin_video_url);
-    btn.textContent = complete ? '✓ Full pack on roster' : '✓ Angles saved — finish 360 in Characters';
-    // Refresh local character list for layover assign
-    await loadChars();
     if(typeof CharProfile !== 'undefined' && data.character){
       try{
         CharProfile.chars = CharProfile.chars || {};
@@ -751,53 +856,29 @@ async function buildCharacterFromExtract(charVideoPath, btn){
           CharProfile.open(data.character.id, {
             celebrate: true,
             downloadUrl: data.download_url,
-            packCharged: charged || 50,
+            packCharged: charged || packCost,
           });
         }
       }catch(_){}
     }
-    const msg = document.createElement('p');
-    msg.className = 'extract-ok';
-    // Show seed vs result so identity issues are visible (seed = what Character page "uploaded")
-    let seedHtml = '';
-    const seeds = (data.seed_urls && data.seed_urls.length) ? data.seed_urls : (data.seed_url ? [data.seed_url] : []);
-    if(seeds.length){
-      const seedTiles = seeds.map((u,i)=>`
-        <div style="text-align:center">
-          <img src="${escapeHtml(u)}" alt="Ref ${i+1}" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
-          <div style="font-size:.62rem;color:var(--text-muted);margin-top:.2rem">Ref ${i+1}${i===0?' · face first':''}</div>
-        </div>`).join('');
-      seedHtml = `<div style="display:flex;gap:.55rem;align-items:flex-start;margin:.55rem 0;flex-wrap:wrap">
-        ${seedTiles}
-        ${(data.url || (data.character && data.character.primary_image_url)) ? `<div style="text-align:center">
-          <img src="${escapeHtml(data.url || data.character.primary_image_url)}" alt="Front" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
-          <div style="font-size:.62rem;color:var(--text-muted);margin-top:.2rem">New front</div>
-        </div>` : ''}
-      </div>`;
-    }
-    if(data.warning){
-      msg.innerHTML = seedHtml + `${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open Characters →</a>`;
-    } else {
-      msg.innerHTML = seedHtml + `Saved <strong>${escapeHtml(name)}</strong> — new photo, sides, back &amp; 360°`
+    const name = preview.name || 'Character';
+    let html = data.warning
+      ? `<p class="extract-ok">${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open Characters →</a></p>`
+      : `<p class="extract-ok">Saved <strong>${escapeHtml(name)}</strong> — sides, back &amp; 360°`
         + (charged ? ` · <strong>${charged} credits</strong>` : '')
-        + `. <a href="/studios/percfectcharacter">Open Characters →</a>`;
+        + `. <a href="/studios/percfectcharacter">Open Characters →</a></p>`;
+    if(data.url){
+      html = `<img src="${escapeHtml(data.url)}" alt="Front" style="width:100px;height:100px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin:.35rem 0" />` + html;
     }
-    btn.parentElement.appendChild(msg);
-    // Sync credit badges if present
-    try{
-      const resC = await fetch('/api/user-credits');
-      if(resC.ok){
-        const c = await resC.json();
-        const ie = document.getElementById('img-credits');
-        const ve = document.getElementById('vid-credits');
-        if(ie && c.picture_credits!=null) ie.textContent = c.picture_credits;
-        if(ve && c.video_credits!=null) ve.textContent = c.video_credits;
-      }
-    }catch(_){}
+    if(box) box.innerHTML = html;
+    if(previewBtn){
+      previewBtn.textContent = complete ? '✓ Pack on roster' : '✓ Angles saved';
+      previewBtn.disabled = true;
+    }
   }catch(e){
-    btn.disabled = false;
-    btn.textContent = old;
-    motionAnalyzeErr(e.message || 'Could not build character pack from extract.');
+    approveBtn.disabled = false;
+    approveBtn.textContent = `✓ I like it — full pack (${packCost} credits)`;
+    motionAnalyzeErr(e.message || 'Pack failed — first photo was already paid; try Approve again.');
   }
 }
 

@@ -217,15 +217,8 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     return out
 
 
-@register("motion_build_character")
-def handle_motion_build_character(user_id: int, payload: dict) -> dict:
-    """Extract plate → Character builder pack (same handlers / prompts as the Character page).
-
-    Does NOT invent prompts. Runs exactly:
-      character_one (upload/photo mode) → character_finalize → spin
-    Same functions as /studios/percfectcharacter generate-one, finalize, generate-spin.
-    Intermediate credits skipped (is_admin=True on those steps); pack cost charged once.
-    """
+def _motion_extract_seed_urls(a, user_id: int, char_video_url: str) -> list:
+    """Download extract plate → up to 3 face-first white-card seed URLs."""
     import tempfile
     import uuid
     from pathlib import Path
@@ -233,30 +226,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     import requests
 
     import motion_extract_assets as mea
-    from credit_wallet import credit_balance
 
-    a = _app()
-    is_admin = bool(payload.get("is_admin"))
-    char_video_url = payload.get("character_video")
-    name = (payload.get("name") or "Motion Character")[:80]
-    gender = payload.get("gender") or ""
-    pack_cost = int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 50) or 50)
-
-    if not char_video_url:
-        raise Exception("Missing character extract video.")
-
-    res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today,videos_today"
-    ).eq("id", user_id).single().execute()
-    u = res.data or {}
-    bal = credit_balance(u)
-    if not is_admin and bal < pack_cost:
-        raise Exception(
-            f"Full character pack needs {pack_cost} credits — you have {bal}."
-        )
-
-    # Only Motion-specific step: 3 stills from extract (start / mid / end)
-    # e.g. 3s clip → ~1s, ~2s, ~3s. All three become Character generate-one refs.
     tmp = Path(tempfile.mkdtemp(prefix="motion_char_seed_"))
     vid_path = tmp / "character.mp4"
     r = requests.get(char_video_url, timeout=180)
@@ -282,65 +252,144 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             file_options={"content-type": ctype, "upsert": "true"},
         )
         seed_urls.append(f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}")
+    if not seed_urls:
+        raise Exception("No seed frames produced from extract.")
+    return seed_urls
 
-    # seed_urls are face-first (never lead with a faceless end frame)
-    seed_url = seed_urls[0]
-    seed_urls_all = list(seed_urls)
 
-    # ── 1) Character generate-one — SAME prompt, up to 3 refs (face-first) ──
+@register("motion_build_character_preview")
+def handle_motion_build_character_preview(user_id: int, payload: dict) -> dict:
+    """Step 1 only: extract seeds → front photo (Character generate-one).
+
+    Costs 1 credit (same as Character page first shot). Does NOT build sides/back/360
+    and does NOT save to roster — user must approve before the 50-credit pack.
+    """
+    from credit_wallet import credit_balance
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_video_url = payload.get("character_video")
+    name = (payload.get("name") or "Motion Character")[:80]
+    gender = payload.get("gender") or ""
+    preview_cost = 1
+
+    if not char_video_url:
+        raise Exception("Missing character extract video.")
+
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
+    u = res.data or {}
+    bal = credit_balance(u)
+    if not is_admin and bal < preview_cost:
+        raise Exception(f"First photo needs {preview_cost} credit — you have {bal}.")
+
+    # Rehost extract if still on ephemeral analyzer disk
+    try:
+        if hasattr(a, "_rehost_motion_asset") and "/outputs/" in str(char_video_url):
+            char_video_url = a._rehost_motion_asset(char_video_url, kind="video")
+    except Exception:
+        pass
+
+    seed_urls = _motion_extract_seed_urls(a, user_id, char_video_url)
+
+    # Charge 1 credit like Character generate-one (is_admin=False)
     try:
         one = handle_character_one(user_id, {
             "source_image": seed_urls[0],
-            "source_images": seed_urls,  # multi-ref when >1; first must show face
+            "source_images": seed_urls,
             "description": "",
             "gender": gender,
-            "is_admin": True,  # pack billed once at end
+            "is_admin": is_admin,
         })
     except Exception as e:
         raise Exception(
-            f"Character front photo failed (same as Build Character generate-one): {e}. "
-            "You were NOT charged."
+            f"First photo failed: {e}. You were NOT charged."
         ) from e
 
-    primary = one["url"]
-    front_prompt = one.get("prompt") or ""
+    return {
+        "ok": True,
+        "step": "preview",
+        "url": one["url"],
+        "prompt": one.get("prompt") or "",
+        "seed_url": seed_urls[0],
+        "seed_urls": seed_urls,
+        "name": name,
+        "gender": gender,
+        "source": "motion_extract",
+        "source_mode": "upload",
+        "type": "image",
+        "charged": 0 if is_admin else preview_cost,
+        "preview_cost": preview_cost,
+        "pack_cost": int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 50) or 50),
+        "complete": False,
+        "needs_approval": True,
+        "message": "Review this front photo. Approve only if you like it — pack (sides + back + 360) is 50 credits.",
+    }
 
-    # ── 2) Character finalize — pose_edit_prompt for back/left/right ──
+
+@register("motion_build_character")
+def handle_motion_build_character(user_id: int, payload: dict) -> dict:
+    """Step 2: approved front → finalize (L/R/back) + 360 spin · 50 credits.
+
+    Same Character finalize + spin handlers. Only runs after user liked the first photo.
+    """
+    from credit_wallet import credit_balance
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    primary = (payload.get("primary_image_url") or payload.get("url") or "").strip()
+    front_prompt = payload.get("prompt") or ""
+    name = (payload.get("name") or "Motion Character")[:80]
+    gender = payload.get("gender") or ""
+    pack_cost = int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 50) or 50)
+    seed_urls = payload.get("seed_urls") or []
+    seed_url = payload.get("seed_url") or (seed_urls[0] if seed_urls else "")
+
+    if not primary:
+        raise Exception("Approve a front photo first (missing primary_image_url).")
+
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today,videos_today"
+    ).eq("id", user_id).single().execute()
+    u = res.data or {}
+    bal = credit_balance(u)
+    if not is_admin and bal < pack_cost:
+        raise Exception(
+            f"Full pack (sides + back + 360) needs {pack_cost} credits — you have {bal}."
+        )
+
+    # ── Finalize angles ──
     try:
         fin = handle_character_finalize(user_id, {
             "primary_image_url": primary,
             "prompt": front_prompt,
             "gender": gender,
             "name": name,
-            "source_mode": "upload",  # same mode as photo path on Character page
-            "is_admin": True,
+            "source_mode": "upload",
+            "is_admin": True,  # pack billed once after spin
         })
     except Exception as e:
         raise Exception(
-            f"Character angles failed (same as Build Character finalize): {e}. "
-            "You were NOT charged."
+            f"Sides/back failed: {e}. You were NOT charged the pack."
         ) from e
 
     images = fin.get("images") or []
     char = fin.get("character") or {}
     char_id = char.get("id")
     if not char_id:
-        raise Exception("Character finalize did not return a roster id. You were NOT charged.")
+        raise Exception("Could not save character. You were NOT charged the pack.")
     if len(images) < 4:
         raise Exception(
-            "Not all 4 angles were generated (same check as Character page). "
-            "You were NOT charged — try Build again."
+            "Not all 4 angles generated. You were NOT charged the pack — try Approve again."
             + (f" {fin.get('warning')}" if fin.get("warning") else "")
         )
 
-    # ── 3) Character generate-spin — CHARACTER_SPIN_PROMPT, duration 6 ──
+    # ── 360 spin ──
     video_url = None
     spin_error = None
     try:
-        spin = handle_spin(user_id, {
-            "char_id": char_id,
-            "is_admin": True,
-        })
+        spin = handle_spin(user_id, {"char_id": char_id, "is_admin": True})
         video_url = spin.get("url")
         if not video_url:
             raise Exception("No spin video URL returned.")
@@ -361,7 +410,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
         else:
             spin_error = (
                 (spin_error + " · " if spin_error else "")
-                + f"Wallet short of {pack_cost} credits at charge time — contact support."
+                + f"Wallet short of {pack_cost} credits at charge time."
             )
 
     cres = a.supabase.table("characters").select("*").eq("id", char_id).maybe_single().execute()
@@ -371,12 +420,13 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
 
     out = {
         "ok": True,
+        "step": "pack",
         "character": a._serialize_character(final_char) if final_char else char,
         "images": images,
         "url": (final_char or {}).get("primary_image_url") or primary,
         "spin_video_url": video_url,
         "seed_url": seed_url,
-        "seed_urls": seed_urls_all,
+        "seed_urls": seed_urls or ([seed_url] if seed_url else []),
         "prompt": front_prompt,
         "source": "motion_extract",
         "source_mode": "upload",
@@ -385,18 +435,18 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
         "pack_cost": pack_cost,
         "download_url": f"/studios/percfectcharacter/download/{char_id}",
         "complete": bool(video_url) and (is_admin or charged == pack_cost),
+        "needs_approval": False,
         "engine": {
-            "front": "character_one",
+            "front": "approved_preview",
             "angles": "character_finalize",
             "spin": "spin",
-            "refs": len(seed_urls_all),
         },
     }
     if spin_error or not video_url:
         out["warning"] = (
-            f"Roster angles saved (Character finalize), but 360° spin failed"
+            f"Angles saved, but 360° spin failed"
             + (f" ({spin_error})" if spin_error else "")
-            + ". You were NOT charged the full pack — open Characters and run 360, or Build again."
+            + ". Pack not fully charged — finish 360 from Characters."
         )
         out["complete"] = False
     return out

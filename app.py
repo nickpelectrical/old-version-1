@@ -4109,13 +4109,48 @@ def motion_retarget():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_retarget", payload)))
 
 
+@app.route("/studios/percfectmotion/build-character-preview", methods=["POST"])
+@login_required
+def motion_build_character_preview():
+    """Step 1: first front photo only · 1 credit. User reviews before the 50-credit pack."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
+    bal = credit_balance(u)
+    if not current_user.is_admin and bal < 1:
+        return jsonify({
+            "error": f"First photo needs 1 credit — you have {bal}.",
+            "needed": 1,
+            "have": bal,
+        }), 402
+
+    char_video = (request.form.get("character_video") or "").strip()
+    if not char_video:
+        return jsonify({"error": "Missing character extract video."}), 400
+    name = (request.form.get("name") or "Motion Character").strip()[:80]
+    gender = (request.form.get("gender") or "").strip()
+
+    # Prefer durable URL if already absolute (rehosted extract)
+    cv = char_video if char_video.startswith("http") else _motion_output_url(char_video)
+    payload = {
+        "character_video": cv,
+        "name": name,
+        "gender": gender,
+        "is_admin": current_user.is_admin,
+    }
+    return jsonify(async_payload(
+        enqueue(studio_jobs, current_user.id, "motion_build_character_preview", payload)
+    ))
+
+
 @app.route("/studios/percfectmotion/build-character", methods=["POST"])
 @login_required
 def motion_build_character():
-    """Extract plate → brand-new front photo + L/R/back + 360° spin · CHARACTER_PACK_CREDIT_COST credits.
+    """Step 2: approved front → sides + back + 360 · CHARACTER_PACK_CREDIT_COST credits.
 
-    Full pack mirrors Characters: polished white-card front from the extract seed, three
-    ortho angles, then grok-imagine-video 360. Charged only when the pack completes.
+    Only call after user liked the preview photo — avoids wasting 50 credits on bad fronts.
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
@@ -4127,23 +4162,32 @@ def motion_build_character():
     if not current_user.is_admin and bal < pack_cost:
         return jsonify({
             "error": (
-                f"Full character pack needs {pack_cost} credits — you have {bal}. "
+                f"Full pack (sides + back + 360) needs {pack_cost} credits — you have {bal}. "
                 "Buy credits or redeem a coupon code."
             ),
             "needed": pack_cost,
             "have": bal,
         }), 402
 
-    char_video = (request.form.get("character_video") or "").strip()
-    if not char_video:
-        return jsonify({"error": "Missing character extract video."}), 400
+    primary = (request.form.get("primary_image_url") or request.form.get("url") or "").strip()
+    if not primary:
+        return jsonify({
+            "error": "Approve a first photo first (generate preview, then Approve pack).",
+        }), 400
     name = (request.form.get("name") or "Motion Character").strip()[:80]
     gender = (request.form.get("gender") or "").strip()
+    prompt = (request.form.get("prompt") or "").strip()
+    seed_url = (request.form.get("seed_url") or "").strip()
+    seed_urls_raw = (request.form.get("seed_urls") or "").strip()
+    seed_urls = [s for s in seed_urls_raw.split(",") if s.strip()] if seed_urls_raw else []
 
     payload = {
-        "character_video": _motion_output_url(char_video),
+        "primary_image_url": primary,
+        "prompt": prompt,
         "name": name,
         "gender": gender,
+        "seed_url": seed_url,
+        "seed_urls": seed_urls,
         "is_admin": current_user.is_admin,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_build_character", payload)))
