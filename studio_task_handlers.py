@@ -397,19 +397,28 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
             track2 = track2.get("frames") or track2.get("motion") or []
         tracks.append(track2)
 
+    # One character per motion track; analyze each SHOT's skeleton (MediaPipe)
+    char_slice = characters[: max(1, len(tracks) or 1)]
     cutouts = []
     profiles = []
-    # Always build at least one cutout even if track parse is empty
-    char_slice = characters[: max(1, len(tracks))]
+    char_images = []
     for ch in char_slice:
-        url = ch.get("primary_image_url")
+        # Prefer front ortho (images[0]) then primary
+        imgs = ch.get("images") or []
+        url = (imgs[0] if imgs else None) or ch.get("primary_image_url")
         if not url:
             raise Exception(f"Character {ch.get('name') or ch.get('id')} has no image.")
         im = a._load_image_any(url)
-        cutouts.append(mr.prepare_cutout(im, a._key_out_white))
-        profiles.append(ch.get("motion_profile") or mr.default_profile())
+        char_images.append(im.convert("RGB"))
+        # Real skeletal structure from the shot (not default anchors)
+        try:
+            profile = mr.analyze_character_image(im)
+        except Exception:
+            profile = ch.get("motion_profile") or mr.default_profile()
+        profiles.append(profile)
+        cutouts.append(im)  # retarget_video builds cutout + re-checks pose
     if not cutouts:
-        raise Exception("No character cutouts to layover.")
+        raise Exception("No character shots to analyze for overlay.")
 
     fps = payload.get("fps")
     try:
@@ -417,7 +426,6 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     except (TypeError, ValueError):
         fps_f = None
 
-    # Align track count to cutouts
     while len(tracks) < len(cutouts):
         tracks.append(tracks[0] if tracks else [])
 
@@ -429,11 +437,13 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
             profiles,
             fps_override=fps_f,
             max_frames=900,
+            key_out_white=a._key_out_white,
+            character_images=char_images,
         )
     except Exception as e:
-        raise Exception(f"Layover composite failed: {e}") from e
+        raise Exception(f"Skeletal overlay failed: {e}") from e
     if not video_bytes or len(video_bytes) < 1000:
-        raise Exception("Layover produced an empty video.")
+        raise Exception("Overlay produced an empty video.")
     video_url = a._persist_video_bytes(video_bytes)
 
     if not is_admin:
@@ -444,10 +454,13 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
             raise Exception(f"Retarget needs {cost} credits — you don't have enough.")
 
     names = ", ".join((c.get("name") or "character") for c in characters[:2])
+    pose_src = ", ".join(
+        (p.get("source") or "?") for p in profiles
+    ) if profiles else "?"
     prompt = (
-        f"Motion retarget: {names} mimicking uploaded performance"
+        f"Skeletal overlay: {names} on plate"
         + (f" (job {payload.get('analysis_job_id')})" if payload.get("analysis_job_id") else "")
-        + f" · {duration_sec:.1f}s CPU skeletal align"
+        + f" · char pose={pose_src} · {duration_sec:.1f}s"
     )
     a.supabase.table("generations").insert({
         "user_id": user_id, "type": "video",
