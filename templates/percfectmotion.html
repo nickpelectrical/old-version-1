@@ -742,10 +742,24 @@ async function buildCharacterFromExtract(charVideoPath, btn){
     }
     const msg = document.createElement('p');
     msg.className = 'extract-ok';
+    // Show seed vs result so identity issues are visible (seed = what Character page "uploaded")
+    let seedHtml = '';
+    if(data.seed_url){
+      seedHtml = `<div style="display:flex;gap:.65rem;align-items:flex-start;margin:.55rem 0;flex-wrap:wrap">
+        <div style="text-align:center">
+          <img src="${escapeHtml(data.seed_url)}" alt="Seed" style="width:88px;height:88px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
+          <div style="font-size:.65rem;color:var(--text-muted);margin-top:.2rem">Seed sent to Character</div>
+        </div>
+        ${(data.url || (data.character && data.character.primary_image_url)) ? `<div style="text-align:center">
+          <img src="${escapeHtml(data.url || data.character.primary_image_url)}" alt="Front" style="width:88px;height:88px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
+          <div style="font-size:.65rem;color:var(--text-muted);margin-top:.2rem">New front (same prompt)</div>
+        </div>` : ''}
+      </div>`;
+    }
     if(data.warning){
-      msg.innerHTML = `${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open Characters →</a>`;
+      msg.innerHTML = seedHtml + `${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open Characters →</a>`;
     } else {
-      msg.innerHTML = `Saved <strong>${escapeHtml(name)}</strong> — new photo, sides, back &amp; 360°`
+      msg.innerHTML = seedHtml + `Saved <strong>${escapeHtml(name)}</strong> — new photo, sides, back &amp; 360°`
         + (charged ? ` · <strong>${charged} credits</strong>` : '')
         + `. <a href="/studios/percfectcharacter">Open Characters →</a>`;
     }

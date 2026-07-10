@@ -263,18 +263,24 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     vid_path.write_bytes(r.content)
 
     try:
-        jpeg = mea.character_seed_jpeg(str(vid_path))
+        # PNG white-card seed (sharpest identity) — same Character generate-one path after this
+        seed_bytes = mea.character_seed_jpeg(str(vid_path))
     except Exception as e:
         raise Exception(f"Could not pull a seed frame from character extract: {e}") from e
 
-    seed_path = f"motion_seed/{user_id}_{uuid.uuid4().hex}.jpg"
+    # Detect format from magic bytes (PNG preferred for face fidelity)
+    is_png = seed_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+    ext = "png" if is_png else "jpg"
+    ctype = "image/png" if is_png else "image/jpeg"
+    seed_path = f"motion_seed/{user_id}_{uuid.uuid4().hex}.{ext}"
     a.supabase.storage.from_("previews").upload(
-        seed_path, jpeg,
-        file_options={"content-type": "image/jpeg", "upsert": "true"},
+        seed_path, seed_bytes,
+        file_options={"content-type": ctype, "upsert": "true"},
     )
     seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
 
-    # ── 1) Character generate-one (photo upload) — CHARACTER_IMAGE_PROMPT ──
+    # ── 1) Character generate-one (photo upload) — CHARACTER_IMAGE_PROMPT only ──
+    # Identity lives in seed quality; prompt is identical to Character page upload.
     try:
         one = handle_character_one(user_id, {
             "source_image": seed_url,
