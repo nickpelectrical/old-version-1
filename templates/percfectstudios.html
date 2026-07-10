@@ -36,9 +36,9 @@
         <a href="/buy-credits" class="btn-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">+ Buy credits</a>
         <a href="/percfectstudios" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">All studios</a>
         {% if mode == 'photos' %}
-        <a href="/studios/percfectvideos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT VIDEOS</a>
+        <a href="/percfectstudios/videos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT VIDEOS</a>
         {% else %}
-        <a href="/studios/percfectphotos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT PHOTOS</a>
+        <a href="/percfectstudios/photos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT PHOTOS</a>
         {% endif %}
       {% else %}
         <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Sign up, then buy credits or redeem a coupon</span>
@@ -754,7 +754,7 @@ function loadImageAsReference(url) {
   const urlField = document.getElementById('img-image-url');
   if (!urlField) {
     try { sessionStorage.setItem('percfect_photo_ref', url); } catch (_e) {}
-    window.location.href = '/studios/percfectphotos';
+    window.location.href = '/percfectstudios/photos';
     return;
   }
   urlField.value = url;
@@ -775,13 +775,13 @@ function sendToVideo(url) {
   // Photos page → hand off to PERCFECT Videos page
   if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'photos') {
     try { sessionStorage.setItem('percfect_animate_url', src); } catch (_e) {}
-    window.location.href = '/studios/percfectvideos?animate=1';
+    window.location.href = '/percfectstudios/videos?animate=1';
     return;
   }
   const urlEl = document.getElementById('vid-image-url');
   if (!urlEl) {
     try { sessionStorage.setItem('percfect_animate_url', src); } catch (_e) {}
-    window.location.href = '/studios/percfectvideos?animate=1';
+    window.location.href = '/percfectstudios/videos?animate=1';
     return;
   }
   urlEl.value = src;

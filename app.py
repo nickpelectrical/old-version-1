@@ -2062,8 +2062,10 @@ def percfectstudios():
 
 @app.route("/studios/percfectphotos")
 @app.route("/percfectphotos")
+@app.route("/percfectstudios/photos")  # Vercel already rewrites /percfectstudios/*
+@app.route("/studio/photos")
 def percfect_photos():
-    """Percfect Photos — image generation only."""
+    """PERCFECT PHOTOS — image generation only."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
@@ -2073,8 +2075,10 @@ def percfect_photos():
 
 @app.route("/studios/percfectvideos")
 @app.route("/percfectvideos")
+@app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
+@app.route("/studio/videos")
 def percfect_videos():
-    """Percfect Videos — video generation + extend only."""
+    """PERCFECT VIDEOS — video generation + extend only."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
