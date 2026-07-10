@@ -4256,6 +4256,7 @@ def character_shop_page():
 
 
 @app.route("/api/character-shop")
+@app.route("/studios/character-shop/list")
 def character_shop_api():
     catalog = _shop_catalog()
     listings = [char_shop.public_listing_view(x) for x in char_shop.active_listings(catalog)]
@@ -4268,6 +4269,7 @@ def character_shop_api():
 
 
 @app.route("/api/character-shop/buy", methods=["POST"])
+@app.route("/studios/character-shop/buy", methods=["POST"])
 @login_required
 def character_shop_buy():
     """Spend credits → clone premade snapshot onto buyer's roster."""
@@ -4335,6 +4337,7 @@ def character_shop_buy():
 
 
 @app.route("/api/character-shop/admin/publish", methods=["POST"])
+@app.route("/studios/character-shop/admin/publish", methods=["POST"])
 @login_required
 def character_shop_publish():
     """Admin: list one of your characters for sale in the premade shop."""

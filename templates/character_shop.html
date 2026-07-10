@@ -150,7 +150,7 @@ async function buyPremade(id, price, name){
   const btn = document.querySelector(`.shop-card[data-id="${CSS.escape(id)}"] .shop-buy-btn`);
   if(btn){ btn.disabled=true; btn.textContent='Buying…'; }
   try{
-    const res=await fetch('/api/character-shop/buy',{
+    const res=await fetch('/studios/character-shop/buy',{
       method:'POST',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       credentials:'same-origin',
@@ -176,7 +176,7 @@ async function unlistPremade(id){
   if(!IS_ADMIN) return;
   if(!confirm('Unlist this character from the shop?')) return;
   try{
-    const res=await fetch('/api/character-shop/admin/unlist',{
+    const res=await fetch('/studios/character-shop/admin/unlist',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       credentials:'same-origin',

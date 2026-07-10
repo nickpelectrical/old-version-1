@@ -433,7 +433,7 @@
       this.profileErr('');
       if (btn) { btn.disabled = true; btn.textContent = 'Listing…'; }
       try {
-        const res = await fetch('/api/character-shop/admin/publish', {
+        const res = await fetch('/studios/character-shop/admin/publish', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
