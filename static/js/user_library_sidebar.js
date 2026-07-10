@@ -322,6 +322,7 @@
   function updatePickChrome() {
     if (!pickMode) return;
     const max = Math.max(1, Number(pickMode.max) || 1);
+    const min = Math.max(1, Math.min(max, Number(pickMode.min) || max));
     const n = pickMode.selected.length;
     const ban = $('lib-pick-banner');
     const done = $('lib-pick-done');
@@ -333,24 +334,33 @@
         need = 'Tap a background to use it.';
       } else if (max === 1) {
         need = 'Tap a character to select it.';
+      } else if (min < max) {
+        need = `Tap <strong>${min}–${max}</strong> characters (order = #1, #2…).`;
       } else {
         need = `Tap <strong>${max}</strong> characters (order = #1, #2${max > 2 ? ', …' : ''}).`;
       }
       const title = pickMode.title || (isBg ? 'Pick background' : 'Pick character');
       const picked = n
         ? ` · <strong>${n}/${max}</strong> selected`
-        : ` · select <strong>${max}</strong>`;
+        : (min < max
+          ? ` · select <strong>${min}–${max}</strong>`
+          : ` · select <strong>${max}</strong>`);
       ban.innerHTML = `<strong>${escapeHtml(title)}</strong> — ${need}${picked}`;
       ban.classList.add('show');
     }
     if (done) {
-      done.disabled = n < max;
+      // Arena: min 2 max 3 — Done enables at 2, not only at 3
+      done.disabled = n < min;
       if (isBg) {
-        done.textContent = n >= max ? '✓ Use this background' : 'Select a background';
+        done.textContent = n >= min ? '✓ Use this background' : 'Select a background';
+      } else if (max === 1) {
+        done.textContent = n >= min ? '✓ Use this character' : 'Select a character';
+      } else if (n < min) {
+        done.textContent = `Select ${min - n} more`;
+      } else if (n < max) {
+        done.textContent = `✓ Use these ${n} (or pick up to ${max})`;
       } else {
-        done.textContent = n >= max
-          ? (max === 1 ? '✓ Use this character' : `✓ Use these ${max} characters`)
-          : (max === 1 ? 'Select a character' : `Select ${max - n} more`);
+        done.textContent = `✓ Use these ${n} characters`;
       }
     }
     const acts = $('lib-pick-actions');
@@ -402,17 +412,24 @@
 
   /**
    * Open library for selection.
-   * opts: { tab, kind, max, selected, title, open, autoDone, onChange, onDone, onCancel }
+   * opts: { tab, kind, max, min, selected, title, open, autoDone, onChange, onDone, onCancel }
+   * min defaults to max (exact count). Arena uses min:2 max:3.
    */
   function openPicker(opts) {
     const o = opts || {};
     const pickTab = o.tab || o.kind || 'characters';
     const tabName = pickTab === 'background' ? 'backgrounds' : pickTab;
+    const max = Math.max(1, Number(o.max) || 1);
+    let min = o.min != null ? Number(o.min) : max;
+    if (!Number.isFinite(min) || min < 1) min = max;
+    min = Math.max(1, Math.min(max, min));
     pickMode = {
-      max: Math.max(1, Number(o.max) || 1),
+      max,
+      min,
       selected: (o.selected || []).map(String).filter(Boolean),
       tab: tabName,
-      kind: tabName,
+      // Prefer explicit kind (characters) over tab alias
+      kind: o.kind || tabName,
       title: o.title || (tabName === 'backgrounds' ? 'Pick background' : 'Pick character'),
       autoDone: o.autoDone !== false,
       onChange: o.onChange || null,
@@ -462,12 +479,14 @@
   function finishPick() {
     if (!pickMode) return;
     const max = Math.max(1, Number(pickMode.max) || 1);
-    if (pickMode.selected.length < max) {
+    const min = Math.max(1, Math.min(max, Number(pickMode.min) || max));
+    if (pickMode.selected.length < min) {
       const k = pickMode.kind || '';
       toast(
-        k === 'backgrounds' ? 'Pick a background first'
-          : k === 'photos' ? 'Pick a photo first'
-          : (max === 1 ? 'Pick a character first' : `Pick ${max} characters`)
+        k === 'backgrounds' || k === 'background' ? 'Pick a background first'
+          : k === 'photos' || k === 'photo' ? 'Pick a photo first'
+          : (min === 1 ? 'Pick a character first'
+            : (min < max ? `Pick at least ${min} characters (up to ${max})` : `Pick ${min} characters`))
       );
       return;
     }

@@ -243,7 +243,11 @@ let arenaTimer = null;
 
 function show(id){ const e=document.getElementById(id); if(e) e.style.display=''; }
 function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
-function err(msg){ const e=document.getElementById('arena-err'); e.textContent=msg; e.style.display='block'; }
+function err(msg){
+  const e=document.getElementById('arena-err');
+  if(e){ e.textContent=msg; e.style.display='block'; }
+  console.error('[arena]', msg);
+}
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 async function loadChars(){
@@ -272,10 +276,11 @@ function openArenaCharacterPicker(){
     return;
   }
   PercfectLibrary.openCharacterPicker({
+    min: 2,
     max: 3,
     selected: selected.map(String),
     title: 'Pick 2–3 characters for The Arena',
-    autoDone: false, // multi-pick: use "Use selected" when ready
+    autoDone: false, // multi-pick: use "Use selected" when ready (enabled at 2)
     open: true,
     onChange: (ids) => {
       selected = (ids || []).map(id => {
