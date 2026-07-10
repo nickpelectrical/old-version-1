@@ -23,7 +23,7 @@ services:
       - key: STUDIO_INLINE_WORKERS
         value: "1"
       - key: STUDIO_MAX_CONCURRENT_JOBS
-        value: "15"
+        value: "25"
       - key: GOOGLE_MAPS_IFRAME_DEMO_KEY
         sync: false
       - key: GOOGLE_MAPS_SNAP_DEMO_KEY
@@ -75,7 +75,7 @@ services:
       - key: STUDIO_INLINE_WORKERS
         value: "0"
       - key: STUDIO_MAX_CONCURRENT_JOBS
-        value: "15"
+        value: "25"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY
