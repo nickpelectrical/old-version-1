@@ -24,25 +24,25 @@
 
 <div class="container mb-4">
   <p class="section-label">1 · Fighters <span id="sel-count" class="sel-count"></span></p>
-  <div id="arena-empty" class="roster-empty" style="display:none">
-    No characters in your account yet. <a href="/studios/percfectcharacter">Build one in PERCFECT CHARACTERS →</a>
-  </div>
 
-  {# ONE source only: the same 📚 Library sidebar (with full-screen zoom) #}
+  {# ONE source only: the same 📚 Library sidebar (zoom works). No second roster grid. #}
   <div class="arena-fighter-panel" style="border:1px solid var(--border);border-radius:14px;background:var(--bg-2);padding:1rem 1.1rem;margin-bottom:1rem">
     <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;justify-content:space-between;margin-bottom:.85rem">
       <div>
         <div style="font-weight:800;font-size:.95rem;letter-spacing:-.02em">Select 2–3 characters</div>
         <div style="font-size:.78rem;color:var(--text-muted);margin-top:.2rem">
-          Opens your <strong>Library</strong> (same as 📚) · tap to select · <strong>⛶</strong> to zoom full-screen · then <strong>Use these</strong>
+          Same <strong>📚 Library</strong> you already use · tap fighters · <strong>⛶</strong> zoom · <strong>Use these</strong> at 2 or 3
         </div>
       </div>
       <button type="button" class="btn-accent" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="padding:.55rem 1.1rem;border-radius:10px;border:none;font-weight:700;white-space:nowrap">
         Open Library
       </button>
     </div>
+    <div id="arena-empty" class="roster-empty" style="display:none;margin-bottom:.75rem">
+      Library has no characters yet. <a href="/studios/percfectcharacter">Build some in PERCFECT CHARACTERS →</a>
+    </div>
     <div id="arena-pick-summary" style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem">
-      None selected
+      None selected — open Library, pick 2–3, Use these
     </div>
     <div id="arena-selected-preview" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.75rem;min-height:2rem"></div>
   </div>
@@ -260,30 +260,45 @@ function err(msg){
 }
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
+/** First usable still URL from any character-shaped payload. */
+function rosterImageUrl(c){
+  if(!c) return '';
+  if(c.primary_image_url) return c.primary_image_url;
+  if(c.url) return c.url;
+  if(c.thumb) return c.thumb;
+  const imgs = c.images;
+  if(Array.isArray(imgs) && imgs.length){
+    const x = imgs[0];
+    if(typeof x === 'string') return x;
+    if(x && typeof x === 'object') return x.url || x.primary_image_url || '';
+  }
+  return '';
+}
+
 /** Normalize any roster payload into Arena character objects. */
 function normalizeRosterList(list){
   return (list || []).map(c => ({
     id: c.id,
     name: c.name || c.label || 'Unnamed',
     gender: c.gender,
-    primary_image_url: c.primary_image_url || c.url || c.thumb || '',
+    primary_image_url: rosterImageUrl(c),
     images: c.images || [],
     spin_video_url: c.spin_video_url || c.spin || '',
     versions: c.versions || [],
     active_version_id: c.active_version_id || 'v1',
     prompt: c.prompt,
-  })).filter(c => c.id != null && c.primary_image_url);
+  })).filter(c => c.id != null); // keep even if image still resolving
 }
 
 /**
- * Load roster from the SAME sources as the Library sidebar.
- * Prefer /api/my-library (what user already sees), fall back to /characters.
+ * Background metadata for version dropdowns. Library sidebar is the real picker —
+ * never use this list to decide “you have no characters.”
  */
 async function loadChars(){
-  if(!LOGGED_IN){ show('arena-empty'); return; }
-  chars = [];
+  if(!LOGGED_IN){ hide('arena-empty'); return; }
   let lastErr = '';
-  // 1) Library API — same list as 📚 sidebar
+  let libraryOkEmpty = false;
+  let next = [];
   try{
     const res = await fetch('/api/my-library', {
       credentials: 'same-origin',
@@ -291,14 +306,14 @@ async function loadChars(){
     });
     const data = await res.json().catch(() => ({}));
     if(res.ok && Array.isArray(data.characters)){
-      chars = normalizeRosterList(data.characters);
+      next = normalizeRosterList(data.characters);
+      libraryOkEmpty = next.length === 0;
     } else if(!res.ok){
       lastErr = data.error || ('Library HTTP '+res.status);
     }
   }catch(e){ lastErr = e.message || 'Library fetch failed'; }
 
-  // 2) Fallback character endpoint
-  if(!chars.length){
+  if(!next.length){
     try{
       const res = await fetch('/studios/percfectcharacter/characters', {
         credentials: 'same-origin',
@@ -306,95 +321,98 @@ async function loadChars(){
       });
       const data = await res.json().catch(() => ({}));
       if(res.ok){
-        chars = normalizeRosterList(data.characters || []);
+        next = normalizeRosterList(data.characters || []);
+        if(next.length) libraryOkEmpty = false;
       } else {
         lastErr = data.error || lastErr || ('Characters HTTP '+res.status);
       }
     }catch(e){ lastErr = e.message || lastErr; }
   }
 
-  if(!chars.length){
+  if(next.length){
+    chars = next;
+    hide('arena-empty');
+    hide('arena-err');
+  } else if(libraryOkEmpty){
+    // Only trust empty when /api/my-library succeeded with [] — same as Library tab
     show('arena-empty');
-    if(lastErr) err('Could not load roster: '+lastErr);
-    refreshSelection();
-    return;
+  } else {
+    // Fetch failed: do NOT lie that the account has zero characters
+    hide('arena-empty');
+    if(lastErr) console.warn('[arena] roster metadata:', lastErr);
   }
-  hide('arena-empty');
-  hide('arena-err');
   refreshSelection();
 }
 
 /** charId -> version id (v1, v2, …) for Arena generation */
 const selectedVersions = {};
 
+function mergeCharFromLibraryItem(it){
+  if(!it || it.id == null) return;
+  const existing = chars.find(x => String(x.id)===String(it.id));
+  const img = rosterImageUrl(it);
+  if(existing){
+    if(img) existing.primary_image_url = img;
+    if(it.name) existing.name = it.name;
+    if(it.versions && it.versions.length) existing.versions = it.versions;
+    if(it.active_version_id) existing.active_version_id = it.active_version_id;
+    if(it.images && it.images.length) existing.images = it.images;
+  } else {
+    const row = normalizeRosterList([it])[0];
+    if(row) chars.push(row);
+  }
+}
+
+/**
+ * ONLY fighter picker: the real 📚 Library (zoom, multi-select 2–3).
+ * Never blocked by a separate roster fetch.
+ */
 function openArenaCharacterPicker(){
   if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
-  // Refresh roster from library so pick list is never stale / empty
-  loadChars().then(() => {
-    if(!chars.length){
-      err('No characters found. Build one in PERCFECT CHARACTERS, then come back.');
-      return;
-    }
-    if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
-      err('Library sidebar failed to load — hard-refresh (Cmd+Shift+R).');
-      return;
-    }
-    // Warm library cache with our roster if library empty
-    try{
-      if(window.PercfectLibrary && PercfectLibrary.reload) PercfectLibrary.reload();
-    }catch(_e){}
+  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
+    err('Library sidebar failed to load — hard-refresh (Cmd+Shift+R).');
+    return;
+  }
+  hide('arena-err');
+  hide('arena-empty');
 
-    PercfectLibrary.openCharacterPicker({
-      min: 2,
-      max: 3,
-      selected: selected.map(String),
-      title: 'Arena fighters — select 2 or 3',
-      autoDone: false,
-      open: true,
-      onChange: (ids) => {
-        selected = (ids || []).map(id => {
-          const n = Number(id);
-          return Number.isFinite(n) && String(n) === String(id) ? n : id;
-        });
-        Object.keys(selectedVersions).forEach(k => {
-          if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
-        });
-        refreshSelection();
-      },
-      onDone: async (ids, items) => {
-        selected = (ids || []).map(id => {
-          const n = Number(id);
-          return Number.isFinite(n) && String(n) === String(id) ? n : id;
-        }).slice(0, 3);
-        // Merge library item payloads into chars so names/images exist even if loadChars lagged
-        if(items && items.length){
-          items.forEach(it => {
-            if(!it || it.id == null) return;
-            const existing = chars.find(x => String(x.id)===String(it.id));
-            if(existing){
-              if(it.url || it.primary_image_url) existing.primary_image_url = it.primary_image_url || it.url;
-              if(it.name) existing.name = it.name;
-              if(it.versions) existing.versions = it.versions;
-            } else {
-              chars.push(normalizeRosterList([it])[0] || {
-                id: it.id,
-                name: it.name || 'Character',
-                primary_image_url: it.primary_image_url || it.url || '',
-                versions: it.versions || [],
-                active_version_id: it.active_version_id || 'v1',
-              });
-            }
-          });
-        }
-        Object.keys(selectedVersions).forEach(k => {
-          if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
-        });
-        hide('arena-err');
-        hide('arena-empty');
-        refreshSelection();
-      },
-    });
+  PercfectLibrary.openCharacterPicker({
+    min: 2,
+    max: 3,
+    selected: selected.map(String),
+    title: 'Arena fighters — pick 2 or 3',
+    autoDone: false,
+    open: true,
+    onChange: (ids) => {
+      selected = (ids || []).map(id => {
+        const n = Number(id);
+        return Number.isFinite(n) && String(n) === String(id) ? n : id;
+      });
+      Object.keys(selectedVersions).forEach(k => {
+        if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
+      });
+      refreshSelection();
+    },
+    onDone: async (ids, items) => {
+      selected = (ids || []).map(id => {
+        const n = Number(id);
+        return Number.isFinite(n) && String(n) === String(id) ? n : id;
+      }).slice(0, 3);
+      if(items && items.length){
+        items.forEach(mergeCharFromLibraryItem);
+      }
+      Object.keys(selectedVersions).forEach(k => {
+        if(!selected.some(id => String(id)===String(k))) delete selectedVersions[k];
+      });
+      hide('arena-err');
+      hide('arena-empty');
+      refreshSelection();
+      // Refresh versions/metadata after pick (non-blocking)
+      loadChars().catch(()=>{});
+    },
   });
+  // Warm version metadata in background — never gates the Library open
+  loadChars().catch(()=>{});
 }
 
 function openArenaBackgroundPicker(){
@@ -471,15 +489,19 @@ function refreshSelection(){
         const opts = vers.map(v =>
           `<option value="${escapeHtml(String(v.id))}" ${String(v.id)===String(vid)?'selected':''}>${escapeHtml(v.label||v.id)}</option>`
         ).join('');
+        // Only show version menu when there is more than one look (not a second character picker)
+        const versionUi = vers.length > 1
+          ? `<label style="display:block;font-size:.68rem;color:var(--text-muted);margin-top:.35rem">Outfit version
+              <select class="form-control" style="font-size:.75rem;padding:.3rem;margin-top:.2rem"
+                onchange="setSelectedVersion(${JSON.stringify(String(id))}, this.value)">${opts}</select>
+            </label>`
+          : '';
         return `<div style="border:1px solid var(--border-2);border-radius:12px;overflow:hidden;background:var(--bg-3);position:relative">
           <div style="position:absolute;top:.35rem;left:.35rem;background:var(--accent);color:#fff;font-size:.65rem;font-weight:800;padding:.15rem .45rem;border-radius:6px;z-index:1">#${idx+1}</div>
           ${img?`<div style="aspect-ratio:1;overflow:hidden;background:#0a0a12"><img src="${escapeHtml(img)}" alt="" style="width:100%;height:100%;object-fit:cover"></div>`:''}
           <div style="padding:.5rem .55rem">
             <div style="font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(name)}</div>
-            <label style="display:block;font-size:.68rem;color:var(--text-muted);margin-top:.35rem">Version
-              <select class="form-control" style="font-size:.75rem;padding:.3rem;margin-top:.2rem"
-                onchange="setSelectedVersion(${JSON.stringify(String(id))}, this.value)">${opts}</select>
-            </label>
+            ${versionUi}
             <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-top:.4rem;padding:.3rem;font-size:.7rem"
               onclick="toggleChar(${JSON.stringify(String(id))})">Remove</button>
           </div>

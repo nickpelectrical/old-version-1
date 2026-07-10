@@ -521,9 +521,15 @@
           url: x.url || x.primary_image_url || x.output_url || '',
           thumb: x.thumb || x.primary_image_url || x.url || '',
           primary_image_url: x.primary_image_url || x.url,
+          images: x.images || [],
           spin_video_url: x.spin_video_url || x.spin || '',
           spin: x.spin_video_url || x.spin || '',
           type: x.type || x.kind,
+          // Arena / Motion need outfit versions after multi-pick
+          versions: x.versions || [],
+          active_version_id: x.active_version_id || 'v1',
+          gender: x.gender,
+          prompt: x.prompt,
         }));
     }
     clearPickUi(true);
