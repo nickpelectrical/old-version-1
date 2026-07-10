@@ -76,6 +76,63 @@
   }
   .lib-item:hover { border-color: rgba(124,92,252,.45); transform: translateY(-1px); }
   .lib-item.dragging { opacity: .55; cursor: grabbing; }
+  .lib-item.pickable { cursor: pointer; }
+  .lib-item.pick-selected {
+    border-color: #00ff88 !important;
+    box-shadow: 0 0 0 2px rgba(0,255,136,.35);
+    background: rgba(0,255,136,.08);
+  }
+  .lib-item.pick-selected .lib-kind { color: #86efac; }
+  .lib-pick-banner {
+    display: none;
+    margin: 0;
+    padding: .65rem .85rem;
+    background: linear-gradient(90deg, rgba(0,255,136,.12), rgba(124,92,252,.12));
+    border-bottom: 1px solid rgba(0,255,136,.3);
+    font-size: .8rem;
+    line-height: 1.4;
+    color: var(--text);
+  }
+  .lib-pick-banner.show { display: block; }
+  .lib-pick-banner strong { color: #86efac; }
+  .lib-pick-actions {
+    display: none;
+    gap: .5rem;
+    padding: .55rem .75rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-3);
+  }
+  .lib-pick-actions.show { display: flex; }
+  .lib-pick-done {
+    flex: 1;
+    padding: .55rem .75rem;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #00c96b, #00ff88);
+    color: #04140c;
+    font-weight: 800;
+    font-size: .82rem;
+    cursor: pointer;
+  }
+  .lib-pick-done:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    filter: grayscale(.3);
+  }
+  .lib-pick-cancel {
+    padding: .55rem .75rem;
+    border-radius: 10px;
+    border: 1px solid var(--border-2);
+    background: var(--bg-2);
+    color: var(--text-muted);
+    font-weight: 700;
+    font-size: .78rem;
+    cursor: pointer;
+  }
+  body.lib-pick-mode .lib-tab:not([data-tab="characters"]) {
+    opacity: .4;
+    pointer-events: none;
+  }
   .lib-thumb {
     width: 56px; height: 56px; border-radius: 10px; overflow: hidden;
     background: var(--bg); flex-shrink: 0; position: relative;
@@ -135,6 +192,7 @@
       <button type="button" class="lib-icon-btn" id="user-lib-close" title="Close">✕</button>
     </div>
   </div>
+  <div class="lib-pick-banner" id="lib-pick-banner" role="status"></div>
   <div class="lib-tabs" role="tablist">
     <button type="button" class="lib-tab active" data-tab="characters">Characters</button>
     <button type="button" class="lib-tab" data-tab="photos">Photos</button>
@@ -144,6 +202,10 @@
   <div class="lib-body" id="lib-body">
     <p class="lib-empty">Open to load your media…</p>
   </div>
-  <div class="lib-foot">Drag onto Studio · Arena · Motion · Character</div>
+  <div class="lib-pick-actions" id="lib-pick-actions">
+    <button type="button" class="lib-pick-cancel" id="lib-pick-cancel">Cancel</button>
+    <button type="button" class="lib-pick-done" id="lib-pick-done" disabled>Use selected</button>
+  </div>
+  <div class="lib-foot" id="lib-foot">Drag onto Studio · Arena · Motion · Character</div>
 </aside>
 {% endif %}

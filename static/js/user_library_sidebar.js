@@ -9,6 +9,8 @@
   let tab = 'characters';
   let cache = null;
   let loading = false;
+  /** @type {null | { max: number, selected: string[], title?: string, onChange?: Function, onDone?: Function, onCancel?: Function }} */
+  let pickMode = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -42,16 +44,150 @@
     if (scrim) scrim.classList.toggle('open', open);
     document.body.classList.toggle('lib-sidebar-open', open);
     if (open && !cache && !loading) loadLibrary();
+    if (!open && pickMode) {
+      // Closing via scrim/X while picking — cancel pick, leave prior selection alone
+      const cancel = pickMode.onCancel;
+      clearPickUi(false);
+      if (typeof cancel === 'function') {
+        try { cancel(); } catch (_e) { /* ignore */ }
+      }
+    }
   }
 
   function toggle() { setOpen(!open); }
 
   function setTab(name) {
+    if (pickMode && name !== 'characters') {
+      toast('Pick characters from this list');
+      return;
+    }
     tab = name;
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.classList.toggle('active', el.dataset.tab === name);
     });
     render();
+  }
+
+  function clearPickUi(keepOpen) {
+    pickMode = null;
+    document.body.classList.remove('lib-pick-mode');
+    const ban = $('lib-pick-banner');
+    const acts = $('lib-pick-actions');
+    const foot = $('lib-foot');
+    if (ban) { ban.classList.remove('show'); ban.innerHTML = ''; }
+    if (acts) acts.classList.remove('show');
+    if (foot) foot.style.display = '';
+    if (!keepOpen) {
+      // leave open state to caller
+    }
+    render();
+  }
+
+  function updatePickChrome() {
+    if (!pickMode) return;
+    const max = Math.max(1, Number(pickMode.max) || 1);
+    const n = pickMode.selected.length;
+    const ban = $('lib-pick-banner');
+    const done = $('lib-pick-done');
+    if (ban) {
+      const need = max === 1
+        ? 'Tap a character for the skeletal overlay.'
+        : `Tap <strong>${max}</strong> characters (order = track 1, then track 2).`;
+      const title = pickMode.title || 'Use my character';
+      const picked = n
+        ? ` · <strong>${n}/${max}</strong> selected`
+        : ` · select <strong>${max}</strong>`;
+      ban.innerHTML = `<strong>${escapeHtml(title)}</strong> — ${need}${picked}`;
+      ban.classList.add('show');
+    }
+    if (done) {
+      done.disabled = n < max;
+      done.textContent = n >= max
+        ? (max === 1 ? '✓ Use this character' : `✓ Use these ${max} characters`)
+        : (max === 1 ? 'Select a character' : `Select ${max - n} more`);
+    }
+    const acts = $('lib-pick-actions');
+    if (acts) acts.classList.add('show');
+    const foot = $('lib-foot');
+    if (foot) foot.style.display = 'none';
+    document.body.classList.add('lib-pick-mode');
+  }
+
+  function togglePickCharacter(id, name) {
+    if (!pickMode || !id) return;
+    const max = Math.max(1, Number(pickMode.max) || 1);
+    id = String(id);
+    const i = pickMode.selected.indexOf(id);
+    if (i >= 0) {
+      pickMode.selected.splice(i, 1);
+    } else if (max === 1) {
+      pickMode.selected = [id];
+    } else if (pickMode.selected.length >= max) {
+      // replace last slot
+      pickMode.selected.pop();
+      pickMode.selected.push(id);
+    } else {
+      pickMode.selected.push(id);
+    }
+    // de-dupe
+    pickMode.selected = pickMode.selected.filter((v, idx, a) => a.indexOf(v) === idx);
+    updatePickChrome();
+    render();
+    if (typeof pickMode.onChange === 'function') {
+      try {
+        pickMode.onChange(pickMode.selected.slice(), { id, name });
+      } catch (_e) { /* ignore */ }
+    }
+  }
+
+  /**
+   * Open library on Characters for selection (does not auto-open unless open:true).
+   * opts: { max, selected, title, open, onChange, onDone, onCancel }
+   */
+  function openCharacterPicker(opts) {
+    const o = opts || {};
+    pickMode = {
+      max: Math.max(1, Number(o.max) || 1),
+      selected: (o.selected || []).map(String).filter(Boolean),
+      title: o.title || 'Use my character',
+      onChange: o.onChange || null,
+      onDone: o.onDone || null,
+      onCancel: o.onCancel || null,
+    };
+    tab = 'characters';
+    document.querySelectorAll('.lib-tab').forEach(el => {
+      el.classList.toggle('active', el.dataset.tab === 'characters');
+    });
+    updatePickChrome();
+    if (o.open !== false) setOpen(true);
+    else if (cache) render();
+    else if (!loading) loadLibrary();
+  }
+
+  function finishPick() {
+    if (!pickMode) return;
+    const max = Math.max(1, Number(pickMode.max) || 1);
+    if (pickMode.selected.length < max) {
+      toast(max === 1 ? 'Pick a character first' : `Pick ${max} characters`);
+      return;
+    }
+    const ids = pickMode.selected.slice();
+    const onDone = pickMode.onDone;
+    clearPickUi(true);
+    setOpen(false);
+    if (typeof onDone === 'function') {
+      try { onDone(ids); } catch (_e) { /* ignore */ }
+    }
+    toast(ids.length === 1 ? 'Character ready for overlay' : 'Characters ready for overlay');
+  }
+
+  function cancelPick() {
+    const cancel = pickMode && pickMode.onCancel;
+    clearPickUi(true);
+    setOpen(false);
+    if (typeof cancel === 'function') {
+      try { cancel(); } catch (_e) { /* ignore */ }
+    }
   }
 
   async function loadLibrary() {
@@ -115,6 +251,12 @@
     const id = item.id != null ? String(item.id) : '';
     const type = item.type || kind;
     const short = (name || '').slice(0, 48);
+    const picking = !!(pickMode && kind === 'character');
+    const selected = picking && pickMode.selected.indexOf(id) >= 0;
+    const pickIdx = picking ? pickMode.selected.indexOf(id) : -1;
+    const orderBadge = pickIdx >= 0
+      ? (pickMode.max > 1 ? `T${pickIdx + 1}` : '✓')
+      : '';
 
     let media = '';
     if (kind === 'video' || type === 'video') {
@@ -124,13 +266,24 @@
     } else if (kind === 'character') {
       media = `<img src="${escapeHtml(url)}" alt="" loading="lazy" />`;
       if (item.spin_video_url) media += '<span class="lib-badge">360°</span>';
+      if (orderBadge) media += `<span class="lib-badge" style="left:auto;right:3px;background:#00c96b;color:#04140c">${orderBadge}</span>`;
     } else {
       media = url
         ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" />`
         : `<div class="lib-vid-ph">?</div>`;
     }
 
-    return `<div class="lib-item" draggable="true"
+    const cls = [
+      'lib-item',
+      picking ? 'pickable' : '',
+      selected ? 'pick-selected' : '',
+    ].filter(Boolean).join(' ');
+
+    const title = picking
+      ? (selected ? 'Click to deselect' : 'Click to select for overlay')
+      : 'Drag onto Studio, Arena, or Motion';
+
+    return `<div class="${cls}" draggable="${picking ? 'false' : 'true'}"
       data-kind="${escapeHtml(kind)}"
       data-url="${escapeHtml(url)}"
       data-id="${escapeHtml(id)}"
@@ -138,11 +291,11 @@
       data-thumb="${escapeHtml(thumb || url)}"
       data-type="${escapeHtml(type)}"
       data-spin="${escapeHtml(item.spin_video_url || '')}"
-      title="Drag onto Studio, Arena, or Motion">
+      title="${escapeHtml(title)}">
       <div class="lib-thumb">${media}</div>
       <div class="lib-meta">
         <div class="lib-name">${escapeHtml(short)}</div>
-        <div class="lib-kind">${escapeHtml(kind)}</div>
+        <div class="lib-kind">${picking ? (selected ? 'Selected' : 'Tap to use') : escapeHtml(kind)}</div>
       </div>
     </div>`;
   }
@@ -159,38 +312,51 @@
 
     if (!items.length) {
       const hints = {
-        characters: 'No characters yet — build some in Character studio.',
+        characters: pickMode
+          ? 'No characters yet — build one from extract (50-credit pack) or Character studio, then come back.'
+          : 'No characters yet — build some in Character studio.',
         photos: 'No photos yet — generate in Studio or save from Motion.',
         videos: 'No videos yet — generate in Studio, Arena, or Motion overlay.',
         backgrounds: 'No backgrounds yet — use “Fill shadows → Arena still” on Motion.',
       };
       body.innerHTML = `<p class="lib-empty">${hints[tab] || 'Nothing here yet.'}</p>`;
+      if (pickMode) updatePickChrome();
       return;
     }
 
     body.innerHTML = items.map(itemHtml).join('');
-    body.querySelectorAll('.lib-item').forEach(bindDrag);
+    if (!pickMode) {
+      body.querySelectorAll('.lib-item').forEach(bindDrag);
+    }
 
-    // Click character → open profile if available
     body.querySelectorAll('.lib-item[data-kind="character"]').forEach(el => {
-      el.addEventListener('dblclick', () => {
-        const id = el.dataset.id;
-        if (id && global.CharProfile && typeof CharProfile.open === 'function') {
-          if (cache.characters) {
-            CharProfile.setChars(cache.characters.map(c => ({
-              id: c.id,
-              name: c.name,
-              primary_image_url: c.url || c.primary_image_url,
-              images: c.images || [],
-              spin_video_url: c.spin_video_url,
-              gender: c.gender,
-              prompt: c.prompt,
-            })), true);
+      if (pickMode) {
+        el.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          togglePickCharacter(el.dataset.id, el.dataset.name);
+        });
+      } else {
+        el.addEventListener('dblclick', () => {
+          const id = el.dataset.id;
+          if (id && global.CharProfile && typeof CharProfile.open === 'function') {
+            if (cache.characters) {
+              CharProfile.setChars(cache.characters.map(c => ({
+                id: c.id,
+                name: c.name,
+                primary_image_url: c.url || c.primary_image_url,
+                images: c.images || [],
+                spin_video_url: c.spin_video_url,
+                gender: c.gender,
+                prompt: c.prompt,
+              })), true);
+            }
+            CharProfile.open(Number(id) || id);
           }
-          CharProfile.open(Number(id) || id);
-        }
-      });
+        });
+      }
     });
+    if (pickMode) updatePickChrome();
   }
 
   /** Wire a drop zone to accept library drags. */
@@ -266,10 +432,19 @@
     const refresh = $('user-lib-refresh');
     if (!fab) return; // not logged in / partial missing
 
-    fab.addEventListener('click', toggle);
+    fab.addEventListener('click', () => {
+      // FAB opens normal library (exit pick mode if active)
+      if (pickMode) clearPickUi(true);
+      toggle();
+    });
     if (close) close.addEventListener('click', () => setOpen(false));
     if (scrim) scrim.addEventListener('click', () => setOpen(false));
     if (refresh) refresh.addEventListener('click', () => { cache = null; loadLibrary(); });
+
+    const pickDone = $('lib-pick-done');
+    const pickCancel = $('lib-pick-cancel');
+    if (pickDone) pickDone.addEventListener('click', finishPick);
+    if (pickCancel) pickCancel.addEventListener('click', cancelPick);
 
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.addEventListener('click', () => setTab(el.dataset.tab));
@@ -405,6 +580,8 @@
     toggle,
     reload: () => { cache = null; return loadLibrary(); },
     registerDropZone,
+    openCharacterPicker,
+    isPickMode: () => !!pickMode,
     MIME,
   };
 

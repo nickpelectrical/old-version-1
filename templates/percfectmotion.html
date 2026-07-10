@@ -117,14 +117,21 @@
 
 {# ── Layover (after extract) ── #}
 <div class="container mb-4" id="section-layover" style="display:none">
-  <p class="section-label">Layover · put selected character on the plate</p>
+  <p class="section-label">Layover · put your character on the plate</p>
   <div class="custom-motion-panel">
     <div class="retarget-cta">
-      <button type="button" class="generate-btn" id="retarget-btn" onclick="runRetarget()" disabled>
+      <p class="credit-note" style="text-align:left;margin-bottom:.75rem">
+        Explore your extracts first. When you’re ready, hit <strong>Use my character</strong> — your library opens so you pick who goes on the plate (2 picks for dual track).
+      </p>
+      <button type="button" class="use-char-btn" id="use-my-char-btn" onclick="openUseMyCharacter()" disabled>
+        ✦ Use my character
+      </button>
+      <div class="motion-assign-summary" id="motion-layover-pick-summary" style="margin-top:.75rem">No character selected yet.</div>
+      <button type="button" class="generate-btn" id="retarget-btn" onclick="runRetarget()" disabled style="margin-top:.85rem">
         <span class="btn-text">▶ Skeletal overlay on plate</span>
         <span class="btn-spinner" style="display:none">Analyzing character pose · mapping to motion…</span>
       </button>
-      <p class="credit-note" id="retarget-cost">Finish extract + select a roster character above.</p>
+      <p class="credit-note" id="retarget-cost">Finish extract, then Use my character.</p>
       <p class="honest-note">
         <strong>How it works (CGI plate style):</strong> MediaPipe analyzes your character shot’s skeleton
         (feet / hips / head / body height), then each motion frame scales + plants that cutout on the
@@ -261,6 +268,45 @@
 .motion-roster-grid .acard.selected .acard-check { display:flex !important; }
 .motion-assign-summary { font-size:.85rem; color:var(--text-muted); margin-bottom:.65rem; padding:.55rem .75rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; }
 .motion-assign-summary strong { color:#86efac; }
+.use-char-btn {
+  width: 100%;
+  padding: .95rem 1.2rem;
+  border-radius: 14px;
+  border: 1px solid rgba(0,255,136,.35);
+  background: var(--bg-3);
+  color: var(--text-muted);
+  font-weight: 800;
+  font-size: 1rem;
+  letter-spacing: -.01em;
+  cursor: not-allowed;
+  opacity: .55;
+  transition: all .2s ease;
+}
+.use-char-btn:disabled { filter: grayscale(.35); }
+.use-char-btn.lit {
+  opacity: 1;
+  cursor: pointer;
+  color: #04140c;
+  background: linear-gradient(135deg, #00c96b 0%, #00ff88 55%, #7cffc0 100%);
+  border-color: #00ff88;
+  box-shadow: 0 0 0 0 rgba(0,255,136,.55), 0 10px 28px rgba(0,255,136,.28);
+  animation: useCharPulse 1.8s ease-in-out infinite;
+}
+.use-char-btn.lit:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 3px rgba(0,255,136,.35), 0 14px 32px rgba(0,255,136,.35);
+}
+.use-char-btn.picked {
+  animation: none;
+  background: linear-gradient(135deg, #0d3d28, #145c3a);
+  color: #86efac;
+  border-color: rgba(0,255,136,.5);
+  box-shadow: none;
+}
+@keyframes useCharPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0,255,136,.45), 0 10px 28px rgba(0,255,136,.25); }
+  50% { box-shadow: 0 0 0 8px rgba(0,255,136,0), 0 10px 28px rgba(0,255,136,.35); }
+}
 code { font-family:var(--font-mono); font-size:.72rem; color:#86efac; }
 </style>
 
@@ -410,20 +456,82 @@ function refreshMotionSelectionUI(){
     }
   });
 
+  const sumText = (()=>{
+    if(!motionSelected.length){
+      return dual
+        ? 'Need <strong>2</strong> characters for dual overlay — click <strong>Use my character</strong>.'
+        : 'Click <strong>Use my character</strong> to pick from your library.';
+    }
+    return motionSelected.map((id, idx)=>{
+      const c = chars.find(x => Number(x.id)===Number(id));
+      const label = dual ? ('Track '+(idx+1)) : 'Layover';
+      return `<strong>${label}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))}`;
+    }).join(' · ');
+  })();
+
   const sum = document.getElementById('motion-assign-summary');
-  if(!sum) return;
-  if(!motionSelected.length){
-    sum.innerHTML = dual
-      ? 'Select <strong>2</strong> characters (click cards). Hover 360° cards to preview spin · double-click for full profile.'
-      : 'Select <strong>1</strong> character (click). Hover 360° cards to preview spin · double-click for full profile.';
+  if(sum) sum.innerHTML = sumText;
+  const sum2 = document.getElementById('motion-layover-pick-summary');
+  if(sum2) sum2.innerHTML = sumText;
+
+  const useBtn = document.getElementById('use-my-char-btn');
+  if(useBtn){
+    const extractReady = !!(lastAnalysis && lastAnalysis.status==='success');
+    useBtn.disabled = !extractReady;
+    useBtn.classList.toggle('lit', extractReady && !captureAssignOk(dual));
+    useBtn.classList.toggle('picked', extractReady && captureAssignOk(dual));
+    if(extractReady && captureAssignOk(dual)){
+      useBtn.textContent = dual ? '✓ Characters selected · change' : '✓ Character selected · change';
+    } else if(extractReady){
+      useBtn.textContent = dual ? '✦ Use my characters (pick 2)' : '✦ Use my character';
+    } else {
+      useBtn.textContent = '✦ Use my character';
+    }
+  }
+}
+
+/** Open library sidebar only when user clicks — never auto-open after extract. */
+function openUseMyCharacter(){
+  if(!LOGGED_IN){
+    if(typeof openAuthModal==='function') openAuthModal('signup');
     return;
   }
-  const names = motionSelected.map((id, idx)=>{
-    const c = chars.find(x => Number(x.id)===Number(id));
-    const label = dual ? ('Track '+(idx+1)) : 'Layover';
-    return `<strong>${label}:</strong> ${escapeHtml(c && c.name ? c.name : ('#'+id))}`;
+  if(!lastAnalysis || lastAnalysis.status!=='success'){
+    motionAnalyzeErr('Finish extraction first — then Use my character lights up.');
+    return;
+  }
+  const dual = isDualAnalysis(lastAnalysis);
+  const max = dual ? 2 : 1;
+  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function'){
+    // Fallback: scroll to on-page roster
+    const el = document.getElementById('section-roster');
+    if(el) el.scrollIntoView({ behavior:'smooth', block:'start' });
+    retargetErr('Library sidebar unavailable — pick from Your roster below.');
+    return;
+  }
+  PercfectLibrary.openCharacterPicker({
+    max,
+    selected: motionSelected.slice(),
+    title: dual ? 'Pick 2 characters for dual overlay' : 'Pick character for overlay',
+    open: true,
+    onChange: (ids) => {
+      motionSelected = (ids || []).map(Number).filter(n => !isNaN(n));
+      populateCharSelects();
+      refreshMotionSelectionUI();
+      updateRetargetCost();
+    },
+    onDone: async (ids) => {
+      motionSelected = (ids || []).map(Number).filter(n => !isNaN(n));
+      try { await loadChars(); } catch (_e) { /* ignore */ }
+      populateCharSelects();
+      refreshMotionSelectionUI();
+      updateRetargetCost();
+      const overlay = document.getElementById('retarget-btn');
+      if(overlay && !overlay.disabled){
+        overlay.scrollIntoView({ behavior:'smooth', block:'center' });
+      }
+    },
   });
-  sum.innerHTML = names.join(' · ') + ' <span style="opacity:.7">· double-click any card for shots + 360°</span>';
 }
 
 function quickPick(id){
@@ -466,11 +574,14 @@ function updateRetargetCost(){
   const ready = lastAnalysis && lastAnalysis.status==='success' && captureAssignOk(dual);
   btn.disabled = !ready;
   if(ready) setPipeline('align', 'stage');
-  if(!lastAnalysis) note.textContent = 'Run extraction (steps 1–4), then assign roster for align + layover.';
-  else if(!captureAssignOk(dual)) note.textContent = dual ? 'Assign BOTH roster characters (Track 1 and Track 2).' : 'Assign roster character to track 1.';
+  refreshMotionSelectionUI();
+  if(!lastAnalysis) note.textContent = 'Run extraction (steps 1–4). Use my character lights up when ready.';
+  else if(!captureAssignOk(dual)) note.textContent = dual
+    ? 'Click Use my character and pick 2 from your library (track 1 then track 2).'
+    : 'Click Use my character and pick one from your library.';
   else {
     const cost = estimateRetargetCredits(lastAnalysis.duration_sec);
-    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · ${dual?'dual ':''}skeletal align + layover`;
+    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · ${dual?'dual ':''}skeletal align + layover · ready to run`;
   }
 }
 
@@ -823,7 +934,7 @@ async function onTrackSuccess(data){
   setupStagePreview(data, dualOk);
 
   populateCharSelects();
-  // Re-render roster so dual max-select + labels update
+  // Re-render roster so dual max-select + labels update (optional; primary pick is library)
   if(typeof CharProfile !== 'undefined' && chars.length){
     CharProfile.fillGrid('motion-roster-grid', chars, {
       picker: true,
@@ -835,9 +946,17 @@ async function onTrackSuccess(data){
   if(!dualOk && motionSelected.length > 1) motionSelected = motionSelected.slice(0, 1);
   refreshMotionSelectionUI();
   if(!chars.length && LOGGED_IN) show('motion-empty');
+  // Show layover CTA — button lights up; do NOT auto-open library (let them browse extracts)
   show('section-layover');
   setPipeline('align', 'stage');
   updateRetargetCost();
+  const useBtn = document.getElementById('use-my-char-btn');
+  if(useBtn){
+    useBtn.disabled = false;
+    useBtn.classList.add('lit');
+    useBtn.classList.remove('picked');
+    useBtn.textContent = dualOk ? '✦ Use my characters (pick 2)' : '✦ Use my character';
+  }
 }
 
 async function setupStagePreview(data, dual){
@@ -943,7 +1062,7 @@ async function _runRetarget(){
     if(ids.length<2){ retargetErr('Dual track: select two different roster characters (click the cards).'); return; }
     if(ids[0]===ids[1]){ retargetErr('Pick two different roster characters for dual layover.'); return; }
   } else if(ids.length<1){
-    retargetErr('Click a roster character card to select them first.'); return;
+    retargetErr('Click Use my character and pick from your library first.'); return;
   }
   ids = ids.slice(0, dual ? 2 : 1);
 
