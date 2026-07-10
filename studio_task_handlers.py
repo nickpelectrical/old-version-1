@@ -1048,7 +1048,8 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
     char = cres.data if cres else None
     if not char:
         raise Exception("Character not found.")
-    images = char.get("images") or []
+    char = a._hydrate_character_row(char)
+    images = list(char.get("images") or [])
     if slot < 0 or slot >= len(images):
         raise Exception("Pick which photo to fix.")
 
@@ -1068,10 +1069,21 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
             "images_today": int(u.get("images_today") or 0) + 1,
         }).eq("id", user_id).execute()
 
-    a.supabase.table("characters").update({
-        "images": images, "primary_image_url": primary,
-        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    }).eq("id", char_id).execute()
+    # Keep version pack in sync (active look's shots)
+    versions = a._character_versions(char)
+    active_id = char.get("active_version_id") or "v1"
+    for v in versions:
+        if str(v.get("id")) == str(active_id):
+            v["images"] = list(images)
+            if slot == 0:
+                v["primary_image_url"] = images[0]
+            elif not v.get("primary_image_url"):
+                v["primary_image_url"] = images[0] if images else v.get("primary_image_url")
+            break
+    with_cols, fallback = a._character_save_payload(
+        images, versions, active_id, primary=primary or (images[0] if images else None)
+    )
+    a._update_character_row(char_id, user_id, with_cols, fallback)
 
     return {"ok": True, "images": images, "slot": slot, "type": "image", "charged": 1}
 
@@ -1081,6 +1093,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     """Outfit/accessories: full 4-angle look as a NEW VERSION on the same character (not a new roster row).
 
     Always 4 image credits. Original remains Version 1; new look is Version 2, 3, …
+    Versions are stored even when DB columns are missing (embedded in images JSON).
     """
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -1112,6 +1125,10 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     char = cres.data if cres else None
     if not char or not char.get("primary_image_url"):
         raise Exception("Character not found.")
+    char = a._hydrate_character_row(char)
+
+    # Existing versions (ensures v1 = current original look before this restyle)
+    versions = list(a._character_versions(char))
 
     # Base still = active look (or original)
     base = a._resolve_character_version(char, char.get("active_version_id") or "v1")
@@ -1152,8 +1169,6 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         images = list(ex.map(a._persist_image, images))
     new_front = images[0]
 
-    # Existing versions (ensures v1 exists)
-    versions = a._character_versions(char)
     # Next version id: v2, v3, …
     nums = []
     for v in versions:
@@ -1179,45 +1194,10 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
             "images_today": int(u.get("images_today") or 0) + cost,
         }).eq("id", user_id).execute()
 
-    updates = {
-        # Active look = new version (default when picking character)
-        "images": images,
-        "primary_image_url": new_front,
-        "active_version_id": new_vid,
-        "versions": versions,
-        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    }
-    try:
-        row = (
-            a.supabase.table("characters")
-            .update(updates)
-            .eq("id", char_id)
-            .eq("user_id", user_id)
-            .select("*")
-            .execute()
-        )
-        saved = (row.data or [None])[0]
-    except Exception as e:
-        # Column versions may be missing until migration — still update images in place
-        a.app.logger.warning("character versions update failed, fallback: %s", e)
-        fallback = {
-            "images": images,
-            "primary_image_url": new_front,
-            "updated_at": updates["updated_at"],
-        }
-        row = (
-            a.supabase.table("characters")
-            .update(fallback)
-            .eq("id", char_id)
-            .eq("user_id", user_id)
-            .select("*")
-            .execute()
-        )
-        saved = (row.data or [None])[0]
-        if saved is not None:
-            saved = dict(saved)
-            saved["versions"] = versions
-            saved["active_version_id"] = new_vid
+    with_cols, fallback = a._character_save_payload(
+        images, versions, new_vid, primary=new_front
+    )
+    saved = a._update_character_row(char_id, user_id, with_cols, fallback)
 
     if not saved:
         raise Exception("Outfit applied but could not save the character. Contact support.")
@@ -1230,6 +1210,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         "version_id": new_vid,
         "type": "character",
         "message": f"Saved as {new_vid} on this character (not a new roster entry).",
+        "versions": a._character_versions(saved),
     }
 
 

@@ -3291,6 +3291,11 @@ def _user_has_purchased(user_id) -> bool:
         return False
 
 
+# Embedded in characters.images JSON when DB columns versions/active_version_id
+# are missing (migration 20260710_character_versions.sql not applied yet).
+VERSIONS_META_FLAG = "__percfect_versions__"
+
+
 def _parse_versions_field(raw) -> list:
     if raw is None:
         return []
@@ -3302,18 +3307,92 @@ def _parse_versions_field(raw) -> list:
     return raw if isinstance(raw, list) else []
 
 
+def _split_images_field(raw):
+    """Unpack shots + optional embedded version pack from characters.images.
+
+    Returns (shot_urls: list[str], versions: list|None, active_version_id: str|None).
+    Supports:
+      - plain list of URL strings (legacy)
+      - list of URLs + trailing meta dict {__percfect_versions__: true, versions, active_version_id}
+      - dict {shots|images, versions, active_version_id}
+    """
+    if raw is None:
+        return [], None, None
+    if isinstance(raw, dict):
+        shots = raw.get("shots") or raw.get("images") or []
+        urls = [x for x in shots if isinstance(x, str) and x]
+        vers = raw.get("versions")
+        active = raw.get("active_version_id") or raw.get("active")
+        return urls, (vers if isinstance(vers, list) else None), (str(active) if active else None)
+    if not isinstance(raw, list):
+        return [], None, None
+    if raw and isinstance(raw[-1], dict) and raw[-1].get(VERSIONS_META_FLAG):
+        meta = raw[-1]
+        urls = [x for x in raw[:-1] if isinstance(x, str) and x]
+        vers = meta.get("versions")
+        active = meta.get("active_version_id") or meta.get("active")
+        return urls, (vers if isinstance(vers, list) else None), (str(active) if active else None)
+    return [x for x in raw if isinstance(x, str) and x], None, None
+
+
+def _pack_images_field(shots, versions=None, active_version_id=None):
+    """Store active look shots; when versions provided, append embed meta (no extra columns)."""
+    urls = [x for x in (shots or []) if isinstance(x, str) and x]
+    if not versions:
+        return urls
+    # Sanitize version image lists so we never nest meta objects
+    clean_vers = []
+    for v in versions:
+        if not isinstance(v, dict):
+            continue
+        vimgs = [x for x in (v.get("images") or []) if isinstance(x, str) and x]
+        primary = v.get("primary_image_url") or (vimgs[0] if vimgs else "")
+        if not primary:
+            continue
+        clean_vers.append({
+            "id": str(v.get("id") or f"v{len(clean_vers)+1}"),
+            "label": (v.get("label") or v.get("id") or "Look")[:80],
+            "images": vimgs if vimgs else [primary],
+            "primary_image_url": primary,
+            "spin_video_url": v.get("spin_video_url"),
+            "created_at": v.get("created_at"),
+        })
+    meta = {
+        VERSIONS_META_FLAG: True,
+        "versions": clean_vers,
+        "active_version_id": str(active_version_id or "v1"),
+    }
+    return urls + [meta]
+
+
+def _hydrate_character_row(c: dict) -> dict:
+    """Normalize a DB character row: plain shot list + versions/active from columns or embed."""
+    if not c:
+        return {}
+    out = dict(c)
+    shots, emb_vers, emb_active = _split_images_field(out.get("images"))
+    out["images"] = shots
+    col_vers = _parse_versions_field(out.get("versions"))
+    if not col_vers and emb_vers:
+        out["versions"] = emb_vers
+    if not out.get("active_version_id") and emb_active:
+        out["active_version_id"] = emb_active
+    return out
+
+
 def _character_versions(c: dict) -> list:
     """List of looks: v1 original + outfit versions. Always at least one entry."""
     if not c:
         return []
+    c = _hydrate_character_row(c)
     vers = _parse_versions_field(c.get("versions"))
     cleaned = []
     for v in vers:
         if not isinstance(v, dict):
             continue
         vid = str(v.get("id") or "").strip() or f"v{len(cleaned)+1}"
-        primary = v.get("primary_image_url") or ""
-        imgs = v.get("images") or ([] if not primary else [primary])
+        imgs = [x for x in (v.get("images") or []) if isinstance(x, str) and x]
+        primary = v.get("primary_image_url") or (imgs[0] if imgs else "")
         if not primary and imgs:
             primary = imgs[0]
         if not primary:
@@ -3321,7 +3400,7 @@ def _character_versions(c: dict) -> list:
         cleaned.append({
             "id": vid,
             "label": (v.get("label") or vid)[:80],
-            "images": imgs,
+            "images": imgs if imgs else [primary],
             "primary_image_url": primary,
             "spin_video_url": v.get("spin_video_url"),
             "created_at": v.get("created_at"),
@@ -3329,7 +3408,7 @@ def _character_versions(c: dict) -> list:
     # Seed Original from top-level fields if missing
     if not any(v["id"] == "v1" for v in cleaned):
         primary = c.get("primary_image_url")
-        imgs = c.get("images") or ([] if not primary else [primary])
+        imgs = [x for x in (c.get("images") or []) if isinstance(x, str) and x]
         if primary or imgs:
             cleaned.insert(0, {
                 "id": "v1",
@@ -3343,7 +3422,7 @@ def _character_versions(c: dict) -> list:
         cleaned = [{
             "id": "v1",
             "label": "Original",
-            "images": c.get("images") or [c.get("primary_image_url")],
+            "images": [x for x in (c.get("images") or []) if isinstance(x, str) and x] or [c.get("primary_image_url")],
             "primary_image_url": c.get("primary_image_url"),
             "spin_video_url": c.get("spin_video_url"),
         }]
@@ -3352,12 +3431,14 @@ def _character_versions(c: dict) -> list:
 
 def _resolve_character_version(c: dict, version_id: str = None) -> dict:
     """Active look for a character (images + primary + spin)."""
+    c = _hydrate_character_row(c)
     vers = _character_versions(c)
     if not vers:
+        shots = [x for x in (c.get("images") or []) if isinstance(x, str) and x]
         return {
             "id": "v1",
             "label": "Original",
-            "images": c.get("images") or [],
+            "images": shots,
             "primary_image_url": c.get("primary_image_url"),
             "spin_video_url": c.get("spin_video_url"),
         }
@@ -3367,6 +3448,73 @@ def _resolve_character_version(c: dict, version_id: str = None) -> dict:
         if str(v.get("id")) == want:
             return v
     return vers[0]
+
+
+def _character_save_payload(shots, versions, active_version_id, primary=None, extra=None):
+    """Build character update dicts: prefer real columns, always embed pack in images."""
+    vers = list(versions or [])
+    active_id = str(active_version_id or "v1")
+    active = None
+    for v in vers:
+        if str(v.get("id")) == active_id:
+            active = v
+            break
+    if active is None and vers:
+        active = vers[0]
+        active_id = str(active.get("id") or "v1")
+    active = active or {}
+    shot_list = [x for x in (shots or active.get("images") or []) if isinstance(x, str) and x]
+    primary_url = primary or active.get("primary_image_url") or (shot_list[0] if shot_list else None)
+    packed = _pack_images_field(shot_list, vers, active_id)
+    base = {
+        "images": packed,
+        "primary_image_url": primary_url,
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    if extra:
+        base.update(extra)
+    # Full payload includes columns (may fail if migration not applied)
+    with_cols = {
+        **base,
+        "versions": vers,
+        "active_version_id": active_id,
+    }
+    return with_cols, base
+
+
+def _update_character_row(char_id, user_id, with_cols: dict, fallback: dict):
+    """Update character; fall back when versions columns are missing."""
+    try:
+        row = (
+            supabase.table("characters")
+            .update(with_cols)
+            .eq("id", char_id)
+            .eq("user_id", user_id)
+            .select("*")
+            .execute()
+        )
+        saved = (row.data or [None])[0]
+        if saved is not None:
+            return saved
+    except Exception as e:
+        app.logger.warning("character update with versions columns failed: %s", e)
+    row = (
+        supabase.table("characters")
+        .update(fallback)
+        .eq("id", char_id)
+        .eq("user_id", user_id)
+        .select("*")
+        .execute()
+    )
+    saved = (row.data or [None])[0]
+    if saved is not None:
+        # Re-attach versions for serialize when columns absent
+        saved = dict(saved)
+        if "versions" in with_cols:
+            saved["versions"] = with_cols["versions"]
+        if "active_version_id" in with_cols:
+            saved["active_version_id"] = with_cols["active_version_id"]
+    return saved
 
 
 def _primaries_for_ids(rows: dict, ids: list, version_ids: list = None) -> list:
@@ -3387,17 +3535,21 @@ def _primaries_for_ids(rows: dict, ids: list, version_ids: list = None) -> list:
 
 
 def _serialize_character(c: dict) -> dict:
+    c = _hydrate_character_row(c)
     mp = c.get("motion_profile") or {}
     if not isinstance(mp, dict) or not mp.get("anchor"):
         mp = _default_motion_profile()
     vers = _character_versions(c)
     active = _resolve_character_version(c, c.get("active_version_id"))
+    active_imgs = [x for x in (active.get("images") or []) if isinstance(x, str) and x]
+    if not active_imgs:
+        active_imgs = [x for x in (c.get("images") or []) if isinstance(x, str) and x]
     return {
         "id": c.get("id"),
         "name": c.get("name"),
         "gender": c.get("gender"),
-        # Active look (backward compatible fields)
-        "images": active.get("images") or c.get("images") or [],
+        # Active look (backward compatible fields) — always plain URL lists
+        "images": active_imgs,
         "primary_image_url": active.get("primary_image_url") or c.get("primary_image_url"),
         "spin_video_url": active.get("spin_video_url") if active.get("spin_video_url") is not None else c.get("spin_video_url"),
         "versions": vers,
@@ -3731,6 +3883,48 @@ def character_delete():
     char_id = request.form.get("character_id", "").strip()
     supabase.table("characters").delete().eq("id", char_id).eq("user_id", current_user.id).execute()
     return jsonify({"ok": True})
+
+
+@app.route("/studios/percfectcharacter/set-version", methods=["POST"])
+@login_required
+def character_set_version():
+    """Switch active outfit version on a character (v1 original / v2+ looks)."""
+    body = request.get_json(silent=True) or {}
+    char_id = str(body.get("character_id") or request.form.get("character_id") or "").strip()
+    version_id = str(body.get("version_id") or request.form.get("version_id") or "").strip()
+    if not char_id or not version_id:
+        return jsonify({"error": "character_id and version_id required."}), 400
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", current_user.id)
+        .maybe_single()
+        .execute()
+    )
+    char = cres.data if cres else None
+    if not char:
+        return jsonify({"error": "Character not found."}), 404
+    char = _hydrate_character_row(char)
+    vers = _character_versions(char)
+    look = next((v for v in vers if str(v.get("id")) == str(version_id)), None)
+    if not look:
+        return jsonify({"error": f"Version {version_id} not found on this character."}), 404
+    shots = [x for x in (look.get("images") or []) if isinstance(x, str) and x]
+    with_cols, fallback = _character_save_payload(
+        shots,
+        vers,
+        look.get("id") or version_id,
+        primary=look.get("primary_image_url"),
+    )
+    saved = _update_character_row(cid, current_user.id, with_cols, fallback)
+    if not saved:
+        return jsonify({"error": "Could not switch version."}), 500
+    return jsonify({"ok": True, "character": _serialize_character(saved), "version_id": look.get("id")})
 
 
 @app.route("/studios/percfectcharacter/download/<int:char_id>")

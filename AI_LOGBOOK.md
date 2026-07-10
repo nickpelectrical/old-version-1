@@ -1,3 +1,10 @@
+## 2026-07-10 — Character Version 2 (outfits) actually persists
+
+- **Root cause:** Supabase `characters` table has **no** `versions` / `active_version_id` columns (migration never applied). Restyle fell back to overwriting `images` only → original lost, UI always “Version 1 only.”
+- **Fix:** Embed version pack in `characters.images` as trailing meta (`__percfect_versions__`) so v1/v2 work **without** DDL. Hydrate on read/serialize. Restyle + refine keep the pack. New `POST /studios/percfectcharacter/set-version` persists look switch. Profile version buttons call it.
+- **Files:** `app.py`, `studio_task_handlers.py`, `static/js/character_profile.js`, `templates/base.html` (cache bust)
+- **Note:** Past restyles that already overwrote originals cannot recover v1; next outfit apply creates real v2 from current as v1 base.
+
 ## 2026-07-10 — Arena empty roster / dual picker bug
 
 - **Bug:** Arena showed “no characters” and blocked Open Library when a separate roster fetch filtered/failed, even though 📚 Library listed fighters. Felt like two pickers (Library works, bootleg roster empty).

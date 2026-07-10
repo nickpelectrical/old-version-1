@@ -75,7 +75,8 @@
     },
 
     shots(c) {
-      const imgs = (c.images || []).filter(Boolean);
+      // Only URL strings — ignore embedded version meta objects if any leak through
+      const imgs = (c.images || []).filter((x) => typeof x === 'string' && x);
       if (imgs.length) return imgs;
       return c.primary_image_url ? [c.primary_image_url] : [];
     },
@@ -559,13 +560,18 @@
 
     versionsOf(c) {
       const list = (c && c.versions && c.versions.length) ? c.versions : null;
-      if (list) return list;
+      if (list) {
+        return list.map((v) => ({
+          ...v,
+          images: (v.images || []).filter((x) => typeof x === 'string' && x),
+        }));
+      }
       if (!c) return [];
       return [{
         id: 'v1',
         label: 'Original',
         primary_image_url: c.primary_image_url,
-        images: c.images || (c.primary_image_url ? [c.primary_image_url] : []),
+        images: this.shots(c),
         spin_video_url: c.spin_video_url,
       }];
     },
@@ -581,21 +587,23 @@
       }
       wrap.innerHTML = vers.map(v => {
         const on = String(v.id) === String(active);
-        return `<button type="button" class="profile-gender-btn${on ? ' active' : ''}" data-vid="${escapeHtml(v.id)}"
-          onclick="CharProfile.selectVersion('${String(v.id).replace(/'/g, '')}')"
+        const safeId = String(v.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `<button type="button" class="profile-gender-btn${on ? ' active' : ''}" data-vid="${escapeHtml(String(v.id))}"
+          onclick="CharProfile.selectVersion('${safeId}')"
           style="${on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}">${escapeHtml(v.label || v.id)}</button>`;
       }).join('');
     },
 
-    selectVersion(versionId) {
+    async selectVersion(versionId) {
       const c = this.charById(this.profileId);
       if (!c) return;
       const vers = this.versionsOf(c);
       const v = vers.find(x => String(x.id) === String(versionId));
       if (!v) return;
+      // Optimistic local switch
       c.active_version_id = v.id;
-      c.images = v.images || [];
-      c.primary_image_url = v.primary_image_url;
+      c.images = (v.images || []).filter((x) => typeof x === 'string' && x);
+      c.primary_image_url = v.primary_image_url || c.images[0] || c.primary_image_url;
       if (v.spin_video_url !== undefined) c.spin_video_url = v.spin_video_url;
       this._storeChar(c);
       this.renderVersions(c);
@@ -604,6 +612,27 @@
       this.profileSlot = 0;
       this.showHeroShot(c, shotList);
       this.renderSideShots(c, shotList);
+      // Persist so Library / Arena / reloads keep the same active look
+      try {
+        const fd = new FormData();
+        fd.append('character_id', String(c.id));
+        fd.append('version_id', String(v.id));
+        const res = await fetch('/studios/percfectcharacter/set-version', {
+          method: 'POST',
+          body: fd,
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.character) {
+          this._storeChar(data.character);
+          if (String(this.profileId) === String(data.character.id)) {
+            this.renderVersions(data.character);
+            const shots = this.shots(data.character);
+            this.showHeroShot(data.character, shots);
+            this.renderSideShots(data.character, shots);
+          }
+        }
+      } catch (_e) { /* local switch still works */ }
     },
 
     /** Adjust + accessories are the same: 4 credits, new version on this character. */
