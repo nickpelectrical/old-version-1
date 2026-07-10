@@ -89,6 +89,9 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
+from studio_jobs import StudioJobRunner
+studio_jobs = StudioJobRunner(supabase, app)
+
 # ── xAI ───────────────────────────────────────────────────
 XAI_API_KEY = os.getenv("XAI_API_KEY")
 XAI_BASE_URL = "https://api.x.ai/v1"
@@ -1083,6 +1086,31 @@ def _persist_image(src_url: str) -> str:
         return src_url
 
 
+def _persist_data_uri(data_uri: str) -> str:
+    """Upload a data: URI to Supabase previews — keeps job payloads small."""
+    if not data_uri or not data_uri.startswith("data:"):
+        return data_uri
+    if SUPABASE_URL and data_uri.startswith(f"{SUPABASE_URL}/storage/"):
+        return data_uri
+    try:
+        header, b64 = data_uri.split(",", 1)
+        mime = "image/jpeg"
+        if "image/" in header:
+            mime = header.split("image/")[1].split(";")[0]
+            mime = f"image/{mime}"
+        raw = base64.b64decode(b64)
+        ext = "png" if "png" in mime else ("webp" if "webp" in mime else "jpg")
+        path = f"composite/{uuid.uuid4().hex}.{ext}"
+        supabase.storage.from_("previews").upload(
+            path, raw,
+            file_options={"content-type": mime, "upsert": "true"},
+        )
+        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    except Exception as e:
+        print(f"[persist_data_uri] failed: {e}", flush=True)
+        return data_uri
+
+
 def _persist_video(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) video and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL — so a
@@ -1152,10 +1180,8 @@ def _apply_style(prompt: str, style: str) -> str:
 
 
 def generate_image_xai(prompt: str, image_url: str = None, n: int = 1) -> dict:
-    headers = {
-        "Authorization": f"Bearer {XAI_API_KEY}",
-        "Content-Type": "application/json"
-    }
+    from xai_keys import xai_headers
+    headers = xai_headers()
     if image_url:
         payload = {
             "model": "grok-imagine-image",
@@ -1226,10 +1252,8 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
 
 def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
     import time
-    headers = {
-        "Authorization": f"Bearer {XAI_API_KEY}",
-        "Content-Type": "application/json"
-    }
+    from xai_keys import xai_headers
+    headers = xai_headers()
     payload = {
         "model": "grok-imagine-video",
         "prompt": prompt,
@@ -1279,10 +1303,8 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
     Polls the same way as generate_video_xai.
     """
     import time
-    headers = {
-        "Authorization": f"Bearer {XAI_API_KEY}",
-        "Content-Type": "application/json",
-    }
+    from xai_keys import xai_headers
+    headers = xai_headers()
     payload = {
         "model": "grok-imagine-video",
         "prompt": prompt,
@@ -1867,6 +1889,40 @@ def _friendly_image_error(e) -> str:
     return "The image couldn't be generated. You were NOT charged a credit. Please try again."
 
 
+def _run_image_job(user_id: int, payload: dict) -> dict:
+    full_prompt = payload["full_prompt"]
+    source_image = payload.get("source_image")
+    is_admin = bool(payload.get("is_admin"))
+
+    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = generate_image_xai(full_prompt, source_image)
+    data = (result or {}).get("data") or []
+    image_url = data[0].get("url") if data else None
+    if not image_url:
+        raise Exception(
+            "No image was returned — this usually means the prompt was filtered. "
+            "You were NOT charged a credit. Try rephrasing your prompt."
+        )
+
+    image_url = _persist_image(image_url)
+
+    if not is_admin:
+        if not _apply_spend(user_id, user_data, 1, {"images_today": int(user_data.get("images_today") or 0) + 1}):
+            raise Exception("No credits remaining. Buy credits or redeem a coupon.")
+
+    supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "image",
+        "prompt": full_prompt,
+        "output_url": image_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": image_url, "type": "image", "charged": 1}
+
+
 @app.route("/percfectstudios/generate-image", methods=["POST"])
 @login_required
 def generate_image():
@@ -1884,46 +1940,168 @@ def generate_image():
 
     full_prompt = _apply_style(prompt, style)
     source_image = _get_form_image_url()
+    payload = {
+        "full_prompt": full_prompt,
+        "source_image": source_image,
+        "is_admin": current_user.is_admin,
+    }
+    job_id = studio_jobs.create(current_user.id, "image", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_image_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
-    try:
-        result = generate_image_xai(full_prompt, source_image)
-        data = (result or {}).get("data") or []
-        image_url = data[0].get("url") if data else None
-        if not image_url:
-            # Provider returned no image (often a silent content rejection).
-            return jsonify({
-                "error": "No image was returned — this usually means the prompt was filtered. "
-                         "You were NOT charged a credit. Try rephrasing your prompt.",
-                "charged": False,
-            }), 422
 
-        # Rehost to permanent storage so downloads and history don't 404 after xAI's
-        # temp URL expires (~a day).
-        image_url = _persist_image(image_url)
+def _run_batch_job(user_id: int, payload: dict) -> dict:
+    from concurrent.futures import ThreadPoolExecutor
 
-        if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, 1, {"images_today": user_data["images_today"] + 1}):
-                return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon."}), 402
+    BATCH_N = int(payload.get("batch_n") or 10)
+    full_prompt = payload["full_prompt"]
+    source_image = payload.get("source_image")
+    is_admin = bool(payload.get("is_admin"))
 
-        supabase.table("generations").insert({
-            "user_id": current_user.id,
-            "type": "image",
-            "prompt": full_prompt,
-            "output_url": image_url,
-            "created_at": datetime.datetime.utcnow().isoformat()
-        }).execute()
+    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
 
-        return jsonify({"url": image_url, "type": "image"})
+    def _one(_i):
+        try:
+            r = generate_image_xai(full_prompt, source_image)
+            data = (r or {}).get("data") or []
+            u = data[0].get("url") if data else None
+            return _persist_image(u) if u else None
+        except Exception:
+            return None
 
-    except Exception as e:
-        return jsonify({"error": _friendly_image_error(e), "charged": False}), 422
+    urls = []
+    with ThreadPoolExecutor(max_workers=BATCH_N) as ex:
+        for u in ex.map(_one, range(BATCH_N)):
+            if u:
+                urls.append(u)
+
+    made = len(urls)
+    if made and not is_admin:
+        _apply_spend(user_id, user_data, made, {"images_today": int(user_data.get("images_today") or 0) + made})
+
+    now = datetime.datetime.utcnow().isoformat()
+    for u in urls:
+        try:
+            supabase.table("generations").insert({
+                "user_id": user_id, "type": "image",
+                "prompt": full_prompt, "output_url": u, "created_at": now,
+            }).execute()
+        except Exception:
+            pass
+
+    if not made:
+        raise Exception("None of the batch images generated — the prompt may have been filtered. You were NOT charged.")
+    return {"urls": urls, "made": made, "failed": BATCH_N - made, "charged": made, "type": "batch"}
+
+
+def _run_video_job(user_id: int, payload: dict) -> dict:
+    prompt = payload["prompt"]
+    image_url = payload.get("image_url")
+    duration = int(payload.get("duration") or 6)
+    cost = int(payload.get("cost") or video_cost(duration))
+    is_admin = bool(payload.get("is_admin"))
+
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = generate_video_xai(prompt, image_url, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = _persist_video(video_url)
+
+    if not is_admin:
+        if not _apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
+            raise Exception("Not enough credits for this video length.")
+
+    supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "video",
+        "prompt": prompt,
+        "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "type": "video", "charged": cost}
+
+
+def _run_extend_job(user_id: int, payload: dict) -> dict:
+    prompt = payload["prompt"]
+    video_url = payload["video_url"]
+    secs = int(payload.get("secs") or EXTEND_SECONDS)
+    cost = int(payload.get("cost") or video_cost(secs))
+    is_admin = bool(payload.get("is_admin"))
+
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = extend_video_xai(prompt, video_url, secs)
+    new_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    if not new_url:
+        raise Exception("no video url returned")
+    new_url = _persist_video(new_url)
+
+    if not is_admin:
+        if not _apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
+            raise Exception("Not enough credits to extend this video.")
+
+    supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "video",
+        "prompt": f"[+{secs}s extend] {prompt}",
+        "output_url": new_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": new_url, "type": "video", "extended": True, "charged": cost}
+
+
+def _run_arena_job(user_id: int, payload: dict) -> dict:
+    prompt = payload["prompt"]
+    composite = payload["composite"]
+    duration = int(payload.get("duration") or 6)
+    cost = int(payload.get("cost") or video_cost(duration))
+    is_admin = bool(payload.get("is_admin"))
+
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = generate_video_xai(prompt, composite, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = _persist_video(video_url)
+
+    if not is_admin:
+        if not _apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
+            raise Exception(f"This needs {cost} credits — you don't have enough.")
+
+    supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": prompt, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "charged": cost}
+
+
+@app.route("/percfectstudios/generation-job/<job_id>", methods=["GET"])
+@login_required
+def studio_generation_job(job_id: str):
+    data = studio_jobs.status(job_id, current_user.id)
+    if data.get("error"):
+        return jsonify(data), 404
+    return jsonify(data)
 
 
 @app.route("/percfectstudios/generate-batch", methods=["POST"])
 @login_required
 def generate_batch():
-    """Generate a batch of images from one prompt. Runs concurrently, charges 1 credit
-    per image that actually succeeds (failures are free), and returns all the URLs."""
+    """Queue a 10-image batch — returns immediately; poll generation-job for results."""
     BATCH_N = 10
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
@@ -1940,43 +2118,16 @@ def generate_batch():
 
     full_prompt = _apply_style(prompt, style)
     source_image = _get_form_image_url()
-
-    from concurrent.futures import ThreadPoolExecutor
-
-    def _one(_i):
-        try:
-            r = generate_image_xai(full_prompt, source_image)
-            data = (r or {}).get("data") or []
-            u = data[0].get("url") if data else None
-            # Rehost each result permanently (runs concurrently with the others).
-            return _persist_image(u) if u else None
-        except Exception:
-            return None
-
-    urls = []
-    with ThreadPoolExecutor(max_workers=BATCH_N) as ex:
-        for u in ex.map(_one, range(BATCH_N)):
-            if u:
-                urls.append(u)
-
-    made = len(urls)
-    if made and not current_user.is_admin:
-        _apply_spend(current_user.id, user_data, made, {"images_today": user_data["images_today"] + made})
-
-    now = datetime.datetime.utcnow().isoformat()
-    for u in urls:
-        try:
-            supabase.table("generations").insert({
-                "user_id": current_user.id, "type": "image",
-                "prompt": full_prompt, "output_url": u, "created_at": now,
-            }).execute()
-        except Exception:
-            pass
-
-    if not made:
-        return jsonify({"error": "None of the batch images generated — the prompt may have been "
-                                 "filtered. You were NOT charged.", "charged": 0}), 422
-    return jsonify({"urls": urls, "made": made, "failed": BATCH_N - made, "charged": made})
+    payload = {
+        "full_prompt": full_prompt,
+        "source_image": source_image,
+        "batch_n": BATCH_N,
+        "is_admin": current_user.is_admin,
+    }
+    job_id = studio_jobs.create(current_user.id, "batch", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_batch_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
 
 @app.route("/percfectstudios/generate-video", methods=["POST"])
@@ -1989,7 +2140,7 @@ def generate_video():
     prompt = request.form.get("prompt", "").strip()
     image_url = _get_form_image_url()
     duration = int(request.form.get("duration", 6))
-    duration = max(5, min(15, duration))  # clamp 5-15 seconds
+    duration = max(5, min(15, duration))
 
     cost = video_cost(duration)
     bal = _user_credits(user_data)
@@ -2004,30 +2155,17 @@ def generate_video():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
-    try:
-        result = generate_video_xai(prompt, image_url, duration)
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        video_url = _persist_video(video_url)  # rehost so the clip doesn't expire
-
-        if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, cost, {"videos_today": user_data["videos_today"] + 1}):
-                return jsonify({"error": "Not enough credits for this video length."}), 402
-
-        supabase.table("generations").insert({
-            "user_id": current_user.id,
-            "type": "video",
-            "prompt": prompt,
-            "output_url": video_url,
-            "created_at": datetime.datetime.utcnow().isoformat()
-        }).execute()
-
-        return jsonify({"url": video_url, "type": "video", "charged": cost})
-
-    except Exception as e:
-        app.logger.exception("video generation failed")
-        return jsonify({"error": str(e)}), 500
+    payload = {
+        "prompt": prompt,
+        "image_url": image_url,
+        "duration": duration,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+    }
+    job_id = studio_jobs.create(current_user.id, "video", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_video_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
 
 @app.route("/percfectstudios/extend-video", methods=["POST"])
@@ -2069,40 +2207,17 @@ def extend_video():
                                  f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}. "
                                  f"Grab more credits or pick a shorter extend."}), 402
 
-    try:
-        result = extend_video_xai(prompt, video_url, secs)
-        new_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        if not new_url:
-            raise Exception("no video url returned")
-        new_url = _persist_video(new_url)  # rehost so the extended clip doesn't expire
-
-        if not current_user.is_admin:
-            if not _apply_spend(current_user.id, user_data, cost, {"videos_today": user_data["videos_today"] + 1}):
-                return jsonify({"error": "Not enough credits to extend this video."}), 402
-
-        supabase.table("generations").insert({
-            "user_id": current_user.id,
-            "type": "video",
-            "prompt": f"[+{secs}s extend] {prompt}",
-            "output_url": new_url,
-            "created_at": datetime.datetime.utcnow().isoformat(),
-        }).execute()
-
-        return jsonify({"url": new_url, "type": "video", "extended": True})
-
-    except Exception as e:
-        app.logger.exception("video extend failed")
-        msg = str(e)
-        # Give a human reason for the most likely rejection: source clip too long.
-        if any(w in msg.lower() for w in ("duration", "length", "too long", "8.7", "invalid")):
-            msg = ("This clip can't be extended — the source is likely too long. "
-                   "Extend works best on shorter clips (around 8 seconds or under). "
-                   "No credits were charged.")
-        else:
-            msg = f"Couldn't extend the video: {msg}. No credits were charged."
-        return jsonify({"error": msg}), 502
+    payload = {
+        "prompt": prompt,
+        "video_url": video_url,
+        "secs": secs,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+    }
+    job_id = studio_jobs.create(current_user.id, "extend", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_extend_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
 
 # ── Promo / Offers ────────────────────────────────────────
@@ -3835,7 +3950,7 @@ def arena_street_capture():
 @login_required
 def arena_generate():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
@@ -3845,9 +3960,6 @@ def arena_generate():
     if len(ids) > 3:
         return jsonify({"error": "The Arena supports up to 3 characters."}), 400
 
-    # Background: dropdown preset, free-text scene, or an uploaded image. Image-backed
-    # backgrounds (uploads, or presets with a static/backgrounds/<key>.jpg) get the
-    # characters composited onto them; text/preset scenes are woven into the prompt.
     bg_mode = request.form.get("bg_mode", "none")
     scene = None
     bg_image = None
@@ -3875,14 +3987,15 @@ def arena_generate():
     if not prompt:
         return jsonify({"error": "Pick an interaction."}), 400
 
-    # User-chosen length (paid per second). xAI caps a single clip at 15s.
     try:
         duration = int(request.form.get("duration", 6))
     except (TypeError, ValueError):
         duration = 6
     duration = max(5, min(15, duration))
-    if not current_user.is_admin and user_data["video_credits"] < duration:
-        return jsonify({"error": f"This needs {duration} video seconds — you have {user_data['video_credits']}. Buy credits or redeem a coupon code."}), 402
+    cost = video_cost(duration)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({"error": f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}. Buy credits or redeem a coupon code."}), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
@@ -3893,27 +4006,20 @@ def arena_generate():
     try:
         composite = composite_on_background(primaries, bg_image) if bg_image is not None \
             else composite_characters(primaries)
-        result = generate_video_xai(prompt, composite, duration)
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        video_url = _persist_video(video_url)  # rehost so arena clips don't expire
-
-        if not current_user.is_admin:
-            supabase.table("users").update({
-                "video_credits": user_data["video_credits"] - duration,
-                "videos_today": user_data["videos_today"] + 1,
-            }).eq("id", current_user.id).execute()
-
-        supabase.table("generations").insert({
-            "user_id": current_user.id, "type": "video",
-            "prompt": prompt, "output_url": video_url,
-            "created_at": datetime.datetime.utcnow().isoformat(),
-        }).execute()
-
-        return jsonify({"url": video_url})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+    payload = {
+        "prompt": prompt,
+        "composite": _persist_data_uri(composite),
+        "duration": duration,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+    }
+    job_id = studio_jobs.create(current_user.id, "arena", payload)
+    uid = current_user.id
+    studio_jobs.start(job_id, lambda: _run_arena_job(uid, payload))
+    return jsonify({"job_id": job_id, "status": "pending", "async": True})
 
 
 

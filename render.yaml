@@ -16,6 +16,10 @@ services:
         value: "https://percfectai.com"
       - key: XAI_API_KEY
         sync: false
+      - key: XAI_API_KEYS
+        sync: false
+      - key: STUDIO_MAX_CONCURRENT_JOBS
+        value: "5"
       - key: GOOGLE_MAPS_IFRAME_DEMO_KEY
         sync: false
       - key: GOOGLE_MAPS_SNAP_DEMO_KEY

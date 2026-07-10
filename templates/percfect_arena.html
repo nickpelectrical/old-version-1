@@ -125,6 +125,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/studio_jobs.js"></script>
 <style>
 .char-hero { padding:3rem 1rem 1.75rem; position:relative; text-align:center; }
 .char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(124,92,252,.14) 0%,transparent 65%); pointer-events:none; }
@@ -368,14 +369,20 @@ async function _generateArena(){
   else if(bgMode==='upload'){ if(bgFile) fd.append('bg_file',bgFile); }
   try{
     const res=await fetch('/studios/percfectcharacter/arena/generate',{method:'POST',body:fd});
-    const data=await res.json();
-    if(!res.ok){ err(data.error||'Generation failed.'); return; }
+    let data;
+    try { data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+      onProgress: (_d, label) => {
+        const el = document.getElementById('arena-progress-label');
+        if (el) el.textContent = label;
+      },
+    }); }
+    catch(e){ err(e.message||'Generation failed.'); return; }
     const v=document.getElementById('arena-vid'); v.src=data.url; v.style.display='block';
     document.getElementById('arena-ph').style.display='none';
     document.getElementById('arena-dl').dataset.url=data.url;
     document.getElementById('arena-actions').style.display='flex';
     v.play().catch(()=>{});
-    const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-selectedDuration); }
+    const vc=document.getElementById('vid-credits'); if(vc){ const n=parseInt(vc.textContent); if(!isNaN(n)) vc.textContent=Math.max(0,n-(data.charged||0)); }
   }catch(e){ err('Network error — please try again.'); }
   finally{ btn.disabled=false; btn.querySelector('.btn-text').style.display=''; btn.querySelector('.btn-spinner').style.display='none'; stopProgress(); updateCost(); }
 }

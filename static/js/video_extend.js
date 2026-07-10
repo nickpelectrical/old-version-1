@@ -116,8 +116,16 @@
 
       try {
         const res = await fetch(ENDPOINT, { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok || !data.url) {
+        let data;
+        try {
+          data = global.PercfectStudioJobs
+            ? await global.PercfectStudioJobs.resolveGenerationResponse(res)
+            : await res.json();
+        } catch (e) {
+          if (cfg.onError) cfg.onError(e.message || 'Extend failed. You were not charged.');
+          return;
+        }
+        if (!data.url) {
           if (cfg.onError) cfg.onError(data.error || 'Extend failed. You were not charged.');
           return;
         }

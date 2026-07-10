@@ -477,6 +477,7 @@
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
+<script src="/static/js/studio_jobs.js"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -584,8 +585,16 @@ async function _generateImage() {
   if (window._droppedImgFile) fd.append('image_file', window._droppedImgFile);
   try {
     const res = await fetch('/percfectstudios/generate-image', {method:'POST', body:fd});
-    let data; try { data = await res.json(); } catch(_e) { data = {}; }
-    if (!res.ok || !data.url) { showError('img', data.error || 'Generation failed. You were not charged.'); return; }
+    let data;
+    try {
+      data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+        onProgress: (_d, label) => {
+          const el = document.getElementById('img-progress-label');
+          if (el) el.textContent = label;
+        },
+      });
+    } catch (e) { showError('img', e.message || 'Generation failed. You were not charged.'); return; }
+    if (!data.url) { showError('img', 'Generation failed. You were not charged.'); return; }
     const img = document.getElementById('img-result');
     img.src = data.url;
     img.onload = () => {
@@ -596,7 +605,7 @@ async function _generateImage() {
     document.getElementById('img-download').dataset.url = data.url;
     document.getElementById('img-actions').style.display = 'flex';
     const el = document.getElementById('img-credits');
-    if (el) el.textContent = Math.max(0, parseInt(el.textContent)-1);
+    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || 1));
     loadGallery();
   } catch(e) { showError('img','Network error — please try again.'); }
   finally { setLoading('img', false); }
@@ -879,8 +888,10 @@ async function _generateBatch() {
   if (window._droppedImgFile) fd.append('image_file', window._droppedImgFile);
   try {
     const res = await fetch('/percfectstudios/generate-batch', {method:'POST', body:fd});
-    let data; try { data = await res.json(); } catch(_e) { data = {}; }
-    if (!res.ok || !data.urls) { showBatchError(data.error || 'Batch failed. You were not charged.'); return; }
+    let data;
+    try { data = await PercfectStudioJobs.resolveGenerationResponse(res); }
+    catch (e) { showBatchError(e.message || 'Batch failed. You were not charged.'); return; }
+    if (!data.urls) { showBatchError('Batch failed. You were not charged.'); return; }
     const el = document.getElementById('img-credits');
     if (el) { const n = parseInt(el.textContent); if (!isNaN(n)) el.textContent = Math.max(0, n - data.charged); }
     await loadGallery();
@@ -913,8 +924,15 @@ async function _generateVideo() {
   if (window._droppedImageFile) fd.append('image_file', window._droppedImageFile);
   try {
     const res = await fetch('/percfectstudios/generate-video', {method:'POST', body:fd});
-    const data = await res.json();
-    if (!res.ok) { showError('vid', data.error || 'Generation failed.'); return; }
+    let data;
+    try {
+      data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+        onProgress: (_d, label) => {
+          const el = document.getElementById('vid-progress-label');
+          if (el) el.textContent = label;
+        },
+      });
+    } catch (e) { showError('vid', e.message || 'Generation failed.'); return; }
     const vid = document.getElementById('vid-result');
     vid.src = data.url;
     vid.style.display = 'block';
@@ -925,7 +943,7 @@ async function _generateVideo() {
     setExtendInput({ url: data.url });
     document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     const el = document.getElementById('vid-credits');
-    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (_duration||5));
+    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || 0));
     loadGallery();
   } catch(e) { showError('vid','Network error — please try again.'); }
   finally { setLoading('vid', false); stopVideoProgress(); }
