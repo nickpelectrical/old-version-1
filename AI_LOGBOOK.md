@@ -10,13 +10,25 @@ Format per entry:
 
 ---
 
+## 2026-07-10 · Grok 4.5 · deployed: yes (push origin main `1882f70`)
+- **Fix:** Motion extract → Build character was only seed + 3 orthos for 3 credits (no new photo, no 360).
+- **Now full pack (50 credits):** extract seed → brand-new front (xAI edit) → back/left/right → 360° spin → charge `CHARACTER_PACK_CREDIT_COST` only on complete success.
+- Files: `studio_task_handlers.py` (`handle_motion_build_character`), `app.py` (route gate + pack constants), `templates/percfectmotion.html` (copy + 15min poll + celebrate).
+- Hard-refresh Motion after Render finishes (~1–3 min).
+
+## 2026-07-10 · Grok 4.5 · deployed: yes (push origin main `eb933a7`)
+- **Pushed Motion 4.5** to `github.com/nickpelectrical/percfectstudios` → Render auto-deploy.
+- Commit: `eb933a7` — async track, extract/stage map, skeletal layover (`motion_retarget.py`).
+- Files: `app.py`, `studio_task_handlers.py`, `templates/percfectmotion.html`, `templates/base.html`, `AI_LOGBOOK.md`, `static/backgrounds/green_stage.png`.
+- Hard-refresh `/studios/percfectmotion` after deploy finishes (~1–3 min). Old page may show until then.
+
 ## 2026-07-10 · Grok 4.5 · deployed: no (Motion 4.5 — replaces broken v2)
 - **Why v2 failed:** Live page stuck on “Still in development”; analyze was **sync** (proxy timeout 300s) so long CPU tracks 504’d; no real roster layover on plate.
 - **Motion 4.5 pipeline:** char extract → BG extract → motion JSON → stage map → skeletal align → layover.
 - **Async track:** `POST /api/analyze-motion` → 202 `{job_id}` · poll `GET /api/analyze-motion/status/<id>` (background thread, 600s analyzer timeout).
 - **Layover:** `motion_retarget.py` + `POST /studios/percfectmotion/retarget` (CPU feet/hips/scale on BG plate).
 - **UI:** `templates/percfectmotion.html` branded 4.5; no Arena presets on this page.
-- **Still not live** until `git push origin main` (Render). Analyzer service remains `percfect-motion-analyzer` v2.5.3 Tasks API (CPU).
+- Analyzer service remains `percfect-motion-analyzer` v2.5.3 Tasks API (CPU).
 
 ## 2026-07-10 · Grok · deployed: no (TRUE retarget: char mimics uploaded video)
 - **User ask:** Characters user builds must plug into a video of their choice and **mimic that upload’s motion**.
