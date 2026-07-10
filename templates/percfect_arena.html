@@ -1,21 +1,22 @@
 {% extends "base.html" %}
-{% block title %}The Arena · PERCFECT AI{% endblock %}
+{% block title %}PERCFECT ARENA{% endblock %}
 
 {% block content %}
 
 <div class="studio-hero char-hero">
   <div class="container">
-    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Pick your fighters · choose the scene</div>
-    <h1>The <span class="hero-grad">Arena</span></h1>
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT ARENA · pick your fighters · choose the scene</div>
+    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
     <p class="hero-sub">Select 2–3 characters from your roster, pick an interaction or cinematic scene — fencing duels, dance-offs, motorcycle races — and watch them come to life together.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
-        <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Build characters</a>
+        <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← PERCFECT CHARACTERS</a>
         <a href="/studios/chatroom" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">💬 Lounge</a>
+        <a href="/percfectstudios" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">All studios</a>
       {% else %}
-        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to enter The Arena</span>
+        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to enter PERCFECT ARENA</span>
       {% endif %}
     </div>
   </div>
@@ -139,7 +140,7 @@
   </div>
   <div class="output-actions" id="arena-actions" style="display:none">
     <a id="arena-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-arena.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
-    <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','Percfect Characters in The Arena')">𝕏 Post to X</button>
+    <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','PERCFECT ARENA')">𝕏 Post to X</button>
   </div>
   <div id="arena-err" class="gen-error" style="display:none"></div>
 </div>
