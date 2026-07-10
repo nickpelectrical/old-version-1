@@ -2391,13 +2391,18 @@ def recent_generations():
 @app.route("/api/my-library")
 @login_required
 def my_library():
-    """Logged-in user's own media only: characters, photos, videos, motion backgrounds."""
+    """Logged-in user's own media only: characters, photos, videos, motion backgrounds.
+
+    Never wipe the whole characters list if one row fails serialize (Photos / Arena
+    library was showing \"No characters\" when a single pack row was messy).
+    """
     uid = current_user.id
     characters = []
     photos = []
     videos = []
     backgrounds = []
 
+    # ── Characters (same resilience as character_list) ──
     try:
         try:
             cres = (
@@ -2418,24 +2423,56 @@ def my_library():
                 .execute()
             )
         for c in (cres.data or []):
-            ser = _serialize_character(c)
-            characters.append({
-                "kind": "character",
-                "id": ser.get("id"),
-                "name": ser.get("name") or "Unnamed",
-                "url": ser.get("primary_image_url") or "",
-                "primary_image_url": ser.get("primary_image_url"),
-                "images": ser.get("images") or [],
-                "spin_video_url": ser.get("spin_video_url"),
-                "gender": ser.get("gender"),
-                "prompt": ser.get("prompt") or c.get("prompt"),
-                "thumb": ser.get("primary_image_url"),
-                "versions": ser.get("versions") or [],
-                "active_version_id": ser.get("active_version_id") or "v1",
-            })
+            try:
+                ser = _serialize_character(c)
+                imgs = [u for u in (ser.get("images") or []) if isinstance(u, str) and u]
+                primary = ser.get("primary_image_url") or (imgs[0] if imgs else "") or c.get("primary_image_url") or ""
+                if not primary:
+                    # last resort: unwrap packed images field
+                    shots, _v, _a = _split_images_field(c.get("images"))
+                    primary = (shots[0] if shots else "") or ""
+                    if shots and not imgs:
+                        imgs = shots
+                characters.append({
+                    "kind": "character",
+                    "id": ser.get("id") or c.get("id"),
+                    "name": ser.get("name") or c.get("name") or "Unnamed",
+                    "url": primary,
+                    "primary_image_url": primary,
+                    "images": imgs,
+                    "spin_video_url": ser.get("spin_video_url") or c.get("spin_video_url"),
+                    "gender": ser.get("gender") or c.get("gender"),
+                    "prompt": ser.get("prompt") or c.get("prompt"),
+                    "thumb": primary,
+                    "versions": ser.get("versions") or [],
+                    "active_version_id": ser.get("active_version_id") or "v1",
+                })
+            except Exception as e:
+                app.logger.warning("my-library serialize character %s failed: %s", c.get("id"), e)
+                primary = c.get("primary_image_url") or ""
+                if not primary:
+                    shots, _v, _a = _split_images_field(c.get("images"))
+                    primary = shots[0] if shots else ""
+                if not primary and not c.get("id"):
+                    continue
+                characters.append({
+                    "kind": "character",
+                    "id": c.get("id"),
+                    "name": c.get("name") or "Unnamed",
+                    "url": primary,
+                    "primary_image_url": primary,
+                    "images": [primary] if primary else [],
+                    "spin_video_url": c.get("spin_video_url"),
+                    "gender": c.get("gender"),
+                    "prompt": c.get("prompt"),
+                    "thumb": primary,
+                    "versions": [],
+                    "active_version_id": "v1",
+                })
     except Exception:
-        pass
+        app.logger.exception("my-library characters query failed for user %s", uid)
 
+    # ── Generations → photos / videos / backgrounds ──
     try:
         gres = (
             supabase.table("generations")
@@ -2446,40 +2483,41 @@ def my_library():
             .execute()
         )
         for g in (gres.data or []):
-            gtype = (g.get("type") or "").lower()
-            url = g.get("output_url") or g.get("preview_url") or ""
-            if not url:
-                continue
-            prompt = g.get("prompt") or ""
-            item = {
-                "id": g.get("id"),
-                "url": url,
-                "thumb": url if gtype != "video" else (g.get("preview_url") or ""),
-                "name": (prompt[:60] if prompt else gtype) or "media",
-                "prompt": prompt,
-                "type": gtype,
-                "created_at": g.get("created_at"),
-            }
-            # Motion filled backgrounds (from Motion save-background)
-            if gtype == "image" and "motion filled background" in prompt.lower():
-                backgrounds.append({
-                    **item,
-                    "kind": "background",
-                    "label": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
-                    "name": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
-                })
-            elif gtype == "video":
-                videos.append({**item, "kind": "video"})
-            elif gtype == "image":
-                photos.append({**item, "kind": "photo"})
-            else:
-                # unknown types still show under photos if image-like URL
-                if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):
+            try:
+                gtype = (g.get("type") or "").lower()
+                url = g.get("output_url") or g.get("preview_url") or ""
+                if not url:
+                    continue
+                prompt = g.get("prompt") or ""
+                item = {
+                    "id": g.get("id"),
+                    "url": url,
+                    "thumb": url if gtype != "video" else (g.get("preview_url") or ""),
+                    "name": (prompt[:60] if prompt else gtype) or "media",
+                    "prompt": prompt,
+                    "type": gtype,
+                    "created_at": g.get("created_at"),
+                }
+                if gtype == "image" and "motion filled background" in prompt.lower():
+                    backgrounds.append({
+                        **item,
+                        "kind": "background",
+                        "label": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
+                        "name": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
+                    })
+                elif gtype == "video":
                     videos.append({**item, "kind": "video"})
-                else:
+                elif gtype == "image":
                     photos.append({**item, "kind": "photo"})
+                else:
+                    if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):
+                        videos.append({**item, "kind": "video"})
+                    else:
+                        photos.append({**item, "kind": "photo"})
+            except Exception as e:
+                app.logger.warning("my-library generation row %s failed: %s", g.get("id"), e)
     except Exception:
-        pass
+        app.logger.exception("my-library generations query failed for user %s", uid)
 
     return jsonify({
         "characters": characters,
