@@ -297,22 +297,8 @@ class StudioJobRunner:
         threading.Thread(target=_run, name=f"studio-job-{job_id[:8]}", daemon=True).start()
 
     def _dispatch(self, kind: str, user_id: int, payload: dict) -> dict:
-        import app as app_module
-
-        handlers = {
-            "image": app_module._run_image_job,
-            "batch": app_module._run_batch_job,
-            "video": app_module._run_video_job,
-            "extend": app_module._run_extend_job,
-            "arena": app_module._run_arena_job,
-            "spin": app_module._run_spin_job,
-            "fight": app_module._run_fight_job,
-            "api_video": app_module._run_api_video_job,
-        }
-        fn = handlers.get(kind)
-        if not fn:
-            raise RuntimeError(f"Unknown job kind: {kind}")
-        return fn(user_id, payload)
+        from studio_task_handlers import dispatch
+        return dispatch(kind, user_id, payload)
 
     def _process_claimed(self, job: dict, worker_id: str, slot: int) -> None:
         job_id = str(job.get("id") or "")

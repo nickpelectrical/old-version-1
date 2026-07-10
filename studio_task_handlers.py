@@ -1,0 +1,658 @@
+"""Central registry of all studio generation task handlers."""
+
+from __future__ import annotations
+
+import datetime
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict
+
+TASK_HANDLERS: Dict[str, Callable[[int, dict], dict]] = {}
+
+
+def register(kind: str):
+    def deco(fn: Callable[[int, dict], dict]):
+        TASK_HANDLERS[kind] = fn
+        return fn
+    return deco
+
+
+def dispatch(kind: str, user_id: int, payload: dict) -> dict:
+    fn = TASK_HANDLERS.get(kind)
+    if not fn:
+        raise RuntimeError(f"No task handler registered for kind={kind!r}")
+    return fn(user_id, payload)
+
+
+def kinds() -> list[str]:
+    return sorted(TASK_HANDLERS.keys())
+
+
+def _app():
+    import app as app_module
+    return app_module
+
+
+# ── Studio ────────────────────────────────────────────────────
+
+@register("image")
+def handle_image(user_id: int, payload: dict) -> dict:
+    a = _app()
+    full_prompt = payload["full_prompt"]
+    source_image = payload.get("source_image")
+    is_admin = bool(payload.get("is_admin"))
+
+    res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = a.generate_image_xai(full_prompt, source_image)
+    data = (result or {}).get("data") or []
+    image_url = data[0].get("url") if data else None
+    if not image_url:
+        raise Exception(
+            "No image was returned — this usually means the prompt was filtered. "
+            "You were NOT charged a credit. Try rephrasing your prompt."
+        )
+
+    image_url = a._persist_image(image_url)
+
+    if not is_admin:
+        if not a._apply_spend(user_id, user_data, 1, {"images_today": int(user_data.get("images_today") or 0) + 1}):
+            raise Exception("No credits remaining. Buy credits or redeem a coupon.")
+
+    a.supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "image",
+        "prompt": full_prompt,
+        "output_url": image_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": image_url, "type": "image", "charged": 1}
+
+
+@register("batch")
+def handle_batch(user_id: int, payload: dict) -> dict:
+    a = _app()
+    batch_n = int(payload.get("batch_n") or 10)
+    full_prompt = payload["full_prompt"]
+    source_image = payload.get("source_image")
+    is_admin = bool(payload.get("is_admin"))
+
+    res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    def _one(_i):
+        try:
+            r = a.generate_image_xai(full_prompt, source_image)
+            data = (r or {}).get("data") or []
+            u = data[0].get("url") if data else None
+            return a._persist_image(u) if u else None
+        except Exception:
+            return None
+
+    urls = []
+    with ThreadPoolExecutor(max_workers=batch_n) as ex:
+        for u in ex.map(_one, range(batch_n)):
+            if u:
+                urls.append(u)
+
+    made = len(urls)
+    if made and not is_admin:
+        a._apply_spend(user_id, user_data, made, {"images_today": int(user_data.get("images_today") or 0) + made})
+
+    now = datetime.datetime.utcnow().isoformat()
+    for u in urls:
+        try:
+            a.supabase.table("generations").insert({
+                "user_id": user_id, "type": "image",
+                "prompt": full_prompt, "output_url": u, "created_at": now,
+            }).execute()
+        except Exception:
+            pass
+
+    if not made:
+        raise Exception("None of the batch images generated — the prompt may have been filtered. You were NOT charged.")
+    return {"urls": urls, "made": made, "failed": batch_n - made, "charged": made, "type": "batch"}
+
+
+@register("video")
+def handle_video(user_id: int, payload: dict) -> dict:
+    a = _app()
+    prompt = payload["prompt"]
+    image_url = payload.get("image_url")
+    duration = int(payload.get("duration") or 6)
+    cost = int(payload.get("cost") or a.video_cost(duration))
+    is_admin = bool(payload.get("is_admin"))
+
+    res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = a.generate_video_xai(prompt, image_url, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = a._persist_video(video_url)
+
+    if not is_admin:
+        if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
+            raise Exception("Not enough credits for this video length.")
+
+    a.supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "video",
+        "prompt": prompt,
+        "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "type": "video", "charged": cost}
+
+
+@register("extend")
+def handle_extend(user_id: int, payload: dict) -> dict:
+    a = _app()
+    prompt = payload["prompt"]
+    video_url = payload["video_url"]
+    secs = int(payload.get("secs") or a.EXTEND_SECONDS)
+    cost = int(payload.get("cost") or a.video_cost(secs))
+    is_admin = bool(payload.get("is_admin"))
+
+    res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = a.extend_video_xai(prompt, video_url, secs)
+    new_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    if not new_url:
+        raise Exception("no video url returned")
+    new_url = a._persist_video(new_url)
+
+    if not is_admin:
+        if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
+            raise Exception("Not enough credits to extend this video.")
+
+    a.supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "video",
+        "prompt": f"[+{secs}s extend] {prompt}",
+        "output_url": new_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": new_url, "type": "video", "extended": True, "charged": cost}
+
+
+@register("arena")
+def handle_arena(user_id: int, payload: dict) -> dict:
+    a = _app()
+    prompt = payload["prompt"]
+    composite = payload["composite"]
+    duration = int(payload.get("duration") or 6)
+    cost = int(payload.get("cost") or a.video_cost(duration))
+    is_admin = bool(payload.get("is_admin"))
+
+    res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = a.generate_video_xai(prompt, composite, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = a._persist_video(video_url)
+
+    if not is_admin:
+        if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
+            raise Exception(f"This needs {cost} credits — you don't have enough.")
+
+    a.supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": prompt, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "charged": cost}
+
+
+@register("spin")
+def handle_spin(user_id: int, payload: dict) -> dict:
+    a = _app()
+    char_id = payload["char_id"]
+    is_admin = bool(payload.get("is_admin"))
+
+    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
+    char = cres.data if cres else None
+    if not char:
+        raise Exception("Character not found.")
+    image_url = char.get("primary_image_url")
+    if not image_url:
+        raise Exception("This character has no image.")
+
+    duration = 6
+    res = a.supabase.table("users").select("video_credits,videos_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+    if not is_admin and int(user_data.get("video_credits") or 0) < duration:
+        raise Exception("Not enough video seconds. Buy credits or redeem a coupon code.")
+
+    result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, image_url, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = a._persist_video(video_url)
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "video_credits": int(user_data.get("video_credits") or 0) - duration,
+            "videos_today": int(user_data.get("videos_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    a.supabase.table("characters").update({
+        "spin_video_url": video_url,
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }).eq("id", char_id).execute()
+
+    a.supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": a.CHARACTER_SPIN_PROMPT, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "type": "video", "charged": duration}
+
+
+@register("fight")
+def handle_fight(user_id: int, payload: dict) -> dict:
+    a = _app()
+    ids = payload.get("character_ids") or []
+    is_admin = bool(payload.get("is_admin"))
+    duration = 6
+
+    res = a.supabase.table("users").select("video_credits,videos_today,username").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("video_credits") or 0) < duration:
+        raise Exception(f"A fight needs {duration} video seconds — you have {u.get('video_credits', 0)}.")
+
+    cres = a.supabase.table("characters").select("*").in_("id", ids).eq("user_id", user_id).execute()
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    primaries = [rows[i]["primary_image_url"] for i in ids if i in rows and rows[i].get("primary_image_url")]
+    names = [(rows[i].get("name") or "Character") for i in ids if i in rows]
+    if len(primaries) != 2:
+        raise Exception("Couldn't load both characters.")
+
+    composite = a.composite_characters(primaries)
+    result = a.generate_video_xai(a.character_action_prompt("fight"), composite, duration)
+    video_url = (result.get("video") or {}).get("url") or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    if not video_url:
+        raise Exception("The fight video didn't generate. You were NOT charged.")
+    video_url = a._persist_video(video_url)
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "video_credits": int(u.get("video_credits") or 0) - duration,
+            "videos_today": int(u.get("videos_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    row = a.supabase.table("chat_messages").insert({
+        "user_id": user_id, "username": u.get("username") or "",
+        "body": f"⚔️ {names[0]} vs {names[1]}!", "type": "fight", "media_url": video_url,
+    }).execute()
+    msg = (row.data or [{}])[0]
+    return {"message": msg, "url": video_url, "type": "video", "charged": duration}
+
+
+@register("api_video")
+def handle_api_video(user_id: int, payload: dict) -> dict:
+    a = _app()
+    prompt = payload["prompt"]
+    image_url = payload.get("image_url")
+    duration = int(payload.get("duration") or 6)
+
+    res = a.supabase.table("users").select("video_credits,videos_today").eq("id", user_id).single().execute()
+    user = res.data or {}
+    if int(user.get("video_credits") or 0) < duration:
+        raise Exception(f"Not enough video seconds. You have {user.get('video_credits')}s remaining.")
+
+    result = a.generate_video_xai(prompt, image_url, duration)
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = a._persist_video(video_url)
+
+    a.supabase.table("users").update({
+        "video_credits": int(user.get("video_credits") or 0) - duration,
+        "videos_today": int(user.get("videos_today") or 0) + 1,
+    }).eq("id", user_id).execute()
+
+    a.supabase.table("generations").insert({
+        "user_id": user_id, "type": "video",
+        "prompt": prompt, "output_url": video_url,
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+    return {"url": video_url, "type": "video"}
+
+
+@register("api_image")
+def handle_api_image(user_id: int, payload: dict) -> dict:
+    a = _app()
+    prompt = payload["prompt"]
+    num_images = int(payload.get("num_images") or 10)
+
+    urls = a.generate_image_fal(prompt, num_images)
+    if not urls:
+        raise Exception("No images returned from fal")
+
+    now = datetime.datetime.utcnow().isoformat()
+    for url in urls:
+        a.supabase.table("generations").insert({
+            "user_id": user_id, "type": "image",
+            "prompt": prompt, "output_url": url, "created_at": now,
+        }).execute()
+
+    return {"urls": urls, "url": urls[0], "type": "image"}
+
+
+# ── Characters ────────────────────────────────────────────────
+
+@register("character_one")
+def handle_character_one(user_id: int, payload: dict) -> dict:
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    source_image = payload.get("source_image")
+    description = payload.get("description") or ""
+    gender = payload.get("gender") or ""
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("picture_credits") or 0) < 1:
+        raise Exception("You need 1 image credit. Buy credits or redeem a coupon code.")
+
+    prompt = a.build_character_prompt(description, gender, bool(source_image))
+    r = a.generate_image_xai(prompt, source_image)
+    url = r["data"][0]["url"]
+    url = a._persist_image(url)
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
+            "images_today": int(u.get("images_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    return {"url": url, "prompt": prompt, "type": "image", "charged": 1}
+
+
+@register("character_finalize")
+def handle_character_finalize(user_id: int, payload: dict) -> dict:
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    primary = payload["primary_image_url"]
+    prompt = payload.get("prompt") or ""
+    gender = payload.get("gender") or ""
+    name = (payload.get("name") or "Unnamed Character")[:80]
+    source_mode = payload.get("source_mode") or "describe"
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    extra_n = 3
+    if not is_admin and int(u.get("picture_credits") or 0) < extra_n:
+        raise Exception(f"You need {extra_n} image credits to build the full character.")
+
+    extras = a.CHARACTER_POSES[1:]
+
+    def _make_shot(desc):
+        rr = a.generate_image_xai(a.pose_edit_prompt(desc), primary)
+        return rr["data"][0]["url"]
+
+    results = [None] * len(extras)
+    shot_errors = []
+    with ThreadPoolExecutor(max_workers=len(extras)) as ex:
+        futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
+        for fut in futs:
+            i, key = futs[fut]
+            try:
+                results[i] = fut.result()
+            except Exception as e:
+                shot_errors.append(f"{key}: {e}")
+
+    images = [primary] + [r for r in results if r]
+    with ThreadPoolExecutor(max_workers=len(images)) as ex:
+        images = list(ex.map(a._persist_image, images))
+    primary = images[0]
+
+    if not is_admin:
+        spent_img = len(images) - 1
+        a.supabase.table("users").update({
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - spent_img),
+            "images_today": int(u.get("images_today") or 0) + spent_img,
+        }).eq("id", user_id).execute()
+
+    row = a.supabase.table("characters").insert({
+        "user_id": user_id, "name": name, "gender": gender,
+        "images": images, "primary_image_url": primary,
+        "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
+    }).execute()
+
+    out = {
+        "ok": True,
+        "character": a._serialize_character(row.data[0]),
+        "images": images,
+        "type": "character",
+    }
+    if shot_errors:
+        out["warning"] = f"{len(shot_errors)} of {len(extras)} extra shots failed."
+        out["shot_errors"] = shot_errors
+    return out
+
+
+@register("character_refine")
+def handle_character_refine(user_id: int, payload: dict) -> dict:
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_id = payload["char_id"]
+    correction = payload["correction"]
+    slot = int(payload["slot"])
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("picture_credits") or 0) < 1:
+        raise Exception("You need 1 image credit.")
+
+    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
+    char = cres.data if cres else None
+    if not char:
+        raise Exception("Character not found.")
+    images = char.get("images") or []
+    if slot < 0 or slot >= len(images):
+        raise Exception("Pick which photo to fix.")
+
+    pose_desc = a.CHARACTER_POSES[slot][1] if slot < len(a.CHARACTER_POSES) else "full body view"
+    edit_prompt = (
+        f"{correction}. Keep the EXACT same character and the same {pose_desc}; apply only "
+        "this change, full body, plain white background, consistent face, outfit, colors and "
+        "proportions, clean 3D animated style."
+    )
+    r = a.generate_image_xai(edit_prompt, images[slot])
+    images[slot] = a._persist_image(r["data"][0]["url"])
+    primary = images[0] if slot == 0 else char.get("primary_image_url")
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
+            "images_today": int(u.get("images_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    a.supabase.table("characters").update({
+        "images": images, "primary_image_url": primary,
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }).eq("id", char_id).execute()
+
+    return {"ok": True, "images": images, "slot": slot, "type": "image", "charged": 1}
+
+
+@register("character_restyle")
+def handle_character_restyle(user_id: int, payload: dict) -> dict:
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_id = payload["char_id"]
+    outfit = payload["outfit"]
+    cost = 4
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("picture_credits") or 0) < cost:
+        raise Exception(f"Restyling needs {cost} image credits — you have {u.get('picture_credits', 0)}.")
+
+    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
+    char = cres.data if cres else None
+    if not char or not char.get("primary_image_url"):
+        raise Exception("Character not found.")
+
+    src = char["primary_image_url"]
+    front_prompt = (
+        f"Show the EXACT same character — identical face, hairstyle, body and proportions — "
+        f"but now wearing {outfit}. Full front view, standing, plain white background, clean "
+        f"high-quality 3D animated style, consistent lighting, no distortion."
+    )
+    new_front = a.generate_image_xai(front_prompt, src)["data"][0]["url"]
+    extras = a.CHARACTER_POSES[1:]
+
+    def _mk(desc):
+        return a.generate_image_xai(a.pose_edit_prompt(desc), new_front)["data"][0]["url"]
+
+    results = [None] * len(extras)
+    with ThreadPoolExecutor(max_workers=len(extras)) as ex:
+        futs = {ex.submit(_mk, desc): i for i, (k, desc) in enumerate(extras)}
+        for f in futs:
+            try:
+                results[futs[f]] = f.result()
+            except Exception:
+                pass
+
+    images = [new_front] + [r for r in results if r]
+    with ThreadPoolExecutor(max_workers=len(images)) as ex:
+        images = list(ex.map(a._persist_image, images))
+    new_front = images[0]
+    made = len(images)
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - made),
+            "images_today": int(u.get("images_today") or 0) + made,
+        }).eq("id", user_id).execute()
+
+    name = ((char.get("name") or "Character") + f" ({outfit[:24]})")[:80]
+    row = a.supabase.table("characters").insert({
+        "user_id": user_id, "name": name, "gender": char.get("gender"),
+        "images": images, "primary_image_url": new_front, "spin_video_url": None,
+        "prompt": char.get("prompt"), "source_mode": char.get("source_mode") or "describe",
+    }).execute()
+
+    return {
+        "ok": True,
+        "character": a._serialize_character(row.data[0]),
+        "images": images,
+        "charged": made,
+        "type": "character",
+    }
+
+
+@register("character_adjust")
+def handle_character_adjust(user_id: int, payload: dict) -> dict:
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_id = payload["char_id"]
+    adjust = payload["adjust"]
+    name = (payload.get("name") or "").strip()
+    gender = (payload.get("gender") or "").strip()
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("picture_credits") or 0) < 1:
+        raise Exception("You need 1 image credit to adjust the picture.")
+
+    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
+    char = cres.data if cres else None
+    if not char:
+        raise Exception("Character not found.")
+
+    r = a.generate_image_xai(adjust, char.get("primary_image_url"))
+    new_url = a._persist_image(r["data"][0]["url"])
+    imgs = char.get("images") or []
+    images = [new_url] + [i for i in imgs if i != char.get("primary_image_url")]
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
+            "images_today": int(u.get("images_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    updates = {
+        "primary_image_url": new_url,
+        "images": images,
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    if name:
+        updates["name"] = name[:80]
+    if gender:
+        updates["gender"] = gender
+
+    row = a.supabase.table("characters").update(updates).eq("id", char_id).execute()
+
+    return {"ok": True, "character": a._serialize_character(row.data[0]), "type": "image", "charged": 1}
+
+
+# ── Other generators ──────────────────────────────────────────
+
+@register("princess_image")
+def handle_princess_image(user_id: int, payload: dict) -> dict:
+    a = _app()
+    full_prompt = payload["full_prompt"]
+    guest = bool(payload.get("guest"))
+
+    result = a.generate_image_xai(full_prompt)
+    image_url = result["data"][0]["url"]
+    image_url = a._persist_image(image_url)
+
+    remaining = None
+    if guest:
+        a._increment_princess_guest_usage()
+        remaining, _ = a._princess_guest_remaining()
+    elif user_id:
+        try:
+            a.supabase.table("generations").insert({
+                "user_id": user_id,
+                "type": "image",
+                "prompt": full_prompt,
+                "output_url": image_url,
+                "created_at": datetime.datetime.utcnow().isoformat(),
+            }).execute()
+        except Exception:
+            pass
+
+    return {"url": image_url, "prompt": full_prompt, "remaining": remaining, "type": "image"}
+
+
+@register("picture_logo")
+def handle_picture_logo(user_id: int, payload: dict) -> dict:
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    prompt = payload["prompt"]
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
+
+    result = a.generate_image_xai(prompt)
+    data = (result or {}).get("data") or []
+    image_url = data[0].get("url") if data else None
+    if not image_url:
+        raise Exception("No logo was returned — try rewording. You were NOT charged.")
+    image_url = a._persist_image(image_url)
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "picture_credits": int(user_data.get("picture_credits") or 0) - 1,
+            "images_today": int(user_data.get("images_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    return {"ok": True, "logo_url": image_url, "type": "image", "charged": 1}

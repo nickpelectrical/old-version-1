@@ -65,5 +65,15 @@
     return data;
   }
 
-  global.PercfectStudioJobs = { pollStudioJob, resolveGenerationResponse, queueLabel };
+  async function postQueued(url, body, opts) {
+    const res = await fetch(url, {
+      method: 'POST',
+      body,
+      credentials: 'same-origin',
+      headers: body instanceof FormData ? undefined : { 'Content-Type': 'application/json', Accept: 'application/json' },
+    });
+    return resolveGenerationResponse(res, opts);
+  }
+
+  global.PercfectStudioJobs = { pollStudioJob, resolveGenerationResponse, queueLabel, postQueued };
 })(window);

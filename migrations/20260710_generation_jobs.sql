@@ -4,7 +4,12 @@
 create table if not exists generation_jobs (
   id           uuid primary key default gen_random_uuid(),
   user_id      bigint not null references users(id) on delete cascade,
-  kind         text not null check (kind in ('image','batch','video','extend','arena','spin','fight','api_video')),
+  kind         text not null check (kind in (
+    'image','batch','video','extend','arena','spin','fight',
+    'api_video','api_image','character_one','character_finalize',
+    'character_refine','character_restyle','character_adjust',
+    'princess_image','picture_logo'
+  )),
   payload      jsonb not null default '{}',
   status       text not null default 'pending'
                check (status in ('pending','processing','done','failed')),
