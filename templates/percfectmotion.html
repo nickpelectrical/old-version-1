@@ -744,15 +744,18 @@ async function buildCharacterFromExtract(charVideoPath, btn){
     msg.className = 'extract-ok';
     // Show seed vs result so identity issues are visible (seed = what Character page "uploaded")
     let seedHtml = '';
-    if(data.seed_url){
-      seedHtml = `<div style="display:flex;gap:.65rem;align-items:flex-start;margin:.55rem 0;flex-wrap:wrap">
+    const seeds = (data.seed_urls && data.seed_urls.length) ? data.seed_urls : (data.seed_url ? [data.seed_url] : []);
+    if(seeds.length){
+      const seedTiles = seeds.map((u,i)=>`
         <div style="text-align:center">
-          <img src="${escapeHtml(data.seed_url)}" alt="Seed" style="width:88px;height:88px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
-          <div style="font-size:.65rem;color:var(--text-muted);margin-top:.2rem">Seed sent to Character</div>
-        </div>
+          <img src="${escapeHtml(u)}" alt="Ref ${i+1}" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
+          <div style="font-size:.62rem;color:var(--text-muted);margin-top:.2rem">Ref ${i+1}${i===0?' · face first':''}</div>
+        </div>`).join('');
+      seedHtml = `<div style="display:flex;gap:.55rem;align-items:flex-start;margin:.55rem 0;flex-wrap:wrap">
+        ${seedTiles}
         ${(data.url || (data.character && data.character.primary_image_url)) ? `<div style="text-align:center">
-          <img src="${escapeHtml(data.url || data.character.primary_image_url)}" alt="Front" style="width:88px;height:88px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
-          <div style="font-size:.65rem;color:var(--text-muted);margin-top:.2rem">New front (same prompt)</div>
+          <img src="${escapeHtml(data.url || data.character.primary_image_url)}" alt="Front" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:#fff" />
+          <div style="font-size:.62rem;color:var(--text-muted);margin-top:.2rem">New front</div>
         </div>` : ''}
       </div>`;
     }

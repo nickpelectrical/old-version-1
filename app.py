@@ -1325,21 +1325,39 @@ def generate_image_xai(
     image_url: str = None,
     n: int = 1,
     aspect_ratio: str = None,
+    image_urls: list = None,
 ) -> dict:
     """Generate or edit via grok-imagine-image.
 
-    For single-image edits, xAI keeps the *input* aspect ratio — pass a square
-    white-card seed (and aspect_ratio=\"1:1\" when supported) so Character packs
-    stay square like generate-one.
+    image_url: single source (Character / Studio default).
+    image_urls: up to 3 refs for multi-image edit (Motion extract start/mid/end).
+    When multiple refs are used, aspect_ratio defaults to 1:1 (first image no longer
+    forces a video plate ratio).
     """
     from xai_keys import xai_headers
     headers = xai_headers()
-    if image_url:
-        payload = {
-            "model": "grok-imagine-image",
-            "prompt": prompt,
-            "image": {"url": image_url},
-        }
+    urls = []
+    if image_urls:
+        urls = [u for u in image_urls if u][:3]
+    elif image_url:
+        urls = [image_url]
+
+    if urls:
+        if len(urls) == 1:
+            payload = {
+                "model": "grok-imagine-image",
+                "prompt": prompt,
+                "image": {"url": urls[0], "type": "image_url"},
+            }
+        else:
+            # Multi-image edit (up to 3) — same edits endpoint, images array
+            payload = {
+                "model": "grok-imagine-image",
+                "prompt": prompt,
+                "images": [{"url": u, "type": "image_url"} for u in urls],
+            }
+            if not aspect_ratio:
+                aspect_ratio = "1:1"
         endpoint = f"{XAI_BASE_URL}/images/edits"
     else:
         payload = {
@@ -1350,8 +1368,20 @@ def generate_image_xai(
         endpoint = f"{XAI_BASE_URL}/images/generations"
     if aspect_ratio:
         payload["aspect_ratio"] = aspect_ratio
-    resp = requests.post(endpoint, json=payload, headers=headers, timeout=90)
+    resp = requests.post(endpoint, json=payload, headers=headers, timeout=120)
     if not resp.ok:
+        # Fallback: some gateways only accept single "image" — try first URL
+        if urls and len(urls) > 1 and resp.status_code in (400, 422):
+            payload_fb = {
+                "model": "grok-imagine-image",
+                "prompt": prompt,
+                "image": {"url": urls[0], "type": "image_url"},
+            }
+            if aspect_ratio:
+                payload_fb["aspect_ratio"] = aspect_ratio
+            resp2 = requests.post(endpoint, json=payload_fb, headers=headers, timeout=120)
+            if resp2.ok:
+                return resp2.json()
         raise Exception(f"xAI image error {resp.status_code}: {resp.text}")
     return resp.json()
 

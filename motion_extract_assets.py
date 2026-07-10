@@ -207,3 +207,124 @@ def background_seed_jpeg(video_path: str) -> bytes:
 def character_seed_jpeg(video_path: str) -> bytes:
     frame = best_frame_bgr(video_path, prefer_content=True)
     return character_seed_on_white(frame)
+
+
+def _face_score(frame_bgr: np.ndarray, face_clf=None) -> float:
+    """Higher = better identity reference. Faceless frames score near 0 face-wise."""
+    if frame_bgr is None:
+        return -1.0
+    gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    mask = gray > 12
+    content = float(mask.sum())
+    if content < 500:
+        return -1.0
+    sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    face = 0.0
+    clf = face_clf if face_clf is not None else _face_cascade()
+    if clf is not None:
+        faces = clf.detectMultiScale(
+            gray, scaleFactor=1.08, minNeighbors=3, minSize=(28, 28),
+        )
+        for (_x, _y, w, h) in faces:
+            face += float(w * h) * 12.0 + 120000.0
+    # Without a face, still score body for variety — but much weaker
+    return face + sharp * 40.0 + content * 0.001
+
+
+def _read_all_frames(video_path: str, max_frames: int = 240) -> list:
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        raise ValueError("Could not open extract video.")
+    frames = []
+    try:
+        while len(frames) < max_frames:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            frames.append(fr)
+    finally:
+        cap.release()
+    if not frames:
+        raise ValueError("Extract video had no frames.")
+    return frames
+
+
+def frames_start_mid_end_with_faces(video_path: str, n: int = 3) -> list:
+    """Three refs from start / mid / end *regions*, face-aware.
+
+    User wants start + middle + end coverage — but NEVER use a faceless last frame
+    as a primary identity ref. For each third of the clip we pick the best
+    face-containing frame in that third. If a third has no face (common at the
+    end when they turn away), we search nearby thirds, then the whole clip.
+    Results are ordered best-face first so multi-image edit's first image
+    always carries identity.
+    """
+    n = max(1, min(3, int(n)))
+    frames = _read_all_frames(video_path)
+    total = len(frames)
+    face_clf = _face_cascade()
+
+    # Regions: early / middle / late (thirds of the timeline)
+    regions = []
+    for k in range(n):
+        a = int(total * k / n)
+        b = max(a + 1, int(total * (k + 1) / n))
+        regions.append((a, b))
+
+    def best_in_range(lo: int, hi: int, require_face: bool):
+        best_f, best_s = None, -1.0
+        for i in range(max(0, lo), min(total, hi)):
+            s = _face_score(frames[i], face_clf)
+            if require_face and s < 50000:  # no face component
+                continue
+            if s > best_s:
+                best_s, best_f = s, frames[i]
+        return best_f, best_s
+
+    picked = []  # list of (frame, score, region_label)
+    labels = ["start", "mid", "end"][:n]
+    for ri, (lo, hi) in enumerate(regions):
+        # Prefer a face in this third
+        fr, sc = best_in_range(lo, hi, require_face=True)
+        if fr is None:
+            # Expand ± half a third
+            span = max(2, (hi - lo))
+            fr, sc = best_in_range(lo - span, hi + span, require_face=True)
+        if fr is None:
+            # Any face in whole clip as last resort for this slot
+            fr, sc = best_in_range(0, total, require_face=True)
+        if fr is None:
+            # No faces anywhere — fall back to sharpest body in region
+            fr, sc = best_in_range(lo, hi, require_face=False)
+        if fr is None:
+            fr, sc = frames[min(total - 1, (lo + hi) // 2)], 0.0
+        picked.append((fr.copy(), float(sc), labels[ri] if ri < len(labels) else f"t{ri}"))
+
+    # Drop near-duplicates (same frame index effectively via score+content) and
+    # order: faces first (highest face score), so first ref is never faceless end.
+    picked.sort(key=lambda x: x[1], reverse=True)
+
+    # If still have faceless (score < face threshold) after a face, keep at most
+    # one body-only angle for clothing/pose variety at the end of the list.
+    with_face = [p for p in picked if p[1] >= 50000]
+    without = [p for p in picked if p[1] < 50000]
+    ordered = with_face + without
+    # Unique by id of array data
+    out, seen = [], set()
+    for fr, sc, lab in ordered:
+        key = (fr.shape, int(fr.mean()), int(fr.std() * 10))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(fr)
+        if len(out) >= n:
+            break
+    while len(out) < n and frames:
+        out.append(frames[len(out) * len(frames) // (n + 1)].copy())
+    return out[:n]
+
+
+def character_seed_triple_pngs(video_path: str) -> list:
+    """Up to 3 white-card PNGs: start/mid/end regions, face-first order for identity."""
+    frames = frames_start_mid_end_with_faces(video_path, n=3)
+    return [character_seed_on_white(f, as_png=True) for f in frames]

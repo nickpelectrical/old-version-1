@@ -255,7 +255,8 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             f"Full character pack needs {pack_cost} credits — you have {bal}."
         )
 
-    # Only Motion-specific step: still from extract plate (acts like user-uploaded photo)
+    # Only Motion-specific step: 3 stills from extract (start / mid / end)
+    # e.g. 3s clip → ~1s, ~2s, ~3s. All three become Character generate-one refs.
     tmp = Path(tempfile.mkdtemp(prefix="motion_char_seed_"))
     vid_path = tmp / "character.mp4"
     r = requests.get(char_video_url, timeout=180)
@@ -263,27 +264,34 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     vid_path.write_bytes(r.content)
 
     try:
-        # PNG white-card seed (sharpest identity) — same Character generate-one path after this
-        seed_bytes = mea.character_seed_jpeg(str(vid_path))
+        if hasattr(mea, "character_seed_triple_pngs"):
+            seed_blobs = mea.character_seed_triple_pngs(str(vid_path))
+        else:
+            seed_blobs = [mea.character_seed_jpeg(str(vid_path))]
     except Exception as e:
-        raise Exception(f"Could not pull a seed frame from character extract: {e}") from e
+        raise Exception(f"Could not pull seed frames from character extract: {e}") from e
 
-    # Detect format from magic bytes (PNG preferred for face fidelity)
-    is_png = seed_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-    ext = "png" if is_png else "jpg"
-    ctype = "image/png" if is_png else "image/jpeg"
-    seed_path = f"motion_seed/{user_id}_{uuid.uuid4().hex}.{ext}"
-    a.supabase.storage.from_("previews").upload(
-        seed_path, seed_bytes,
-        file_options={"content-type": ctype, "upsert": "true"},
-    )
-    seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
+    seed_urls = []
+    for i, seed_bytes in enumerate(seed_blobs):
+        is_png = seed_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+        ext = "png" if is_png else "jpg"
+        ctype = "image/png" if is_png else "image/jpeg"
+        seed_path = f"motion_seed/{user_id}_{uuid.uuid4().hex}_{i}.{ext}"
+        a.supabase.storage.from_("previews").upload(
+            seed_path, seed_bytes,
+            file_options={"content-type": ctype, "upsert": "true"},
+        )
+        seed_urls.append(f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}")
 
-    # ── 1) Character generate-one (photo upload) — CHARACTER_IMAGE_PROMPT only ──
-    # Identity lives in seed quality; prompt is identical to Character page upload.
+    # seed_urls are face-first (never lead with a faceless end frame)
+    seed_url = seed_urls[0]
+    seed_urls_all = list(seed_urls)
+
+    # ── 1) Character generate-one — SAME prompt, up to 3 refs (face-first) ──
     try:
         one = handle_character_one(user_id, {
-            "source_image": seed_url,
+            "source_image": seed_urls[0],
+            "source_images": seed_urls,  # multi-ref when >1; first must show face
             "description": "",
             "gender": gender,
             "is_admin": True,  # pack billed once at end
@@ -368,6 +376,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
         "url": (final_char or {}).get("primary_image_url") or primary,
         "spin_video_url": video_url,
         "seed_url": seed_url,
+        "seed_urls": seed_urls_all,
         "prompt": front_prompt,
         "source": "motion_extract",
         "source_mode": "upload",
@@ -380,6 +389,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             "front": "character_one",
             "angles": "character_finalize",
             "spin": "spin",
+            "refs": len(seed_urls_all),
         },
     }
     if spin_error or not video_url:
@@ -769,6 +779,11 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     a = _app()
     is_admin = bool(payload.get("is_admin"))
     source_image = payload.get("source_image")
+    # Optional multi-ref (Motion extract: start / mid / end) — same CHARACTER_IMAGE_PROMPT
+    source_images = payload.get("source_images") or []
+    if isinstance(source_images, str):
+        source_images = [source_images]
+    source_images = [u for u in source_images if u][:3]
     description = payload.get("description") or ""
     gender = payload.get("gender") or ""
 
@@ -777,8 +792,12 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     if not is_admin and int(u.get("picture_credits") or 0) < 1:
         raise Exception("You need 1 image credit. Buy credits or redeem a coupon code.")
 
-    prompt = a.build_character_prompt(description, gender, bool(source_image))
-    r = a.generate_image_xai(prompt, source_image)
+    has_img = bool(source_image or source_images)
+    prompt = a.build_character_prompt(description, gender, has_img)
+    if source_images and len(source_images) > 1:
+        r = a.generate_image_xai(prompt, image_urls=source_images, aspect_ratio="1:1")
+    else:
+        r = a.generate_image_xai(prompt, source_image or (source_images[0] if source_images else None))
     url = r["data"][0]["url"]
     url = a._persist_image(url)
 
@@ -788,7 +807,10 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
             "images_today": int(u.get("images_today") or 0) + 1,
         }).eq("id", user_id).execute()
 
-    return {"url": url, "prompt": prompt, "type": "image", "charged": 1}
+    out = {"url": url, "prompt": prompt, "type": "image", "charged": 1}
+    if source_images:
+        out["source_images"] = source_images
+    return out
 
 
 @register("character_finalize")
