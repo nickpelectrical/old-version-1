@@ -643,7 +643,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
   async function shareToX(mediaUrl, type, promptText) {
     if (!mediaUrl) return;
     const site = 'https://percfectai.com/percfectstudios';
-    const xHandle = {{ twitter_handle|tojson }};
+    const xHandle = {{ (twitter_handle or '')|tojson }};
     const tag = xHandle ? '@' + xHandle : '@PercfectAI';
     let line = 'Made with PercfectAI ✨';
     if (promptText) {
