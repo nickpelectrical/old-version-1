@@ -8,10 +8,10 @@
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Motion 4.5 · extract · map · skeletal layover</div>
     <h1>Percfect <span class="hero-grad">Motion</span> <span class="ver-tag">4.5</span></h1>
     <p class="hero-sub">
-      Full pipeline (replaces broken v2 sync track): <strong>character extraction</strong>,
-      <strong>background extraction</strong>, <strong>motion tracking</strong>, <strong>stage mapping</strong>,
-      then <strong>roster layover with skeletal alignment</strong> (feet / hips / body height).
-      Scene cards stay in <a href="/studios/percfectcharacter/arena">The Arena</a>.
+      <strong>Record real performance</strong> (6–10s+ clips keep full length) → extract character plate(s),
+      background plate, and skeleton timeline → <strong>put your library characters on that motion</strong>
+      with skeletal layover. Not Studio still→video: this transfers the take, not invents a clip.
+      Scene cards: <a href="/studios/percfectcharacter/arena">The Arena</a>.
     </p>
     <div class="hero-credits">
       {% if user %}
@@ -46,8 +46,9 @@
   <p class="section-label">0 · Upload performance</p>
   <div class="custom-motion-panel">
     <p class="custom-motion-hint">
-      Analyzer (CPU MediaPipe) runs steps 1–4 in one pass: character plate(s), background plate, motion tracks, then we draw the stage map.
-      Step 5–6 map your roster anchors onto that motion and composite the layover. No GPU farm.
+      Analyzer (CPU MediaPipe) runs steps 1–4 in one pass and <strong>keeps your full clip length</strong>
+      (up to ~45s): character plate(s), background plate, dense motion tracks, stage map.
+      Steps 5–6 map library characters onto that real performance. No GPU farm.
     </p>
     <div class="motion-mode-row">
       <label class="motion-mode-label" for="motion-character-mode">People in the clip</label>
@@ -62,7 +63,7 @@
         <span class="upload-zone-icon">🎬</span>
         <p class="upload-zone-title">Drop reference video</p>
         <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse</button></p>
-        <p class="upload-zone-limit">MP4 / MOV / WebM · max ~45s · cold start 2–8 min</p>
+        <p class="upload-zone-limit">MP4 / MOV / WebM · best 6–15s · max ~45s · full length kept · cold start 2–8 min</p>
       </div>
     </div>
     <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
@@ -964,7 +965,8 @@ async function analyzeUploadedVideo(file){
   formData.append('video', file);
   // Force numeric 1|2 (string "2" is fine for Form; mode from select)
   formData.append('character_count', mode === '2' ? '2' : '1');
-  formData.append('sample_every_n', mode === '2' ? '3' : '4'); // slightly denser sample for dual
+  // sample_every_n thins MediaPipe re-detect cost only — analyzer always writes full duration
+  formData.append('sample_every_n', '1');
 
   try{
     setTrackStatus('Starting track job…');
@@ -1061,8 +1063,13 @@ async function onTrackSuccess(data){
     dualOk
       ? `✅ Dual extraction complete (char · BG · motion ×2 · ${dualFrames||'?'} dual pose frames)`
       : '✅ Extraction complete (char · BG · motion)';
+  const outDur = data.output_duration_sec ?? data.duration_sec;
+  const srcDur = data.source_duration_sec;
+  const durLabel = (srcDur != null && outDur != null && Math.abs(Number(srcDur)-Number(outDur)) > 0.4)
+    ? `${outDur}s out (src ${srcDur}s)`
+    : `${outDur != null ? outDur : '?'}s`;
   document.getElementById('extract-meta').textContent =
-    `Motion 4.5 · job ${data.job_id||''} · mode ${dualOk?'2-char':'1-char'} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${data.duration_sec||'?'}s · fps ${data.fps||'?'}`;
+    `Motion 4.5 · job ${data.job_id||''} · mode ${dualOk?'2-char':'1-char'} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${durLabel} · fps ${data.fps||'?'}`;
   if(wantedDual && dualOk){
     // dualOk true but remind to pick TWO different roster characters
     const tip = document.createElement('p');

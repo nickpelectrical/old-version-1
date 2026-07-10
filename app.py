@@ -3563,9 +3563,9 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
         except (TypeError, ValueError):
             cc = 1
         try:
-            sn = max(1, min(5, int(sample_every_n or 4)))
+            sn = max(1, min(5, int(sample_every_n or 1)))
         except (TypeError, ValueError):
-            sn = 4
+            sn = 1
         data = {
             "character_count": str(cc),
             "sample_every_n": str(sn),
@@ -3616,7 +3616,7 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
         job["status"] = "failed"
         job["error"] = (
             "Motion analysis timed out after 10 minutes — try a shorter clip "
-            "(under 15s) or sample_every_n=4–5."
+            "(6–15s is ideal; full length is still preserved)."
         )
         _motion_job_save(job_id, job)
     except requests.exceptions.RequestException as e:
@@ -3671,7 +3671,7 @@ def analyze_motion_proxy():
     _motion_jobs_cleanup()
     job_id = uuid.uuid4().hex[:12]
     character_count = request.form.get("character_count", "1")
-    sample_every_n = request.form.get("sample_every_n", "4")
+    sample_every_n = request.form.get("sample_every_n", "1")
     _motion_job_save(job_id, {
         "status": "queued",
         "created_ts": datetime.datetime.utcnow().timestamp(),
