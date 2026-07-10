@@ -452,11 +452,32 @@ def _gender_word(gender: str) -> str:
 
 # The 4 profile shots, in order. Index 0 (front) is the approved shot; the rest are
 # image-edits of it so the character stays identical from every angle.
+# MUST match UI labels: Front · Left side · Right side · Back (not front/back/left/right).
 CHARACTER_POSES = [
-    ("front", "full front view, facing the camera"),
-    ("back",  "full back view, turned around facing directly away from the camera, showing the back of the head and body"),
-    ("left",  "full left-side profile view"),
-    ("right", "full right-side profile view"),
+    (
+        "front",
+        "full front view, body and face square to the camera, looking straight at the viewer",
+    ),
+    (
+        "left",
+        "strict LEFT-side orthographic profile: body turned 90 degrees, ONLY the left side "
+        "of the head and body visible, face looking toward the LEFT edge of the frame "
+        "(nose points left), right side of face completely hidden, pure silhouette profile "
+        "not three-quarter, not facing the same way as a right profile",
+    ),
+    (
+        "right",
+        "strict RIGHT-side orthographic profile: body turned 90 degrees the OPPOSITE "
+        "direction from left, ONLY the right side of the head and body visible, face "
+        "looking toward the RIGHT edge of the frame (nose points right), left side of "
+        "face completely hidden, pure silhouette profile not three-quarter — mirror "
+        "opposite of a left profile so the two side shots face completely opposite ways",
+    ),
+    (
+        "back",
+        "full back view, turned 180 degrees facing directly away from the camera, "
+        "showing the back of the head and body, face not visible",
+    ),
 ]
 
 # Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
@@ -466,11 +487,27 @@ CHARACTER_SPIN_DURATION_SEC = 6
 
 
 def pose_edit_prompt(pose_desc: str) -> str:
-    return (
+    """Image-edit instruction for one ortho angle from the approved front still."""
+    base = (
         "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
         f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
-        "clean high-quality 3D animated style, consistent lighting, no distortion."
+        "clean high-quality 3D animated style, consistent lighting, no distortion. "
+        "Do not invent a different person or outfit."
     )
+    # Extra guard so left/right do not collapse into the same facing.
+    low = (pose_desc or "").lower()
+    if "left" in low and "right" not in low.split("left")[0]:
+        base += (
+            " CRITICAL: this is the LEFT profile only — character must face LEFT "
+            "(nose to the left of the image). Not front, not right, not three-quarter."
+        )
+    elif "right" in low:
+        base += (
+            " CRITICAL: this is the RIGHT profile only — character must face RIGHT "
+            "(nose to the right of the image), opposite of left. Not front, not left, "
+            "not three-quarter."
+        )
+    return base
 
 
 def build_character_prompt(description: str, gender: str, has_image: bool) -> str:

@@ -612,7 +612,7 @@ function showRefine(){
   document.getElementById('refine-text').value='';
   hide('refine-err');
   // build the picker (4 thumbnails — click to choose which to fix)
-  state.refineSlot = 1; // default to back (the one most often wrong, like the user said)
+  state.refineSlot = 1; // default Left side (often needs fix if facing wrong)
   const picker = document.getElementById('refine-picker');
   picker.innerHTML = state.shots.map((u,i)=>`
     <div class="shot ${i===state.refineSlot?'primary':''}" id="rpick-${i}" onclick="pickRefine(${i})">
