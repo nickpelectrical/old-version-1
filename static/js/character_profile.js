@@ -336,20 +336,23 @@
       fd.append('prompt', prompt);
       if (this.profileGender) fd.append('gender', this.profileGender);
       try {
-        const res = await fetch('/studios/percfectcharacter/edit', { method: 'POST', body: fd });
-        const data = await res.json();
+        const res = await fetch('/studios/percfectcharacter/edit', {
+          method: 'POST',
+          body: fd,
+          credentials: 'same-origin',
+        });
+        let data = {};
+        try { data = await res.json(); } catch (_e) { /* non-json */ }
         if (!res.ok) {
-          this.profileErr(data.error || 'Save failed.');
+          this.profileErr(data.error || data.detail || 'Save failed.');
           return;
         }
-        if (data.character) {
-          this.chars[id] = data.character;
-        }
+        if (data.character) this._storeChar(data.character);
         this.clearCelebrateMode();
         if (this.modal) this.modal.hide();
         if (this.opts.onReload) await this.opts.onReload();
       } catch (e) {
-        this.profileErr('Network error — please try again.');
+        this.profileErr(e.message || 'Network error — please try again.');
       }
     },
 
@@ -493,25 +496,64 @@
       });
     },
 
+    _storeChar(c) {
+      if (!c || c.id == null) return;
+      this.chars[c.id] = c;
+      this.chars[String(c.id)] = c;
+    },
+
     async saveName() {
       const id = this.profileId;
-      if (!id) return;
+      if (!id) {
+        this.profileErr('No character open — close and reopen the profile.');
+        return;
+      }
       const name = ($('profile-name-input').value || '').trim();
       if (!name) { this.profileErr('Enter a name first.'); return; }
       this.profileErr('');
+      const saveBtn = $('profile-name-save');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
       const fd = new FormData();
-      fd.append('character_id', id);
+      fd.append('character_id', String(id));
       fd.append('name', name);
       try {
-        const res = await fetch('/studios/percfectcharacter/edit', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) { this.profileErr(data.error || 'Save failed.'); return; }
-        if (data.character) this.chars[id] = data.character;
-        $('profile-name-display').textContent = data.character.name || 'Unnamed';
+        const res = await fetch('/studios/percfectcharacter/edit', {
+          method: 'POST',
+          body: fd,
+          credentials: 'same-origin',
+        });
+        let data = {};
+        try { data = await res.json(); } catch (_e) { /* non-json */ }
+        if (!res.ok) {
+          this.profileErr(data.error || data.detail || `Save failed (${res.status}).`);
+          return;
+        }
+        const saved = data.character || { ...(this.chars[id] || this.chars[String(id)] || {}), id, name };
+        this._storeChar(saved);
+        if ($('profile-name-display')) {
+          $('profile-name-display').textContent = saved.name || name || 'Unnamed';
+        }
         this.cancelNameEdit(true);
-        if (this.opts.onReload) await this.opts.onReload();
-        $('profile-meta').textContent = this.metaLine(data.character);
-      } catch (e) { this.profileErr('Network error — please try again.'); }
+        if (this.opts.onReload) {
+          try { await this.opts.onReload(); } catch (_e) { /* keep local name */ }
+        }
+        // Re-apply local name if reload raced with stale list
+        const again = this.charById(id);
+        if (again && saved.name) {
+          again.name = saved.name;
+          this._storeChar(again);
+          if ($('profile-name-display')) {
+            $('profile-name-display').textContent = saved.name;
+          }
+        }
+        if ($('profile-meta') && saved) {
+          $('profile-meta').textContent = this.metaLine(saved);
+        }
+      } catch (e) {
+        this.profileErr(e.message || 'Network error — please try again.');
+      } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+      }
     },
 
     async applyAdjust() {

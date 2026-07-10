@@ -3433,8 +3433,23 @@ def character_generate_spin():
 @app.route("/studios/percfectcharacter/edit", methods=["POST"])
 @login_required
 def character_edit():
-    char_id = request.form.get("character_id", "").strip()
-    cres = supabase.table("characters").select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
+    raw_id = request.form.get("character_id", "").strip()
+    if not raw_id:
+        return jsonify({"error": "Missing character id."}), 400
+    # IDs are integers in DB — coerce so string form ids still match
+    try:
+        char_id = int(raw_id)
+    except (TypeError, ValueError):
+        char_id = raw_id
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", char_id)
+        .eq("user_id", current_user.id)
+        .maybe_single()
+        .execute()
+    )
     char = cres.data if cres else None
     if not char:
         return jsonify({"error": "Character not found."}), 404
@@ -3443,6 +3458,9 @@ def character_edit():
     name = request.form.get("name", "").strip()
     gender = request.form.get("gender", "").strip()
     adjust = request.form.get("adjust", "").strip()
+    # prompt may be sent from celebrate save (empty string clears)
+    if "prompt" in request.form:
+        updates["prompt"] = (request.form.get("prompt") or "").strip()[:2000]
     if name:
         updates["name"] = name[:80]
     if gender:
@@ -3467,8 +3485,38 @@ def character_edit():
         return jsonify({"error": "Nothing to update."}), 400
 
     updates["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    row = supabase.table("characters").update(updates).eq("id", char_id).execute()
-    return jsonify({"ok": True, "character": _serialize_character(row.data[0])})
+    # Prefer returning the row — without .select() PostgREST often returns empty data
+    # and row.data[0] 500s, so the client thinks the name never saved.
+    try:
+        row = (
+            supabase.table("characters")
+            .update(updates)
+            .eq("id", char_id)
+            .eq("user_id", current_user.id)
+            .select("*")
+            .execute()
+        )
+    except Exception as e:
+        app.logger.exception("character name/edit update failed")
+        return jsonify({"error": f"Could not save: {e}"}), 500
+
+    if not row.data:
+        # Fallback re-read if update applied but representation empty
+        reread = (
+            supabase.table("characters")
+            .select("*")
+            .eq("id", char_id)
+            .eq("user_id", current_user.id)
+            .maybe_single()
+            .execute()
+        )
+        if not reread.data:
+            return jsonify({"error": "Save failed — character not updated."}), 500
+        saved = reread.data
+    else:
+        saved = row.data[0]
+
+    return jsonify({"ok": True, "character": _serialize_character(saved)})
 
 
 @app.route("/studios/percfectcharacter/characters")
