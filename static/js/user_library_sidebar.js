@@ -222,6 +222,9 @@
       name: el.dataset.name || '',
       thumb: el.dataset.thumb || el.dataset.url || '',
       type: el.dataset.type || '',
+      spin: el.dataset.spin || '',
+      spin_video_url: el.dataset.spin || '',
+      primary_image_url: el.dataset.url || '',
     };
   }
 
@@ -337,6 +340,26 @@
           togglePickCharacter(el.dataset.id, el.dataset.name);
         });
       } else {
+        el.addEventListener('click', async (e) => {
+          // Studio / pages: one click applies character as image reference
+          if (typeof global.applyLibraryImage === 'function' || typeof global.applyLibraryCharacter === 'function') {
+            e.preventDefault();
+            try {
+              const p = payloadFromEl(el);
+              if (typeof global.applyLibraryImage === 'function') {
+                await global.applyLibraryImage(p);
+                toast('Character set as photo reference');
+              } else if (typeof global.applyLibraryCharacter === 'function') {
+                global.applyLibraryCharacter(p);
+                toast('Character selected');
+              }
+              setOpen(false);
+            } catch (err) {
+              toast(err.message || 'Could not apply character');
+            }
+            return;
+          }
+        });
         el.addEventListener('dblclick', () => {
           const id = el.dataset.id;
           if (id && global.CharProfile && typeof CharProfile.open === 'function') {
@@ -357,15 +380,55 @@
       }
     });
 
-    // Click background → apply on Arena (or any page with applyLibraryBackground)
+    // Click photo → Studio image reference (or any applyLibraryImage host)
+    body.querySelectorAll('.lib-item[data-kind="photo"]').forEach(el => {
+      el.addEventListener('click', async (e) => {
+        if (pickMode) return;
+        if (typeof global.applyLibraryImage !== 'function') return;
+        e.preventDefault();
+        try {
+          await global.applyLibraryImage(payloadFromEl(el));
+          toast('Photo set as reference');
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply photo');
+        }
+      });
+    });
+
+    // Click video → extend source on Studio / pages with applyLibraryExtend or applyLibraryVideo
+    body.querySelectorAll('.lib-item[data-kind="video"]').forEach(el => {
+      el.addEventListener('click', async (e) => {
+        if (pickMode) return;
+        const fn = global.applyLibraryExtend || global.applyLibraryVideo;
+        if (typeof fn !== 'function') return;
+        e.preventDefault();
+        try {
+          await fn(payloadFromEl(el));
+          toast('Video ready to extend');
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply video');
+        }
+      });
+    });
+
+    // Click background → Arena upload bg, or Studio photo reference
     body.querySelectorAll('.lib-item[data-kind="background"]').forEach(el => {
       el.addEventListener('click', async (e) => {
         if (pickMode) return;
-        if (typeof global.applyLibraryBackground !== 'function') return;
         e.preventDefault();
         try {
-          await global.applyLibraryBackground(payloadFromEl(el));
-          toast('Background applied');
+          const p = payloadFromEl(el);
+          if (typeof global.applyLibraryBackground === 'function') {
+            await global.applyLibraryBackground(p);
+            toast('Background applied');
+          } else if (typeof global.applyLibraryImage === 'function') {
+            await global.applyLibraryImage(p);
+            toast('Background set as photo reference');
+          } else {
+            return;
+          }
           setOpen(false);
         } catch (err) {
           toast(err.message || 'Could not apply background');
@@ -475,8 +538,8 @@
   }
 
   function autoWirePageZones() {
-    // Studio image reference
-    registerDropZone($('img-drop-zone') || document.querySelector('[data-lib-drop="image"]'), {
+    // Studio photo reference (character / photo / background)
+    registerDropZone($('img-drop-zone'), {
       accept: ['image', 'photo', 'background', 'character'],
       onDrop: async (p) => {
         if (typeof global.applyLibraryImage === 'function') {
@@ -491,7 +554,43 @@
       },
     });
 
-    registerDropZone($('vid-upload-zone') || document.querySelector('[data-lib-drop="video"]'), {
+    // Studio video “animate an image” start frame
+    registerDropZone($('drop-zone'), {
+      accept: ['image', 'photo', 'character', 'background'],
+      onDrop: async (p) => {
+        if (typeof global.applyLibraryVideoImage === 'function') {
+          await global.applyLibraryVideoImage(p);
+          return;
+        }
+        if (typeof global.applyLibraryImage === 'function') {
+          await global.applyLibraryImage(p);
+          return;
+        }
+      },
+    });
+
+    // Studio / any page: video extend source
+    registerDropZone($('extend-drop-zone') || document.querySelector('[data-lib-drop="video"]'), {
+      accept: ['video', 'character'],
+      onDrop: async (p) => {
+        if (typeof global.applyLibraryExtend === 'function') {
+          await global.applyLibraryExtend(p);
+          return;
+        }
+        if (typeof global.applyLibraryVideo === 'function') {
+          await global.applyLibraryVideo(p);
+          return;
+        }
+        const url = (p.kind === 'character' ? (p.spin || '') : '') || p.url;
+        const urlField = document.getElementById('extend-video-url') || document.getElementById('vid-url');
+        if (urlField && url) {
+          urlField.value = url;
+          urlField.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      },
+    });
+
+    registerDropZone($('vid-upload-zone'), {
       accept: ['video', 'character'],
       onDrop: async (p) => {
         if (typeof global.applyLibraryVideo === 'function') {

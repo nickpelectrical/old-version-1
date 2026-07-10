@@ -70,11 +70,12 @@
         <div class="mb-3">
           <label class="form-label">Reference photo <span class="form-hint">optional — image-to-image</span></label>
           <div id="img-drop-zone" data-lib-drop="image" onclick="document.getElementById('img-file-input').click()">
-            <span id="img-drop-label">Drop, click, paste, or drag from Library (Ctrl+V)</span>
+            <span id="img-drop-label">Drop / click / paste · or open 📚 Library (character, photo, or background)</span>
             <img id="img-drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="handleImgFileSelect(this)" />
           <input class="form-control mt-2" id="img-image-url" type="url" placeholder="…or paste an image URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
+          <p class="form-hint" style="margin-top:.35rem">Library: click a <strong>character</strong>, <strong>photo</strong>, or <strong>background</strong> to use it as this reference.</p>
         </div>
 
         <label class="six-toggle"><input type="checkbox" id="img-sixway" /> <span>🔲 6-way split screen</span><span class="six-hint">wraps as "multi-action, six-way split screen depicting …"</span></label>
@@ -129,8 +130,8 @@
 
         <div class="mb-3">
           <label class="form-label">Animate an image <span class="form-hint">optional</span></label>
-          <div id="drop-zone" onclick="document.getElementById('vid-file-input').click()">
-            <span id="drop-label">Drop, click, or paste an image (Ctrl+V)</span>
+          <div id="drop-zone" data-lib-drop="image" onclick="document.getElementById('vid-file-input').click()">
+            <span id="drop-label">Drop / paste · or drag from 📚 Library (character or photo)</span>
             <img id="drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
           </div>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="handleFileSelect(this)" />
@@ -188,12 +189,13 @@
         <div id="vid-extend" style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
           <p class="credit-note" style="text-align:left;margin-bottom:0.65rem;">⤢ <strong>Extend video</strong> — adds seamless footage to the end · 1 credit per second</p>
           <label class="form-label">Bring your own video <span class="form-hint">optional — or extend the clip above</span></label>
-          <div id="extend-drop-zone" onclick="document.getElementById('extend-file-input').click()">
-            <span id="extend-drop-label">Drop, click, or paste an MP4 (Ctrl+V)</span>
+          <div id="extend-drop-zone" data-lib-drop="video" onclick="document.getElementById('extend-file-input').click()">
+            <span id="extend-drop-label">Drop / paste MP4 · or open 📚 Library → Videos (click or drag)</span>
             <video id="extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
           <input class="form-control mt-2" id="extend-video-url" type="url" placeholder="…or paste a public .mp4 URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
+          <p class="form-hint" style="margin-top:.35rem">Library videos (and character 360° spins) can be the extend source.</p>
           <label class="form-label" for="extend-prompt">Extend prompt</label>
           <div class="extend-prompt-row">
             <span class="extend-prompt-prefix">extend this video</span>
@@ -1093,32 +1095,63 @@ function setupDropZone(zoneId, previewId, labelId, urlInputId, fileVarSetter) {
 function handleFileSelect(input) {
   if (input.files[0]) loadDroppedFile(input.files[0], 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', f => window._droppedImageFile = f);
 }
-// Library sidebar drag → studio image reference
+/** Photo panel reference — character / photo / background from Library */
 window.applyLibraryImage = async function(p){
-  if(!p || !p.url) return;
-  const url = p.url;
-  const urlEl = document.getElementById('img-image-url');
-  if(urlEl) urlEl.value = url;
-  if(typeof loadImageUrlRef === 'function'){
-    loadImageUrlRef(url, 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', x => window._droppedImgFile = x);
-    return;
+  if(!p) return;
+  const url = p.url || p.thumb || p.primary_image_url || '';
+  if(!url) throw new Error('No image on that library item');
+  window._droppedImgFile = null;
+  loadImageAsReference(url);
+  const label = document.getElementById('img-drop-label');
+  if(label){
+    label.style.display = 'block';
+    label.textContent = '✓ Ref: ' + (p.name || p.kind || 'Library');
   }
-  try{
-    const res = await fetch(url);
-    const blob = await res.blob();
-    const file = new File([blob], 'library.jpg', {type: blob.type||'image/jpeg'});
-    window._droppedImgFile = file;
-    const prev = document.getElementById('img-drop-preview');
-    if(prev){ prev.src = URL.createObjectURL(blob); prev.style.display='block'; }
-  }catch(_e){}
 };
-window.applyLibraryVideo = async function(p){
-  // Studio video gen uses image refs mostly; set vid image url if character/photo
-  const url = p && (p.url || p.thumb);
-  if(!url) return;
-  const el = document.getElementById('vid-image-url');
-  if(el){ el.value = url; el.dispatchEvent(new Event('change',{bubbles:true})); }
+
+/** Video “animate an image” start frame — character or photo */
+window.applyLibraryVideoImage = async function(p){
+  if(!p) return;
+  const url = p.url || p.thumb || p.primary_image_url || '';
+  if(!url) throw new Error('No image on that library item');
+  window._droppedImageFile = null;
+  document.getElementById('vid-image-url').value = url;
+  const prev = document.getElementById('drop-preview');
+  const zone = document.getElementById('drop-zone');
+  const label = document.getElementById('drop-label');
+  if(prev){ prev.src = url; prev.style.display = 'block'; }
+  if(zone) zone.classList.add('has-image');
+  if(label){ label.style.display = 'block'; label.textContent = '✓ ' + (p.name || 'Library image'); }
+  if(typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
+  document.getElementById('vid-panel')?.scrollIntoView({ behavior:'smooth', block:'center' });
 };
+
+/** Extend source — library video or character 360° spin */
+window.applyLibraryExtend = async function(p){
+  if(!p) return;
+  const url = (p.kind === 'character' ? (p.spin || p.spin_video_url) : null)
+    || p.url || p.spin || '';
+  if(!url) throw new Error('Pick a video (or a character with 360°) to extend');
+  if(!/\.(mp4|webm|mov)(\?|$)/i.test(url) && p.kind !== 'video' && !p.spin && !p.spin_video_url){
+    // still allow non-extension URLs if kind is video
+    if(p.kind !== 'video' && p.kind !== 'character') throw new Error('That item is not a video');
+  }
+  setExtendInput({ url });
+  const urlEl = document.getElementById('extend-video-url');
+  if(urlEl) urlEl.value = url;
+  const preview = document.getElementById('extend-drop-preview');
+  const zone = document.getElementById('extend-drop-zone');
+  const label = document.getElementById('extend-drop-label');
+  if(preview){ preview.src = url; preview.style.display = 'block'; }
+  if(zone) zone.classList.add('has-video');
+  if(label) label.textContent = '✓ Extend: ' + (p.name || 'Library video');
+  document.getElementById('vid-extend')?.scrollIntoView({ behavior:'smooth', block:'nearest' });
+};
+
+// Aliases used by library sidebar auto-wiring
+window.applyLibraryVideo = window.applyLibraryExtend;
+window.applyLibraryBackground = window.applyLibraryImage;
+window.applyLibraryCharacterRef = window.applyLibraryImage;
 
 function handleImgFileSelect(input) {
   if (input.files[0]) loadDroppedFile(input.files[0], 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', f => window._droppedImgFile = f);
