@@ -8,11 +8,12 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Build · Approve · Spin · Battle</div>
     <h1>Percfect <span class="hero-grad">Characters</span></h1>
-    <p class="hero-sub">Create one shot from a photo or a description. Approve it and we build the other 3 angles — <strong>{{ pack_cost }} credits</strong> for the full character pack.</p>
+    <p class="hero-sub">Create one shot from a photo or a description. Approve it, and we build the other 3 shots plus a 360° spin — then save it to your roster and take it to The Arena.</p>
 
     <div class="hero-credits">
       {% if user %}
-        <span class="credit-badge" title="1 credit = 1 image · 6 credits = 1 video second"><span class="dot"></span><span id="nav-credits">{{ (user.picture_credits or 0) + (user.video_credits or 0) }}</span> credits</span>
+        <span class="credit-badge"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> image credits</span>
+        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>
       {% else %}
@@ -82,7 +83,7 @@
           <button class="btn-accent" style="flex:1" onclick="approveOne()">✓ Build complete character profile (4 angles + 360°)</button>
           <button class="btn-outline-accent" onclick="regenFront()">↻ Regenerate</button>
         </div>
-        <p class="credit-note"><strong>{{ pack_cost }} credits</strong> for full pack (4 angles) · 1 credit per single-shot regen</p>
+        <p class="credit-note">{{ pack_cost }} image credits · full profile pack · regenerations 1 credit each</p>
         <div id="review-err" class="gen-error" style="display:none"></div>
       </div>
 
@@ -98,18 +99,14 @@
         <div class="approved-pill">✓ Character built</div>
         <p class="section-label" style="margin-bottom:.5rem">Ortho angles · Front · Left · Right · Back</p>
         <div class="shots-grid" id="final-grid"></div>
-        {% if character_spin_enabled %}
-        <p class="section-label" style="margin:1rem 0 .5rem">360° spin (included in {{ pack_cost }}-credit pack)</p>
+        <p class="section-label" style="margin:1rem 0 .5rem">360° spin (included in pack · Percfect stage orbit)</p>
         <div class="output-area spin-out" id="final-spin-out" style="min-height:auto;">
           <div class="output-placeholder" id="final-spin-ph" style="display:none"><p class="ph-text"></p></div>
           <video id="final-spin" controls loop muted playsinline style="display:none"></video>
         </div>
-        {% else %}
-        <p class="section-label" style="margin:1rem 0 .5rem;color:var(--text-muted)">360° spin — coming soon (4 angles save to your roster now)</p>
-        {% endif %}
 
         <div id="char-pack-actions" class="mt-3" style="display:none;text-align:center">
-          <p style="font-weight:600;margin-bottom:.5rem;">Character pack ready — 4 ortho angles{% if character_spin_enabled %} + 360° spin{% endif %}</p>
+          <p style="font-weight:600;margin-bottom:.5rem;">Character pack ready — 4 ortho angles + 360° spin</p>
           <div style="display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap">
             <a id="char-pack-dl" href="#" class="btn-accent" style="display:none">↓ Download pack (4 angles + 360°)</a>
             <button class="btn-outline-accent" onclick="showRefine()">✕ Fix one angle</button>
@@ -117,9 +114,7 @@
           </div>
         </div>
         <div id="approval-row" class="mt-3" style="display:none;text-align:center">
-          {% if character_spin_enabled %}
           <button class="btn-accent" onclick="runCharacterSpin(false)">↻ Retry 360° spin (1 credit)</button>
-          {% endif %}
         </div>
 
         <!-- Not approved → edit the prompt and regenerate from scratch -->
@@ -245,8 +240,6 @@ const LOGGED_IN = {{ 'true' if user else 'false' }};
 let canDownload = {{ 'true' if user and user.has_purchased else 'false' }};
 const PACK_COST = {{ pack_cost|default(50) }};
 const REGEN_COST = 1;
-const SPIN_ENABLED = {{ 'true' if character_spin_enabled else 'false' }};
-window.CHARACTER_SPIN_ENABLED = SPIN_ENABLED;
 const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
 const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
 const state = { gender:null, mode:'describe', file:null, imageUrl:null, candidate:null, prompt:null, busy:false };
@@ -259,7 +252,8 @@ function onAuthSuccess(data){
   window.LOGGED_IN = true;
   const c = document.querySelector('.hero-credits');
   if (c) c.innerHTML = `
-    <span class="credit-badge"><span class="dot"></span><span id="nav-credits">${data.credits != null ? data.credits : ((data.picture_credits||0)+(data.video_credits||0))}</span> credits</span>
+    <span class="credit-badge"><span class="dot"></span><span id="img-credits">${data.picture_credits}</span> image credits</span>
+    <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">${data.video_credits}</span> video credits</span>
     <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
     <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>`;
   loadRoster();
@@ -273,10 +267,10 @@ function hide(id){ const e=document.getElementById(id); if(e) e.style.display='n
 function err(id,msg){ const e=document.getElementById(id); if(e){ e.textContent=msg; e.style.display='block'; } }
 function setBtn(id,on){ const b=document.getElementById(id); if(!b) return; b.disabled=on; const t=b.querySelector('.btn-text'),s=b.querySelector('.btn-spinner'); if(t)t.style.display=on?'none':''; if(s)s.style.display=on?'':'none'; }
 function adjCredit(id,d){ const e=document.getElementById(id); if(e){ const n=parseInt(e.textContent); if(!isNaN(n)) e.textContent=Math.max(0,n+d); } }
-function getImgCredits(){ const e=document.getElementById('nav-credits'); return e?(parseInt(e.textContent,10)||0):0; }
+function getImgCredits(){ const e=document.getElementById('img-credits'); return e?(parseInt(e.textContent,10)||0):0; }
 function updateCreditBadges(d){
-  const bal = d.credits != null ? d.credits : ((d.picture_credits||0)+(d.video_credits||0));
-  const e=document.getElementById('nav-credits'); if(e) e.textContent=bal;
+  if(d.picture_credits!=null){ const e=document.getElementById('img-credits'); if(e) e.textContent=d.picture_credits; }
+  if(d.video_credits!=null){ const e=document.getElementById('vid-credits'); if(e) e.textContent=d.video_credits; }
 }
 async function refreshCredits(){
   try{
@@ -291,8 +285,7 @@ async function pollCreditsUntil(min,tries=30){
       if(res.ok){
         const d=await res.json();
         updateCreditBadges(d);
-        const bal = d.credits != null ? d.credits : ((d.picture_credits||0)+(d.video_credits||0));
-        if(bal>=min) return true;
+        if((d.picture_credits||0)>=min) return true;
       }
     }catch(e){}
     await new Promise(r=>setTimeout(r,2000));
@@ -310,13 +303,13 @@ function openCreditPayModal(opts){
   _creditPayCallback=opts.onPaid||null;
   const have=getImgCredits();
   document.getElementById('credit-pay-msg').textContent=
-    `You need ${needed} credits for this step (you have ${have}). Pick a pass — your character and prompt stay right here.`;
+    `You need ${needed} image credits for this step (you have ${have}). Pick a pack — your character and prompt stay right here.`;
   const picker=document.getElementById('credit-pack-picker');
   picker.innerHTML=Object.entries(CREDIT_PACKAGES).map(([key,pkg])=>`
     <div class="col-md-4">
       <button type="button" class="btn-accent w-100 py-3" style="border-radius:12px" onclick="startEmbeddedCheckout('${key}')">
         <div style="font-weight:700;font-size:1.1rem">$${Math.round((pkg.price||0)/100)}</div>
-        <div style="font-size:.8rem;opacity:.9">${pkg.credits} credits</div>
+        <div style="font-size:.8rem;opacity:.9">${pkg.image_credits} images · ${pkg.video_credits||0}s video</div>
       </button>
     </div>`).join('');
   resetCreditPayModal();
@@ -430,7 +423,7 @@ async function _generateOne(){
     const rpw=document.getElementById('review-prompt-wrap');
     if(state.mode==='describe'){ document.getElementById('review-prompt').value=document.getElementById('desc').value; rpw.style.display=''; }
     else { rpw.style.display='none'; }
-    adjCredit('nav-credits',-1);
+    adjCredit('img-credits',-1);
   }catch(e){ loudErr('gen-err','Network error — please try again.'); hide('review-section'); }
   finally{ setBtn('gen-btn',false); document.getElementById('one-loading').classList.remove('show'); }
 }
@@ -482,13 +475,7 @@ async function _approveOne(){
     state.savedId = data.character.id;
     state.shots = data.images || [];
     loadRoster();
-    if(SPIN_ENABLED){
-      await runCharacterSpin(true);
-    } else {
-      showCharacterPack('/studios/percfectcharacter/download/'+state.savedId);
-      const ph=document.getElementById('final-spin-ph');
-      if(ph){ ph.style.display=''; const t=ph.querySelector('.ph-text'); if(t) t.textContent='4 angles saved — 360° spin coming soon.'; }
-    }
+    await runCharacterSpin(true);
   }catch(e){ loudErr('fin-err','Network error — please try again.'); endApprove(); return; }
   endApprove();
 }
@@ -531,10 +518,13 @@ async function runCharacterSpin(packIncluded){
       if(v){ v.src=d2.url; v.style.display='block'; v.play().catch(()=>{}); }
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
       if(d2.charged){
-        adjCredit('nav-credits',-d2.charged);
-        if(d2.picture_credits!=null) updateCreditBadges(d2);
+        adjCredit('img-credits',-d2.charged);
+        if(d2.picture_credits!=null){
+          const el=document.getElementById('img-credits');
+          if(el) el.textContent=d2.picture_credits;
+        }
       } else if(!packIncluded) {
-        adjCredit('nav-credits',-REGEN_COST);
+        adjCredit('img-credits',-REGEN_COST);
       }
       await refreshCredits();
       await loadRoster();
@@ -632,7 +622,7 @@ async function applyRefine(){
     if(!res.ok){ loudErr('refine-err',data.error||'Refine failed.'); stopFinProgress(); return; }
     state.shots = data.images;
     renderFinalShots(state.shots);
-    adjCredit('nav-credits',-1);
+    adjCredit('img-credits',-1);
     // re-run 360 from the (possibly updated) primary shot
     setFinLabel('Re-rendering the 360° spin…');
     document.getElementById('final-spin').style.display='none';
@@ -649,7 +639,7 @@ async function applyRefine(){
       const v=document.getElementById('final-spin'); v.src=d2.url; v.style.display='block';
       document.getElementById('final-spin-ph').style.display='none';
       v.play().catch(()=>{});
-      adjCredit('nav-credits',-REGEN_COST);
+      adjCredit('img-credits',-REGEN_COST);
       hide('refine-section');
       showCharacterPack(d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId));
     } else {

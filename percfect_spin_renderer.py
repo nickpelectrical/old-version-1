@@ -190,3 +190,61 @@ def render_character_spin(
             tmp.rmdir()
         except OSError:
             pass
+
+
+def render_character_spin_from_images(
+    images: Sequence[Image.Image],
+    *,
+    duration_sec: float = 5.0,
+    fps: int = 24,
+    width: int = 768,
+    height: int = 768,
+    key_out_white: Optional[Callable[[Image.Image], Image.Image]] = None,
+) -> bytes:
+    """Build orbit spin from 4 PIL images [front, left, right, back]."""
+    duration_sec = max(3.0, min(6.0, float(duration_sec)))
+    fps = max(12, min(30, int(fps)))
+
+    if len(images) < 4:
+        raise ValueError("Need 4 ortho images (front, left, right, back).")
+
+    key_out = key_out_white or _default_key_out_white
+    char_h = int(height * 0.84)
+    foot_y = height - int(height * 0.06)
+    cutouts = [_prepare_cutout(key_out(im.convert("RGB")), char_h) for im in images[:4]]
+
+    total_frames = max(1, int(round(duration_sec * fps)))
+    tmp = Path(tempfile.mkdtemp(prefix="percfect_spin_"))
+    raw_mp4 = tmp / "spin_raw.mp4"
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(raw_mp4), fourcc, fps, (width, height))
+    if not writer.isOpened():
+        raise RuntimeError("Could not open video writer for spin.")
+
+    try:
+        for fi in range(total_frames):
+            theta = (fi / total_frames) * 2 * math.pi
+            ia, ib, mix = _segment_blend(theta)
+            bg = _draw_stage_frame(width, height)
+            frame = _blend_rgba_cutouts(bg, cutouts[ia], cutouts[ib], mix, foot_y)
+            writer.write(frame)
+        writer.release()
+
+        h264_mp4 = tmp / "spin.mp4"
+        if _try_h264(raw_mp4, h264_mp4):
+            return h264_mp4.read_bytes()
+        return raw_mp4.read_bytes()
+    finally:
+        try:
+            writer.release()
+        except Exception:
+            pass
+        for p in tmp.glob("*"):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        try:
+            tmp.rmdir()
+        except OSError:
+            pass
