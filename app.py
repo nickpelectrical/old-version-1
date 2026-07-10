@@ -3861,6 +3861,67 @@ def motion_retarget():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_retarget", payload)))
 
 
+@app.route("/studios/percfectmotion/build-character", methods=["POST"])
+@login_required
+def motion_build_character():
+    """Take an extracted character plate → seed still → full roster pack (Character technique).
+
+    Uses the same character_finalize pipeline (3 ortho shots from the front seed).
+    Costs 3 image credits (same as finalize).
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data
+    extra_n = 3
+    if not current_user.is_admin and int((u or {}).get("picture_credits") or 0) < extra_n:
+        return jsonify({
+            "error": f"Building a roster pack needs {extra_n} image credits — you have {(u or {}).get('picture_credits', 0)}."
+        }), 402
+
+    char_video = (request.form.get("character_video") or "").strip()
+    if not char_video:
+        return jsonify({"error": "Missing character extract video."}), 400
+    name = (request.form.get("name") or "Motion Character").strip()[:80]
+    gender = (request.form.get("gender") or "").strip()
+
+    payload = {
+        "character_video": _motion_output_url(char_video),
+        "name": name,
+        "gender": gender,
+        "is_admin": current_user.is_admin,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_build_character", payload)))
+
+
+@app.route("/studios/percfectmotion/save-background", methods=["POST"])
+@login_required
+def motion_save_background():
+    """Background plate → fill holes/shadows → still JPEG for Arena / downloads.
+
+    1 image credit for processing + storage. Sets flag so Arena can auto-load it.
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data
+    if not current_user.is_admin and int((u or {}).get("picture_credits") or 0) < 1:
+        return jsonify({"error": "Saving a filled background needs 1 image credit."}), 402
+
+    bg_video = (request.form.get("background_video") or "").strip()
+    if not bg_video:
+        return jsonify({"error": "Missing background extract video."}), 400
+
+    payload = {
+        "background_video": _motion_output_url(bg_video),
+        "is_admin": current_user.is_admin,
+        "label": (request.form.get("label") or "Motion scene").strip()[:80],
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_save_background", payload)))
+
+
 STREETS_USER_AGENT = (
     "PercfectAI-GlobeSelect/1.0 (https://percfectai.com; support@percfectproposal.com)"
 )

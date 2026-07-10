@@ -217,6 +217,132 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     return out
 
 
+@register("motion_build_character")
+def handle_motion_build_character(user_id: int, payload: dict) -> dict:
+    """Extract person still from character plate → Character finalize (3 angles + roster)."""
+    import tempfile
+    from pathlib import Path
+
+    import requests
+
+    import motion_extract_assets as mea
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_video_url = payload.get("character_video")
+    name = (payload.get("name") or "Motion Character")[:80]
+    gender = payload.get("gender") or ""
+
+    if not char_video_url:
+        raise Exception("Missing character extract video.")
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("picture_credits") or 0) < 3:
+        raise Exception("Building a roster pack needs 3 image credits.")
+
+    tmp = Path(tempfile.mkdtemp(prefix="motion_char_seed_"))
+    vid_path = tmp / "character.mp4"
+    r = requests.get(char_video_url, timeout=180)
+    r.raise_for_status()
+    vid_path.write_bytes(r.content)
+
+    try:
+        jpeg = mea.character_seed_jpeg(str(vid_path))
+    except Exception as e:
+        raise Exception(f"Could not pull a seed frame from character extract: {e}") from e
+
+    # Upload seed still
+    seed_path = f"motion_seed/{user_id}_{__import__('uuid').uuid4().hex}.jpg"
+    a.supabase.storage.from_("previews").upload(
+        seed_path, jpeg,
+        file_options={"content-type": "image/jpeg", "upsert": "true"},
+    )
+    seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
+
+    # Reuse official character pack builder (front seed → back/left/right)
+    out = handle_character_finalize(user_id, {
+        "primary_image_url": seed_url,
+        "prompt": f"Character extracted from motion performance: {name}",
+        "gender": gender,
+        "name": name,
+        "source_mode": "motion_extract",
+        "is_admin": is_admin,
+    })
+    out["seed_url"] = seed_url
+    out["source"] = "motion_extract"
+    return out
+
+
+@register("motion_save_background")
+def handle_motion_save_background(user_id: int, payload: dict) -> dict:
+    """BG plate still + inpaint holes/shadows → permanent image for Arena."""
+    import datetime
+    import tempfile
+    import uuid
+    from pathlib import Path
+
+    import requests
+
+    import motion_extract_assets as mea
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    bg_url = payload.get("background_video")
+    label = (payload.get("label") or "Motion scene")[:80]
+
+    if not bg_url:
+        raise Exception("Missing background extract video.")
+
+    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    u = res.data or {}
+    if not is_admin and int(u.get("picture_credits") or 0) < 1:
+        raise Exception("Saving a filled background needs 1 image credit.")
+
+    tmp = Path(tempfile.mkdtemp(prefix="motion_bg_still_"))
+    vid_path = tmp / "background.mp4"
+    r = requests.get(bg_url, timeout=180)
+    r.raise_for_status()
+    vid_path.write_bytes(r.content)
+
+    try:
+        jpeg = mea.background_still_jpeg(str(vid_path))
+    except Exception as e:
+        raise Exception(f"Could not build filled background still: {e}") from e
+
+    path = f"motion_bg/{user_id}_{uuid.uuid4().hex}.jpg"
+    a.supabase.storage.from_("previews").upload(
+        path, jpeg,
+        file_options={"content-type": "image/jpeg", "upsert": "true"},
+    )
+    image_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+
+    if not is_admin:
+        a.supabase.table("users").update({
+            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
+            "images_today": int(u.get("images_today") or 0) + 1,
+        }).eq("id", user_id).execute()
+
+    try:
+        a.supabase.table("generations").insert({
+            "user_id": user_id, "type": "image",
+            "prompt": f"Motion filled background: {label}",
+            "output_url": image_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
+
+    return {
+        "url": image_url,
+        "type": "image",
+        "charged": 0 if is_admin else 1,
+        "arena_ready": True,
+        "label": label,
+        "message": "Background filled and saved — use in Arena as upload backdrop.",
+    }
+
+
 @register("motion_retarget")
 def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     """Roster characters mimic an uploaded performance (CPU skeletal retarget)."""

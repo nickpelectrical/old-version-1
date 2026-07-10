@@ -416,5 +416,32 @@ function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.
 function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
 
 loadChars();
+
+// Motion 4.5: auto-load filled background still from extract → Arena
+(async function applyMotionBackground(){
+  try{
+    const params = new URLSearchParams(window.location.search);
+    const want = params.get('motion_bg') === '1';
+    const url = sessionStorage.getItem('percfect_motion_bg_url');
+    if(!want && !url) return;
+    if(!url) return;
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const file = new File([blob], 'motion-background.jpg', { type: blob.type || 'image/jpeg' });
+    bgFile = file;
+    setBgMode('upload');
+    const input = document.getElementById('bg-file');
+    if(input){
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+    }
+    const n = document.getElementById('bg-file-name');
+    if(n){
+      n.textContent = '✓ Motion filled background' + (sessionStorage.getItem('percfect_motion_bg_label') ? ' · ' + sessionStorage.getItem('percfect_motion_bg_label') : '');
+      n.style.display = 'block';
+    }
+  }catch(e){ /* optional */ }
+})();
 </script>
 {% endblock %}

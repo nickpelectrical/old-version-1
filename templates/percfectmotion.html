@@ -244,6 +244,14 @@
 .extract-card video { width:100%; aspect-ratio:16/9; object-fit:cover; background:#000; display:block; }
 .extract-card .extract-link { display:block; padding:.5rem .75rem; font-size:.78rem; color:var(--accent-2); word-break:break-all; }
 .extract-card .extract-body { padding:.65rem .75rem; font-size:.8rem; color:var(--text-muted); line-height:1.4; }
+.extract-actions { padding:.5rem .75rem 0.85rem; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:.45rem; }
+.extract-name { font-size:.82rem !important; }
+.extract-btn { border:none; border-radius:10px; padding:.55rem .75rem; font-weight:700; font-size:.82rem; cursor:pointer; background:linear-gradient(135deg,#00c853,#2a4fcf); color:#fff; text-align:center; text-decoration:none; display:block; }
+.extract-btn:disabled { opacity:.55; cursor:wait; }
+.extract-btn.bg-btn { background:linear-gradient(135deg,#7c5cfc,#2a4fcf); }
+.extract-btn.arena-link { background:var(--bg-3); border:1px solid rgba(0,255,136,.35); color:#86efac; }
+.extract-cost { font-size:.72rem; color:var(--text-muted); margin:0; line-height:1.35; }
+.extract-ok { font-size:.8rem; color:#86efac; margin:.25rem 0 0; }
 .stage-block { margin-top:.5rem; padding-top:1rem; border-top:1px solid var(--border); }
 .stage-preview-wrap { margin-top:.5rem; }
 .stage-preview { position:relative; width:100%; max-width:760px; background:#0a0a12; border-radius:12px; overflow:hidden; border:1px solid rgba(0,255,136,.25); }
@@ -421,20 +429,27 @@ function motionApi(path){
 }
 
 function renderExtractCards(data, dualOk){
-  const base = MOTION_OUTPUT_BASE;
   const grid = document.getElementById('extract-grid');
   let cards = '';
 
-  // 1 Character extraction
+  // 1 Character extraction + Build character
   if(dualOk){
-    cards += extractCard('1 · Character extract (track 1)', data.character_1_video, 'Isolated foreground plate — body A');
-    cards += extractCard('1 · Character extract (track 2)', data.character_2_video, 'Isolated foreground plate — body B');
+    cards += extractCard('1 · Character extract (track 1)', data.character_1_video,
+      'Isolated person A — seed for roster build',
+      { kind:'character', path:data.character_1_video, label:'Track 1' });
+    cards += extractCard('1 · Character extract (track 2)', data.character_2_video,
+      'Isolated person B — seed for roster build',
+      { kind:'character', path:data.character_2_video, label:'Track 2' });
   } else {
-    cards += extractCard('1 · Character extract', data.character_video, 'Isolated foreground plate (person only)');
+    cards += extractCard('1 · Character extract', data.character_video,
+      'Isolated person — build into your Percfect Character roster',
+      { kind:'character', path:data.character_video, label:'Extract' });
   }
 
-  // 2 BG extraction
-  cards += extractCard('2 · Background extract', data.background_video, 'Scene plate with people removed — layover canvas');
+  // 2 BG extraction + fill for Arena
+  cards += extractCard('2 · Background extract', data.background_video,
+    'People removed — fill shadows/holes into a still for The Arena',
+    { kind:'background', path:data.background_video, label:'Scene' });
 
   // 3 Motion
   if(dualOk){
@@ -447,14 +462,38 @@ function renderExtractCards(data, dualOk){
   grid.innerHTML = cards;
 }
 
-function extractCard(title, path, desc){
+function extractCard(title, path, desc, action){
   if(!path) return '';
   const url = MOTION_OUTPUT_BASE + path;
+  let actionsHtml = `<a class="extract-link" href="${url}" target="_blank" rel="noopener">Open full →</a>`;
+  if(action && action.kind==='character'){
+    const p = encodeURIComponent(action.path||'');
+    const lab = escapeHtml(action.label||'Extract');
+    actionsHtml += `
+      <div class="extract-actions">
+        <input class="form-control extract-name" id="name-for-${p.slice(0,12)}" maxlength="80" placeholder="Character name (optional)" value="${lab}" />
+        <button type="button" class="extract-btn" onclick="buildCharacterFromExtract(decodeURIComponent('${p}'), this)">
+          ✦ Build character → roster
+        </button>
+        <p class="extract-cost">Uses Character technique · <strong>3 image credits</strong> (front + 3 angles)</p>
+      </div>`;
+  }
+  if(action && action.kind==='background'){
+    const p = encodeURIComponent(action.path||'');
+    actionsHtml += `
+      <div class="extract-actions">
+        <button type="button" class="extract-btn bg-btn" onclick="saveBackgroundFromExtract(decodeURIComponent('${p}'), this)">
+          🖼 Fill shadows → Arena still
+        </button>
+        <p class="extract-cost">Inpaint holes · <strong>1 image credit</strong> · opens ready for Arena upload</p>
+        <div class="extract-bg-result" id="bg-result" style="display:none"></div>
+      </div>`;
+  }
   return `<div class="extract-card">
     <h4>${escapeHtml(title)}</h4>
     <video src="${url}" controls playsinline muted preload="metadata"></video>
     <div class="extract-body">${escapeHtml(desc)}</div>
-    <a class="extract-link" href="${url}" target="_blank" rel="noopener">Open full →</a>
+    ${actionsHtml}
   </div>`;
 }
 function jsonCard(title, path, desc){
@@ -465,6 +504,74 @@ function jsonCard(title, path, desc){
     <div class="extract-body">${escapeHtml(desc)}</div>
     <a class="extract-link" href="${url}" target="_blank" rel="noopener">Download motion JSON →</a>
   </div>`;
+}
+
+async function buildCharacterFromExtract(charVideoPath, btn){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
+  if(!charVideoPath){ motionAnalyzeErr('No character plate path.'); return; }
+  const nameInput = btn.parentElement && btn.parentElement.querySelector('.extract-name');
+  const name = (nameInput && nameInput.value.trim()) || 'Motion Character';
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Building roster pack…';
+  try{
+    const fd = new FormData();
+    fd.append('character_video', charVideoPath);
+    fd.append('name', name);
+    const res = await fetch('/studios/percfectmotion/build-character', { method:'POST', body:fd, credentials:'same-origin' });
+    const data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+      onProgress: (_d, label)=>{ btn.textContent = label || 'Building…'; },
+    });
+    btn.textContent = '✓ Added to roster';
+    // Refresh local character list for layover assign
+    await loadChars();
+    const msg = document.createElement('p');
+    msg.className = 'extract-ok';
+    msg.innerHTML = `Saved <strong>${escapeHtml(name)}</strong> to roster. <a href="/studios/percfectcharacter">Open Characters →</a>`;
+    btn.parentElement.appendChild(msg);
+  }catch(e){
+    btn.disabled = false;
+    btn.textContent = old;
+    motionAnalyzeErr(e.message || 'Could not build character from extract.');
+  }
+}
+
+async function saveBackgroundFromExtract(bgVideoPath, btn){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); return; }
+  if(!bgVideoPath){ motionAnalyzeErr('No background plate path.'); return; }
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Filling shadows…';
+  try{
+    const fd = new FormData();
+    fd.append('background_video', bgVideoPath);
+    fd.append('label', 'Motion scene');
+    const res = await fetch('/studios/percfectmotion/save-background', { method:'POST', body:fd, credentials:'same-origin' });
+    const data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+      onProgress: (_d, label)=>{ btn.textContent = label || 'Saving…'; },
+    });
+    const url = data.url;
+    if(!url) throw new Error('No background URL returned.');
+    // Stash for Arena auto-load
+    try{
+      sessionStorage.setItem('percfect_motion_bg_url', url);
+      sessionStorage.setItem('percfect_motion_bg_label', data.label || 'Motion scene');
+    }catch(_){}
+    btn.textContent = '✓ Arena still ready';
+    const box = document.getElementById('bg-result') || (btn.parentElement && btn.parentElement.querySelector('.extract-bg-result'));
+    if(box){
+      box.style.display = 'block';
+      box.innerHTML = `
+        <img src="${escapeHtml(url)}" alt="Filled background" style="width:100%;border-radius:8px;margin:.5rem 0" />
+        <a class="extract-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">Open full still →</a>
+        <a class="extract-btn arena-link" href="/studios/percfectcharacter/arena?motion_bg=1">⚔ Use in Arena →</a>
+        <p class="extract-cost">Holes/shadows filled · saved to your library</p>`;
+    }
+  }catch(e){
+    btn.disabled = false;
+    btn.textContent = old;
+    motionAnalyzeErr(e.message || 'Could not save filled background.');
+  }
 }
 
 async function analyzeUploadedVideo(file){
