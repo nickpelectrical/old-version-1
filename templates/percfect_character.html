@@ -63,6 +63,20 @@
         <span class="btn-spinner" style="display:none">Generating…</span>
       </button>
       <p class="credit-note">1 image credit · photo, prompt, or both · review before building the rest</p>
+
+      {# Google Super accuracy — primary option (not only after a failed gen) #}
+      <div class="super-accuracy-box" id="super-accuracy-main" style="margin-bottom:1rem">
+        <div class="super-accuracy-title">🔍 Google Super accuracy · 5 credits</div>
+        <p class="super-accuracy-copy">
+          For real people &amp; named characters that text gen blocks: we search
+          <em>picture of [your prompt]</em> on the web (Google when keys are set),
+          take that photo, and build from the image only — like paste-reference.
+        </p>
+        <button type="button" class="btn-outline-accent" id="super-accuracy-main-btn" onclick="superAccuracyRegen()" style="width:100%;padding:.7rem;font-weight:800;border-width:2px;border-color:rgba(250,204,21,.55)">
+          🔍 Google Super accuracy · 5 credits
+        </button>
+        <p class="credit-note" style="text-align:left;margin:.4rem 0 0">Needs a <strong>prompt</strong> (the name / look to search). Gender required.</p>
+      </div>
       <div id="gen-err" class="gen-error" style="display:none"></div>
 
       <!-- Step 2: review the single shot -->
@@ -87,15 +101,15 @@
         <p class="credit-note">{{ pack_cost }} image credits · full profile pack · regenerations 1 credit each</p>
 
         <div id="super-accuracy-box" class="super-accuracy-box" style="margin-top:1rem">
-          <div class="super-accuracy-title">Not happy with your character?</div>
+          <div class="super-accuracy-title">Not happy? Try Google Super accuracy</div>
           <p class="super-accuracy-copy">
             Real people and named characters often get blocked on plain text regenerate.
-            <strong>Super accuracy</strong> searches the web for
-            <em>picture of [your prompt]</em>, grabs that photo (same idea as copy-paste
-            a reference), and rebuilds from the image only — <strong>5 image credits</strong>.
+            <strong>Google Super accuracy</strong> searches the web for
+            <em>picture of [your prompt]</em>, grabs that photo, and rebuilds from the image only —
+            <strong>5 image credits</strong>.
           </p>
-          <button type="button" class="btn-outline-accent" id="super-accuracy-btn" onclick="superAccuracyRegen()" style="width:100%;padding:.65rem;font-weight:700">
-            🎯 Super accuracy · 5 credits
+          <button type="button" class="btn-outline-accent" id="super-accuracy-btn" onclick="superAccuracyRegen()" style="width:100%;padding:.65rem;font-weight:800;border-width:2px;border-color:rgba(250,204,21,.55)">
+            🔍 Google Super accuracy · 5 credits
           </button>
         </div>
         <div id="review-err" class="gen-error" style="display:none"></div>
@@ -484,18 +498,18 @@ function regenFront(){
   }
   generateOne();
 }
-/** Not happy? Search web for "picture of {prompt}", use first image as sole seed (5 credits). */
+/** Google Super accuracy: search "picture of {prompt}", use first image as sole seed (5 credits). */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
-  if(!state.gender){ loudErr('review-err','Pick male or female first.'); return; }
-  // Prefer the review box (user may have tweaked it), then main desc
+  // Prefer review box if visible, else main prompt
   const rp = document.getElementById('review-prompt');
   let d = (rp && rp.value.trim()) || descText();
+  const errId = (document.getElementById('review-section')?.style.display !== 'none' && state.candidate)
+    ? 'review-err' : 'gen-err';
+  if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
   if(!d){
-    loudErr('review-err','Type a prompt first — Super accuracy searches for “picture of [your prompt]”.');
-    const rpw=document.getElementById('review-prompt-wrap');
-    if(rpw) rpw.style.display='block';
-    if(rp) rp.focus();
+    loudErr(errId,'Type a prompt first — Google Super accuracy searches for “picture of [your prompt]”.');
+    document.getElementById('desc')?.focus();
     return;
   }
   document.getElementById('desc').value = d;
@@ -542,21 +556,26 @@ async function _generateOne(opts){
   state.mode = superAccuracy ? 'upload' : sourceMode();
   hide('gen-err'); hide('review-err'); hide('final-section');
   setBtn('gen-btn',true);
-  const saBtn = document.getElementById('super-accuracy-btn');
-  if(saBtn){ saBtn.disabled = true; saBtn.textContent = superAccuracy ? '🎯 Searching & rebuilding…' : '🎯 Super accuracy · 5 credits'; }
+  const saBtns = [
+    document.getElementById('super-accuracy-btn'),
+    document.getElementById('super-accuracy-main-btn'),
+  ].filter(Boolean);
+  const saLabelBusy = '🔍 Google searching & rebuilding…';
+  const saLabelIdle = '🔍 Google Super accuracy · 5 credits';
+  saBtns.forEach(b => { b.disabled = true; if(superAccuracy) b.textContent = saLabelBusy; });
   show('review-section');
   const img=document.getElementById('one-img'); img.style.display='none'; img.src='';
   const loadEl = document.getElementById('one-loading');
   loadEl.classList.add('show');
   loadEl.querySelector('p').innerHTML = superAccuracy
-    ? 'Super accuracy: searching for a picture of your prompt…<br><small>then rebuilding · ~15–40s</small>'
+    ? 'Google Super accuracy: searching picture of your prompt…<br><small>then rebuilding from that photo · ~15–40s</small>'
     : 'Generating your character…<br><small>5–15 seconds</small>';
   document.getElementById('one-out').scrollIntoView({behavior:'smooth',block:'center'});
   try{
     const data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/generate-one', fd, {
       onProgress: (_d, label) => {
         loadEl.querySelector('p').innerHTML = (label || 'Working…') + '<br><small>' +
-          (superAccuracy ? 'web reference + rebuild' : '5–15 seconds') + '</small>';
+          (superAccuracy ? 'Google / web picture seed + rebuild' : '5–15 seconds') + '</small>';
       },
     });
     if(!data.url){
@@ -570,7 +589,7 @@ async function _generateOne(opts){
     if(data.seed_image_url || data.reference_image_url){
       loadImageUrl(data.seed_image_url || data.reference_image_url);
       const label = document.getElementById('drop-label');
-      if(label) label.textContent = '✓ Super accuracy web reference (paste-style seed)';
+      if(label) label.textContent = '✓ Google Super accuracy web reference';
     }
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');
@@ -579,11 +598,12 @@ async function _generateOne(opts){
     if(rpw) rpw.style.display='block';
     adjCredit('img-credits', -(data.charged != null ? data.charged : cost));
     if(superAccuracy && data.search_query){
-      const note = document.querySelector('.super-accuracy-copy');
-      if(note) note.innerHTML =
-        `Used web photo from <em>${escapeHtmlSa(data.search_query)}</em> as the seed ` +
-        `(image-only rebuild — avoids text blocks on real/named characters) · ` +
-        `<strong>${data.charged||cost}</strong> credits.`;
+      document.querySelectorAll('.super-accuracy-copy').forEach(note => {
+        note.innerHTML =
+          `Used web photo from <em>${escapeHtmlSa(data.search_query)}</em> as the seed ` +
+          `(image-only rebuild — avoids text blocks on real/named characters) · ` +
+          `<strong>${data.charged||cost}</strong> credits.`;
+      });
     }
   }catch(e){
     loudErr(superAccuracy?'review-err':'gen-err', e.message || 'Network error — please try again.');
@@ -591,7 +611,7 @@ async function _generateOne(opts){
   } finally {
     setBtn('gen-btn',false);
     loadEl.classList.remove('show');
-    if(saBtn){ saBtn.disabled = false; saBtn.textContent = '🎯 Super accuracy · 5 credits'; }
+    saBtns.forEach(b => { b.disabled = false; b.textContent = saLabelIdle; });
   }
 }
 function escapeHtmlSa(s){
