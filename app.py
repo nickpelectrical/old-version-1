@@ -3254,8 +3254,27 @@ def _streets_streetview_url(lat: float, lng: float, heading: float, pitch: float
     return f"https://www.google.com/maps/@?{params}"
 
 
+def _page_is_streetview(page) -> bool:
+    """True only when Playwright landed on a panorama, not map/satellite."""
+    url = (page.url or "").lower()
+    if "map_action=pano" in url:
+        return True
+    if re.search(r"3a,\d+y", url) or "1e3" in url or "!1e1" in url:
+        return True
+    try:
+        if page.locator("canvas.widget-scene-canvas, #scene canvas, .widget-scene").count() > 0:
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def _streets_playwright_capture(data: dict):
     """Screenshot Google Street View in headless Chromium — no Maps API."""
+    mode = (data.get("mode") or "streetview").strip().lower()
+    if mode not in ("streetview", "street", "pano", ""):
+        return None, ("Only Street View is allowed — no map or satellite.", 400)
+
     try:
         lat = float(data.get("lat"))
         lng = float(data.get("lng"))
@@ -3263,8 +3282,8 @@ def _streets_playwright_capture(data: dict):
         return None, ("Invalid map coordinates.", 400)
 
     heading = max(0, min(360, float(data.get("heading", 34))))
-    pitch = max(-90, min(90, float(data.get("pitch", 10))))
-    fov = max(10, min(120, float(data.get("fov", 90))))
+    pitch = max(-15, min(25, float(data.get("pitch", 10))))
+    fov = max(30, min(120, float(data.get("fov", 90))))
     url = _streets_streetview_url(lat, lng, heading, pitch, fov)
 
     try:
@@ -3295,6 +3314,14 @@ def _streets_playwright_capture(data: dict):
                 page = context.new_page()
                 page.goto(url, wait_until="domcontentloaded", timeout=45_000)
                 page.wait_for_timeout(7000 if attempt == 0 else 10000)
+                if not _page_is_streetview(page):
+                    last_err = (
+                        "Street View only — no map or satellite at this spot. "
+                        "Search a city street or famous landmark.",
+                        400,
+                    )
+                    browser.close()
+                    continue
                 page.evaluate("""() => {
                     document.querySelectorAll(
                         'header, [role="banner"], .scene-footer, #minimap, .app-viewcard-strip'

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Globe Select · Street View</title>
+  <title>Street View Picker</title>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #0f1117; color: #e8eaed; font-family: system-ui, -apple-system, sans-serif; }
@@ -11,6 +11,11 @@
     .picker-bar {
       display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
       padding: .65rem .75rem; background: #171a22; border-bottom: 1px solid #2a2f3a;
+    }
+    .picker-badge {
+      font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+      padding: .3rem .55rem; border-radius: 99px; background: rgba(52,211,153,.15);
+      border: 1px solid rgba(52,211,153,.35); color: #6ee7b7; white-space: nowrap;
     }
     .picker-search-wrap { flex: 1; min-width: 180px; position: relative; }
     .picker-search {
@@ -41,8 +46,25 @@
     .picker-btn:disabled { opacity: .55; cursor: not-allowed; }
     .picker-label { font-size: .72rem; color: #9aa0a6; margin-right: .15rem; }
     .picker-range { width: 72px; accent-color: #3d6ee8; }
-    .picker-view { flex: 1; position: relative; min-height: 0; background: #000; }
-    .picker-view iframe { width: 100%; height: 100%; border: none; display: block; }
+    .picker-view { flex: 1; position: relative; min-height: 0; background: #000; overflow: hidden; }
+    .picker-view iframe {
+      width: 100%; height: 100%; border: none; display: block;
+      pointer-events: none;
+    }
+    .picker-view-overlay {
+      position: absolute; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .picker-compass {
+      align-self: center; margin-top: 1rem; width: 72px; height: 72px;
+      border-radius: 50%; border: 2px solid rgba(52,211,153,.45);
+      background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center;
+      font-size: 1.6rem; transform-origin: center center;
+    }
+    .picker-coords {
+      align-self: center; margin-bottom: .75rem; padding: .35rem .65rem; border-radius: 8px;
+      background: rgba(0,0,0,.55); font-size: .72rem; color: #9aa0a6; font-family: ui-monospace, monospace;
+    }
     .picker-hint {
       padding: .45rem .75rem; font-size: .72rem; color: #9aa0a6;
       background: #171a22; border-top: 1px solid #2a2f3a;
@@ -57,25 +79,32 @@
 <body>
 <div class="picker">
   <div class="picker-bar">
+    <span class="picker-badge">Street View only</span>
     <div class="picker-search-wrap">
       <input id="picker-search" class="picker-search" type="text" placeholder="Search a street or landmark…" autocomplete="off" />
       <div id="picker-results" class="picker-results"></div>
     </div>
     <div class="picker-controls">
-      <button type="button" class="picker-btn" onclick="nudgeHeading(-30)">← Turn left</button>
-      <button type="button" class="picker-btn" onclick="nudgeHeading(30)">Turn right →</button>
-      <span class="picker-label">Pitch</span>
-      <input id="picker-pitch" class="picker-range" type="range" min="-30" max="30" value="10" oninput="updatePano()" />
+      <button type="button" class="picker-btn" onclick="stepAlongStreet(-8)">← Step back</button>
+      <button type="button" class="picker-btn" onclick="nudgeHeading(-30)">↺ Turn left</button>
+      <button type="button" class="picker-btn" onclick="nudgeHeading(30)">Turn right ↻</button>
+      <button type="button" class="picker-btn" onclick="stepAlongStreet(8)">Step forward →</button>
+      <span class="picker-label">Look up/down</span>
+      <input id="picker-pitch" class="picker-range" type="range" min="-15" max="25" value="10" oninput="updatePano()" />
       <span class="picker-label">Zoom</span>
       <input id="picker-fov" class="picker-range" type="range" min="30" max="120" value="90" oninput="updatePano()" />
-      <button type="button" class="picker-btn snap" id="picker-snap" onclick="snapView()">📸 Snap this view</button>
+      <button type="button" class="picker-btn snap" id="picker-snap" onclick="snapView()">📸 Snap Street View</button>
     </div>
   </div>
   <p id="picker-err" class="picker-err"></p>
   <div class="picker-view">
-    <iframe id="picker-frame" title="Street View" src="about:blank"></iframe>
+    <iframe id="picker-frame" title="Street View preview" src="about:blank"></iframe>
+    <div class="picker-view-overlay">
+      <div id="picker-compass" class="picker-compass" title="Facing direction">↑</div>
+      <div id="picker-coords" class="picker-coords">40.7580, -73.9855 · facing 34°</div>
+    </div>
   </div>
-  <p class="picker-hint">Street-level only · server screenshots Street View (no API key) · ~5–12s per snap</p>
+  <p class="picker-hint">On the street only — use the controls above to look around (preview is locked to Street View)</p>
 </div>
 <script>
 let lat = 40.7580;
@@ -97,14 +126,29 @@ function panoUrl(){
   return `https://www.google.com/maps/@?${params.toString()}`;
 }
 
+function updateHud(){
+  document.getElementById('picker-compass').style.transform = `rotate(${heading}deg)`;
+  document.getElementById('picker-coords').textContent =
+    `${lat.toFixed(4)}, ${lng.toFixed(4)} · facing ${Math.round(heading)}°`;
+}
+
 function updatePano(){
-  pitch = parseFloat(document.getElementById('picker-pitch').value) || 10;
-  fov = parseFloat(document.getElementById('picker-fov').value) || 90;
+  pitch = Math.max(-15, Math.min(25, parseFloat(document.getElementById('picker-pitch').value) || 10));
+  fov = Math.max(30, Math.min(120, parseFloat(document.getElementById('picker-fov').value) || 90));
   document.getElementById('picker-frame').src = panoUrl();
+  updateHud();
 }
 
 function nudgeHeading(delta){
   heading = (heading + delta + 360) % 360;
+  updatePano();
+}
+
+function stepAlongStreet(meters){
+  const r = meters / 111320;
+  const hRad = heading * Math.PI / 180;
+  lat += r * Math.cos(hRad);
+  lng += (r * Math.sin(hRad)) / Math.cos(lat * Math.PI / 180);
   updatePano();
 }
 
@@ -158,7 +202,7 @@ async function snapView(){
     const res = await fetch('/studios/percfectcharacter/arena/street-capture', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lat, lng, heading, pitch, fov }),
+      body: JSON.stringify({ mode: 'streetview', lat, lng, heading, pitch, fov }),
     });
     const data = await res.json();
     if(!res.ok){
@@ -173,7 +217,7 @@ async function snapView(){
     showErr('Network error — try again.');
   }finally{
     btn.disabled = false;
-    btn.textContent = '📸 Snap this view';
+    btn.textContent = '📸 Snap Street View';
   }
 }
 

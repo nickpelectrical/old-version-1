@@ -61,7 +61,7 @@
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
     <button class="bg-mode"          id="bgm-text"   onclick="setBgMode('text')">Describe</button>
     <button class="bg-mode"          id="bgm-upload" onclick="setBgMode('upload')">Upload</button>
-    <button class="bg-mode"          id="bgm-globe"  onclick="openGlobeSelect()">Globe Select</button>
+    <button class="bg-mode"          id="bgm-globe"  onclick="openGlobeSelect()">Street View</button>
   </div>
   <div id="bg-preset-wrap" class="bg-input" style="display:none">
     <select id="bg-preset" class="form-control">
@@ -110,7 +110,7 @@
   <div id="arena-err" class="gen-error" style="display:none"></div>
 </div>
 
-<div id="globe-modal" class="globe-modal" style="display:none" role="dialog" aria-modal="true" aria-label="Globe Select Street View">
+<div id="globe-modal" class="globe-modal" style="display:none" role="dialog" aria-modal="true" aria-label="Street View background picker">
   <div class="globe-modal-backdrop" onclick="closeGlobeSelect()"></div>
   <div class="globe-modal-panel">
     <button type="button" class="globe-modal-close" onclick="closeGlobeSelect()" aria-label="Close">×</button>
@@ -305,7 +305,7 @@ async function applyGlobeSnap(dataUrl){
       input.files=dt.files;
     }
     const n=document.getElementById('bg-file-name');
-    n.textContent='✓ Globe Select background';
+    n.textContent='✓ Street View background';
     n.style.display='block';
     closeGlobeSelect();
   }catch(e){
