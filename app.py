@@ -40,11 +40,6 @@ from credit_wallet import (
     video_cost,
 )
 
-from percfect_spin_renderer import (
-    render_character_spin,
-    render_character_spin_from_images,
-)
-
 from perchance_princess import (
     PERCHANCE_URL as PRINCESS_PERCHANCE_URL,
     PRINCESSES,
@@ -255,10 +250,14 @@ CHARACTER_IMAGE_PROMPT = (
     "character design like a modern animated video game render."
 )
 
-# Log label — motion from bundled 3D spinner library clip + 4 ortho pictures.
-CHARACTER_SPIN_PROMPT = "percfect_stage_spin: 4-pose pack on green grid, motion from 3D spinner template"
-CHARACTER_SPIN_DURATION_DEFAULT = 5
-CHARACTER_SPIN_FPS = 24
+CHARACTER_SPIN_PROMPT = (
+    "Create a smooth, slow-motion 360-degree rotation of the character on a clean white "
+    "background. The character should rotate like a 3D model on a video game character "
+    "selection screen. Keep perfectly consistent in face, body, clothing, and proportions "
+    "during every angle. High-quality animation, smooth movement, slow speed, completing one "
+    "full 360-degree slow-motion rotation."
+)
+CHARACTER_SPIN_DURATION_SEC = 6
 
 # Two-character action videos. Each uses both approved character images (composited
 # side-by-side into one frame) plus the action prompt below, sent to the video generator.
@@ -3484,15 +3483,14 @@ def character_finalize():
         return jsonify({"error": "Approve a shot first."}), 400
 
     pack_cost = CHARACTER_PACK_CREDIT_COST
-    bal = _user_credits(u)
-    if not current_user.is_admin and bal < pack_cost:
+    if not current_user.is_admin and u["picture_credits"] < pack_cost:
         return jsonify({
             "error": (
-                f"You need {pack_cost} credits for the complete character profile. "
+                f"You need {pack_cost} image credits for the complete character profile. "
                 "Buy credits or redeem a coupon code."
             ),
             "needed": pack_cost,
-            "have": bal,
+            "have": u["picture_credits"],
         }), 402
 
     try:
@@ -3664,20 +3662,17 @@ def character_generate_spin():
     if not char:
         return jsonify({"error": "Character not found."}), 404
     images = char.get("images") or []
+    image_url = char.get("primary_image_url")
     if len(images) < 4:
-        primary = char.get("primary_image_url")
-        if primary:
+        if image_url:
             return jsonify({
                 "error": "Need all 4 ortho shots before the 360° spin. Re-run Approve to finish the pack.",
             }), 400
         return jsonify({"error": "This character has no images."}), 400
+    if not image_url:
+        image_url = images[0]
 
-    try:
-        duration = int(request.form.get("duration", CHARACTER_SPIN_DURATION_DEFAULT))
-    except (TypeError, ValueError):
-        duration = CHARACTER_SPIN_DURATION_DEFAULT
-    duration = max(3, min(6, duration))
-
+    duration = CHARACTER_SPIN_DURATION_SEC
     pack_included = request.form.get("pack_included", "").lower() in ("1", "true", "yes")
     regen_cost = CHARACTER_REGEN_CREDIT_COST
     pack_cost = CHARACTER_PACK_CREDIT_COST
@@ -3685,7 +3680,7 @@ def character_generate_spin():
         if pack_included and user_data["picture_credits"] < pack_cost:
             return jsonify({
                 "error": (
-                    f"You need {pack_cost} credits for the complete character profile. "
+                    f"You need {pack_cost} image credits for the complete character profile. "
                     "Buy credits or redeem a coupon code."
                 ),
                 "needed": pack_cost,
@@ -3693,20 +3688,14 @@ def character_generate_spin():
             }), 402
         if not pack_included and user_data["picture_credits"] < regen_cost:
             return jsonify({
-                "error": f"You need {regen_cost} credit to re-render the 360° spin.",
+                "error": f"You need {regen_cost} image credit to re-render the 360° spin.",
                 "needed": regen_cost,
                 "have": user_data["picture_credits"],
             }), 402
 
     try:
-        mp4_bytes = render_character_spin(
-            images[:4],  # front, left, right, back
-            duration_sec=duration,
-            fps=CHARACTER_SPIN_FPS,
-            load_image=_load_image_any,
-            key_out_white=_key_out_white,
-        )
-        video_url = _persist_video_bytes(mp4_bytes)
+        result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
+        video_url = _persist_video(_xai_video_url_from_result(result, label="360° spin"))
 
         charged = 0
         if not current_user.is_admin:
@@ -3739,7 +3728,7 @@ def character_generate_spin():
             "download_url": f"/studios/percfectcharacter/download/{char_id}",
             "charged": charged,
             "duration": duration,
-            "engine": "percfect_stage_spin",
+            "engine": "grok-imagine-video",
             "picture_credits": max(0, user_data["picture_credits"] - charged) if not current_user.is_admin else user_data["picture_credits"],
         })
     except Exception as e:
@@ -3756,19 +3745,13 @@ def character_spin_from_pictures():
     ).eq("id", current_user.id).single().execute()
     user_data = res.data
 
-    try:
-        duration = int(request.form.get("duration", CHARACTER_SPIN_DURATION_DEFAULT))
-    except (TypeError, ValueError):
-        duration = CHARACTER_SPIN_DURATION_DEFAULT
-    duration = max(3, min(6, duration))
-
+    duration = CHARACTER_SPIN_DURATION_SEC
     regen_cost = CHARACTER_REGEN_CREDIT_COST
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < regen_cost:
+    if not current_user.is_admin and user_data["picture_credits"] < regen_cost:
         return jsonify({
-            "error": f"You need {regen_cost} credit to render the 360° spin.",
+            "error": f"You need {regen_cost} image credit to render the 360° spin.",
             "needed": regen_cost,
-            "have": bal,
+            "have": user_data["picture_credits"],
         }), 402
 
     pil_images = []
@@ -3793,22 +3776,27 @@ def character_spin_from_pictures():
         }), 400
 
     try:
-        mp4_bytes = render_character_spin_from_images(
-            pil_images,
-            duration_sec=duration,
-            fps=CHARACTER_SPIN_FPS,
-            key_out_white=_key_out_white,
+        buf = BytesIO()
+        pil_images[0].save(buf, format="JPEG", quality=92)
+        path = f"gen/{uuid.uuid4().hex}.jpg"
+        supabase.storage.from_("previews").upload(
+            path,
+            buf.getvalue(),
+            file_options={"content-type": "image/jpeg", "upsert": "true"},
         )
-        video_url = _persist_video_bytes(mp4_bytes)
+        image_url = f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+
+        result = generate_video_xai(CHARACTER_SPIN_PROMPT, image_url, duration)
+        video_url = _persist_video(_xai_video_url_from_result(result, label="360° spin"))
 
         charged = 0
         if not current_user.is_admin:
             charged = regen_cost
-            if not _apply_spend(current_user.id, user_data, regen_cost, {
+            supabase.table("users").update({
+                "picture_credits": max(0, user_data["picture_credits"] - regen_cost),
                 "videos_today": user_data["videos_today"] + 1,
                 "images_today": user_data["images_today"] + regen_cost,
-            }):
-                return jsonify({"error": "Not enough credits for this 360° spin."}), 402
+            }).eq("id", current_user.id).execute()
 
         supabase.table("generations").insert({
             "user_id": current_user.id, "type": "video",
@@ -3820,8 +3808,7 @@ def character_spin_from_pictures():
             "url": video_url,
             "charged": charged,
             "duration": duration,
-            "engine": "percfect_stage_spin",
-            "motion_template": "default_360_spin",
+            "engine": "grok-imagine-video",
             "poses": ["front", "left", "right", "back"],
             "picture_credits": max(0, user_data["picture_credits"] - charged) if not current_user.is_admin else user_data["picture_credits"],
         })
