@@ -268,7 +268,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     except Exception as e:
         raise Exception(f"Could not pull a seed frame from character extract: {e}") from e
 
-    # ── Seed still (reference only — not the roster front) ──
+    # ── Seed still: square pure-white card (1024²) so xAI edit keeps 1:1 dims ──
     seed_path = f"motion_seed/{user_id}_{uuid.uuid4().hex}.jpg"
     a.supabase.storage.from_("previews").upload(
         seed_path, jpeg,
@@ -276,25 +276,33 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     )
     seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
 
-    # ── Brand-new front photo (same path as Character generate-one from upload) ──
-    front_prompt = a.build_character_prompt(
-        f"Character extracted from motion performance: {name}",
-        gender,
-        has_image=True,
+    # ── Brand-new front photo — exact Character upload prompt (pure white card) ──
+    # CHARACTER_IMAGE_PROMPT: clean 3D full-body on pure white (same as generate-one).
+    front_prompt = a.build_character_prompt("", gender, has_image=True)
+    # Reinforce white + square so extract plate never leaks stage/video BG or 16:9.
+    front_prompt = (
+        f"{front_prompt} "
+        "Pure white seamless studio background only — no floor grid, no stage, no video "
+        "background, no shadows on the ground. Square 1:1 composition, full body centered, "
+        "same clean white character-card framing as Percfect Character roster portraits."
     )
     try:
-        front_raw = a.generate_image_xai(front_prompt, seed_url)["data"][0]["url"]
+        front_raw = a.generate_image_xai(
+            front_prompt, seed_url, aspect_ratio="1:1",
+        )["data"][0]["url"]
         primary = a._persist_image(front_raw)
     except Exception as e:
         raise Exception(
             f"Could not create the new character photo from the extract: {e}. You were NOT charged."
         ) from e
 
-    # ── Back + left + right orthos ──
+    # ── Back + left + right orthos (same square white-card pose prompts) ──
     extras = a.CHARACTER_POSES[1:]  # back, left, right
 
     def _make_shot(desc):
-        rr = a.generate_image_xai(a.pose_edit_prompt(desc), primary)
+        rr = a.generate_image_xai(
+            a.pose_edit_prompt(desc), primary, aspect_ratio="1:1",
+        )
         return rr["data"][0]["url"]
 
     results = [None] * len(extras)
