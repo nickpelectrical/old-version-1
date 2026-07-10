@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, session, Response, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, session, Response, send_from_directory, abort
 from urllib.parse import urlparse
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -3280,9 +3280,9 @@ def _capture_osm_map(lat: float, lng: float, zoom: int, layer: str = "streets") 
 
 @app.route("/studios/percfect-globe-snap")
 @app.route("/studios/percfect-globe-snap/<path:_unused>")
-def percfect_globe_snap_redirect(_unused=None):
-    """Globe Snap hidden — free Take it to the Streets replaces it."""
-    return redirect("/studios/take-it-to-the-streets", code=302)
+def percfect_globe_snap_hidden(_unused=None):
+    """Globe Snap hidden — kept in repo only; not linked anywhere."""
+    abort(404)
 
 
 @app.route("/studios/take-it-to-the-streets")
@@ -3337,75 +3337,6 @@ def streets_capture():
     return jsonify({
         "image": f"data:image/jpeg;base64,{b64}",
         "filename": "take-it-to-the-streets.jpg",
-    })
-
-
-@app.route("/studios/percfect-globe-snap/capture", methods=["POST"])
-def globe_snap_capture():
-    """Fetch a high-res Static Map or Street View image for the user's current framing."""
-    if not GOOGLE_MAPS_API_KEY:
-        return jsonify({"error": "Google Maps API key is not configured on the server."}), 503
-
-    data = request.get_json(silent=True) or {}
-    mode = (data.get("mode") or "streetview").strip().lower()
-    try:
-        lat = float(data.get("lat"))
-        lng = float(data.get("lng"))
-    except (TypeError, ValueError):
-        return jsonify({"error": "Invalid map coordinates."}), 400
-
-    try:
-        if mode == "streetview":
-            heading = max(0, min(360, float(data.get("heading", 0))))
-            pitch = max(-90, min(90, float(data.get("pitch", 0))))
-            fov = max(10, min(120, float(data.get("fov", 90))))
-            resp = requests.get(
-                "https://maps.googleapis.com/maps/api/streetview",
-                params={
-                    "size": "1280x720",
-                    "location": f"{lat},{lng}",
-                    "heading": heading,
-                    "pitch": pitch,
-                    "fov": fov,
-                    "source": "outdoor",
-                    "key": GOOGLE_MAPS_API_KEY,
-                },
-                timeout=30,
-            )
-        else:
-            zoom = max(1, min(21, int(data.get("zoom", 16))))
-            maptype = data.get("maptype", "satellite")
-            if maptype not in ("satellite", "roadmap", "hybrid", "terrain"):
-                maptype = "satellite"
-            resp = requests.get(
-                "https://maps.googleapis.com/maps/api/staticmap",
-                params={
-                    "center": f"{lat},{lng}",
-                    "zoom": zoom,
-                    "size": "1280x720",
-                    "maptype": maptype,
-                    "scale": 2,
-                    "key": GOOGLE_MAPS_API_KEY,
-                },
-                timeout=30,
-            )
-    except requests.exceptions.RequestException:
-        return jsonify({"error": "Could not reach Google Maps."}), 502
-
-    if resp.status_code != 200 or not resp.content:
-        return jsonify({"error": "Google Maps returned no image for this view."}), 400
-
-    # Street View returns a gray placeholder when no panorama exists.
-    if mode == "streetview" and len(resp.content) < 8000:
-        return jsonify({"error": "No Street View imagery here — try map/satellite or drag the pegman elsewhere."}), 400
-
-    mime = resp.headers.get("Content-Type", "image/jpeg").split(";")[0]
-    if mime not in ("image/jpeg", "image/png"):
-        mime = "image/jpeg"
-    b64 = base64.b64encode(resp.content).decode("ascii")
-    return jsonify({
-        "image": f"data:{mime};base64,{b64}",
-        "filename": "percfect-globe-snap.jpg",
     })
 
 

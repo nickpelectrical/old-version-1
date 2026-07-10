@@ -13,7 +13,6 @@
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Build characters</a>
-        <a href="/studios/take-it-to-the-streets" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">🛣️ Take it to the Streets</a>
         <a href="/studios/chatroom" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">💬 Lounge</a>
       {% else %}
         <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to enter The Arena</span>
@@ -74,7 +73,6 @@
   <div id="bg-upload-wrap" class="bg-input" style="display:none">
     <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
     <p class="credit-note" id="bg-file-name" style="display:none"></p>
-    <p class="globe-snap-link"><a href="/studios/take-it-to-the-streets">🛣️ Pick a real-world shot with Take it to the Streets →</a></p>
   </div>
 </div>
 
@@ -171,9 +169,6 @@
 .progress-track { background:var(--bg-2); border-radius:99px; height:8px; overflow:hidden; }
 .progress-bar { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent-2)); border-radius:99px; transition:width 1s linear; }
 .progress-hint { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; text-align:center; }
-.globe-snap-link { font-size:.8rem; margin:.5rem 0 0; text-align:left; }
-.globe-snap-link a { color:var(--accent-2); font-weight:600; text-decoration:none; }
-.globe-snap-link a:hover { text-decoration:underline; }
 .mb-6 { margin-bottom:4rem; }
 </style>
 
@@ -307,22 +302,16 @@ async function _generateArena(){
 function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
 function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
 
-async function applySnapBackgroundFromStorage(){
+async function applyStreetsSnapFromStorage(){
   const params=new URLSearchParams(window.location.search);
-  const bg=params.get('bg');
-  const sources={
-    globe:{key:'percfect_globe_snap', name:'globe-snap.jpg', label:'Globe Snap'},
-    streets:{key:'percfect_streets_snap', name:'streets-snap.jpg', label:'Take it to the Streets'},
-  };
-  const src=sources[bg];
-  if(!src) return;
-  const dataUrl=sessionStorage.getItem(src.key);
+  if(params.get('bg')!=='streets') return;
+  const dataUrl=sessionStorage.getItem('percfect_streets_snap');
   if(!dataUrl) return;
-  sessionStorage.removeItem(src.key);
+  sessionStorage.removeItem('percfect_streets_snap');
   try{
     const res=await fetch(dataUrl);
     const blob=await res.blob();
-    const file=new File([blob], src.name, {type:blob.type||'image/jpeg'});
+    const file=new File([blob], 'streets-snap.jpg', {type:blob.type||'image/jpeg'});
     bgFile=file;
     setBgMode('upload');
     const input=document.getElementById('bg-file');
@@ -332,13 +321,13 @@ async function applySnapBackgroundFromStorage(){
       input.files=dt.files;
     }
     const n=document.getElementById('bg-file-name');
-    n.textContent='✓ '+src.label+' background';
+    n.textContent='✓ Take it to the Streets background';
     n.style.display='block';
     history.replaceState({}, '', '/studios/percfectcharacter/arena');
   }catch(e){}
 }
 
 loadChars();
-applySnapBackgroundFromStorage();
+applyStreetsSnapFromStorage();
 </script>
 {% endblock %}
