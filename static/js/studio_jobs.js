@@ -30,9 +30,11 @@
     const onProgress = opts && opts.onProgress;
     let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
     let deadlineSet = !!(opts && opts.deadlineMs);
-    // Prefer studio path; fall back to /api for hosts that only rewrite one of them
+    // Session-auth poll paths only (never require X-API-Key for the website UI).
+    // /api/generation-job also accepts login cookies now; keep it as last fallback.
     const pollUrls = [
       '/percfectstudios/generation-job/' + encodeURIComponent(jobId),
+      '/studios/generation-job/' + encodeURIComponent(jobId),
       '/api/generation-job/' + encodeURIComponent(jobId),
     ];
     let urlIdx = 0;
@@ -44,10 +46,31 @@
       });
       let data;
       try { data = await res.json(); } catch (_e) { data = {}; }
-      if (res.status === 404 && urlIdx < pollUrls.length - 1) {
-        urlIdx += 1;
+
+      // Soft 404 = job not written yet — keep polling same path (do NOT jump to API-key route)
+      if (res.status === 404) {
+        if (onProgress) onProgress({ status: 'queued' }, 'Starting…');
+        await new Promise((r) => setTimeout(r, interval));
         continue;
       }
+
+      // Wrong host path (hard 404 HTML) or route missing — try next URL once
+      if (res.status === 405 || res.status === 502 || res.status === 503) {
+        if (urlIdx < pollUrls.length - 1) {
+          urlIdx += 1;
+          continue;
+        }
+      }
+
+      // Legacy: if a path still demands API key, skip it (browser has cookies, not X-API-Key)
+      if (res.status === 401 && data && /api key/i.test(String(data.error || ''))) {
+        if (urlIdx < pollUrls.length - 1) {
+          urlIdx += 1;
+          continue;
+        }
+        throw new Error('Session expired — log in again and retry.');
+      }
+
       if (!res.ok) throw new Error(data.error || ('Job poll failed (' + res.status + ').'));
       if (!deadlineSet && data.kind) {
         deadline = Date.now() + deadlineForKind(data.kind);

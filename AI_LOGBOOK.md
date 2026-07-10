@@ -1,3 +1,8 @@
+## 2026-07-10 — Fix API key required on character generate
+
+- Cause: studio_jobs.js fell back to /api/generation-job (API-key only) after soft 404 while job still writing.
+- Fix: session auth on that route; poller retries session path; cache-bust studio_jobs.js.
+
 ## 2026-07-10 — Premade Character Shop
 
 - New shop: browse up to 25 finished characters, buy with credits → clone to roster.

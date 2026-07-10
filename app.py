@@ -2535,8 +2535,10 @@ def generate_image():
 
 
 @app.route("/percfectstudios/generation-job/<job_id>", methods=["GET"])
+@app.route("/studios/generation-job/<job_id>", methods=["GET"])
 @login_required
 def studio_generation_job(job_id: str):
+    """Browser session poll for async studio jobs (character / image / video / arena)."""
     data = studio_jobs.status(job_id, current_user.id)
     if data.get("error"):
         return jsonify(data), 404
@@ -3184,9 +3186,39 @@ def api_generate_video():
 
 
 @app.route("/api/generation-job/<job_id>", methods=["GET"])
-@require_api_key
 def api_generation_job(job_id: str):
-    data = studio_jobs.status(job_id, g.api_user["id"])
+    """Poll async job: logged-in browser session OR external X-API-Key (Kodi / API clients).
+
+    Previously this route was API-key-only. The studio JS fell back here after a 404 on
+    the session poll path and users saw \"API key required\" on normal character generate.
+    """
+    user_id = None
+    if current_user.is_authenticated:
+        user_id = current_user.id
+    else:
+        key = request.headers.get("X-API-Key") or (request.get_json(silent=True) or {}).get("api_key")
+        if not key:
+            # Also accept ?api_key= for simple clients
+            key = (request.args.get("api_key") or "").strip() or None
+        if key:
+            res = (
+                supabase.table("users")
+                .select("*")
+                .or_(f"api_key1.eq.{key},api_key2.eq.{key}")
+                .limit(1)
+                .execute()
+            )
+            row = (res.data or [None])[0]
+            if not row:
+                return jsonify({"error": "Invalid API key"}), 401
+            user_id = row["id"]
+    if user_id is None:
+        # Prefer login wording for browsers; API clients still understand this
+        if request.headers.get("X-API-Key"):
+            return jsonify({"error": "Invalid API key"}), 401
+        return jsonify({"error": "Log in to continue."}), 401
+
+    data = studio_jobs.status(job_id, user_id)
     if data.get("error"):
         return jsonify(data), 404
     return jsonify(data)
@@ -4408,6 +4440,7 @@ def character_shop_publish():
 
 
 @app.route("/api/character-shop/admin/unlist", methods=["POST"])
+@app.route("/studios/character-shop/admin/unlist", methods=["POST"])
 @login_required
 def character_shop_unlist():
     if not current_user.is_admin:
