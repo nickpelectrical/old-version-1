@@ -77,11 +77,12 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 XAI_API_KEY = os.getenv("XAI_API_KEY")
 XAI_BASE_URL = "https://api.x.ai/v1"
 GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
-# Browser iframe only (Maps JavaScript + Places). Restrict by HTTP referrer in Google Cloud.
+# Key 1 — browser iframe: Maps JavaScript + Places only (HTTP referrer restriction).
 GOOGLE_MAPS_IFRAME_KEY = (
     os.getenv("GOOGLE_MAPS_IFRAME_KEY", "").strip() or GOOGLE_MAPS_API_KEY
 )
-# Playwright snap uses public Street View URLs — no Google API key on the server.
+# Key 2 — server snap: Street View Static API only (IP restriction). Mimics iframe pose.
+GOOGLE_MAPS_SNAP_KEY = os.getenv("GOOGLE_MAPS_SNAP_KEY", "").strip()
 FAL_KEY = os.getenv("FAL_KEY")
 FAL_MODEL = "fal-ai/flux/schnell"
 
@@ -3289,6 +3290,88 @@ def _ensure_streets_chromium():
     _streets_chromium_ready = True
 
 
+def _streets_parse_view(data: dict):
+    mode = (data.get("mode") or "streetview").strip().lower()
+    if mode not in ("streetview", "street", "pano", ""):
+        return None, ("Only Street View is allowed — no map or satellite.", 400)
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+    except (TypeError, ValueError):
+        return None, ("Invalid map coordinates.", 400)
+    heading = max(0, min(360, float(data.get("heading", 34))))
+    pitch = max(-90, min(90, float(data.get("pitch", 10))))
+    fov = max(10, min(120, float(data.get("fov", 90))))
+    pano = (data.get("pano") or "").strip() or None
+    return {
+        "lat": lat,
+        "lng": lng,
+        "heading": heading,
+        "pitch": pitch,
+        "fov": fov,
+        "pano": pano,
+    }, None
+
+
+def _streets_static_capture(data: dict, *, preview: bool = False):
+    """Street View Static API — same pose as Maps JS iframe (second API key)."""
+    if not GOOGLE_MAPS_SNAP_KEY:
+        return None, None
+
+    view, err = _streets_parse_view(data)
+    if err:
+        return None, err
+
+    w = STREETS_PREVIEW_WIDTH if preview else STREETS_CAPTURE_WIDTH
+    h = STREETS_PREVIEW_HEIGHT if preview else STREETS_CAPTURE_HEIGHT
+    min_bytes = STREETS_PREVIEW_MIN_BYTES if preview else STREETS_MIN_IMAGE_BYTES
+    params = {
+        "size": f"{w}x{h}",
+        "heading": view["heading"],
+        "pitch": view["pitch"],
+        "fov": view["fov"],
+        "source": "outdoor",
+        "key": GOOGLE_MAPS_SNAP_KEY,
+    }
+    if view["pano"]:
+        params["pano"] = view["pano"]
+    else:
+        params["location"] = f"{view['lat']},{view['lng']}"
+
+    try:
+        resp = requests.get(
+            "https://maps.googleapis.com/maps/api/streetview",
+            params=params,
+            timeout=45,
+        )
+    except requests.exceptions.RequestException:
+        return None, ("Could not reach Google Street View Static API.", 502)
+
+    if resp.status_code != 200 or not resp.content:
+        return None, (
+            "Snap key failed — enable Street View Static API on GOOGLE_MAPS_SNAP_KEY.",
+            400,
+        )
+    if len(resp.content) < min_bytes:
+        return None, (
+            "No Street View here — drag pegman to a blue street or try another spot.",
+            400,
+        )
+    return resp.content, None
+
+
+def _streets_capture(data: dict, *, preview: bool = False):
+    """Prefer snap key (Static API); fall back to Playwright if snap key unset."""
+    image_bytes, err = _streets_static_capture(data, preview=preview)
+    if image_bytes:
+        return image_bytes, None
+    if err:
+        return None, err
+    if GOOGLE_MAPS_SNAP_KEY:
+        return None, err or ("Street View snap failed.", 500)
+    return _streets_capture_via_worker(data, preview=preview)
+
+
 def _streets_streetview_url(lat: float, lng: float, heading: float, pitch: float, fov: float) -> str:
     params = urllib.parse.urlencode({
         "api": "1",
@@ -3317,20 +3400,12 @@ def _page_is_streetview(page) -> bool:
 
 
 def _streets_playwright_capture(data: dict, *, preview: bool = False):
-    """Screenshot Google Street View in headless Chromium — no Maps API."""
-    mode = (data.get("mode") or "streetview").strip().lower()
-    if mode not in ("streetview", "street", "pano", ""):
-        return None, ("Only Street View is allowed — no map or satellite.", 400)
-
-    try:
-        lat = float(data.get("lat"))
-        lng = float(data.get("lng"))
-    except (TypeError, ValueError):
-        return None, ("Invalid map coordinates.", 400)
-
-    heading = max(0, min(360, float(data.get("heading", 34))))
-    pitch = max(-15, min(25, float(data.get("pitch", 10))))
-    fov = max(30, min(120, float(data.get("fov", 90))))
+    """Playwright fallback when GOOGLE_MAPS_SNAP_KEY is not configured."""
+    view, err = _streets_parse_view(data)
+    if err:
+        return None, err
+    lat, lng = view["lat"], view["lng"]
+    heading, pitch, fov = view["heading"], view["pitch"], view["fov"]
     url = _streets_streetview_url(lat, lng, heading, pitch, fov)
 
     try:
@@ -3454,7 +3529,7 @@ def take_it_to_the_streets_redirect(_unused=None):
 
 @app.route("/studios/percfectcharacter/arena/street-picker")
 def arena_street_picker():
-    """Google Maps JS iframe picker; snap uses Playwright (no Google server key)."""
+    """Google Maps JS iframe picker; snap uses GOOGLE_MAPS_SNAP_KEY (Static API)."""
     return render_template(
         "arena_street_picker.html",
         maps_iframe_key=GOOGLE_MAPS_IFRAME_KEY,
@@ -3490,7 +3565,7 @@ def arena_street_preview():
         "fov": request.args.get("fov", 90),
         "mode": "streetview",
     }
-    image_bytes, err = _streets_capture_via_worker(data, preview=True)
+    image_bytes, err = _streets_capture(data, preview=True)
     if err:
         return jsonify({"error": err[0]}), err[1]
     return Response(image_bytes, mimetype="image/jpeg")
@@ -3499,7 +3574,7 @@ def arena_street_preview():
 @app.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
 def arena_street_capture():
     data = request.get_json(silent=True) or {}
-    image_bytes, err = _streets_capture_via_worker(data, preview=False)
+    image_bytes, err = _streets_capture(data, preview=False)
     if err:
         return jsonify({"error": err[0]}), err[1]
     b64 = base64.b64encode(image_bytes).decode("ascii")

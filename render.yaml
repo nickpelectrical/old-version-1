@@ -18,6 +18,8 @@ services:
         sync: false
       - key: GOOGLE_MAPS_IFRAME_KEY
         sync: false
+      - key: GOOGLE_MAPS_SNAP_KEY
+        sync: false
       - key: GOOGLE_MAPS_API_KEY
         sync: false
       - key: FAL_KEY

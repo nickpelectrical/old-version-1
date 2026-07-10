@@ -51,9 +51,8 @@
   {% if not maps_configured %}
   <p class="picker-setup">
     <strong>Google Maps API key required for the interactive map.</strong>
-    Add <code>GOOGLE_MAPS_IFRAME_KEY</code> on Render (HTTP referrer–restricted).
-    Enable only <strong>Maps JavaScript API</strong> + <strong>Places API</strong> on that key.
-    Snapping uses server Playwright — <strong>no Google key</strong> and no Static APIs.
+    <strong>Key 1</strong> <code>GOOGLE_MAPS_IFRAME_KEY</code> — Maps JavaScript + Places (referrer-restricted).<br>
+    <strong>Key 2</strong> <code>GOOGLE_MAPS_SNAP_KEY</code> — Street View Static API only (server IP–restricted).
   </p>
   {% else %}
   <div class="picker-bar">
@@ -70,7 +69,7 @@
     <div id="picker-street" class="picker-street" style="display:none"></div>
   </div>
   <div class="picker-footer">
-    <p class="picker-hint">Map = iframe API key · Snap = server Playwright (no Google key, no Static API)</p>
+    <p class="picker-hint">Browse on iframe key · Snap sends your exact Street View pose to the snap key</p>
     <button type="button" class="picker-snap" id="picker-snap" onclick="snapView()" disabled>📸 Snap Street View</button>
   </div>
   {% endif %}
@@ -130,6 +129,7 @@ function getSnapPayload(){
   const pov = pickerPanorama.getPov();
   const zoom = pickerPanorama.getZoom();
   const fov = 180 / Math.pow(2, (zoom || 1) - 1);
+  const pano = pickerPanorama.getPano && pickerPanorama.getPano();
   return {
     mode: 'streetview',
     lat: pos.lat(),
@@ -137,6 +137,7 @@ function getSnapPayload(){
     heading: pov.heading || 0,
     pitch: pov.pitch || 0,
     fov: Math.max(10, Math.min(120, fov)),
+    pano: pano || undefined,
   };
 }
 
