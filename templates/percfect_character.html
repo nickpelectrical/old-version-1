@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Characters · PERCFECT AI{% endblock %}
+{% block title %}PERCFECT CHARACTERS{% endblock %}
 
 {% block content %}
 
 <!-- ── Hero ─────────────────────────────────────────────── -->
 <div class="studio-hero char-hero">
   <div class="container">
-    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Build · Approve · Spin · Battle</div>
-    <h1><span class="hero-grad">Characters</span></h1>
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT CHARACTERS · Build · Approve · Spin · Battle</div>
+    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT CHARACTERS</h1>
     <p class="hero-sub">Create one shot from a photo or a description. Approve it, and we build the other 3 shots plus a 360° spin — then save it to your roster and take it to The Arena.</p>
 
     <div class="hero-credits">
@@ -16,6 +16,7 @@
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>
+        <a href="/percfectstudios" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">All studios</a>
       {% else %}
         <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Buy credits or redeem a coupon code to create</span>
       {% endif %}
@@ -27,7 +28,7 @@
 <div class="container">
   <div class="builder-wrap">
     <div class="studio-panel">
-      <div class="panel-label">🎭&nbsp; Create a character</div>
+      <div class="panel-label">🎭&nbsp; PERCFECT CHARACTERS</div>
 
       <!-- Gender -->
       <label class="form-label">Is your character male or female?</label>
