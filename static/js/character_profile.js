@@ -402,7 +402,7 @@
     },
 
     renderProfileActions(c) {
-      const spinBtn = c.spin_video_url ? '' : `<button type="button" class="rbtn" onclick="CharProfile.createSpin()">🎥 Create 360° (6 credits)</button>`;
+      const spinBtn = (c.spin_video_url || !window.CHARACTER_SPIN_ENABLED) ? '' : `<button type="button" class="rbtn" onclick="CharProfile.createSpin()">🎥 Create 360° (1 credit)</button>`;
       let selectBtn = '';
       if (this.opts.picker && this.opts.onToggleSelect) {
         const on = this.opts.isSelected && this.opts.isSelected(c.id);

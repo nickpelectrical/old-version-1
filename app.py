@@ -73,6 +73,20 @@ def _princess_page_enabled() -> bool:
     return os.getenv("PRINCESS_PAGE_ENABLED", "1").strip().lower() in ("1", "true", "yes")
 
 
+def _character_spin_enabled() -> bool:
+    """360° character spin is local-only until the new pipeline is approved."""
+    return os.getenv("PERCFECT_CHARACTER_SPIN_ENABLED", "0").strip().lower() in ("1", "true", "yes")
+
+
+def _character_spin_disabled_response():
+    if _character_spin_enabled():
+        return None
+    return jsonify({
+        "error": "360° character spin is being rebuilt locally — not live yet. Your 4 angle shots are still saved.",
+        "spin_disabled": True,
+    }), 503
+
+
 def _princess_disabled_response():
     """503 JSON when princess features are turned off (PRINCESS_PAGE_ENABLED=0)."""
     if _princess_page_enabled():
@@ -3427,6 +3441,7 @@ def percfect_character():
         packages=CREDIT_PACKAGES,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
         pack_cost=CHARACTER_PACK_CREDIT_COST,
+        character_spin_enabled=_character_spin_enabled(),
     )
 
 
@@ -3469,7 +3484,7 @@ def character_finalize():
     pack 360° spin completes (generate-spin with pack_included)."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,images_today"
+        "picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
     u = res.data
 
@@ -3482,14 +3497,15 @@ def character_finalize():
         return jsonify({"error": "Approve a shot first."}), 400
 
     pack_cost = CHARACTER_PACK_CREDIT_COST
-    if not current_user.is_admin and u["picture_credits"] < pack_cost:
+    bal = _user_credits(u)
+    if not current_user.is_admin and bal < pack_cost:
         return jsonify({
             "error": (
                 f"You need {pack_cost} credits for the complete character profile. "
                 "Buy credits or redeem a coupon code."
             ),
             "needed": pack_cost,
-            "have": u["picture_credits"],
+            "have": bal,
         }), 402
 
     try:
@@ -3649,6 +3665,9 @@ def character_restyle():
 @app.route("/studios/percfectcharacter/generate-spin", methods=["POST"])
 @login_required
 def character_generate_spin():
+    blocked = _character_spin_disabled_response()
+    if blocked:
+        return blocked
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,video_credits,videos_today,images_today"
@@ -3678,21 +3697,22 @@ def character_generate_spin():
     pack_included = request.form.get("pack_included", "").lower() in ("1", "true", "yes")
     regen_cost = CHARACTER_REGEN_CREDIT_COST
     pack_cost = CHARACTER_PACK_CREDIT_COST
+    bal = _user_credits(user_data)
     if not current_user.is_admin:
-        if pack_included and user_data["picture_credits"] < pack_cost:
+        if pack_included and bal < pack_cost:
             return jsonify({
                 "error": (
                     f"You need {pack_cost} credits for the complete character profile. "
                     "Buy credits or redeem a coupon code."
                 ),
                 "needed": pack_cost,
-                "have": user_data["picture_credits"],
+                "have": bal,
             }), 402
-        if not pack_included and user_data["picture_credits"] < regen_cost:
+        if not pack_included and bal < regen_cost:
             return jsonify({
                 "error": f"You need {regen_cost} credit to re-render the 360° spin.",
                 "needed": regen_cost,
-                "have": user_data["picture_credits"],
+                "have": bal,
             }), 402
 
     try:
@@ -3700,7 +3720,6 @@ def character_generate_spin():
             images[:4],  # front, left, right, back
             duration_sec=duration,
             fps=CHARACTER_SPIN_FPS,
-            motion_template=default_spin_template_path(),
             load_image=_load_image_any,
             key_out_white=_key_out_white,
         )
@@ -3708,16 +3727,14 @@ def character_generate_spin():
 
         charged = 0
         if not current_user.is_admin:
-            spin_update = {"videos_today": user_data["videos_today"] + 1}
+            charged = pack_cost if pack_included else regen_cost
+            extra = {"videos_today": user_data["videos_today"] + 1}
             if pack_included:
-                charged = pack_cost
-                spin_update["picture_credits"] = max(0, user_data["picture_credits"] - pack_cost)
-                spin_update["images_today"] = user_data["images_today"] + len(char.get("images") or [1])
+                extra["images_today"] = user_data["images_today"] + len(char.get("images") or [1])
             else:
-                charged = regen_cost
-                spin_update["picture_credits"] = max(0, user_data["picture_credits"] - regen_cost)
-                spin_update["images_today"] = user_data["images_today"] + regen_cost
-            supabase.table("users").update(spin_update).eq("id", current_user.id).execute()
+                extra["images_today"] = user_data["images_today"] + regen_cost
+            if not _apply_spend(current_user.id, user_data, charged, extra):
+                return jsonify({"error": "Not enough credits for this 360° spin."}), 402
 
         supabase.table("characters").update({
             "spin_video_url": video_url,
@@ -3748,6 +3765,9 @@ def character_generate_spin():
 @login_required
 def character_spin_from_pictures():
     """4 pictures in → 360° spin video out. Order: front, left, right, back."""
+    blocked = _character_spin_disabled_response()
+    if blocked:
+        return blocked
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,video_credits,videos_today,images_today"
@@ -3761,11 +3781,12 @@ def character_spin_from_pictures():
     duration = max(3, min(6, duration))
 
     regen_cost = CHARACTER_REGEN_CREDIT_COST
-    if not current_user.is_admin and user_data["picture_credits"] < regen_cost:
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < regen_cost:
         return jsonify({
             "error": f"You need {regen_cost} credit to render the 360° spin.",
             "needed": regen_cost,
-            "have": user_data["picture_credits"],
+            "have": bal,
         }), 402
 
     pil_images = []
@@ -3794,7 +3815,6 @@ def character_spin_from_pictures():
             pil_images,
             duration_sec=duration,
             fps=CHARACTER_SPIN_FPS,
-            motion_template=default_spin_template_path(),
             key_out_white=_key_out_white,
         )
         video_url = _persist_video_bytes(mp4_bytes)
@@ -3802,11 +3822,11 @@ def character_spin_from_pictures():
         charged = 0
         if not current_user.is_admin:
             charged = regen_cost
-            supabase.table("users").update({
-                "picture_credits": max(0, user_data["picture_credits"] - regen_cost),
+            if not _apply_spend(current_user.id, user_data, regen_cost, {
                 "videos_today": user_data["videos_today"] + 1,
                 "images_today": user_data["images_today"] + regen_cost,
-            }).eq("id", current_user.id).execute()
+            }):
+                return jsonify({"error": "Not enough credits for this 360° spin."}), 402
 
         supabase.table("generations").insert({
             "user_id": current_user.id, "type": "video",
