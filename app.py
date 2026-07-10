@@ -155,14 +155,12 @@ CHARACTER_TEXT_SUFFIX = (
 )
 
 # Prompt used when the user uploads a reference photo (image → character image).
-# Also used for Motion extract → brand-new roster front (must stay square white-card).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white seamless background (no floor, no stage, no shadows, no props). Show full "
-    "body, standing straight in casual pose, centered on a square 1:1 white character card. "
-    "Keep the exact face, hairstyle, clothing, colors, and proportions as the original "
-    "character. High detail, sharp lines, consistent lighting, no distortion. Full body, "
-    "professional character design like a modern animated video game render."
+    "pure white background. Show full body, standing straight in casual pose. Keep the "
+    "exact face, hairstyle, clothing, colors, and proportions as the original character. "
+    "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
+    "character design like a modern animated video game render."
 )
 
 # Prompt for the 360° character-select spin video.
@@ -457,10 +455,8 @@ CHARACTER_SPIN_DURATION_SEC = 6
 def pose_edit_prompt(pose_desc: str) -> str:
     return (
         "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
-        f"proportions — in a {pose_desc}. Full body, standing, pure white seamless "
-        "background (no floor, no shadow, no props), clean high-quality 3D animated style, "
-        "consistent lighting, no distortion. Same square 1:1 framing and full-body scale "
-        "as the reference photo — character centered on a clean white card."
+        f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
+        "clean high-quality 3D animated style, consistent lighting, no distortion."
     )
 
 
