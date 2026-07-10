@@ -3599,6 +3599,15 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
         # Force success flag for client poller (some bodies omit it)
         body = dict(body)
         body["status"] = "success"
+        # Rehost plates + motion JSON to Supabase (analyzer /tmp is ephemeral —
+        # without this, skeletal overlay 404s and fails immediately).
+        try:
+            body = _rehost_motion_result(body)
+            body["assets_durable"] = True
+        except Exception as e:
+            app.logger.exception("motion asset rehost failed")
+            body["assets_durable"] = False
+            body["rehost_warning"] = str(e)[:200]
         job["status"] = "success"
         job["result"] = body
         job["error"] = None
@@ -3936,6 +3945,66 @@ def _motion_output_url(path_or_url: str) -> str:
     return f"{MOTION_ANALYZER_URL}{p}"
 
 
+def _rehost_motion_asset(path_or_url: str, *, kind: str = "bin") -> str:
+    """Download analyzer /outputs asset and rehost on Supabase so overlay survives.
+
+    Analyzer stores files under ephemeral /tmp — Render restarts wipe them, so
+    retarget would 404 immediately. Permanent public URL after rehost.
+    """
+    src = _motion_output_url(path_or_url)
+    if not src:
+        return ""
+    if SUPABASE_URL and src.startswith(f"{SUPABASE_URL}/storage/"):
+        return src
+    try:
+        r = requests.get(src, timeout=180)
+        r.raise_for_status()
+        data = r.content
+        if not data or len(data) < 32:
+            return src
+        if kind == "json" or src.endswith(".json"):
+            ext, ctype, folder = "json", "application/json", "motion_json"
+        elif kind == "video" or src.endswith((".mp4", ".webm", ".mov")):
+            ext, ctype, folder = "mp4", "video/mp4", "motion_vid"
+        else:
+            ext, ctype, folder = "bin", "application/octet-stream", "motion_bin"
+        path = f"{folder}/{uuid.uuid4().hex}.{ext}"
+        supabase.storage.from_("previews").upload(
+            path, data,
+            file_options={"content-type": ctype, "upsert": "true"},
+        )
+        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    except Exception as e:
+        app.logger.warning("motion rehost failed %s: %s", src[:120], e)
+        return src
+
+
+def _rehost_motion_result(body: dict) -> dict:
+    """Rewrite analyzer result paths to durable Supabase URLs."""
+    if not isinstance(body, dict):
+        return body
+    out = dict(body)
+    video_keys = (
+        "background_video", "character_video",
+        "character_1_video", "character_2_video",
+    )
+    json_keys = (
+        "motion_data", "motion_data_1", "motion_data_2", "metadata",
+    )
+    for k in video_keys:
+        if out.get(k):
+            out[k] = _rehost_motion_asset(out[k], kind="video")
+    for k in json_keys:
+        if out.get(k):
+            out[k] = _rehost_motion_asset(out[k], kind="json")
+    # Absolute URLs so the browser / retarget never depend on analyzer host
+    for k in list(out.keys()):
+        if k.endswith("_video") or k.startswith("motion_data") or k == "metadata":
+            if out.get(k) and not str(out[k]).startswith("http"):
+                out[k] = _motion_output_url(out[k])
+    return out
+
+
 @app.route("/studios/percfectmotion/retarget", methods=["POST"])
 @login_required
 def motion_retarget():
@@ -3950,11 +4019,19 @@ def motion_retarget():
     ).eq("id", current_user.id).single().execute()
     user_data = res.data
 
-    ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
-    if len(ids) < 1:
+    raw_ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
+    if len(raw_ids) < 1:
         return jsonify({"error": "Pick at least 1 roster character to plug into the video."}), 400
-    if len(ids) > 2:
+    if len(raw_ids) > 2:
         return jsonify({"error": "Retarget supports 1–2 characters."}), 400
+
+    # Coerce numeric ids (Postgres int) while keeping UUID strings intact
+    ids = []
+    for i in raw_ids:
+        try:
+            ids.append(int(i))
+        except (TypeError, ValueError):
+            ids.append(i)
 
     bg_path = (request.form.get("background_video") or "").strip()
     md1 = (request.form.get("motion_data") or request.form.get("motion_data_1") or "").strip()
@@ -3966,9 +4043,9 @@ def motion_retarget():
 
     dual = len(ids) == 2
     if dual and not md2:
-        return jsonify({
-            "error": "Two characters need dual capture (motion_data_1 + motion_data_2). Re-analyze with 2 Characters.",
-        }), 400
+        # Soft: allow single-track overlay with first character only
+        dual = False
+        ids = ids[:1]
 
     try:
         duration_sec = float(request.form.get("duration_sec") or 6)
@@ -3984,10 +4061,12 @@ def motion_retarget():
             "error": (
                 f"Retarget needs {cost} credits for this clip — you have {bal}. "
                 "Buy credits or redeem a coupon."
-            )
+            ),
+            "needed": cost,
+            "have": bal,
         }), 402
 
-    if dual and len(set(ids)) < 2:
+    if dual and len({str(x) for x in ids}) < 2:
         return jsonify({"error": "Pick two different roster characters for dual overlay."}), 400
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq(
@@ -3996,9 +4075,11 @@ def motion_retarget():
     rows = {str(c["id"]): c for c in (cres.data or [])}
     char_payload = []
     for i in ids:
-        if i not in rows or not rows[i].get("primary_image_url"):
-            return jsonify({"error": "One or more characters could not be loaded."}), 400
-        c = rows[i]
+        c = rows.get(str(i))
+        if not c or not c.get("primary_image_url"):
+            return jsonify({
+                "error": f"Could not load character id={i} from your roster. Re-pick from Library.",
+            }), 400
         char_payload.append({
             "id": c["id"],
             "name": c.get("name"),
@@ -4007,11 +4088,18 @@ def motion_retarget():
             "motion_profile": c.get("motion_profile") or _default_motion_profile(),
         })
 
+    # Prefer absolute durable URLs (already rehosted after extract when possible)
+    bg_url = bg_path if bg_path.startswith("http") else _motion_output_url(bg_path)
+    md1_url = md1 if md1.startswith("http") else _motion_output_url(md1)
+    md2_url = None
+    if dual and md2:
+        md2_url = md2 if md2.startswith("http") else _motion_output_url(md2)
+
     payload = {
         "characters": char_payload,
-        "background_video": _motion_output_url(bg_path),
-        "motion_data": _motion_output_url(md1),
-        "motion_data_2": _motion_output_url(md2) if dual else None,
+        "background_video": bg_url,
+        "motion_data": md1_url,
+        "motion_data_2": md2_url,
         "duration_sec": duration_sec,
         "fps": request.form.get("fps") or None,
         "analysis_job_id": (request.form.get("analysis_job_id") or "").strip() or None,

@@ -547,62 +547,98 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="motion_retarget_job_"))
 
     def _dl(url: str, name: str) -> Path:
-        r = requests.get(url, timeout=180)
-        r.raise_for_status()
+        if not url:
+            raise Exception(f"Missing URL for {name}. Re-run extract.")
+        try:
+            r = requests.get(url, timeout=180)
+        except Exception as e:
+            raise Exception(
+                f"Could not download {name} ({e}). Extract files may have expired — "
+                "run Analyze again, then overlay right after."
+            ) from e
+        if r.status_code == 404:
+            raise Exception(
+                f"{name} not found (404). Analyzer storage is temporary — "
+                "run Analyze again and hit overlay without waiting long."
+            )
+        if not r.ok:
+            raise Exception(f"Could not download {name} (HTTP {r.status_code}). Re-run extract.")
         p = tmp / name
         p.write_bytes(r.content)
+        if p.stat().st_size < 64:
+            raise Exception(f"{name} download was empty. Re-run extract.")
         return p
 
     bg_path = _dl(bg_url, "background.mp4")
-    md1_raw = requests.get(md1_url, timeout=120)
-    md1_raw.raise_for_status()
-    track1 = md1_raw.json()
+    try:
+        md1_raw = requests.get(md1_url, timeout=120)
+    except Exception as e:
+        raise Exception(
+            f"Could not download motion track ({e}). Re-run extract, then overlay."
+        ) from e
+    if md1_raw.status_code == 404:
+        raise Exception(
+            "Motion JSON expired (404). Re-run Analyze, then skeletal overlay right away."
+        )
+    if not md1_raw.ok:
+        raise Exception(f"Motion JSON download failed (HTTP {md1_raw.status_code}).")
+    try:
+        track1 = md1_raw.json()
+    except Exception as e:
+        raise Exception(f"Motion JSON invalid: {e}") from e
     if not isinstance(track1, list):
-        track1 = track1.get("frames") or track1.get("motion") or []
+        track1 = (track1 or {}).get("frames") or (track1 or {}).get("motion") or []
+    if not track1:
+        raise Exception("Motion track is empty — re-run extract.")
     tracks = [track1]
 
-    want_dual = len(characters) >= 2
+    want_dual = len(characters) >= 2 and bool(md2_url)
     if want_dual:
-        if not md2_url:
-            raise Exception(
-                "Dual overlay needs motion_data_2. Re-run extract with 2 Characters mode "
-                "and a clip where both people are visible."
-            )
-        md2_raw = requests.get(md2_url, timeout=120)
-        md2_raw.raise_for_status()
-        track2 = md2_raw.json()
-        if not isinstance(track2, list):
-            track2 = track2.get("frames") or track2.get("motion") or []
-        if not track2:
-            raise Exception("Track 2 motion is empty — re-run dual extract.")
-        tracks.append(track2)
-        # Distinct roster characters required (same id twice stacks as one)
-        ids = [str(c.get("id")) for c in characters[:2]]
-        if len(ids) < 2 or ids[0] == ids[1]:
-            raise Exception("Pick two different roster characters for dual overlay.")
+        try:
+            md2_raw = requests.get(md2_url, timeout=120)
+            if md2_raw.ok:
+                track2 = md2_raw.json()
+                if not isinstance(track2, list):
+                    track2 = (track2 or {}).get("frames") or (track2 or {}).get("motion") or []
+                if track2:
+                    tracks.append(track2)
+                else:
+                    want_dual = False  # fall back to single
+            else:
+                want_dual = False
+        except Exception:
+            want_dual = False
+        if want_dual:
+            ids = [str(c.get("id")) for c in characters[:2]]
+            if len(ids) < 2 or ids[0] == ids[1]:
+                raise Exception("Pick two different roster characters for dual overlay.")
 
-    # One character per motion track — never clone char[0] onto track 2
-    char_slice = characters[: len(tracks)]
-    if want_dual and len(char_slice) < 2:
-        raise Exception("Dual overlay needs two roster characters.")
+    # One character per available track (never clone track 1 for char 2)
+    n_tracks = len(tracks)
+    char_slice = characters[:n_tracks]
     cutouts = []
     profiles = []
     char_images = []
     for ch in char_slice:
-        # Prefer front ortho (images[0]) then primary
         imgs = ch.get("images") or []
         url = (imgs[0] if imgs else None) or ch.get("primary_image_url")
         if not url:
             raise Exception(f"Character {ch.get('name') or ch.get('id')} has no image.")
-        im = a._load_image_any(url)
+        try:
+            im = a._load_image_any(url)
+        except Exception as e:
+            raise Exception(
+                f"Could not load character image for {ch.get('name') or ch.get('id')}: {e}"
+            ) from e
         char_images.append(im.convert("RGB"))
-        # Real skeletal structure from the shot (not default anchors)
         try:
             profile = mr.analyze_character_image(im)
         except Exception:
             profile = ch.get("motion_profile") or mr.default_profile()
+        if not profile:
+            profile = mr.default_profile()
         profiles.append(profile)
-        cutouts.append(im)  # retarget_video builds cutout + re-checks pose
+        cutouts.append(im)
     if not cutouts:
         raise Exception("No character shots to analyze for overlay.")
 
@@ -612,17 +648,10 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     except (TypeError, ValueError):
         fps_f = None
 
-    # Do NOT pad missing tracks by cloning track 1 — that stacks both on one skeleton
-    if len(tracks) < len(cutouts):
-        raise Exception(
-            f"Need {len(cutouts)} motion tracks for {len(cutouts)} characters "
-            f"(got {len(tracks)}). Re-run dual extract."
-        )
-
     try:
         video_bytes = mr.retarget_video(
             str(bg_path),
-            tracks,
+            tracks[: len(cutouts)],
             cutouts,
             profiles,
             fps_override=fps_f,
@@ -633,7 +662,7 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     except Exception as e:
         raise Exception(f"Skeletal overlay failed: {e}") from e
     if not video_bytes or len(video_bytes) < 1000:
-        raise Exception("Overlay produced an empty video.")
+        raise Exception("Overlay produced an empty video — try a clearer full-body character shot.")
     video_url = a._persist_video_bytes(video_bytes)
 
     if not is_admin:
