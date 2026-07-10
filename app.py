@@ -174,12 +174,15 @@ CHARACTER_SPIN_PROMPT = (
 
 # Motion extract → Arena / library background (image-edit, same photo system as Studio).
 # Prefix "Motion filled background:" is how /api/my-library tags Backgrounds.
+# Multi-image: start/mid/end plate stills are passed as references.
 MOTION_BG_FILL_PROMPT = (
-    "Fill in the blanks: reconstruct every missing area, black hole, cutout, and shadow "
-    "where people were removed from this background plate. Produce a complete empty scene "
-    "photo with no people. Keep the original camera angle, lighting, colors, textures, and "
-    "environment. Natural seamless fill, full frame, no cutout edges, no black voids, no "
-    "people, no floating artifacts."
+    "Using the reference images above, re-create a complete empty background of this scene "
+    "to the best of your ability. Remove people, body cutouts, and especially the dark "
+    "shadows left behind — do not leave soft shadow silhouettes on the floor or walls. "
+    "Fill every black hole, removed-person shape, and shadow stain so the environment looks "
+    "whole and natural as if nobody was ever there. Match the camera angle, lighting, colors, "
+    "and textures from the references. Full-frame empty scene, seamless floor and walls, no "
+    "people, no cutout edges, no black voids, no residual shadows."
 )
 
 # Two-character action videos. Each uses both approved character images (composited
