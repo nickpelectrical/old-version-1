@@ -172,6 +172,16 @@ CHARACTER_SPIN_PROMPT = (
     "full 360-degree slow-motion rotation."
 )
 
+# Motion extract → Arena / library background (image-edit, same photo system as Studio).
+# Prefix "Motion filled background:" is how /api/my-library tags Backgrounds.
+MOTION_BG_FILL_PROMPT = (
+    "Fill in the blanks: reconstruct every missing area, black hole, cutout, and shadow "
+    "where people were removed from this background plate. Produce a complete empty scene "
+    "photo with no people. Keep the original camera angle, lighting, colors, textures, and "
+    "environment. Natural seamless fill, full frame, no cutout edges, no black voids, no "
+    "people, no floating artifacts."
+)
+
 # Two-character action videos. Each uses both approved character images (composited
 # side-by-side into one frame) plus the action prompt below, sent to the video generator.
 _ACTION_BASE = (
@@ -4017,17 +4027,21 @@ def motion_build_character():
 @app.route("/studios/percfectmotion/save-background", methods=["POST"])
 @login_required
 def motion_save_background():
-    """Background plate → fill holes/shadows → still JPEG for Arena / downloads.
+    """Background plate → Studio photo fill-in-the-blanks → library Backgrounds + Arena.
 
-    1 image credit for processing + storage. Sets flag so Arena can auto-load it.
+    1 credit. Result is tagged for /api/my-library Backgrounds and Arena drag-drop.
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,images_today"
+        "picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
-    u = res.data
-    if not current_user.is_admin and int((u or {}).get("picture_credits") or 0) < 1:
-        return jsonify({"error": "Saving a filled background needs 1 image credit."}), 402
+    u = res.data or {}
+    if not current_user.is_admin and credit_balance(u) < 1:
+        return jsonify({
+            "error": "Filling a background needs 1 credit.",
+            "needed": 1,
+            "have": credit_balance(u),
+        }), 402
 
     bg_video = (request.form.get("background_video") or "").strip()
     if not bg_video:

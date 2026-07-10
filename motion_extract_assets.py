@@ -143,9 +143,16 @@ def fill_background_holes(frame_bgr: np.ndarray) -> np.ndarray:
 
 
 def background_still_jpeg(video_path: str) -> bytes:
+    """Legacy OpenCV inpaint still (fallback). Prefer photo-system fill via seed."""
     frame = best_frame_bgr(video_path, prefer_content=False)
     filled = fill_background_holes(frame)
     return bgr_to_jpeg_bytes(filled, quality=90)
+
+
+def background_seed_jpeg(video_path: str) -> bytes:
+    """Best plate frame with removal holes left for xAI fill-in-the-blanks."""
+    frame = best_frame_bgr(video_path, prefer_content=False)
+    return bgr_to_jpeg_bytes(frame, quality=92)
 
 
 def character_seed_jpeg(video_path: str) -> bytes:

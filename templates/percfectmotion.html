@@ -682,9 +682,9 @@ function extractCard(title, path, desc, action){
     actionsHtml += `
       <div class="extract-actions">
         <button type="button" class="extract-btn bg-btn js-save-bg" data-path="${safePath}">
-          🖼 Fill shadows → Arena still
+          🖼 Fill blanks → save background
         </button>
-        <p class="extract-cost">Inpaint holes · <strong>1 image credit</strong> · then Use in Arena</p>
+        <p class="extract-cost">Photo fill-in-the-blanks · <strong>1 credit</strong> · library Backgrounds + Arena</p>
         <div class="extract-bg-result" style="display:none"></div>
       </div>`;
   }
@@ -773,23 +773,27 @@ async function saveBackgroundFromExtract(bgVideoPath, btn){
   if(!bgVideoPath){ motionAnalyzeErr('No background plate path.'); return; }
   const old = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Filling shadows…';
+  btn.textContent = 'Photo fill-in-the-blanks…';
   try{
     const fd = new FormData();
     fd.append('background_video', bgVideoPath);
     fd.append('label', 'Motion scene');
     const res = await fetch('/studios/percfectmotion/save-background', { method:'POST', body:fd, credentials:'same-origin' });
     const data = await PercfectStudioJobs.resolveGenerationResponse(res, {
-      onProgress: (_d, label)=>{ btn.textContent = label || 'Saving…'; },
+      deadlineMs: 300000,
+      onProgress: (_d, label)=>{ btn.textContent = label || 'Filling blanks…'; },
     });
     const url = data.url;
     if(!url) throw new Error('No background URL returned.');
-    // Stash for Arena auto-load
+    // Stash for Arena auto-load + library refresh
     try{
       sessionStorage.setItem('percfect_motion_bg_url', url);
       sessionStorage.setItem('percfect_motion_bg_label', data.label || 'Motion scene');
     }catch(_){}
-    btn.textContent = '✓ Arena still ready';
+    if(typeof PercfectLibrary !== 'undefined' && PercfectLibrary.reload){
+      try { await PercfectLibrary.reload(); } catch(_e){}
+    }
+    btn.textContent = '✓ Saved to Backgrounds';
     const box = document.getElementById('bg-result') || (btn.parentElement && btn.parentElement.querySelector('.extract-bg-result'));
     if(box){
       box.style.display = 'block';
@@ -797,12 +801,20 @@ async function saveBackgroundFromExtract(bgVideoPath, btn){
         <img src="${escapeHtml(url)}" alt="Filled background" style="width:100%;border-radius:8px;margin:.5rem 0" />
         <a class="extract-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">Open full still →</a>
         <a class="extract-btn arena-link" href="/studios/percfectcharacter/arena?motion_bg=1">⚔ Use in Arena →</a>
-        <p class="extract-cost">Holes/shadows filled · saved to your library</p>`;
+        <p class="extract-cost">Filled via photo system · in <strong>Library → Backgrounds</strong> · drag onto Arena</p>`;
     }
+    try{
+      const resC = await fetch('/api/user-credits');
+      if(resC.ok){
+        const c = await resC.json();
+        const ie = document.getElementById('img-credits');
+        if(ie && c.picture_credits!=null) ie.textContent = c.picture_credits;
+      }
+    }catch(_){}
   }catch(e){
     btn.disabled = false;
     btn.textContent = old;
-    motionAnalyzeErr(e.message || 'Could not save filled background.');
+    motionAnalyzeErr(e.message || 'Could not fill and save background.');
   }
 }
 

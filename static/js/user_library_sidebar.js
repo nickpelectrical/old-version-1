@@ -356,6 +356,22 @@
         });
       }
     });
+
+    // Click background → apply on Arena (or any page with applyLibraryBackground)
+    body.querySelectorAll('.lib-item[data-kind="background"]').forEach(el => {
+      el.addEventListener('click', async (e) => {
+        if (pickMode) return;
+        if (typeof global.applyLibraryBackground !== 'function') return;
+        e.preventDefault();
+        try {
+          await global.applyLibraryBackground(payloadFromEl(el));
+          toast('Background applied');
+          setOpen(false);
+        } catch (err) {
+          toast(err.message || 'Could not apply background');
+        }
+      });
+    });
     if (pickMode) updatePickChrome();
   }
 

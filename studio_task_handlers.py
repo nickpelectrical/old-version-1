@@ -409,7 +409,12 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
 
 @register("motion_save_background")
 def handle_motion_save_background(user_id: int, payload: dict) -> dict:
-    """BG plate still + inpaint holes/shadows → permanent image for Arena."""
+    """BG extract plate → photo-system fill-in-the-blanks → library Backgrounds + Arena.
+
+    Same image pipeline as Studio (generate_image_xai edit). Saves a generation row
+    tagged \"Motion filled background: …\" so /api/my-library lists it under Backgrounds
+    and Arena can drag it in from the sidebar.
+    """
     import datetime
     import tempfile
     import uuid
@@ -418,6 +423,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     import requests
 
     import motion_extract_assets as mea
+    from credit_wallet import credit_balance
 
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -427,10 +433,13 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     if not bg_url:
         raise Exception("Missing background extract video.")
 
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
     u = res.data or {}
-    if not is_admin and int(u.get("picture_credits") or 0) < 1:
-        raise Exception("Saving a filled background needs 1 image credit.")
+    bal = credit_balance(u)
+    if not is_admin and bal < 1:
+        raise Exception("Filling a background needs 1 credit.")
 
     tmp = Path(tempfile.mkdtemp(prefix="motion_bg_still_"))
     vid_path = tmp / "background.mp4"
@@ -438,28 +447,46 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     r.raise_for_status()
     vid_path.write_bytes(r.content)
 
+    # Seed still from plate (holes visible — photo model fills them)
     try:
-        jpeg = mea.background_still_jpeg(str(vid_path))
+        if hasattr(mea, "background_seed_jpeg"):
+            jpeg = mea.background_seed_jpeg(str(vid_path))
+        else:
+            jpeg = mea.background_still_jpeg(str(vid_path))
     except Exception as e:
-        raise Exception(f"Could not build filled background still: {e}") from e
+        raise Exception(f"Could not pull a background still from the extract: {e}") from e
 
-    path = f"motion_bg/{user_id}_{uuid.uuid4().hex}.jpg"
+    seed_path = f"motion_bg_seed/{user_id}_{uuid.uuid4().hex}.jpg"
     a.supabase.storage.from_("previews").upload(
-        path, jpeg,
+        seed_path, jpeg,
         file_options={"content-type": "image/jpeg", "upsert": "true"},
     )
-    image_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
+
+    fill_prompt = getattr(a, "MOTION_BG_FILL_PROMPT", None) or (
+        "Fill in the blanks: reconstruct missing areas, black holes, and cutouts where "
+        "people were removed. Complete empty background, no people, match original scene."
+    )
+    try:
+        filled_raw = a.generate_image_xai(fill_prompt, seed_url)["data"][0]["url"]
+        image_url = a._persist_image(filled_raw)
+    except Exception as e:
+        raise Exception(
+            f"Background fill failed: {e}. You were NOT charged."
+        ) from e
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
+        if not a._apply_spend(user_id, u, 1, {
             "images_today": int(u.get("images_today") or 0) + 1,
-        }).eq("id", user_id).execute()
+        }):
+            raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
+    # Library tag — must start with this so Backgrounds tab + Arena pick it up
+    lib_prompt = f"Motion filled background: {label}"
     try:
         a.supabase.table("generations").insert({
             "user_id": user_id, "type": "image",
-            "prompt": f"Motion filled background: {label}",
+            "prompt": lib_prompt,
             "output_url": image_url,
             "created_at": datetime.datetime.utcnow().isoformat(),
         }).execute()
@@ -469,10 +496,12 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     return {
         "url": image_url,
         "type": "image",
+        "kind": "background",
         "charged": 0 if is_admin else 1,
         "arena_ready": True,
         "label": label,
-        "message": "Background filled and saved — use in Arena as upload backdrop.",
+        "library": "backgrounds",
+        "message": "Background filled and saved to your library · drag onto Arena as backdrop.",
     }
 
 
