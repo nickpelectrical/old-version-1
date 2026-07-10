@@ -61,6 +61,7 @@
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
     <button class="bg-mode"          id="bgm-text"   onclick="setBgMode('text')">Describe</button>
     <button class="bg-mode"          id="bgm-upload" onclick="setBgMode('upload')">Upload</button>
+    <button class="bg-mode"          id="bgm-globe"  onclick="openGlobeSelect()">Globe Select</button>
   </div>
   <div id="bg-preset-wrap" class="bg-input" style="display:none">
     <select id="bg-preset" class="form-control">
@@ -107,6 +108,14 @@
     <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','Percfect Characters in The Arena')">𝕏 Post to X</button>
   </div>
   <div id="arena-err" class="gen-error" style="display:none"></div>
+</div>
+
+<div id="globe-modal" class="globe-modal" style="display:none" role="dialog" aria-modal="true" aria-label="Globe Select Street View">
+  <div class="globe-modal-backdrop" onclick="closeGlobeSelect()"></div>
+  <div class="globe-modal-panel">
+    <button type="button" class="globe-modal-close" onclick="closeGlobeSelect()" aria-label="Close">×</button>
+    <iframe id="globe-picker-frame" title="Street View picker" src="about:blank"></iframe>
+  </div>
 </div>
 
 {% endblock %}
@@ -170,6 +179,12 @@
 .progress-bar { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent-2)); border-radius:99px; transition:width 1s linear; }
 .progress-hint { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; text-align:center; }
 .mb-6 { margin-bottom:4rem; }
+.globe-modal { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:1rem; }
+.globe-modal-backdrop { position:absolute; inset:0; background:rgba(0,0,0,.72); }
+.globe-modal-panel { position:relative; width:min(1100px,100%); height:min(82vh,720px); background:var(--bg-2); border:1px solid var(--border); border-radius:16px; overflow:hidden; box-shadow:0 24px 80px rgba(0,0,0,.45); }
+.globe-modal-close { position:absolute; top:.5rem; right:.65rem; z-index:2; width:36px; height:36px; border-radius:50%; border:1px solid var(--border); background:rgba(0,0,0,.55); color:#fff; font-size:1.4rem; line-height:1; cursor:pointer; }
+.globe-modal-close:hover { background:var(--accent); border-color:var(--accent); }
+#globe-picker-frame { width:100%; height:100%; border:none; display:block; }
 </style>
 
 <script>
@@ -254,11 +269,54 @@ function updateCost(){
 let bgMode='none', bgFile=null;
 function setBgMode(m){
   bgMode=m;
-  ['none','preset','text','upload'].forEach(k=>{
-    document.getElementById('bgm-'+k).classList.toggle('selected',k===m);
+  ['none','preset','text','upload','globe'].forEach(k=>{
+    const btn=document.getElementById('bgm-'+k);
+    if(btn) btn.classList.toggle('selected', k===m);
     const w=document.getElementById('bg-'+k+'-wrap'); if(w) w.style.display=(k===m?'block':'none');
   });
 }
+function openGlobeSelect(){
+  setBgMode('globe');
+  const modal=document.getElementById('globe-modal');
+  const frame=document.getElementById('globe-picker-frame');
+  frame.src='/studios/percfectcharacter/arena/street-picker?embed=1';
+  modal.style.display='flex';
+  document.body.style.overflow='hidden';
+}
+function closeGlobeSelect(){
+  const modal=document.getElementById('globe-modal');
+  const frame=document.getElementById('globe-picker-frame');
+  modal.style.display='none';
+  frame.src='about:blank';
+  document.body.style.overflow='';
+  if(bgMode==='globe' && !bgFile) setBgMode('none');
+}
+async function applyGlobeSnap(dataUrl){
+  try{
+    const res=await fetch(dataUrl);
+    const blob=await res.blob();
+    const file=new File([blob], 'globe-select.jpg', {type:blob.type||'image/jpeg'});
+    bgFile=file;
+    setBgMode('upload');
+    const input=document.getElementById('bg-file');
+    if(input){
+      const dt=new DataTransfer();
+      dt.items.add(file);
+      input.files=dt.files;
+    }
+    const n=document.getElementById('bg-file-name');
+    n.textContent='✓ Globe Select background';
+    n.style.display='block';
+    closeGlobeSelect();
+  }catch(e){
+    err('Could not apply Street View snap — try again.');
+  }
+}
+window.addEventListener('message', e=>{
+  if(e.origin!==window.location.origin) return;
+  const data=e.data||{};
+  if(data.type==='streets-snap-done' && data.image) applyGlobeSnap(data.image);
+});
 function bgFilePicked(input){
   bgFile=(input.files&&input.files[0])||null;
   const n=document.getElementById('bg-file-name');
@@ -302,32 +360,6 @@ async function _generateArena(){
 function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
 function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
 
-async function applyStreetsSnapFromStorage(){
-  const params=new URLSearchParams(window.location.search);
-  if(params.get('bg')!=='streets') return;
-  const dataUrl=sessionStorage.getItem('percfect_streets_snap');
-  if(!dataUrl) return;
-  sessionStorage.removeItem('percfect_streets_snap');
-  try{
-    const res=await fetch(dataUrl);
-    const blob=await res.blob();
-    const file=new File([blob], 'streets-snap.jpg', {type:blob.type||'image/jpeg'});
-    bgFile=file;
-    setBgMode('upload');
-    const input=document.getElementById('bg-file');
-    if(input){
-      const dt=new DataTransfer();
-      dt.items.add(file);
-      input.files=dt.files;
-    }
-    const n=document.getElementById('bg-file-name');
-    n.textContent='✓ Take it to the Streets background';
-    n.style.display='block';
-    history.replaceState({}, '', '/studios/percfectcharacter/arena');
-  }catch(e){}
-}
-
 loadChars();
-applyStreetsSnapFromStorage();
 </script>
 {% endblock %}

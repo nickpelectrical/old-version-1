@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Globe Select · Street View</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #0f1117; color: #e8eaed; font-family: system-ui, -apple-system, sans-serif; }
+    .picker { display: flex; flex-direction: column; height: 100%; }
+    .picker-bar {
+      display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+      padding: .65rem .75rem; background: #171a22; border-bottom: 1px solid #2a2f3a;
+    }
+    .picker-search-wrap { flex: 1; min-width: 180px; position: relative; }
+    .picker-search {
+      width: 100%; padding: .5rem .75rem; border-radius: 8px;
+      border: 1px solid #2a2f3a; background: #0f1117; color: #e8eaed; font-size: .88rem;
+    }
+    .picker-results {
+      position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px);
+      background: #171a22; border: 1px solid #2a2f3a; border-radius: 8px;
+      max-height: 180px; overflow: auto; display: none;
+    }
+    .picker-result {
+      display: block; width: 100%; text-align: left; padding: .55rem .75rem;
+      border: none; background: none; color: #e8eaed; font-size: .82rem; cursor: pointer;
+      border-bottom: 1px solid #2a2f3a;
+    }
+    .picker-result:hover { background: #222733; }
+    .picker-controls { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+    .picker-btn {
+      padding: .45rem .7rem; border-radius: 8px; border: 1px solid #2a2f3a;
+      background: #222733; color: #e8eaed; font-size: .78rem; font-weight: 600; cursor: pointer;
+    }
+    .picker-btn:hover { border-color: #3d6ee8; }
+    .picker-btn.snap {
+      background: linear-gradient(135deg, #3d6ee8, #2a4fcf); border: none; color: #fff;
+      padding: .5rem 1rem;
+    }
+    .picker-btn:disabled { opacity: .55; cursor: not-allowed; }
+    .picker-label { font-size: .72rem; color: #9aa0a6; margin-right: .15rem; }
+    .picker-range { width: 72px; accent-color: #3d6ee8; }
+    .picker-view { flex: 1; position: relative; min-height: 0; background: #000; }
+    .picker-view iframe { width: 100%; height: 100%; border: none; display: block; }
+    .picker-hint {
+      padding: .45rem .75rem; font-size: .72rem; color: #9aa0a6;
+      background: #171a22; border-top: 1px solid #2a2f3a;
+    }
+    .picker-err {
+      margin: 0 .75rem .5rem; padding: .55rem .75rem; border-radius: 8px;
+      background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.25);
+      color: #fca5a5; font-size: .8rem; display: none;
+    }
+  </style>
+</head>
+<body>
+<div class="picker">
+  <div class="picker-bar">
+    <div class="picker-search-wrap">
+      <input id="picker-search" class="picker-search" type="text" placeholder="Search a street or landmark…" autocomplete="off" />
+      <div id="picker-results" class="picker-results"></div>
+    </div>
+    <div class="picker-controls">
+      <button type="button" class="picker-btn" onclick="nudgeHeading(-30)">← Turn left</button>
+      <button type="button" class="picker-btn" onclick="nudgeHeading(30)">Turn right →</button>
+      <span class="picker-label">Pitch</span>
+      <input id="picker-pitch" class="picker-range" type="range" min="-30" max="30" value="10" oninput="updatePano()" />
+      <span class="picker-label">Zoom</span>
+      <input id="picker-fov" class="picker-range" type="range" min="30" max="120" value="90" oninput="updatePano()" />
+      <button type="button" class="picker-btn snap" id="picker-snap" onclick="snapView()">📸 Snap this view</button>
+    </div>
+  </div>
+  <p id="picker-err" class="picker-err"></p>
+  <div class="picker-view">
+    <iframe id="picker-frame" title="Street View" src="about:blank"></iframe>
+  </div>
+  <p class="picker-hint">Street-level only · server screenshots Street View (no API key) · ~5–12s per snap</p>
+</div>
+<script>
+let lat = 40.7580;
+let lng = -73.9855;
+let heading = 34;
+let pitch = 10;
+let fov = 90;
+let searchTimer = null;
+
+function panoUrl(){
+  const params = new URLSearchParams({
+    api: '1',
+    map_action: 'pano',
+    viewpoint: `${lat},${lng}`,
+    heading: String(heading),
+    pitch: String(pitch),
+    fov: String(fov),
+  });
+  return `https://www.google.com/maps/@?${params.toString()}`;
+}
+
+function updatePano(){
+  pitch = parseFloat(document.getElementById('picker-pitch').value) || 10;
+  fov = parseFloat(document.getElementById('picker-fov').value) || 90;
+  document.getElementById('picker-frame').src = panoUrl();
+}
+
+function nudgeHeading(delta){
+  heading = (heading + delta + 360) % 360;
+  updatePano();
+}
+
+function showErr(msg){
+  const e = document.getElementById('picker-err');
+  e.textContent = msg;
+  e.style.display = msg ? 'block' : 'none';
+}
+
+function hideResults(){
+  document.getElementById('picker-results').style.display = 'none';
+}
+
+function escapeHtml(s){
+  return (s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+async function runSearch(q){
+  try{
+    const res = await fetch('/studios/percfectcharacter/arena/street-search?q=' + encodeURIComponent(q));
+    const data = await res.json();
+    const box = document.getElementById('picker-results');
+    if(!Array.isArray(data) || !data.length){
+      box.innerHTML = '<div class="picker-result" style="cursor:default;opacity:.7">No results</div>';
+      box.style.display = 'block';
+      return;
+    }
+    box.innerHTML = data.map(p => `
+      <button type="button" class="picker-result" onclick="goPlace(${p.lat},${p.lon})">
+        ${escapeHtml(p.display_name || 'Unknown')}
+      </button>`).join('');
+    box.style.display = 'block';
+  }catch(e){}
+}
+
+function goPlace(newLat, newLng){
+  lat = newLat;
+  lng = newLng;
+  heading = 34;
+  hideResults();
+  document.getElementById('picker-search').value = '';
+  updatePano();
+}
+
+async function snapView(){
+  showErr('');
+  const btn = document.getElementById('picker-snap');
+  btn.disabled = true;
+  btn.textContent = 'Snapping…';
+  try{
+    const res = await fetch('/studios/percfectcharacter/arena/street-capture', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lng, heading, pitch, fov }),
+    });
+    const data = await res.json();
+    if(!res.ok){
+      showErr(data.error || 'Snap failed.');
+      return;
+    }
+    const origin = window.location.origin;
+    if(window.parent && window.parent !== window){
+      window.parent.postMessage({ type: 'streets-snap-done', image: data.image }, origin);
+    }
+  }catch(e){
+    showErr('Network error — try again.');
+  }finally{
+    btn.disabled = false;
+    btn.textContent = '📸 Snap this view';
+  }
+}
+
+document.getElementById('picker-search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if(q.length < 2){ hideResults(); return; }
+  searchTimer = setTimeout(() => runSearch(q), 400);
+});
+
+document.addEventListener('click', e => {
+  if(!e.target.closest('.picker-search-wrap')) hideResults();
+});
+
+updatePano();
+</script>
+</body>
+</html>

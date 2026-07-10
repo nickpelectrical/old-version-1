@@ -3230,52 +3230,88 @@ def percfect_motion():
     return render_template("percfectmotion.html", user=user_data)
 
 
-OSM_USER_AGENT = (
-    "PercfectAI-TakeItToTheStreets/1.0 (https://percfectai.com; support@percfectproposal.com)"
+STREETS_USER_AGENT = (
+    "PercfectAI-GlobeSelect/1.0 (https://percfectai.com; support@percfectproposal.com)"
 )
+STREETS_BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+STREETS_CAPTURE_WIDTH = 1280
+STREETS_CAPTURE_HEIGHT = 720
+STREETS_MIN_IMAGE_BYTES = 8000
 
 
-def _osm_tile_xy(lat: float, lng: float, zoom: int):
-    n = 2 ** zoom
-    x = int((lng + 180.0) / 360.0 * n)
-    lat_rad = math.radians(lat)
-    y = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
-    return x, y
+def _streets_streetview_url(lat: float, lng: float, heading: float, pitch: float, fov: float) -> str:
+    params = urllib.parse.urlencode({
+        "api": "1",
+        "map_action": "pano",
+        "viewpoint": f"{lat},{lng}",
+        "heading": heading,
+        "pitch": pitch,
+        "fov": fov,
+    })
+    return f"https://www.google.com/maps/@?{params}"
 
 
-def _capture_osm_map(lat: float, lng: float, zoom: int, layer: str = "streets") -> bytes:
-    """Stitch map tiles into a 1280×720 JPEG — no Google billing required."""
-    zoom = max(1, min(18, int(zoom)))
-    cx, cy = _osm_tile_xy(lat, lng, zoom)
-    grid = 4
-    tile_size = 256
-    canvas = grid * tile_size
-    img = Image.new("RGB", (canvas, canvas), (210, 210, 210))
-    for tx in range(grid):
-        for ty in range(grid):
-            x = cx - grid // 2 + tx
-            y = cy - grid // 2 + ty
-            if layer == "satellite":
-                url = (
-                    "https://server.arcgisonline.com/ArcGIS/rest/services/"
-                    f"World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
+def _streets_playwright_capture(data: dict):
+    """Screenshot Google Street View in headless Chromium — no Maps API."""
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+    except (TypeError, ValueError):
+        return None, ("Invalid map coordinates.", 400)
+
+    heading = max(0, min(360, float(data.get("heading", 34))))
+    pitch = max(-90, min(90, float(data.get("pitch", 10))))
+    fov = max(10, min(120, float(data.get("fov", 90))))
+    url = _streets_streetview_url(lat, lng, heading, pitch, fov)
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None, ("Playwright is not available on the server.", 503)
+
+    last_err = ("Could not capture Street View — try again.", 500)
+    for attempt in range(2):
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(
+                    headless=True,
+                    args=[
+                        "--disable-blink-features=AutomationControlled",
+                        "--no-sandbox",
+                        "--disable-dev-shm-usage",
+                    ],
                 )
-            else:
-                url = f"https://tile.openstreetmap.org/{zoom}/{x}/{y}.png"
-            try:
-                resp = requests.get(url, headers={"User-Agent": OSM_USER_AGENT}, timeout=15)
-                if resp.ok:
-                    tile = Image.open(BytesIO(resp.content)).convert("RGB")
-                    img.paste(tile, (tx * tile_size, ty * tile_size))
-            except Exception:
-                continue
-    target_w, target_h = 1280, 720
-    left = max(0, (canvas - target_w) // 2)
-    top = max(0, (canvas - target_h) // 2)
-    cropped = img.crop((left, top, left + target_w, top + target_h))
-    buf = BytesIO()
-    cropped.save(buf, format="JPEG", quality=88)
-    return buf.getvalue()
+                context = browser.new_context(
+                    viewport={
+                        "width": STREETS_CAPTURE_WIDTH,
+                        "height": STREETS_CAPTURE_HEIGHT,
+                    },
+                    user_agent=STREETS_BROWSER_UA,
+                    locale="en-US",
+                )
+                page = context.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+                page.wait_for_timeout(7000 if attempt == 0 else 10000)
+                page.evaluate("""() => {
+                    document.querySelectorAll(
+                        'header, [role="banner"], .scene-footer, #minimap, .app-viewcard-strip'
+                    ).forEach(el => { el.style.visibility = 'hidden'; });
+                }""")
+                page.wait_for_timeout(400)
+                image_bytes = page.screenshot(type="jpeg", quality=88)
+                browser.close()
+                if image_bytes and len(image_bytes) >= STREETS_MIN_IMAGE_BYTES:
+                    return image_bytes, None
+                last_err = (
+                    "No Street View here — search a city street or famous landmark.",
+                    400,
+                )
+        except Exception:
+            last_err = ("Could not capture Street View — try again.", 500)
+    return None, last_err
 
 
 @app.route("/studios/percfect-globe-snap")
@@ -3286,20 +3322,20 @@ def percfect_globe_snap_hidden(_unused=None):
 
 
 @app.route("/studios/take-it-to-the-streets")
-def take_it_to_the_streets():
-    """Take it to the Streets — free OpenStreetMap backgrounds for The Arena."""
-    user_data = None
-    if current_user.is_authenticated:
-        reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select(
-            "picture_credits,video_credits,has_purchased"
-        ).eq("id", current_user.id).single().execute()
-        user_data = res.data
-    return render_template("take_it_to_the_streets.html", user=user_data)
+@app.route("/studios/take-it-to-the-streets/<path:_unused>")
+def take_it_to_the_streets_redirect(_unused=None):
+    """Retired — Globe Select lives on The Arena."""
+    return redirect(url_for("percfect_arena"))
 
 
-@app.route("/studios/take-it-to-the-streets/search")
-def streets_search():
+@app.route("/studios/percfectcharacter/arena/street-picker")
+def arena_street_picker():
+    """Embed Street View picker for Arena Globe Select modal."""
+    return render_template("arena_street_picker.html")
+
+
+@app.route("/studios/percfectcharacter/arena/street-search")
+def arena_street_search():
     q = (request.args.get("q") or "").strip()
     if len(q) < 2:
         return jsonify([])
@@ -3307,7 +3343,7 @@ def streets_search():
         resp = requests.get(
             "https://nominatim.openstreetmap.org/search",
             params={"q": q, "format": "json", "limit": 6},
-            headers={"User-Agent": OSM_USER_AGENT},
+            headers={"User-Agent": STREETS_USER_AGENT},
             timeout=12,
         )
         return jsonify(resp.json()), resp.status_code
@@ -3315,28 +3351,16 @@ def streets_search():
         return jsonify({"error": "Place search unavailable — try again."}), 502
 
 
-@app.route("/studios/take-it-to-the-streets/capture", methods=["POST"])
-def streets_capture():
+@app.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
+def arena_street_capture():
     data = request.get_json(silent=True) or {}
-    try:
-        lat = float(data.get("lat"))
-        lng = float(data.get("lng"))
-        zoom = int(data.get("zoom", 16))
-    except (TypeError, ValueError):
-        return jsonify({"error": "Invalid map coordinates."}), 400
-    layer = (data.get("layer") or "streets").strip().lower()
-    if layer not in ("streets", "satellite"):
-        layer = "streets"
-    try:
-        image_bytes = _capture_osm_map(lat, lng, zoom, layer)
-    except Exception:
-        return jsonify({"error": "Could not build map image — try again."}), 500
-    if not image_bytes:
-        return jsonify({"error": "No map tiles returned for this view."}), 400
+    image_bytes, err = _streets_playwright_capture(data)
+    if err:
+        return jsonify({"error": err[0]}), err[1]
     b64 = base64.b64encode(image_bytes).decode("ascii")
     return jsonify({
         "image": f"data:image/jpeg;base64,{b64}",
-        "filename": "take-it-to-the-streets.jpg",
+        "filename": "globe-select.jpg",
     })
 
 
