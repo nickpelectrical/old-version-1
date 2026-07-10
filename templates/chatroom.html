@@ -119,8 +119,12 @@ async function loadRosterPicker(){
   const grid=document.getElementById('cr-pick-grid');
   grid.innerHTML='<p style="color:var(--text-muted);font-size:.8rem">Loading your characters…</p>';
   try{
-    const res=await fetch('/studios/percfectcharacter/characters');
+    const res=await fetch('/studios/percfectcharacter/characters', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
     const data=await res.json();
+    if(!res.ok){ grid.innerHTML='<p class="cr-err" style="display:block">'+(data.error||'Log in to load characters.')+'</p>'; return; }
     rosterCache=data.characters||[]; pickSel=[];
     if(!rosterCache.length){ grid.innerHTML='<p style="color:var(--text-muted);font-size:.8rem">No characters yet — build some first.</p>'; return; }
     grid.innerHTML=rosterCache.map(c=>`<div class="cr-pick" id="cp-${c.id}" onclick="togglePick(${c.id})"><img src="${esc(c.primary_image_url)}" alt=""><span class="num" id="cn-${c.id}" style="display:none"></span></div>`).join('');

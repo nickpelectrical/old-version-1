@@ -157,6 +157,7 @@
     <a href="/studios/percfectcharacter/arena" class="btn-accent arena-btn">⚔ Enter The Arena →</a>
   </div>
   <div id="roster-empty" class="roster-empty" style="display:none">No characters yet — build your first one above.</div>
+  <div id="roster-err" class="gen-error" style="display:none"></div>
   <div class="roster-grid" id="roster-grid"></div>
 </div>
 
@@ -238,6 +239,7 @@
 <script src="/static/js/studio_jobs.js"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
+const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
 let canDownload = {{ 'true' if user and user.has_purchased else 'false' }};
 const PACK_COST = {{ pack_cost|default(50) }};
 const REGEN_COST = 1;
@@ -697,21 +699,48 @@ function resetBuilder(){
 }
 
 /* ── Roster ── */
+function renderRoster(chars, canDl){
+  const list = Array.isArray(chars) ? chars : [];
+  canDownload = !!canDl;
+  CharProfile.setChars(list, canDownload);
+  const grid = document.getElementById('roster-grid');
+  const errEl = document.getElementById('roster-err');
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  if (!list.length) {
+    show('roster-empty');
+    if (grid) grid.innerHTML = '';
+    return;
+  }
+  hide('roster-empty');
+  CharProfile.fillGrid('roster-grid', list, { showDelete: true });
+}
+
 async function loadRoster(){
   if(!(LOGGED_IN||window.LOGGED_IN)) return;
   try{
-    const res=await fetch('/studios/percfectcharacter/characters');
-    const data=await res.json();
-    canDownload=data.can_download;
-    CharProfile.setChars(data.characters, data.can_download);
-    const grid=document.getElementById('roster-grid');
-    if(!data.characters.length){ show('roster-empty'); grid.innerHTML=''; return; }
-    hide('roster-empty');
-    CharProfile.fillGrid('roster-grid', data.characters, { showDelete: true });
-  }catch(e){}
+    const res = await fetch('/studios/percfectcharacter/characters', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_e) { data = {}; }
+    if (!res.ok) {
+      const errEl = document.getElementById('roster-err');
+      const msg = data.error || (res.status === 401 ? 'Session expired — log in again to see your characters.' : 'Could not load your characters.');
+      if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      if (res.status === 401 && INITIAL_CHARACTERS.length) renderRoster(INITIAL_CHARACTERS, canDownload);
+      return;
+    }
+    renderRoster(data.characters, data.can_download);
+  }catch(e){
+    const errEl = document.getElementById('roster-err');
+    if (errEl) { errEl.textContent = 'Could not load your characters — refresh the page.'; errEl.style.display = 'block'; }
+    if (INITIAL_CHARACTERS.length) renderRoster(INITIAL_CHARACTERS, canDownload);
+  }
 }
 
 CharProfile.init({ onReload: loadRoster, showDelete: true });
+if (LOGGED_IN && INITIAL_CHARACTERS.length) renderRoster(INITIAL_CHARACTERS, canDownload);
 loadRoster();
 </script>
 {% if stripe_pk %}

@@ -654,9 +654,9 @@ login_manager.login_view = "login"
 @login_manager.unauthorized_handler
 def _unauthorized():
     """Return JSON for studio API calls instead of an HTML login redirect."""
-    if request.path.startswith("/percfectstudios/") or request.accept_mimetypes.best_match(
-        ["application/json", "text/html"]
-    ) == "application/json":
+    api_prefixes = ("/percfectstudios/", "/studios/", "/api/")
+    wants_json = request.accept_mimetypes.best_match(["application/json", "text/html"]) == "application/json"
+    if request.path.startswith(api_prefixes) or wants_json:
         return jsonify({"error": "Log in to continue."}), 401
     return redirect(url_for("login", next=request.path))
 
@@ -3050,13 +3050,25 @@ def _serialize_character(c: dict) -> dict:
 @app.route("/studios/percfectcharacter")
 def percfect_character():
     user_data = None
+    initial_characters = []
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
         res = supabase.table("users").select(
             "picture_credits,video_credits,images_today,videos_today,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
-    return render_template("percfect_character.html", user=user_data)
+        try:
+            cres = supabase.table("characters").select("*").eq(
+                "user_id", current_user.id
+            ).order("created_at", desc=True).execute()
+            initial_characters = [_serialize_character(c) for c in (cres.data or [])]
+        except Exception:
+            app.logger.exception("character page initial roster load failed")
+    return render_template(
+        "percfect_character.html",
+        user=user_data,
+        initial_characters=initial_characters,
+    )
 
 
 @app.route("/studios/percfectcharacter/generate-one", methods=["POST"])

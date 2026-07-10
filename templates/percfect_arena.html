@@ -228,10 +228,14 @@ function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'
 async function loadChars(){
   if(!LOGGED_IN){ show('arena-empty'); return; }
   try{
-    const res=await fetch('/studios/percfectcharacter/characters');
+    const res=await fetch('/studios/percfectcharacter/characters', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
     const data=await res.json();
-    chars=data.characters;
     const grid=document.getElementById('char-grid');
+    if(!res.ok){ show('arena-empty'); grid.innerHTML=''; err(data.error||'Could not load your characters.'); return; }
+    chars=data.characters||[];
     if(!chars.length){ show('arena-empty'); grid.innerHTML=''; return; }
     hide('arena-empty');
     grid.innerHTML=chars.map(c=>`

@@ -317,8 +317,12 @@ function onMotionModeChange(){
 async function loadChars(){
   if(!LOGGED_IN){ show('motion-empty'); return; }
   try{
-    const res=await fetch('/studios/percfectcharacter/characters');
+    const res=await fetch('/studios/percfectcharacter/characters', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
     const data=await res.json();
+    if(!res.ok){ show('motion-empty'); return; }
     chars=data.characters||[];
     if(!chars.length) show('motion-empty');
     else hide('motion-empty');
