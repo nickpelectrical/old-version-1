@@ -2002,6 +2002,101 @@ def recent_generations():
         return jsonify([])
 
 
+@app.route("/api/my-library")
+@login_required
+def my_library():
+    """Logged-in user's own media only: characters, photos, videos, motion backgrounds."""
+    uid = current_user.id
+    characters = []
+    photos = []
+    videos = []
+    backgrounds = []
+
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at")
+            .eq("user_id", uid)
+            .order("created_at", desc=True)
+            .limit(80)
+            .execute()
+        )
+        for c in (cres.data or []):
+            characters.append({
+                "kind": "character",
+                "id": c.get("id"),
+                "name": c.get("name") or "Unnamed",
+                "url": c.get("primary_image_url") or "",
+                "primary_image_url": c.get("primary_image_url"),
+                "images": c.get("images") or [],
+                "spin_video_url": c.get("spin_video_url"),
+                "gender": c.get("gender"),
+                "prompt": c.get("prompt"),
+                "thumb": c.get("primary_image_url"),
+            })
+    except Exception:
+        pass
+
+    try:
+        gres = (
+            supabase.table("generations")
+            .select("id,type,prompt,output_url,preview_url,created_at")
+            .eq("user_id", uid)
+            .order("created_at", desc=True)
+            .limit(100)
+            .execute()
+        )
+        for g in (gres.data or []):
+            gtype = (g.get("type") or "").lower()
+            url = g.get("output_url") or g.get("preview_url") or ""
+            if not url:
+                continue
+            prompt = g.get("prompt") or ""
+            item = {
+                "id": g.get("id"),
+                "url": url,
+                "thumb": url if gtype != "video" else (g.get("preview_url") or ""),
+                "name": (prompt[:60] if prompt else gtype) or "media",
+                "prompt": prompt,
+                "type": gtype,
+                "created_at": g.get("created_at"),
+            }
+            # Motion filled backgrounds (from Motion save-background)
+            if gtype == "image" and "motion filled background" in prompt.lower():
+                backgrounds.append({
+                    **item,
+                    "kind": "background",
+                    "label": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
+                    "name": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
+                })
+            elif gtype == "video":
+                videos.append({**item, "kind": "video"})
+            elif gtype == "image":
+                photos.append({**item, "kind": "photo"})
+            else:
+                # unknown types still show under photos if image-like URL
+                if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):
+                    videos.append({**item, "kind": "video"})
+                else:
+                    photos.append({**item, "kind": "photo"})
+    except Exception:
+        pass
+
+    return jsonify({
+        "characters": characters,
+        "photos": photos[:60],
+        "videos": videos[:60],
+        "backgrounds": backgrounds[:40],
+        "counts": {
+            "characters": len(characters),
+            "photos": len(photos),
+            "videos": len(videos),
+            "backgrounds": len(backgrounds),
+        },
+    })
+
+
+
 def _friendly_image_error(e) -> str:
     """Turn a raw xAI exception into a clear, user-facing reason. Credits are only
     charged on success, so a failure here never costs the user a credit — say so."""

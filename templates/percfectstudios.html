@@ -69,8 +69,8 @@
 
         <div class="mb-3">
           <label class="form-label">Reference photo <span class="form-hint">optional — image-to-image</span></label>
-          <div id="img-drop-zone" onclick="document.getElementById('img-file-input').click()">
-            <span id="img-drop-label">Drop, click, or paste an image (Ctrl+V)</span>
+          <div id="img-drop-zone" data-lib-drop="image" onclick="document.getElementById('img-file-input').click()">
+            <span id="img-drop-label">Drop, click, paste, or drag from Library (Ctrl+V)</span>
             <img id="img-drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="handleImgFileSelect(this)" />
@@ -1093,6 +1093,33 @@ function setupDropZone(zoneId, previewId, labelId, urlInputId, fileVarSetter) {
 function handleFileSelect(input) {
   if (input.files[0]) loadDroppedFile(input.files[0], 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', f => window._droppedImageFile = f);
 }
+// Library sidebar drag → studio image reference
+window.applyLibraryImage = async function(p){
+  if(!p || !p.url) return;
+  const url = p.url;
+  const urlEl = document.getElementById('img-image-url');
+  if(urlEl) urlEl.value = url;
+  if(typeof loadImageUrlRef === 'function'){
+    loadImageUrlRef(url, 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', x => window._droppedImgFile = x);
+    return;
+  }
+  try{
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const file = new File([blob], 'library.jpg', {type: blob.type||'image/jpeg'});
+    window._droppedImgFile = file;
+    const prev = document.getElementById('img-drop-preview');
+    if(prev){ prev.src = URL.createObjectURL(blob); prev.style.display='block'; }
+  }catch(_e){}
+};
+window.applyLibraryVideo = async function(p){
+  // Studio video gen uses image refs mostly; set vid image url if character/photo
+  const url = p && (p.url || p.thumb);
+  if(!url) return;
+  const el = document.getElementById('vid-image-url');
+  if(el){ el.value = url; el.dispatchEvent(new Event('change',{bubbles:true})); }
+};
+
 function handleImgFileSelect(input) {
   if (input.files[0]) loadDroppedFile(input.files[0], 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', f => window._droppedImgFile = f);
 }

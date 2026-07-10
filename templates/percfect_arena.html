@@ -85,7 +85,7 @@
   <div id="bg-text-wrap" class="bg-input" style="display:none">
     <input id="bg-text" class="form-control" maxlength="200" placeholder='Describe the scene, e.g. "on a rooftop at night in the rain"' />
   </div>
-  <div id="bg-upload-wrap" class="bg-input" style="display:none">
+  <div id="bg-upload-wrap" class="bg-input" style="display:none" data-lib-drop="background">
     <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
     <p class="credit-note" id="bg-file-name" style="display:none"></p>
   </div>
@@ -425,23 +425,42 @@ loadChars();
     const url = sessionStorage.getItem('percfect_motion_bg_url');
     if(!want && !url) return;
     if(!url) return;
-    const res = await fetch(url);
-    const blob = await res.blob();
-    const file = new File([blob], 'motion-background.jpg', { type: blob.type || 'image/jpeg' });
-    bgFile = file;
-    setBgMode('upload');
-    const input = document.getElementById('bg-file');
-    if(input){
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      input.files = dt.files;
-    }
-    const n = document.getElementById('bg-file-name');
-    if(n){
-      n.textContent = '✓ Motion filled background' + (sessionStorage.getItem('percfect_motion_bg_label') ? ' · ' + sessionStorage.getItem('percfect_motion_bg_label') : '');
-      n.style.display = 'block';
-    }
+    await applyLibraryBackground({ url, name: sessionStorage.getItem('percfect_motion_bg_label') || 'Motion scene' });
   }catch(e){ /* optional */ }
 })();
+
+// Library sidebar → Arena background drop
+window.applyLibraryBackground = async function(p){
+  if(!p || !p.url) return;
+  const res = await fetch(p.url);
+  const blob = await res.blob();
+  const file = new File([blob], 'library-bg.jpg', { type: blob.type || 'image/jpeg' });
+  bgFile = file;
+  setBgMode('upload');
+  const input = document.getElementById('bg-file');
+  if(input){
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+  }
+  const n = document.getElementById('bg-file-name');
+  if(n){ n.textContent = '✓ ' + (p.name || 'Library background'); n.style.display = 'block'; }
+};
+
+// Library sidebar → select character by id
+window.applyLibraryCharacter = function(p){
+  if(!p || p.id == null) return;
+  const id = Number(p.id);
+  if(!selected.includes(id)){
+    if(selected.length >= 3) selected.shift();
+    selected.push(id);
+    refreshSelection();
+  }
+};
+document.addEventListener('percfect-library-drop', (e)=>{
+  const p = e.detail && e.detail.payload;
+  if(!p) return;
+  if(p.kind === 'character') window.applyLibraryCharacter(p);
+});
 </script>
 {% endblock %}

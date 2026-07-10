@@ -1,0 +1,149 @@
+{# User-only media library — characters, photos, videos, motion backgrounds #}
+{% if current_user.is_authenticated %}
+<style>
+  .user-lib-fab {
+    position: fixed; right: 1rem; bottom: 1.25rem; z-index: 1040;
+    width: 52px; height: 52px; border-radius: 50%;
+    border: 1px solid rgba(124,92,252,.45);
+    background: linear-gradient(135deg,#7c5cfc,#2a4fcf);
+    color: #fff; font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 8px 28px rgba(124,92,252,.4);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .15s, box-shadow .15s;
+  }
+  .user-lib-fab:hover { transform: scale(1.06); }
+  .user-lib-fab.open { background: var(--bg-3); border-color: var(--border-2); }
+  .user-lib-scrim {
+    position: fixed; inset: 0; z-index: 1045;
+    background: rgba(0,0,0,.45); opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .user-lib-scrim.open { opacity: 1; pointer-events: auto; }
+  .user-lib-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 1050;
+    width: min(360px, 92vw);
+    background: var(--bg-2);
+    border-left: 1px solid var(--border);
+    box-shadow: -16px 0 48px rgba(0,0,0,.45);
+    transform: translateX(105%);
+    transition: transform .22s ease;
+    display: flex; flex-direction: column;
+  }
+  .user-lib-panel.open { transform: translateX(0); }
+  .lib-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .9rem 1rem; border-bottom: 1px solid var(--border);
+    gap: .5rem;
+  }
+  .lib-head h3 {
+    margin: 0; font-size: .95rem; font-weight: 800; letter-spacing: -.02em;
+  }
+  .lib-head-actions { display: flex; gap: .35rem; }
+  .lib-icon-btn {
+    width: 34px; height: 34px; border-radius: 10px;
+    border: 1px solid var(--border-2); background: var(--bg-3);
+    color: var(--text-muted); cursor: pointer; font-size: .95rem;
+  }
+  .lib-icon-btn:hover { border-color: var(--accent); color: var(--accent-3); }
+  .lib-tabs {
+    display: flex; gap: .25rem; padding: .55rem .65rem;
+    border-bottom: 1px solid var(--border); overflow-x: auto;
+  }
+  .lib-tab {
+    flex: 0 0 auto; padding: .4rem .7rem; border-radius: 99px;
+    border: 1px solid transparent; background: transparent;
+    color: var(--text-muted); font-size: .75rem; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+  }
+  .lib-tab:hover { color: var(--text); }
+  .lib-tab.active {
+    background: rgba(124,92,252,.15); border-color: rgba(124,92,252,.35);
+    color: var(--accent-3);
+  }
+  .lib-body {
+    flex: 1; overflow-y: auto; padding: .75rem;
+    display: flex; flex-direction: column; gap: .55rem;
+  }
+  .lib-empty {
+    color: var(--text-muted); font-size: .85rem; text-align: center;
+    padding: 2rem 1rem; margin: 0; line-height: 1.5;
+  }
+  .lib-item {
+    display: flex; gap: .65rem; align-items: center;
+    padding: .5rem; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--bg-3);
+    cursor: grab; user-select: none; transition: border-color .15s, transform .15s;
+  }
+  .lib-item:hover { border-color: rgba(124,92,252,.45); transform: translateY(-1px); }
+  .lib-item.dragging { opacity: .55; cursor: grabbing; }
+  .lib-thumb {
+    width: 56px; height: 56px; border-radius: 10px; overflow: hidden;
+    background: var(--bg); flex-shrink: 0; position: relative;
+  }
+  .lib-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .lib-vid-ph {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    color: var(--accent-3); font-size: 1.1rem; background: #0a0a12;
+  }
+  .lib-badge {
+    position: absolute; top: 3px; left: 3px;
+    background: rgba(0,0,0,.75); color: var(--accent-3);
+    font-size: .55rem; font-family: var(--font-mono); padding: .1rem .3rem; border-radius: 4px;
+  }
+  .lib-meta { min-width: 0; flex: 1; }
+  .lib-name {
+    font-size: .82rem; font-weight: 700; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .lib-kind {
+    font-size: .68rem; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: .06em; font-family: var(--font-mono); margin-top: .15rem;
+  }
+  .lib-foot {
+    padding: .55rem .85rem; border-top: 1px solid var(--border);
+    font-size: .72rem; color: var(--text-muted); text-align: center;
+  }
+  .lib-toast {
+    position: fixed; bottom: 5.5rem; right: 1rem; z-index: 1100;
+    background: var(--bg-3); border: 1px solid rgba(124,92,252,.4);
+    color: var(--text); padding: .55rem 1rem; border-radius: 10px;
+    font-size: .82rem; opacity: 0; pointer-events: none;
+    transition: opacity .2s; box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  .lib-toast.show { opacity: 1; }
+  .lib-drop-zone.lib-drop-hover {
+    outline: 2px dashed var(--accent) !important;
+    outline-offset: 4px;
+    background: rgba(124,92,252,.08) !important;
+  }
+  body.lib-dragging .lib-drop-zone {
+    outline: 1px dashed rgba(124,92,252,.35);
+    outline-offset: 3px;
+  }
+  @media (max-width: 520px) {
+    .user-lib-panel { width: 100vw; }
+  }
+</style>
+
+<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library">📚</button>
+<div class="user-lib-scrim" id="user-lib-scrim" aria-hidden="true"></div>
+<aside class="user-lib-panel" id="user-lib-panel" aria-label="Your media library">
+  <div class="lib-head">
+    <h3>Your library</h3>
+    <div class="lib-head-actions">
+      <button type="button" class="lib-icon-btn" id="user-lib-refresh" title="Refresh">↻</button>
+      <button type="button" class="lib-icon-btn" id="user-lib-close" title="Close">✕</button>
+    </div>
+  </div>
+  <div class="lib-tabs" role="tablist">
+    <button type="button" class="lib-tab active" data-tab="characters">Characters</button>
+    <button type="button" class="lib-tab" data-tab="photos">Photos</button>
+    <button type="button" class="lib-tab" data-tab="videos">Videos</button>
+    <button type="button" class="lib-tab" data-tab="backgrounds">Backgrounds</button>
+  </div>
+  <div class="lib-body" id="lib-body">
+    <p class="lib-empty">Open to load your media…</p>
+  </div>
+  <div class="lib-foot">Drag onto Studio · Arena · Motion · Character</div>
+</aside>
+{% endif %}

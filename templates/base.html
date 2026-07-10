@@ -342,6 +342,9 @@ textarea.form-control { resize: vertical; min-height: 96px; }
             <span class="credit-badge" title="Image credits"><span class="dot"></span><span id="nav-img-credits">{{ current_user.picture_credits or 0 }}</span> img</span>
             <span class="credit-badge" title="Video credits"><span class="dot" style="background:var(--accent-3)"></span><span id="nav-vid-credits">{{ current_user.video_credits or 0 }}</span> vid</span>
           </li>
+          <li class="nav-item me-2">
+            <button type="button" class="btn btn-sm btn-outline-accent" id="nav-lib-btn" onclick="if(window.PercfectLibrary)PercfectLibrary.toggle()" title="Your characters, photos, videos, backgrounds">📚 Library</button>
+          </li>
           <li class="nav-item me-3">
             <a href="/buy-credits" class="btn btn-sm btn-outline-accent">Buy Credits</a>
           </li>
@@ -706,7 +709,9 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 </script>
 
 {% include 'partials/char_profile_modal.html' %}
+{% include 'partials/user_library_sidebar.html' %}
 <script src="{{ url_for('static', filename='js/character_profile.js') }}"></script>
+<script src="{{ url_for('static', filename='js/user_library_sidebar.js') }}"></script>
 <script src="{{ url_for('static', filename='js/paste_drop.js') }}"></script>
 <script src="{{ url_for('static', filename='js/extend_byo.js') }}"></script>
 <script src="{{ url_for('static', filename='js/video_extend.js') }}"></script>
