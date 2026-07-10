@@ -1,3 +1,10 @@
+## 2026-07-10 — Premade Character Shop
+
+- New shop: browse up to 25 finished characters, buy with credits → clone to roster.
+- Admin: profile → List in Character Shop (price + blurb). Catalog in Supabase Storage.
+- Routes: , , buy, admin publish/unlist.
+- Files: , , nav + hub + profile panel.
+
 ## 2026-07-10 — Restore Arena video extend
 
 - Extend UI was dropped from percfect_arena during fighter-picker rewrites.

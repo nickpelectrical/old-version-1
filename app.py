@@ -92,7 +92,10 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 from studio_jobs import StudioJobRunner
 from studio_enqueue import enqueue, async_payload
+import character_shop as char_shop
 studio_jobs = StudioJobRunner(supabase, app)
+
+_SHOP_FALLBACK = str(Path(__file__).resolve().parent / "static" / "data" / "premade_shop.json")
 
 # ── xAI ───────────────────────────────────────────────────
 XAI_API_KEY = os.getenv("XAI_API_KEY")
@@ -3798,7 +3801,7 @@ def percfect_character():
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
         res = supabase.table("users").select(
-            "picture_credits,video_credits,images_today,videos_today,has_purchased"
+            "picture_credits,video_credits,images_today,videos_today,has_purchased,is_admin"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
         try:
@@ -3812,6 +3815,7 @@ def percfect_character():
         "percfect_character.html",
         user=user_data,
         initial_characters=initial_characters,
+        is_admin=bool(current_user.is_authenticated and current_user.is_admin),
     )
 
 
@@ -4217,6 +4221,205 @@ def character_download(char_id):
     buf.seek(0)
     return Response(buf.getvalue(), mimetype="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{safe}.zip"'})
+
+
+# ── Premade character shop (buy finished characters with credits) ──
+
+def _shop_catalog():
+    return char_shop.load_catalog(supabase, app.logger, fallback_path=_SHOP_FALLBACK)
+
+
+@app.route("/studios/character-shop")
+@app.route("/studios/premade-characters")
+def character_shop_page():
+    """Browse and buy premade characters (up to ~25 listings)."""
+    user_data = None
+    bal = 0
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,has_purchased,is_admin"
+        ).eq("id", current_user.id).single().execute()
+        user_data = res.data
+        bal = _user_credits(user_data)
+    catalog = _shop_catalog()
+    listings = [char_shop.public_listing_view(x) for x in char_shop.active_listings(catalog)]
+    return render_template(
+        "character_shop.html",
+        user=user_data,
+        listings=listings,
+        balance=bal,
+        max_listings=int(catalog.get("max_listings") or char_shop.SHOP_MAX_DEFAULT),
+        default_price=int(catalog.get("default_price_credits") or char_shop.SHOP_PRICE_DEFAULT),
+        is_admin=bool(current_user.is_authenticated and current_user.is_admin),
+    )
+
+
+@app.route("/api/character-shop")
+def character_shop_api():
+    catalog = _shop_catalog()
+    listings = [char_shop.public_listing_view(x) for x in char_shop.active_listings(catalog)]
+    return jsonify({
+        "listings": listings,
+        "count": len(listings),
+        "max_listings": int(catalog.get("max_listings") or char_shop.SHOP_MAX_DEFAULT),
+        "default_price_credits": int(catalog.get("default_price_credits") or char_shop.SHOP_PRICE_DEFAULT),
+    })
+
+
+@app.route("/api/character-shop/buy", methods=["POST"])
+@login_required
+def character_shop_buy():
+    """Spend credits → clone premade snapshot onto buyer's roster."""
+    reset_daily_if_needed(current_user.id)
+    body = request.get_json(silent=True) or {}
+    listing_id = str(body.get("listing_id") or request.form.get("listing_id") or "").strip()
+    if not listing_id:
+        return jsonify({"error": "Pick a character to buy."}), 400
+
+    catalog = _shop_catalog()
+    listing = char_shop.find_listing(catalog, listing_id)
+    if not listing:
+        return jsonify({"error": "That premade character is no longer available."}), 404
+
+    price = max(1, int(listing.get("price_credits") or char_shop.SHOP_PRICE_DEFAULT))
+    res = supabase.table("users").select("picture_credits,video_credits").eq(
+        "id", current_user.id
+    ).single().execute()
+    user_row = res.data or {}
+    bal = _user_credits(user_row)
+    if not current_user.is_admin and bal < price:
+        return jsonify({
+            "error": f"This character costs {price} credits — you have {bal}. Buy credits first.",
+            "needed": price,
+            "balance": bal,
+        }), 402
+
+    try:
+        insert_row = char_shop.clone_insert_row(listing, current_user.id)
+    except Exception as e:
+        return jsonify({"error": str(e) or "Could not prepare character."}), 400
+
+    # Charge first, then insert (refund on insert failure)
+    if not current_user.is_admin:
+        if not _spend_credits(current_user.id, price, user_row):
+            return jsonify({"error": "Could not charge credits — try again."}), 402
+
+    try:
+        row = supabase.table("characters").insert(insert_row).execute()
+        saved = (row.data or [None])[0]
+        if not saved:
+            raise Exception("Insert returned empty.")
+    except Exception as e:
+        app.logger.exception("shop buy insert failed")
+        if not current_user.is_admin:
+            try:
+                _grant_credits(current_user.id, price)
+            except Exception:
+                pass
+        return jsonify({"error": "Purchase failed — you were not charged. Try again."}), 500
+
+    # Refresh balance
+    res2 = supabase.table("users").select("picture_credits,video_credits").eq(
+        "id", current_user.id
+    ).single().execute()
+    new_bal = _user_credits(res2.data)
+
+    return jsonify({
+        "ok": True,
+        "character": _serialize_character(saved),
+        "charged": 0 if current_user.is_admin else price,
+        "balance": new_bal,
+        "message": f"Added “{saved.get('name') or listing.get('name')}” to your roster.",
+    })
+
+
+@app.route("/api/character-shop/admin/publish", methods=["POST"])
+@login_required
+def character_shop_publish():
+    """Admin: list one of your characters for sale in the premade shop."""
+    if not current_user.is_admin:
+        return jsonify({"error": "Admin only."}), 403
+
+    body = request.get_json(silent=True) or {}
+    char_id = body.get("character_id") or request.form.get("character_id")
+    blurb = (body.get("blurb") or request.form.get("blurb") or "").strip()
+    try:
+        price = int(body.get("price_credits") or request.form.get("price_credits")
+                    or char_shop.SHOP_PRICE_DEFAULT)
+    except (TypeError, ValueError):
+        price = char_shop.SHOP_PRICE_DEFAULT
+    featured = str(body.get("featured") or request.form.get("featured") or "").lower() in (
+        "1", "true", "yes", "on",
+    )
+    if not char_id:
+        return jsonify({"error": "character_id required."}), 400
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", current_user.id)
+        .maybe_single()
+        .execute()
+    )
+    char = cres.data if cres else None
+    if not char:
+        # Admin may list any character they own; if not found under their id, try global by id for founders
+        cres2 = supabase.table("characters").select("*").eq("id", cid).maybe_single().execute()
+        char = cres2.data if cres2 else None
+        if not char:
+            return jsonify({"error": "Character not found."}), 404
+
+    ser = _serialize_character(char)
+    try:
+        listing = char_shop.snapshot_from_serialized(
+            ser,
+            source_character_id=char.get("id"),
+            price_credits=price,
+            blurb=blurb,
+            featured=featured,
+            listed_by=current_user.id,
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+    catalog = _shop_catalog()
+    try:
+        catalog = char_shop.publish_listing(catalog, listing)
+        char_shop.save_catalog(supabase, catalog, app.logger)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+    return jsonify({
+        "ok": True,
+        "listing": char_shop.public_listing_view(listing),
+        "count": len(char_shop.active_listings(catalog)),
+        "max_listings": int(catalog.get("max_listings") or char_shop.SHOP_MAX_DEFAULT),
+        "message": f"Listed “{listing.get('name')}” in the shop for {listing.get('price_credits')} credits.",
+    })
+
+
+@app.route("/api/character-shop/admin/unlist", methods=["POST"])
+@login_required
+def character_shop_unlist():
+    if not current_user.is_admin:
+        return jsonify({"error": "Admin only."}), 403
+    body = request.get_json(silent=True) or {}
+    listing_id = str(body.get("listing_id") or request.form.get("listing_id") or "").strip()
+    if not listing_id:
+        return jsonify({"error": "listing_id required."}), 400
+    catalog = _shop_catalog()
+    try:
+        catalog = char_shop.unlist_listing(catalog, listing_id)
+        char_shop.save_catalog(supabase, catalog, app.logger)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "count": len(char_shop.active_listings(catalog))})
 
 
 @app.route("/studios/percfectcharacter/arena")

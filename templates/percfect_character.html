@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT CHARACTERS · Build · Approve · Spin · Battle</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT CHARACTERS</h1>
-    <p class="hero-sub">Drop a photo and/or write a prompt — both together if you want. Approve the shot, and we build the other 3 angles plus a 360° spin for PERCFECT ARENA.</p>
+    <p class="hero-sub">Drop a photo and/or write a prompt — both together if you want. Approve the shot, and we build the other 3 angles plus a 360° spin for PERCFECT ARENA. Or <a href="/studios/character-shop" style="color:var(--accent-2)">buy premade characters</a>.</p>
 
     <div class="hero-credits">
       {% if user %}
@@ -906,7 +906,8 @@ async function loadRoster(){
   }
 }
 
-CharProfile.init({ onReload: loadRoster, showDelete: true });
+window.PERCFECT_IS_ADMIN = {{ 'true' if is_admin else 'false' }};
+CharProfile.init({ onReload: loadRoster, showDelete: true, isAdmin: !!window.PERCFECT_IS_ADMIN });
 if (LOGGED_IN && INITIAL_CHARACTERS.length) renderRoster(INITIAL_CHARACTERS, canDownload);
 loadRoster();
 </script>

@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Premade Characters · PERCFECT{% endblock %}
+
+{% block content %}
+<div class="studio-hero char-hero">
+  <div class="container">
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PREMADE CHARACTERS · ready for your roster</div>
+    <h1 class="hero-grad" style="letter-spacing:-.03em;">Character Shop</h1>
+    <p class="hero-sub">
+      Buy finished characters Nick has already built — multi-angle packs ready for Arena &amp; Motion.
+      Up to {{ max_listings }} slots · paid with image credits.
+    </p>
+    <div class="hero-credits">
+      {% if user %}
+        <span class="credit-badge"><span class="dot"></span><span id="shop-credits">{{ balance }}</span> credits</span>
+        <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
+        <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← Your roster</a>
+      {% else %}
+        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to buy premade characters</span>
+        <a href="/login" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Log in</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="container mb-5">
+  <div class="shop-meta">
+    <span id="shop-count">{{ listings|length }}</span> / {{ max_listings }} listed
+    · default price {{ default_price }} credits
+    {% if is_admin %}
+      · <strong style="color:var(--accent-2)">Admin:</strong> open any character profile → <em>List in shop</em>
+    {% endif %}
+  </div>
+
+  <div id="shop-err" class="gen-error" style="display:none;margin-bottom:1rem"></div>
+  <div id="shop-ok" class="shop-ok" style="display:none;margin-bottom:1rem"></div>
+
+  {% if listings and listings|length %}
+  <div class="shop-grid" id="shop-grid">
+    {% for c in listings %}
+    <article class="shop-card" data-id="{{ c.id }}">
+      <div class="shop-card-img">
+        {% if c.primary_image_url %}
+          <img src="{{ c.primary_image_url }}" alt="{{ c.name }}" loading="lazy"
+               onclick="openShopLightbox(this.src)" style="cursor:zoom-in" />
+        {% else %}
+          <div class="shop-card-ph">No image</div>
+        {% endif %}
+        {% if c.featured %}<span class="shop-feat">Featured</span>{% endif %}
+        {% if c.spin_video_url %}<span class="shop-spin">360°</span>{% endif %}
+      </div>
+      <div class="shop-card-body">
+        <h3 class="shop-name">{{ c.name }}</h3>
+        {% if c.gender %}<div class="shop-gender">{{ c.gender }}</div>{% endif %}
+        {% if c.blurb %}<p class="shop-blurb">{{ c.blurb }}</p>{% endif %}
+        <div class="shop-footer">
+          <span class="shop-price"><strong>{{ c.price_credits }}</strong> credits</span>
+          <button type="button" class="btn-accent btn-sm shop-buy-btn"
+            onclick="buyPremade({{ c.id|tojson }}, {{ c.price_credits }}, {{ c.name|tojson }})">
+            Buy → roster
+          </button>
+        </div>
+        {% if is_admin %}
+        <button type="button" class="shop-unlist" onclick="unlistPremade({{ c.id|tojson }})">Unlist</button>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="shop-empty">
+    <p>No premade characters listed yet.</p>
+    {% if is_admin %}
+      <p style="color:var(--text-muted);font-size:.9rem;margin-top:.5rem">
+        Open <a href="/studios/percfectcharacter">PERCFECT CHARACTERS</a>, open a profile, and hit
+        <strong>List in shop</strong> (up to {{ max_listings }}).
+      </p>
+    {% else %}
+      <p style="color:var(--text-muted);font-size:.9rem;margin-top:.5rem">Check back soon — the catalog is filling up.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.char-hero { padding:3rem 1rem 1.75rem; position:relative; text-align:center; }
+.char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(124,92,252,.14) 0%,transparent 65%); pointer-events:none; }
+.hero-badge { display:inline-flex; align-items:center; gap:.4rem; background:rgba(124,92,252,.1); border:1px solid rgba(124,92,252,.25); border-radius:99px; padding:.3rem 1rem; margin-bottom:1.25rem; font-family:var(--font-mono); font-size:.72rem; color:var(--accent-3); letter-spacing:.06em; }
+.badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent-2); display:inline-block; }
+.badge-dot.pulse { animation:pulse 2s ease-in-out infinite; }
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.char-hero h1 { font-size:clamp(2.2rem,6vw,3.4rem); font-weight:900; letter-spacing:-.05em; line-height:1.05; margin-bottom:1rem; }
+.hero-grad { background:linear-gradient(135deg,#fff 0%,var(--accent-3) 40%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.hero-sub { color:var(--text-muted); font-size:1rem; max-width:560px; margin:0 auto 1.5rem; }
+.hero-credits { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; }
+.free-badge { border-color:rgba(124,92,252,.4)!important; color:var(--accent-2)!important; }
+.shop-meta { font-size:.82rem; color:var(--text-muted); margin-bottom:1.25rem; text-align:center; }
+.shop-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:1rem; }
+.shop-card { background:var(--bg-2); border:1px solid var(--border); border-radius:16px; overflow:hidden; display:flex; flex-direction:column; transition:border-color .15s, transform .15s; }
+.shop-card:hover { border-color:rgba(124,92,252,.45); transform:translateY(-2px); }
+.shop-card-img { position:relative; aspect-ratio:1; background:var(--bg-3); }
+.shop-card-img img { width:100%; height:100%; object-fit:cover; display:block; }
+.shop-card-ph { height:100%; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:.85rem; }
+.shop-feat { position:absolute; top:.45rem; left:.45rem; background:var(--accent); color:#fff; font-size:.65rem; font-weight:800; padding:.15rem .45rem; border-radius:6px; }
+.shop-spin { position:absolute; top:.45rem; right:.45rem; background:rgba(0,0,0,.65); color:var(--accent-3); font-size:.65rem; font-weight:700; padding:.15rem .4rem; border-radius:6px; }
+.shop-card-body { padding:.75rem .8rem 1rem; display:flex; flex-direction:column; gap:.3rem; flex:1; }
+.shop-name { font-size:1rem; font-weight:800; margin:0; letter-spacing:-.02em; }
+.shop-gender { font-size:.72rem; color:var(--text-muted); text-transform:capitalize; }
+.shop-blurb { font-size:.8rem; color:var(--text-muted); margin:0; line-height:1.35; flex:1; }
+.shop-footer { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.55rem; }
+.shop-price { font-size:.85rem; color:var(--accent-2); }
+.shop-buy-btn { white-space:nowrap; }
+.shop-unlist { margin-top:.45rem; background:none; border:none; color:var(--text-muted); font-size:.72rem; cursor:pointer; text-decoration:underline; padding:0; text-align:left; }
+.shop-unlist:hover { color:var(--danger,#f87171); }
+.shop-empty { text-align:center; padding:3rem 1rem; border:1px dashed var(--border-2); border-radius:16px; color:var(--text-muted); }
+.shop-ok { background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.25); color:#4ade80; border-radius:10px; padding:.75rem 1rem; font-size:.88rem; }
+.gen-error { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.2); color:var(--danger,#f87171); border-radius:10px; padding:.75rem 1rem; font-size:.85rem; }
+</style>
+<script>
+const LOGGED_IN = {{ 'true' if user else 'false' }};
+const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
+
+function shopErr(msg){
+  const e=document.getElementById('shop-err');
+  const o=document.getElementById('shop-ok');
+  if(o) o.style.display='none';
+  if(e){ e.textContent=msg||''; e.style.display=msg?'block':'none'; }
+}
+function shopOk(msg){
+  const e=document.getElementById('shop-err');
+  const o=document.getElementById('shop-ok');
+  if(e) e.style.display='none';
+  if(o){ o.textContent=msg||''; o.style.display=msg?'block':'none'; }
+}
+function openShopLightbox(src){
+  if(!src) return;
+  const o=document.createElement('div');
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+  const img=document.createElement('img'); img.src=src;
+  img.style.cssText='max-width:92vw;max-height:92vh;border-radius:10px';
+  o.appendChild(img); o.onclick=()=>o.remove();
+  document.body.appendChild(o);
+}
+async function buyPremade(id, price, name){
+  if(!LOGGED_IN){ if(typeof openAuthModal==='function') openAuthModal('signup'); else location.href='/login'; return; }
+  shopErr('');
+  if(!confirm(`Buy “${name}” for ${price} credits?\nIt will appear on your character roster.`)) return;
+  const btn = document.querySelector(`.shop-card[data-id="${CSS.escape(id)}"] .shop-buy-btn`);
+  if(btn){ btn.disabled=true; btn.textContent='Buying…'; }
+  try{
+    const res=await fetch('/api/character-shop/buy',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      credentials:'same-origin',
+      body: JSON.stringify({ listing_id: id }),
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){
+      shopErr(data.error||'Purchase failed.');
+      if(res.status===402) setTimeout(()=>{ location.href='/buy-credits'; }, 1200);
+      return;
+    }
+    const c=document.getElementById('shop-credits');
+    if(c && data.balance!=null) c.textContent=data.balance;
+    shopOk(data.message || 'Added to your roster.');
+    if(btn){ btn.textContent='✓ On roster'; }
+  }catch(e){
+    shopErr(e.message||'Network error');
+  }finally{
+    if(btn && btn.textContent!=='✓ On roster'){ btn.disabled=false; btn.textContent='Buy → roster'; }
+  }
+}
+async function unlistPremade(id){
+  if(!IS_ADMIN) return;
+  if(!confirm('Unlist this character from the shop?')) return;
+  try{
+    const res=await fetch('/api/character-shop/admin/unlist',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',
+      body: JSON.stringify({ listing_id: id }),
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){ shopErr(data.error||'Unlist failed'); return; }
+    const card=document.querySelector(`.shop-card[data-id="${CSS.escape(id)}"]`);
+    if(card) card.remove();
+    shopOk('Unlisted.');
+  }catch(e){ shopErr(e.message||'Network error'); }
+}
+</script>
+{% endblock %}

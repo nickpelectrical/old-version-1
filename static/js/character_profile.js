@@ -26,6 +26,7 @@
   const CharProfile = {
     chars: {},
     canDownload: false,
+    isAdmin: false,
     profileId: null,
     profileSlot: 0,
     profileView: 'spin',
@@ -41,6 +42,8 @@
 
     init(options) {
       this.opts = options || {};
+      if (this.opts.isAdmin != null) this.isAdmin = !!this.opts.isAdmin;
+      else if (typeof global.PERCFECT_IS_ADMIN !== 'undefined') this.isAdmin = !!global.PERCFECT_IS_ADMIN;
       this._bindRosterHoverTracking();
       const el = $('profileModal');
       if (el && !el._cpInit) {
@@ -397,12 +400,76 @@
       this.renderSideShots(c, shots);
       this.renderVersions(c);
       this.renderProfileActions(c);
+      this.renderShopPanel(c);
 
       if (!this.modal) this.modal = new bootstrap.Modal($('profileModal'));
       if (!this.celebrateMode) this.clearCelebrateMode();
       this.modal.show();
       if (this.celebrateMode) {
         requestAnimationFrame(() => this.applyCelebrateMode());
+      }
+    },
+
+    renderShopPanel(c) {
+      const panel = $('profile-shop-panel');
+      if (!panel) return;
+      const show = !!(this.isAdmin && c && c.primary_image_url);
+      panel.style.display = show ? '' : 'none';
+    },
+
+    async listInShop() {
+      if (!this.isAdmin) {
+        this.profileErr('Only admins can list premade characters.');
+        return;
+      }
+      const id = this.profileId;
+      if (!id) return;
+      const priceEl = $('profile-shop-price');
+      const blurbEl = $('profile-shop-blurb');
+      const btn = $('profile-shop-btn');
+      let price = parseInt(priceEl && priceEl.value, 10);
+      if (!Number.isFinite(price) || price < 1) price = 40;
+      const blurb = (blurbEl && blurbEl.value || '').trim();
+      this.profileErr('');
+      if (btn) { btn.disabled = true; btn.textContent = 'Listing…'; }
+      try {
+        const res = await fetch('/api/character-shop/admin/publish', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            character_id: id,
+            price_credits: price,
+            blurb,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          this.profileErr(data.error || 'Could not list in shop.');
+          return;
+        }
+        const meta = $('profile-meta');
+        if (meta) {
+          meta.textContent = (meta.textContent || '') +
+            ` · listed in shop (${data.listing && data.listing.price_credits ? data.listing.price_credits + ' cr' : price + ' cr'})`;
+        }
+        this.profileErr('');
+        if (typeof global.alert === 'function') {
+          // soft toast via meta is enough; also link
+        }
+        const note = document.createElement('div');
+        note.className = 'credit-note shop-list-note';
+        note.style.cssText = 'text-align:left;margin-top:.5rem;color:var(--accent-2)';
+        note.innerHTML = `✓ ${escapeHtml(data.message || 'Listed.')} <a href="/studios/character-shop">Open shop →</a>`;
+        const shopPanel = $('profile-shop-panel');
+        if (shopPanel) {
+          shopPanel.querySelectorAll('.shop-list-note').forEach((n) => n.remove());
+          shopPanel.appendChild(note);
+        }
+      } catch (e) {
+        this.profileErr(e.message || 'Network error listing character.');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🛒 List in Character Shop'; }
       }
     },
 

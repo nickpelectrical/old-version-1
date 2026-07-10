@@ -137,6 +137,16 @@
                 <button type="button" id="profile-adjust-btn" style="display:none" onclick="CharProfile.applyAccessories()"></button>
               </div>
 
+              <div class="profile-panel" id="profile-shop-panel" style="display:none">
+                <div class="profile-label">Sell as premade <span style="font-weight:400;text-transform:none;letter-spacing:0">· shop · up to 25</span></div>
+                <input class="form-control" id="profile-shop-price" type="number" min="1" max="500" value="40" placeholder="Price in credits" style="margin-bottom:.45rem" />
+                <input class="form-control" id="profile-shop-blurb" maxlength="280" placeholder="Short blurb for the shop (optional)" style="margin-bottom:.45rem" />
+                <button type="button" class="rbtn" id="profile-shop-btn" onclick="CharProfile.listInShop()">🛒 List in Character Shop</button>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">
+                  Snapshot goes to <a href="/studios/character-shop">Premade Characters</a> — buyers pay credits and get a copy on their roster.
+                </p>
+              </div>
+
               <div class="profile-panel" id="profile-shot-panel" style="display:none">
                 <div class="profile-label">Edit selected angle <span id="profile-shot-label" style="font-weight:400;text-transform:none;letter-spacing:0"></span></div>
                 <input class="form-control" id="profile-shot-fix" placeholder='e.g. "ponytail not hair down", "add sword in right hand"' />
