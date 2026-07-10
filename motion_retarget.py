@@ -13,6 +13,7 @@ CPU only. MediaPipe Tasks Pose Landmarker (IMAGE) for character analysis.
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import tempfile
