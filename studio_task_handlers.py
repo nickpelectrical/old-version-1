@@ -219,13 +219,12 @@ def handle_arena(user_id: int, payload: dict) -> dict:
 
 @register("motion_build_character")
 def handle_motion_build_character(user_id: int, payload: dict) -> dict:
-    """Motion extract → full 50-credit character pack.
+    """Extract plate → Character builder pack (same handlers / prompts as the Character page).
 
-    1. Seed still from character plate
-    2. Brand-new front photo (xAI edit → clean white-card roster art)
-    3. Back + left + right orthos
-    4. 360° spin video
-    5. Save to roster · charge CHARACTER_PACK_CREDIT_COST once on full success
+    Does NOT invent prompts. Runs exactly:
+      character_one (upload/photo mode) → character_finalize → spin
+    Same functions as /studios/percfectcharacter generate-one, finalize, generate-spin.
+    Intermediate credits skipped (is_admin=True on those steps); pack cost charged once.
     """
     import tempfile
     import uuid
@@ -234,6 +233,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     import requests
 
     import motion_extract_assets as mea
+    from credit_wallet import credit_balance
 
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -241,7 +241,6 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     name = (payload.get("name") or "Motion Character")[:80]
     gender = payload.get("gender") or ""
     pack_cost = int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 50) or 50)
-    spin_sec = int(getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)
 
     if not char_video_url:
         raise Exception("Missing character extract video.")
@@ -250,13 +249,13 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
         "picture_credits,video_credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
-    from credit_wallet import credit_balance
     bal = credit_balance(u)
     if not is_admin and bal < pack_cost:
         raise Exception(
             f"Full character pack needs {pack_cost} credits — you have {bal}."
         )
 
+    # Only Motion-specific step: still from extract plate (acts like user-uploaded photo)
     tmp = Path(tempfile.mkdtemp(prefix="motion_char_seed_"))
     vid_path = tmp / "character.mp4"
     r = requests.get(char_video_url, timeout=180)
@@ -268,7 +267,6 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     except Exception as e:
         raise Exception(f"Could not pull a seed frame from character extract: {e}") from e
 
-    # ── Seed still (white card from extract — same upload path as Character) ──
     seed_path = f"motion_seed/{user_id}_{uuid.uuid4().hex}.jpg"
     a.supabase.storage.from_("previews").upload(
         seed_path, jpeg,
@@ -276,91 +274,65 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     )
     seed_url = f"{a.SUPABASE_URL}/storage/v1/object/public/previews/{seed_path}"
 
-    # ── Front photo: identical to Character generate-one (upload / photo mode) ──
-    front_prompt = a.build_character_prompt("", gender, has_image=True)
+    # ── 1) Character generate-one (photo upload) — CHARACTER_IMAGE_PROMPT ──
     try:
-        front_raw = a.generate_image_xai(front_prompt, seed_url)["data"][0]["url"]
-        primary = a._persist_image(front_raw)
+        one = handle_character_one(user_id, {
+            "source_image": seed_url,
+            "description": "",
+            "gender": gender,
+            "is_admin": True,  # pack billed once at end
+        })
     except Exception as e:
         raise Exception(
-            f"Could not create the new character photo from the extract: {e}. You were NOT charged."
+            f"Character front photo failed (same as Build Character generate-one): {e}. "
+            "You were NOT charged."
         ) from e
 
-    # ── Back + left + right: identical to Character finalize (pose_edit_prompt) ──
-    extras = a.CHARACTER_POSES[1:]  # back, left, right
+    primary = one["url"]
+    front_prompt = one.get("prompt") or ""
 
-    def _make_shot(desc):
-        rr = a.generate_image_xai(a.pose_edit_prompt(desc), primary)
-        return rr["data"][0]["url"]
-
-    results = [None] * len(extras)
-    shot_errors = []
-    with ThreadPoolExecutor(max_workers=len(extras)) as ex:
-        futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
-        for fut in futs:
-            i, key = futs[fut]
-            try:
-                results[i] = fut.result()
-            except Exception as e:
-                shot_errors.append(f"{key}: {e}")
-
-    if any(r is None for r in results):
+    # ── 2) Character finalize — pose_edit_prompt for back/left/right ──
+    try:
+        fin = handle_character_finalize(user_id, {
+            "primary_image_url": primary,
+            "prompt": front_prompt,
+            "gender": gender,
+            "name": name,
+            "source_mode": "upload",  # same mode as photo path on Character page
+            "is_admin": True,
+        })
+    except Exception as e:
         raise Exception(
-            "Could not build all profile angles (back / sides). "
+            f"Character angles failed (same as Build Character finalize): {e}. "
+            "You were NOT charged."
+        ) from e
+
+    images = fin.get("images") or []
+    char = fin.get("character") or {}
+    char_id = char.get("id")
+    if not char_id:
+        raise Exception("Character finalize did not return a roster id. You were NOT charged.")
+    if len(images) < 4:
+        raise Exception(
+            "Not all 4 angles were generated (same check as Character page). "
             "You were NOT charged — try Build again."
-            + (f" Details: {'; '.join(shot_errors)}" if shot_errors else "")
+            + (f" {fin.get('warning')}" if fin.get("warning") else "")
         )
 
-    images = [primary] + list(results)
-    with ThreadPoolExecutor(max_workers=len(images)) as ex:
-        images = list(ex.map(a._persist_image, images))
-    primary = images[0]
-
-    motion_profile = a.build_motion_profile(primary)
-    insert_row = {
-        "user_id": user_id,
-        "name": name,
-        "gender": gender,
-        "images": images,
-        "primary_image_url": primary,
-        "spin_video_url": None,
-        "prompt": front_prompt,
-        "source_mode": "motion_extract",
-    }
-    try:
-        row = a.supabase.table("characters").insert({
-            **insert_row, "motion_profile": motion_profile,
-        }).execute()
-    except Exception:
-        row = a.supabase.table("characters").insert(insert_row).execute()
-    char = row.data[0]
-    char_id = char["id"]
-
-    # ── 360° spin ──
+    # ── 3) Character generate-spin — CHARACTER_SPIN_PROMPT, duration 6 ──
     video_url = None
     spin_error = None
     try:
-        spin_result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, primary, spin_sec)
-        video_url = (spin_result.get("video") or {}).get("url") \
-            or spin_result.get("url") \
-            or (spin_result.get("data") or [{}])[0].get("url")
+        spin = handle_spin(user_id, {
+            "char_id": char_id,
+            "is_admin": True,
+        })
+        video_url = spin.get("url")
         if not video_url:
             raise Exception("No spin video URL returned.")
-        video_url = a._persist_video(video_url)
-        a.supabase.table("characters").update({
-            "spin_video_url": video_url,
-            "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        }).eq("id", char_id).execute()
-        a.supabase.table("generations").insert({
-            "user_id": user_id, "type": "video",
-            "prompt": a.CHARACTER_SPIN_PROMPT, "output_url": video_url,
-            "created_at": datetime.datetime.utcnow().isoformat(),
-        }).execute()
     except Exception as e:
         spin_error = str(e)
 
-    # Full pack (front + 3 orthos + 360) charges 50 only when spin lands.
-    # If spin fails, angles stay free on roster so they can retry 360 from Characters.
     charged = 0
     if video_url and not is_admin:
         res2 = a.supabase.table("users").select(
@@ -379,27 +351,34 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             )
 
     cres = a.supabase.table("characters").select("*").eq("id", char_id).maybe_single().execute()
-    final_char = (cres.data if cres else None) or {
-        **char, "spin_video_url": video_url, "images": images,
-    }
+    final_char = (cres.data if cres else None) or char
+    if video_url and isinstance(final_char, dict):
+        final_char = {**final_char, "spin_video_url": video_url, "images": images}
 
     out = {
         "ok": True,
-        "character": a._serialize_character(final_char),
+        "character": a._serialize_character(final_char) if final_char else char,
         "images": images,
-        "url": primary,
+        "url": (final_char or {}).get("primary_image_url") or primary,
         "spin_video_url": video_url,
         "seed_url": seed_url,
+        "prompt": front_prompt,
         "source": "motion_extract",
+        "source_mode": "upload",
         "type": "character",
         "charged": charged,
         "pack_cost": pack_cost,
         "download_url": f"/studios/percfectcharacter/download/{char_id}",
         "complete": bool(video_url) and (is_admin or charged == pack_cost),
+        "engine": {
+            "front": "character_one",
+            "angles": "character_finalize",
+            "spin": "spin",
+        },
     }
     if spin_error or not video_url:
         out["warning"] = (
-            f"New photo + sides/back saved, but 360° spin failed"
+            f"Roster angles saved (Character finalize), but 360° spin failed"
             + (f" ({spin_error})" if spin_error else "")
             + ". You were NOT charged the full pack — open Characters and run 360, or Build again."
         )
