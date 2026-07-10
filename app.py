@@ -511,17 +511,27 @@ def pose_edit_prompt(pose_desc: str) -> str:
 
 
 def build_character_prompt(description: str, gender: str, has_image: bool) -> str:
-    """Compose the image prompt from gender + (description | uploaded photo)."""
+    """Compose the image prompt from gender + photo and/or text description.
+
+    Photo + text are both allowed: the photo seeds identity; description steers
+    outfit, style, accessories, or other changes.
+    """
     g = _gender_word(gender)
+    desc = (description or "").strip()
     if has_image:
         prompt = CHARACTER_IMAGE_PROMPT
         if g:
             prompt += f" The character is {g}."
+        if desc:
+            prompt += (
+                f" Also apply these details from the user (keep identity/face consistent"
+                f" with the reference photo): {desc}"
+            )
         return prompt
-    base = description.strip()
+    base = desc
     if g:
-        base = f"{base}, a {g} character"
-    return base + CHARACTER_TEXT_SUFFIX
+        base = f"{base}, a {g} character" if base else f"a {g} character"
+    return (base or "a character") + CHARACTER_TEXT_SUFFIX
 
 
 def _load_image_any(url: str) -> Image.Image:

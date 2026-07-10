@@ -1,3 +1,9 @@
+## 2026-07-10 — Character build: photo + prompt together
+
+- Removed exclusive Describe vs Photo modes. Drop zone and prompt always visible; either or both work.
+- Backend `build_character_prompt` now applies user text when a reference photo is present (was ignored before).
+- Files: `templates/percfect_character.html`, `app.py`
+
 ## 2026-07-10 — Character Version 2 (outfits) actually persists
 
 - **Root cause:** Supabase `characters` table has **no** `versions` / `active_version_id` columns (migration never applied). Restyle fell back to overwriting `images` only → original lost, UI always “Version 1 only.”
