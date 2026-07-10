@@ -31,10 +31,10 @@
     ✦ Pick characters from library (2–3)
   </button>
   <div id="arena-pick-summary" class="motion-assign-summary" style="margin-bottom:.75rem;padding:.55rem .75rem;background:var(--bg-3);border:1px solid var(--border);border-radius:10px;font-size:.85rem;color:var(--text-muted)">
-    No characters selected — open library and tap 2–3 characters.
+    No characters selected — open library and tap 2–3, then <strong>Use these</strong> (works at 2). Or tap cards below.
   </div>
-  {# Compact preview of picks only (not full roster for selection) #}
-  <div class="roster-grid" id="char-grid" style="display:none"></div>
+  {# On-page roster fallback — click to select without library popup #}
+  <div class="roster-grid" id="char-grid" style="display:none;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:.65rem;margin-bottom:.85rem"></div>
   <div class="roster-grid" id="arena-selected-preview" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:.65rem"></div>
 </div>
 
