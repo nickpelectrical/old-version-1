@@ -864,10 +864,10 @@ async function approveCharacterPack(preview, approveBtn, box, previewBtn){
     }
     const name = preview.name || 'Character';
     let html = data.warning
-      ? `<p class="extract-ok">${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open Characters →</a></p>`
+      ? `<p class="extract-ok">${escapeHtml(data.warning)} <a href="/studios/percfectcharacter">Open PERCFECT CHARACTERS →</a></p>`
       : `<p class="extract-ok">Saved <strong>${escapeHtml(name)}</strong> — sides, back &amp; 360°`
         + (charged ? ` · <strong>${charged} credits</strong>` : '')
-        + `. <a href="/studios/percfectcharacter">Open Characters →</a></p>`;
+        + `. <a href="/studios/percfectcharacter">Open PERCFECT CHARACTERS →</a></p>`;
     if(data.url){
       html = `<img src="${escapeHtml(data.url)}" alt="Front" style="width:100px;height:100px;object-fit:cover;border-radius:10px;border:1px solid var(--border);margin:.35rem 0" />` + html;
     }
