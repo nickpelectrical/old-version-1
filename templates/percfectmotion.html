@@ -276,6 +276,17 @@ function show(id){ const e=document.getElementById(id); if(e) e.style.display='b
 function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
 function retargetErr(msg){ const e=document.getElementById('retarget-err'); if(e){ e.textContent=msg; e.style.display='block'; } }
 function hideErr(){ hide('retarget-err'); hide('motion-analysis-err'); }
+function motionAnalyzeErr(msg){
+  // Never show green progress + red error together
+  hide('motion-analysis-status');
+  const e=document.getElementById('motion-analysis-err');
+  if(e){ e.textContent=msg; e.style.display='block'; }
+}
+function setTrackStatus(msg){
+  hide('motion-analysis-err');
+  const status=document.getElementById('motion-analysis-status');
+  if(status){ status.textContent=msg; status.style.display='block'; }
+}
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 function setPipeline(active, doneThrough){
@@ -370,10 +381,6 @@ function updateRetargetCost(){
   }
 }
 
-function motionAnalyzeErr(msg){
-  const e=document.getElementById('motion-analysis-err');
-  e.textContent=msg; e.style.display='block';
-}
 async function wakeMotionService(){
   // Try same-origin first (works when Vercel rewrites /api/* → Render).
   // Fallback to Render absolute URL if marketing domain 404s the API (v2/4.5 bug).
@@ -460,15 +467,13 @@ async function analyzeUploadedVideo(file){
   setPipeline('upload', null);
   const mode=getMotionMode();
   const zone=document.getElementById('motion-upload-zone');
-  const status=document.getElementById('motion-analysis-status');
   zone.classList.add('analyzing');
-  status.textContent = 'Running character extract · BG extract · motion track… stay on this page.';
-  show('motion-analysis-status');
+  setTrackStatus('Waking tracker · then character extract · BG · motion…');
   setPipeline('char', 'upload');
 
   const awake=await wakeMotionService();
   if(!awake){
-    motionAnalyzeErr('Motion service waking up. Wait ~30s and retry.');
+    motionAnalyzeErr('Motion service waking up or unreachable. Wait ~30s and retry.');
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
     return;
@@ -480,7 +485,7 @@ async function analyzeUploadedVideo(file){
   formData.append('sample_every_n', '4');
 
   try{
-    // Motion 4.5: async job — no more sync hang/504 (v2 failure mode)
+    setTrackStatus('Starting track job…');
     const response=await fetch(motionApi('/api/analyze-motion'), {
       method:'POST',
       body:formData,
@@ -488,24 +493,28 @@ async function analyzeUploadedVideo(file){
     });
     let start;
     try{ start=await response.json(); }
-    catch(_){ motionAnalyzeErr('Unexpected analyzer response.'); return; }
-    if(!response.ok && response.status!==202){
-      motionAnalyzeErr(typeof start.detail==='string'?start.detail:(start.error||'Could not start track job.'));
+    catch(_){ motionAnalyzeErr('Unexpected start response from tracker.'); return; }
+    if(!response.ok){
+      const d = start && (start.detail || start.error);
+      motionAnalyzeErr(typeof d==='string' ? d : 'Could not start track job.');
+      return;
+    }
+    // Immediate full result (legacy sync) or async job
+    if(start.status==='success' && (start.motion_data || start.character_video)){
+      await onTrackSuccess(start);
       return;
     }
     const pollId = start.job_id;
     if(!pollId){
-      // legacy sync success (if any intermediate deploy)
-      if(start.status==='success'){ await onTrackSuccess(start); return; }
-      motionAnalyzeErr('No job_id from tracker.');
+      motionAnalyzeErr('Tracker started but returned no job_id. Hard-refresh and try again.');
       return;
     }
 
-    status.textContent = 'Job '+pollId+' · character extract · BG extract · motion track (async)…';
-    const data = await pollTrackJob(pollId, (msg)=>{ status.textContent=msg; });
+    setTrackStatus('Job '+pollId.slice(0,8)+'… extract + motion (keep this tab open)');
+    const data = await pollTrackJob(pollId, setTrackStatus);
     await onTrackSuccess(data);
   }catch(e){
-    motionAnalyzeErr(e.message || 'Upload/track failed. Retry shorter clip after cold start.');
+    motionAnalyzeErr(e.message || 'Upload/track failed. Retry a shorter clip.');
   }finally{
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
@@ -518,32 +527,39 @@ async function pollTrackJob(jobId, onTick){
   const cred = window.__MOTION_API_ORIGIN ? 'omit' : 'same-origin';
   while(Date.now() < deadline){
     n++;
-    if(onTick) onTick(`Tracking job ${jobId}… ${n*2}s (char · BG · skeleton — stay on page)`);
-    const r = await fetch(motionApi('/api/analyze-motion/status/' + encodeURIComponent(jobId)), { credentials: cred });
-    let data;
-    try{ data = await r.json(); }
-    catch(_){ throw new Error('Bad status response from tracker.'); }
-    if(data.status==='processing' || data.status==='queued'){
+    if(onTick) onTick(`Tracking ${jobId.slice(0,8)}… ${n*2}s · char · BG · skeleton`);
+    let r, data;
+    try{
+      r = await fetch(motionApi('/api/analyze-motion/status/' + encodeURIComponent(jobId)), { credentials: cred });
+      data = await r.json();
+    }catch(_){
+      // transient network — keep waiting
       await new Promise(res=>setTimeout(res, 2000));
       continue;
     }
-    if(data.status==='failed'){
-      throw new Error(data.detail || data.error || 'Track job failed.');
-    }
-    if(data.status==='success') return data;
-    // 202 with processing
-    if(r.status===202){
+    const st = (data && data.status) || '';
+    if(st==='processing' || st==='queued' || r.status===202){
       await new Promise(res=>setTimeout(res, 2000));
       continue;
     }
-    throw new Error('Unexpected track status.');
+    if(st==='failed'){
+      throw new Error((data && (data.detail || data.error)) || 'Track job failed.');
+    }
+    if(st==='success') return data;
+    // Unknown shape but has motion outputs → treat as success
+    if(data && (data.motion_data || data.character_video || data.background_video)){
+      data.status = 'success';
+      return data;
+    }
+    await new Promise(res=>setTimeout(res, 2000));
   }
-  throw new Error('Track job still running after 12 minutes — try a shorter clip.');
+  throw new Error('Track still running after 12 minutes — try a shorter clip (under 15s).');
 }
 
 async function onTrackSuccess(data){
   lastAnalysis=data;
   hide('motion-analysis-status');
+  hide('motion-analysis-err');
 
   const dualOk = data.character_count===2 && data.character_1_video && data.character_2_video
     && data.motion_data_1 && data.motion_data_2;

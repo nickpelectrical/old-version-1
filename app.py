@@ -3257,36 +3257,73 @@ MOTION_ANALYZER_URL = os.getenv(
     "MOTION_ANALYZER_URL", "https://percfect-motion-analyzer.onrender.com"
 ).rstrip("/")
 
-# Motion 4.5 — async track jobs (v2 died on sync 300s proxy timeouts).
-_motion_jobs = {}
+# Motion 4.5 — async track jobs (disk-backed so multi-thread/worker polls find them).
+# In-memory-only caused "started" + "Unknown job_id" at the same time when poll
+# hit a different worker or process recycle.
 _MOTION_JOB_TTL_SEC = 3600
 _MOTION_ANALYZE_TIMEOUT = 600  # analyzer CPU can take several minutes
+_MOTION_JOB_DIR = Path(os.environ.get("TMPDIR") or "/tmp") / "percfect_motion_jobs"
+
+
+def _motion_job_path(job_id: str) -> Path:
+    safe = re.sub(r"[^a-zA-Z0-9_-]", "", job_id or "")[:32]
+    return _MOTION_JOB_DIR / f"{safe}.json"
+
+
+def _motion_job_save(job_id: str, job: dict):
+    _MOTION_JOB_DIR.mkdir(parents=True, exist_ok=True)
+    path = _motion_job_path(job_id)
+    tmp = path.with_suffix(".tmp")
+    payload = dict(job)
+    payload["job_id"] = job_id
+    tmp.write_text(json.dumps(payload), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _motion_job_load(job_id: str):
+    path = _motion_job_path(job_id)
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
 
 
 def _motion_jobs_cleanup():
-    now = datetime.datetime.utcnow().timestamp()
-    dead = [
-        jid for jid, j in _motion_jobs.items()
-        if now - j.get("created_ts", now) > _MOTION_JOB_TTL_SEC
-    ]
-    for jid in dead:
-        _motion_jobs.pop(jid, None)
+    try:
+        _MOTION_JOB_DIR.mkdir(parents=True, exist_ok=True)
+        now = datetime.datetime.utcnow().timestamp()
+        for path in _MOTION_JOB_DIR.glob("*.json"):
+            try:
+                age = now - path.stat().st_mtime
+                if age > _MOTION_JOB_TTL_SEC:
+                    path.unlink(missing_ok=True)
+            except Exception:
+                pass
+    except Exception:
+        pass
 
 
 def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
                             content_type: str, character_count: str, sample_every_n: str):
     """Background: char extract + BG extract + motion track via analyzer service."""
-    job = _motion_jobs.get(job_id)
-    if not job:
-        return
+    job = _motion_job_load(job_id) or {
+        "status": "processing",
+        "created_ts": datetime.datetime.utcnow().timestamp(),
+        "result": None,
+        "error": None,
+    }
     job["status"] = "processing"
+    job["error"] = None
+    _motion_job_save(job_id, job)
     try:
         files = {
             "video": (filename or "upload.mp4", BytesIO(video_bytes), content_type or "video/mp4"),
         }
         data = {
-            "character_count": character_count,
-            "sample_every_n": sample_every_n,
+            "character_count": str(character_count or "1"),
+            "sample_every_n": str(sample_every_n or "4"),
         }
         resp = requests.post(
             f"{MOTION_ANALYZER_URL}/analyze-motion",
@@ -3299,30 +3336,43 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
         except ValueError:
             job["status"] = "failed"
             job["error"] = "Motion analyzer returned an invalid response."
+            _motion_job_save(job_id, job)
             return
         if resp.status_code >= 400:
             detail = body.get("detail") if isinstance(body, dict) else None
             if isinstance(detail, list):
-                detail = "; ".join(
-                    str(d.get("msg") or d) for d in detail
-                )
+                detail = "; ".join(str(d.get("msg") or d) for d in detail)
             job["status"] = "failed"
             job["error"] = detail or f"Analyzer error ({resp.status_code})."
+            _motion_job_save(job_id, job)
             return
+        if not isinstance(body, dict):
+            job["status"] = "failed"
+            job["error"] = "Analyzer returned unexpected payload."
+            _motion_job_save(job_id, job)
+            return
+        # Force success flag for client poller (some bodies omit it)
+        body = dict(body)
+        body["status"] = "success"
         job["status"] = "success"
         job["result"] = body
+        job["error"] = None
+        _motion_job_save(job_id, job)
     except requests.exceptions.Timeout:
         job["status"] = "failed"
         job["error"] = (
             "Motion analysis timed out after 10 minutes — try a shorter clip "
             "(under 15s) or sample_every_n=4–5."
         )
+        _motion_job_save(job_id, job)
     except requests.exceptions.RequestException as e:
         job["status"] = "failed"
         job["error"] = f"Could not reach the motion analyzer: {e}"
+        _motion_job_save(job_id, job)
     except Exception as e:
         job["status"] = "failed"
         job["error"] = f"Motion analysis failed: {e}"
+        _motion_job_save(job_id, job)
 
 
 @app.route("/api/motion-health")
@@ -3330,10 +3380,14 @@ def motion_health():
     """Wake / health-check the motion analyzer before a long upload."""
     try:
         resp = requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=90)
-        body = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
-        if isinstance(body, dict):
-            body["motion_product"] = "4.5"
-            body["async_track"] = True
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {"status": "ok" if resp.ok else "error"}
+        if not isinstance(body, dict):
+            body = {"raw": body}
+        body["motion_product"] = "4.5"
+        body["async_track"] = True
         return jsonify(body), resp.status_code
     except requests.exceptions.Timeout:
         return jsonify({"error": "Motion analyzer is waking up — try again shortly.", "motion_product": "4.5"}), 504
@@ -3364,12 +3418,12 @@ def analyze_motion_proxy():
     job_id = uuid.uuid4().hex[:12]
     character_count = request.form.get("character_count", "1")
     sample_every_n = request.form.get("sample_every_n", "4")
-    _motion_jobs[job_id] = {
+    _motion_job_save(job_id, {
         "status": "queued",
         "created_ts": datetime.datetime.utcnow().timestamp(),
         "result": None,
         "error": None,
-    }
+    })
     import threading
     t = threading.Thread(
         target=_run_motion_analyze_job,
@@ -3384,41 +3438,47 @@ def analyze_motion_proxy():
         daemon=True,
     )
     t.start()
+    # Use 200 not 202 — some proxies/clients treat 202 oddly; body has status.
     return jsonify({
         "job_id": job_id,
         "status": "processing",
         "async": True,
         "motion_product": "4.5",
         "message": "Tracking started — poll /api/analyze-motion/status/<job_id>",
-    }), 202
+    }), 200
 
 
 @app.route("/api/analyze-motion/status/<job_id>")
 def analyze_motion_status(job_id):
-    """Poll async track job (Motion 4.5)."""
+    """Poll async track job (Motion 4.5). Always HTTP 200 with status field."""
     _motion_jobs_cleanup()
-    job = _motion_jobs.get(job_id)
+    job = _motion_job_load(job_id)
     if not job:
-        return jsonify({"status": "failed", "detail": "Unknown or expired job_id."}), 404
-    if job["status"] in ("queued", "processing"):
+        return jsonify({
+            "job_id": job_id,
+            "status": "processing",  # brief race after start — client should keep polling
+            "motion_product": "4.5",
+            "detail": "Job not visible yet — retrying…",
+        }), 200
+    st = job.get("status") or "processing"
+    if st in ("queued", "processing"):
         return jsonify({
             "job_id": job_id,
             "status": "processing",
             "motion_product": "4.5",
-        }), 202
-    if job["status"] == "failed":
+        }), 200
+    if st == "failed":
         return jsonify({
             "job_id": job_id,
             "status": "failed",
             "detail": job.get("error") or "Motion analysis failed.",
             "motion_product": "4.5",
         }), 200
-    # success — return analyzer payload + wrapper fields
+    # success
     result = dict(job.get("result") or {})
     result["status"] = "success"
     result["motion_product"] = "4.5"
-    if "job_id" not in result:
-        result["job_id"] = job_id
+    result["job_id"] = result.get("job_id") or job_id
     return jsonify(result), 200
 
 
