@@ -3251,10 +3251,19 @@ def _ensure_streets_chromium():
     global _streets_chromium_ready
     if _streets_chromium_ready:
         return
+
+    browsers_path = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    if browsers_path and browsers_path != "0":
+        root = Path(browsers_path)
+        if root.exists() and any(root.glob("chromium-*/chrome-linux/chrome")):
+            _streets_chromium_ready = True
+            return
+
     import subprocess
     import sys
 
-    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", "0")
+    if not browsers_path:
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
     try:
         from playwright._impl._driver import compute_driver_executable
 
