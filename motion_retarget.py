@@ -3,11 +3,6 @@ Percfect Motion retarget — plug roster characters into a user's uploaded perfo
 
 CPU-only: scale+translate (rigid) each roster cutout onto the analyzer background plate
 using motion_data.json landmarks (MediaPipe). No GPU, no local diffusion.
-
-Pipeline:
-  upload video → analyzer (background.mp4 + motion_data*.json)
-  → this module places keyed roster PNGs at feet/hip anchors per frame
-  → H.264 MP4 bytes
 """
 
 from __future__ import annotations
@@ -16,15 +11,14 @@ import math
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 from PIL import Image
 
 
-MIN_VIS = 0.45
-# MediaPipe indices
+MIN_VIS = 0.15  # soft — Tasks API often reports low ankle visibility
 NOSE, L_HIP, R_HIP, L_ANKLE, R_ANKLE = 0, 23, 24, 27, 28
 
 
@@ -49,48 +43,86 @@ def _try_h264(in_path: Path, out_path: Path) -> bool:
 def _lm(landmarks: Sequence[dict], idx: int) -> Optional[dict]:
     if not landmarks or idx >= len(landmarks):
         return None
-    return landmarks[idx]
+    p = landmarks[idx]
+    if isinstance(p, dict):
+        return p
+    # object-style landmark
+    try:
+        return {
+            "x": float(p.x),
+            "y": float(p.y),
+            "z": float(getattr(p, "z", 0) or 0),
+            "visibility": float(getattr(p, "visibility", 1) or 1),
+        }
+    except Exception:
+        return None
 
 
-def _vis_ok(landmarks: Sequence[dict], indices: Sequence[int]) -> bool:
-    for i in indices:
-        p = _lm(landmarks, i)
-        if not p or float(p.get("visibility", 0)) < MIN_VIS:
-            return False
-    return True
+def _vis(landmarks: Sequence[dict], idx: int) -> float:
+    p = _lm(landmarks, idx)
+    if not p:
+        return 0.0
+    v = p.get("visibility")
+    if v is None:
+        return 1.0  # missing visibility → trust coordinates
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 1.0
 
 
 def key_joint_quality(landmarks: Sequence[dict]) -> float:
-    joints = (11, 12, 15, 16, 23, 24)
+    joints = (11, 12, 15, 16, 23, 24, 27, 28, 0)
     if not landmarks or len(landmarks) < 25:
         return 0.0
-    vals = [float(landmarks[i].get("visibility", 0)) for i in joints]
-    return sum(vals) / len(vals)
+    vals = [_vis(landmarks, i) for i in joints]
+    return sum(vals) / max(1, len(vals))
 
 
 def feet_xy(landmarks: Sequence[dict]) -> Tuple[float, float]:
     la, ra = _lm(landmarks, L_ANKLE), _lm(landmarks, R_ANKLE)
-    if not la or not ra:
-        return 0.5, 0.92
-    return (float(la["x"]) + float(ra["x"])) / 2, (float(la["y"]) + float(ra["y"])) / 2
+    # Prefer ankles; fall back to hips then nose-based estimate
+    if la and ra and (_vis(landmarks, L_ANKLE) >= MIN_VIS or _vis(landmarks, R_ANKLE) >= MIN_VIS):
+        return (float(la["x"]) + float(ra["x"])) / 2, (float(la["y"]) + float(ra["y"])) / 2
+    lh, rh = _lm(landmarks, L_HIP), _lm(landmarks, R_HIP)
+    if lh and rh:
+        hx = (float(lh["x"]) + float(rh["x"])) / 2
+        hy = (float(lh["y"]) + float(rh["y"])) / 2
+        return hx, min(0.98, hy + 0.28)
+    n = _lm(landmarks, NOSE)
+    if n:
+        return float(n["x"]), min(0.98, float(n["y"]) + 0.65)
+    return 0.5, 0.92
 
 
 def hip_x(landmarks: Sequence[dict]) -> float:
     lh, rh = _lm(landmarks, L_HIP), _lm(landmarks, R_HIP)
-    if not lh or not rh:
-        return 0.5
-    return (float(lh["x"]) + float(rh["x"])) / 2
+    if lh and rh:
+        return (float(lh["x"]) + float(rh["x"])) / 2
+    la, ra = _lm(landmarks, L_ANKLE), _lm(landmarks, R_ANKLE)
+    if la and ra:
+        return (float(la["x"]) + float(ra["x"])) / 2
+    n = _lm(landmarks, NOSE)
+    if n:
+        return float(n["x"])
+    return 0.5
 
 
 def head_y(landmarks: Sequence[dict]) -> float:
     n = _lm(landmarks, NOSE)
-    return float(n["y"]) if n else 0.12
+    if n:
+        return float(n["y"])
+    # shoulders
+    ls, rs = _lm(landmarks, 11), _lm(landmarks, 12)
+    if ls and rs:
+        return (float(ls["y"]) + float(rs["y"])) / 2 - 0.08
+    return 0.12
 
 
 def body_height_norm(landmarks: Sequence[dict]) -> float:
     _, fy = feet_xy(landmarks)
     hy = head_y(landmarks)
-    return max(0.05, fy - hy)
+    return max(0.12, min(0.95, fy - hy))
 
 
 def default_profile() -> dict:
@@ -98,66 +130,127 @@ def default_profile() -> dict:
         "version": 1,
         "source": "default",
         "anchor": {
-            "feet_y": 0.92,
+            "feet_y": 0.95,
             "center_x": 0.5,
-            "head_y": 0.12,
-            "body_height_norm": 0.80,
+            "head_y": 0.08,
+            "body_height_norm": 0.87,
         },
     }
 
 
+def _opaque_rgba(im: Image.Image) -> Image.Image:
+    im = im.convert("RGBA")
+    arr = np.array(im)
+    arr[:, :, 3] = 255
+    return Image.fromarray(arr, "RGBA")
+
+
+def _alpha_coverage(im: Image.Image) -> float:
+    arr = np.array(im.convert("RGBA"))
+    if arr.size == 0:
+        return 0.0
+    return float((arr[:, :, 3] > 16).mean())
+
+
 def prepare_cutout(
     im: Image.Image,
-    key_out_white: Callable[[Image.Image], Image.Image],
+    key_out_white: Optional[Callable[[Image.Image], Image.Image]] = None,
 ) -> Image.Image:
-    """RGBA cutout of roster character on transparent background."""
-    return key_out_white(im.convert("RGBA")).convert("RGBA")
+    """
+    RGBA cutout. Prefer white-card key, but NEVER return a fully transparent image
+    (that was the 'background only' bug — key ate the whole character).
+    """
+    base = im.convert("RGBA")
+    if key_out_white is None:
+        return _opaque_rgba(base)
+
+    try:
+        keyed = key_out_white(base).convert("RGBA")
+    except Exception:
+        return _opaque_rgba(base)
+
+    cov = _alpha_coverage(keyed)
+    # If key wiped most pixels, keep opaque original (slight white box better than invisible)
+    if cov < 0.04:
+        return _opaque_rgba(base)
+    # If key barely removed anything but image has white corners, still OK
+    if cov > 0.98:
+        # Try a gentler near-white key on border only already done; keep keyed
+        pass
+    return keyed
+
+
+def _fallback_place(frame_h: int, frame_w: int, cut_w: int, cut_h: int) -> Tuple[int, int, int, int]:
+    """Match composite_on_background spirit: ~86% height, feet on bottom, centered."""
+    target_h = max(32, int(frame_h * 0.86))
+    scale = target_h / max(1, cut_h)
+    nw = max(8, int(round(cut_w * scale)))
+    nh = max(8, int(round(cut_h * scale)))
+    x = (frame_w - nw) // 2
+    y = frame_h - nh
+    return x, y, nw, nh
 
 
 def place_cutout_on_frame(
     frame_bgr: np.ndarray,
     cutout_rgba: Image.Image,
-    landmarks: Sequence[dict],
+    landmarks: Optional[Sequence[dict]],
     profile: dict,
     last_placement: Optional[Tuple[int, int, int, int]] = None,
 ) -> Tuple[np.ndarray, Optional[Tuple[int, int, int, int]]]:
     """
-    Rigid scale+translate: match body height, lock ankles to floor, hips for X.
-    Returns (composited BGR frame, placement tuple (x, y, w, h) or last).
+    Rigid scale+translate onto frame. Always paints something if cutout has pixels.
     """
     h, w = frame_bgr.shape[:2]
+    cut_w0, cut_h0 = cutout_rgba.size
+    if cut_w0 < 2 or cut_h0 < 2:
+        return frame_bgr, last_placement
+
     anchor = (profile or default_profile()).get("anchor") or default_profile()["anchor"]
-    roster_h_norm = float(anchor.get("body_height_norm") or 0.8)
-    roster_feet_y = float(anchor.get("feet_y") or 0.92)
+    roster_h_norm = float(anchor.get("body_height_norm") or 0.87)
+    roster_feet_y = float(anchor.get("feet_y") or 0.95)
     roster_cx = float(anchor.get("center_x") or 0.5)
 
-    quality = key_joint_quality(landmarks)
-    if quality < 0.35 or not _vis_ok(landmarks, (L_ANKLE, R_ANKLE, NOSE)):
-        if last_placement is None:
-            return frame_bgr, None
-        x, y, cw, ch = last_placement
-        return _alpha_paste_bgr(frame_bgr, cutout_rgba.resize((cw, ch), Image.LANCZOS), x, y), last_placement
+    use_skeleton = bool(landmarks) and len(landmarks) >= 25
+    if use_skeleton:
+        # Soft gate — only fall back to last/center if coordinates are garbage
+        quality = key_joint_quality(landmarks)
+        has_xy = _lm(landmarks, NOSE) is not None or _lm(landmarks, L_HIP) is not None
+        if not has_xy and quality < 0.05:
+            use_skeleton = False
 
-    motion_h = body_height_norm(landmarks)
-    motion_feet_x, motion_feet_y = feet_xy(landmarks)
-    motion_hip_x = hip_x(landmarks)
+    if use_skeleton:
+        motion_h = body_height_norm(landmarks)
+        _, motion_feet_y = feet_xy(landmarks)
+        motion_hip_x = hip_x(landmarks)
 
-    # Target body height in pixels from motion skeleton
-    target_body_px = motion_h * h
-    # Roster body height if image is full height of cutout
-    cut_w0, cut_h0 = cutout_rgba.size
-    roster_body_px = max(1.0, roster_h_norm * cut_h0)
-    scale = target_body_px / roster_body_px
-    # Clamp wild scales (bad detections)
-    scale = max(0.15, min(scale, 3.5))
+        target_body_px = motion_h * h
+        roster_body_px = max(1.0, roster_h_norm * cut_h0)
+        scale = target_body_px / roster_body_px
+        scale = max(0.2, min(scale, 4.0))
 
-    new_w = max(8, int(round(cut_w0 * scale)))
-    new_h = max(8, int(round(cut_h0 * scale)))
+        new_w = max(16, int(round(cut_w0 * scale)))
+        new_h = max(16, int(round(cut_h0 * scale)))
+        # Cap so character isn't larger than frame
+        if new_h > int(h * 0.98):
+            s2 = (h * 0.98) / new_h
+            new_w = max(16, int(new_w * s2))
+            new_h = max(16, int(new_h * s2))
+
+        place_x = int(round(motion_hip_x * w - roster_cx * new_w))
+        place_y = int(round(motion_feet_y * h - roster_feet_y * new_h))
+        # Keep mostly on-screen
+        place_x = int(max(-new_w * 0.4, min(place_x, w - new_w * 0.6)))
+        place_y = int(max(-new_h * 0.1, min(place_y, h - new_h * 0.2)))
+    elif last_placement is not None:
+        place_x, place_y, new_w, new_h = last_placement
+    else:
+        place_x, place_y, new_w, new_h = _fallback_place(h, w, cut_w0, cut_h0)
+
     resized = cutout_rgba.resize((new_w, new_h), Image.LANCZOS)
-
-    # Align feet + center
-    place_x = int(round(motion_hip_x * w - roster_cx * new_w))
-    place_y = int(round(motion_feet_y * h - roster_feet_y * new_h))
+    # If still fully transparent after resize, force opaque
+    if _alpha_coverage(resized) < 0.02:
+        resized = _opaque_rgba(resized)
 
     out = _alpha_paste_bgr(frame_bgr, resized, place_x, place_y)
     return out, (place_x, place_y, new_w, new_h)
@@ -167,10 +260,8 @@ def _alpha_paste_bgr(frame_bgr: np.ndarray, rgba: Image.Image, x: int, y: int) -
     """Paste RGBA PIL image onto BGR OpenCV frame at (x,y), clipped to bounds."""
     fh, fw = frame_bgr.shape[:2]
     cw, ch = rgba.size
-    # Destination rectangle
     x0, y0 = x, y
     x1, y1 = x + cw, y + ch
-    # Clip
     sx0 = max(0, -x0)
     sy0 = max(0, -y0)
     sx1 = cw - max(0, x1 - fw)
@@ -184,28 +275,51 @@ def _alpha_paste_bgr(frame_bgr: np.ndarray, rgba: Image.Image, x: int, y: int) -
 
     crop = rgba.crop((sx0, sy0, sx1, sy1))
     arr = np.array(crop)
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        return frame_bgr
     if arr.shape[2] == 3:
         alpha = np.ones(arr.shape[:2], dtype=np.float32)
         rgb = arr
     else:
         alpha = arr[:, :, 3].astype(np.float32) / 255.0
         rgb = arr[:, :, :3]
-    # PIL RGB → BGR
+        # If alpha is ~0, force visible (debug-proof)
+        if float(alpha.mean()) < 0.02:
+            alpha = np.ones_like(alpha)
+
     bgr = rgb[:, :, ::-1].astype(np.float32)
     roi = frame_bgr[dy0:dy1, dx0:dx1].astype(np.float32)
+    if roi.shape[:2] != bgr.shape[:2]:
+        return frame_bgr
     a = alpha[..., None]
     blended = bgr * a + roi * (1.0 - a)
-    frame_bgr[dy0:dy1, dx0:dx1] = blended.astype(np.uint8)
+    frame_bgr[dy0:dy1, dx0:dx1] = np.clip(blended, 0, 255).astype(np.uint8)
     return frame_bgr
 
 
-def _motion_entry_for_index(track: List[dict], index: int) -> Optional[dict]:
-    """Map plate-video frame index → landmarks.
+def _normalize_track(track) -> List[dict]:
+    if track is None:
+        return []
+    if isinstance(track, dict):
+        track = track.get("frames") or track.get("motion") or track.get("landmarks") or []
+    if not isinstance(track, list):
+        return []
+    out = []
+    for entry in track:
+        if isinstance(entry, dict) and "landmarks" in entry:
+            out.append(entry)
+        elif isinstance(entry, list):
+            out.append({"frame": len(out), "landmarks": entry})
+        elif isinstance(entry, dict) and "x" in entry:
+            # bare landmark list incorrectly passed as dict entries — skip
+            continue
+        else:
+            out.append(entry if isinstance(entry, dict) else {"landmarks": entry})
+    return out
 
-    Analyzer background.mp4 only contains *processed* frames (sample_every_n already
-    applied). motion_data.json is one entry per processed frame in the same order —
-    use sequential index, NOT the original source ``frame`` number (those skip).
-    """
+
+def _motion_entry_for_index(track: List[dict], index: int) -> Optional[dict]:
+    """Plate video is sample-stripped; motion_data is 1:1 sequential."""
     if not track:
         return None
     if 0 <= index < len(track):
@@ -215,7 +329,7 @@ def _motion_entry_for_index(track: List[dict], index: int) -> Optional[dict]:
 
 def retarget_video(
     background_video_path: str,
-    tracks: Sequence[List[dict]],
+    tracks: Sequence,
     cutouts: Sequence[Image.Image],
     profiles: Sequence[dict],
     *,
@@ -224,14 +338,18 @@ def retarget_video(
 ) -> bytes:
     """
     Composite roster cutouts onto background video following skeleton tracks.
-
-    tracks/cutouts/profiles are parallel lists (1 or 2 characters).
-    Returns MP4 bytes.
     """
-    if not cutouts or not tracks:
-        raise ValueError("Need at least one character cutout and motion track.")
-    n = min(len(cutouts), len(tracks), len(profiles) or len(cutouts))
+    if not cutouts:
+        raise ValueError("Need at least one character cutout.")
+    tracks = [_normalize_track(t) for t in (tracks or [])]
+    if not tracks or all(len(t) == 0 for t in tracks):
+        # No skeleton — still layover centered on every frame
+        tracks = [[] for _ in cutouts]
+
+    n = min(len(cutouts), max(1, len(tracks)))
     cutouts = list(cutouts[:n])
+    while len(tracks) < n:
+        tracks.append([])
     tracks = list(tracks[:n])
     if not profiles:
         profiles = [default_profile()] * n
@@ -239,6 +357,15 @@ def retarget_video(
         profiles = list(profiles[:n])
         while len(profiles) < n:
             profiles.append(default_profile())
+
+    # Ensure cutouts are RGBA and not fully transparent
+    fixed = []
+    for c in cutouts:
+        c = c.convert("RGBA")
+        if _alpha_coverage(c) < 0.02:
+            c = _opaque_rgba(c)
+        fixed.append(c)
+    cutouts = fixed
 
     cap = cv2.VideoCapture(background_video_path)
     if not cap.isOpened():
@@ -261,32 +388,26 @@ def retarget_video(
     last_places: List[Optional[Tuple[int, int, int, int]]] = [None] * n
     frame_i = 0
     written = 0
+    pastes = 0
     try:
         while written < max_frames:
             ok, frame = cap.read()
             if not ok:
                 break
-            out = frame
+            out = frame.copy()
             for ti in range(n):
-                entry = _motion_entry_for_index(tracks[ti], frame_i)
-                # Also try matching source frame number if present
-                if entry is None:
-                    entry = _motion_entry_for_index(tracks[ti], written)
+                entry = _motion_entry_for_index(tracks[ti], frame_i) if tracks[ti] else None
                 lm = None
                 if isinstance(entry, dict):
                     lm = entry.get("landmarks") or entry.get("pose")
-                if not lm:
-                    if last_places[ti]:
-                        x, y, cw, ch = last_places[ti]
-                        out = _alpha_paste_bgr(
-                            out, cutouts[ti].resize((cw, ch), Image.LANCZOS), x, y
-                        )
-                    continue
+                elif isinstance(entry, list):
+                    lm = entry
                 out, place = place_cutout_on_frame(
                     out, cutouts[ti], lm, profiles[ti], last_places[ti]
                 )
                 if place:
                     last_places[ti] = place
+                    pastes += 1
             writer.write(out)
             frame_i += 1
             written += 1
@@ -296,6 +417,11 @@ def retarget_video(
 
     if written == 0:
         raise ValueError("Background plate had no frames.")
+    if pastes == 0:
+        raise ValueError(
+            "Layover painted 0 character pixels — cutout or placement failed. "
+            "Try a different roster front shot."
+        )
 
     h264 = tmp / "retarget.mp4"
     if _try_h264(raw_mp4, h264):
@@ -304,7 +430,5 @@ def retarget_video(
 
 
 def estimate_retarget_credits(duration_sec: float, video_rate: int = 6) -> int:
-    """Cheaper than full cloud video gen — CPU puppet on user's plate."""
     d = max(1.0, min(float(duration_sec or 6), 45.0))
-    # Half the cloud video rate, floor 6, cap 90
     return max(6, min(90, int(math.ceil(d * video_rate * 0.5))))

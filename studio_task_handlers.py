@@ -273,10 +273,17 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
 
     cutouts = []
     profiles = []
-    for ch in characters[: len(tracks)]:
-        im = a._load_image_any(ch["primary_image_url"])
+    # Always build at least one cutout even if track parse is empty
+    char_slice = characters[: max(1, len(tracks))]
+    for ch in char_slice:
+        url = ch.get("primary_image_url")
+        if not url:
+            raise Exception(f"Character {ch.get('name') or ch.get('id')} has no image.")
+        im = a._load_image_any(url)
         cutouts.append(mr.prepare_cutout(im, a._key_out_white))
         profiles.append(ch.get("motion_profile") or mr.default_profile())
+    if not cutouts:
+        raise Exception("No character cutouts to layover.")
 
     fps = payload.get("fps")
     try:
@@ -284,14 +291,23 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
     except (TypeError, ValueError):
         fps_f = None
 
-    video_bytes = mr.retarget_video(
-        str(bg_path),
-        tracks,
-        cutouts,
-        profiles,
-        fps_override=fps_f,
-        max_frames=900,
-    )
+    # Align track count to cutouts
+    while len(tracks) < len(cutouts):
+        tracks.append(tracks[0] if tracks else [])
+
+    try:
+        video_bytes = mr.retarget_video(
+            str(bg_path),
+            tracks,
+            cutouts,
+            profiles,
+            fps_override=fps_f,
+            max_frames=900,
+        )
+    except Exception as e:
+        raise Exception(f"Layover composite failed: {e}") from e
+    if not video_bytes or len(video_bytes) < 1000:
+        raise Exception("Layover produced an empty video.")
     video_url = a._persist_video_bytes(video_bytes)
 
     if not is_admin:
