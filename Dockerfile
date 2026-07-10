@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY . .
 
 ENV PORT=10000
+ENV PLAYWRIGHT_BROWSERS_PATH=0
 ENV PERCHANCE_HEADLESS=1
 ENV PERCHANCE_PROFILE_DIR=/tmp/perchance_chrome
 ENV PRINCESS_PAGE_ENABLED=1

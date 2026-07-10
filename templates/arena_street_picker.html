@@ -39,10 +39,6 @@
       background: #222733; color: #e8eaed; font-size: .78rem; font-weight: 600; cursor: pointer;
     }
     .picker-btn:hover { border-color: #3d6ee8; }
-    .picker-btn.snap {
-      background: linear-gradient(135deg, #3d6ee8, #2a4fcf); border: none; color: #fff;
-      padding: .5rem 1rem;
-    }
     .picker-footer {
       flex-shrink: 0; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
       justify-content: space-between; padding: .65rem .75rem;
@@ -59,11 +55,24 @@
     .picker-btn:disabled { opacity: .55; cursor: not-allowed; }
     .picker-label { font-size: .72rem; color: #9aa0a6; margin-right: .15rem; }
     .picker-range { width: 72px; accent-color: #3d6ee8; }
-    .picker-view { flex: 1; position: relative; min-height: 0; background: #000; overflow: hidden; }
-    .picker-view iframe {
-      width: 100%; height: 100%; border: none; display: block;
-      pointer-events: none;
+    .picker-view {
+      flex: 1; position: relative; min-height: 0; background: #000; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
     }
+    .picker-preview {
+      width: 100%; height: 100%; object-fit: cover; display: block; background: #111;
+    }
+    .picker-loading {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: .5rem;
+      background: rgba(0,0,0,.55); color: #e8eaed; font-size: .88rem;
+    }
+    .picker-loading.hidden { display: none; }
+    .picker-spinner {
+      width: 28px; height: 28px; border: 3px solid rgba(255,255,255,.2);
+      border-top-color: #3d6ee8; border-radius: 50%; animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .picker-view-overlay {
       position: absolute; inset: 0; pointer-events: none;
       display: flex; flex-direction: column; justify-content: space-between;
@@ -103,14 +112,18 @@
       <button type="button" class="picker-btn" onclick="nudgeHeading(30)">Turn right ↻</button>
       <button type="button" class="picker-btn" onclick="stepAlongStreet(8)">Step forward →</button>
       <span class="picker-label">Look up/down</span>
-      <input id="picker-pitch" class="picker-range" type="range" min="-15" max="25" value="10" oninput="updatePano()" />
+      <input id="picker-pitch" class="picker-range" type="range" min="-15" max="25" value="10" oninput="onViewChanged()" />
       <span class="picker-label">Zoom</span>
-      <input id="picker-fov" class="picker-range" type="range" min="30" max="120" value="90" oninput="updatePano()" />
+      <input id="picker-fov" class="picker-range" type="range" min="30" max="120" value="90" oninput="onViewChanged()" />
     </div>
   </div>
   <p id="picker-err" class="picker-err"></p>
   <div class="picker-view">
-    <iframe id="picker-frame" title="Street View preview" src="about:blank"></iframe>
+    <img id="picker-preview" class="picker-preview" alt="Street View preview" />
+    <div id="picker-loading" class="picker-loading">
+      <div class="picker-spinner"></div>
+      <span>Loading Street View…</span>
+    </div>
     <div class="picker-view-overlay">
       <div id="picker-compass" class="picker-compass" title="Facing direction">↑</div>
       <div id="picker-coords" class="picker-coords">40.7580, -73.9855 · facing 34°</div>
@@ -118,7 +131,7 @@
   </div>
   <div class="picker-footer">
     <p class="picker-hint" style="margin:0;padding:0;border:none;background:none;flex:1;min-width:140px">
-      Street-level only · ~5–12s per snap
+      Preview loads from server · snap matches what you see
     </p>
     <button type="button" class="picker-snap-main" id="picker-snap" onclick="snapView()">📸 Snap Street View</button>
   </div>
@@ -130,17 +143,19 @@ let heading = 34;
 let pitch = 10;
 let fov = 90;
 let searchTimer = null;
+let previewTimer = null;
+let previewToken = 0;
 
-function panoUrl(){
+function previewUrl(){
   const params = new URLSearchParams({
-    api: '1',
-    map_action: 'pano',
-    viewpoint: `${lat},${lng}`,
+    lat: String(lat),
+    lng: String(lng),
     heading: String(heading),
     pitch: String(pitch),
     fov: String(fov),
+    t: String(Date.now()),
   });
-  return `https://www.google.com/maps/@?${params.toString()}`;
+  return '/studios/percfectcharacter/arena/street-preview?' + params.toString();
 }
 
 function updateHud(){
@@ -149,16 +164,49 @@ function updateHud(){
     `${lat.toFixed(4)}, ${lng.toFixed(4)} · facing ${Math.round(heading)}°`;
 }
 
-function updatePano(){
+function setLoading(on){
+  document.getElementById('picker-loading').classList.toggle('hidden', !on);
+}
+
+async function loadPreview(){
+  const token = ++previewToken;
+  setLoading(true);
+  showErr('');
+  try{
+    const res = await fetch(previewUrl());
+    if(token !== previewToken) return;
+    if(!res.ok){
+      let msg = 'No Street View preview here — try another spot.';
+      try{
+        const data = await res.json();
+        if(data.error) msg = data.error;
+      }catch(e){}
+      showErr(msg);
+      setLoading(false);
+      return;
+    }
+    const blob = await res.blob();
+    if(token !== previewToken) return;
+    document.getElementById('picker-preview').src = URL.createObjectURL(blob);
+    setLoading(false);
+  }catch(e){
+    if(token !== previewToken) return;
+    showErr('Could not load preview — try again.');
+    setLoading(false);
+  }
+}
+
+function onViewChanged(){
   pitch = Math.max(-15, Math.min(25, parseFloat(document.getElementById('picker-pitch').value) || 10));
   fov = Math.max(30, Math.min(120, parseFloat(document.getElementById('picker-fov').value) || 90));
-  document.getElementById('picker-frame').src = panoUrl();
   updateHud();
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(loadPreview, 800);
 }
 
 function nudgeHeading(delta){
   heading = (heading + delta + 360) % 360;
-  updatePano();
+  onViewChanged();
 }
 
 function stepAlongStreet(meters){
@@ -166,7 +214,7 @@ function stepAlongStreet(meters){
   const hRad = heading * Math.PI / 180;
   lat += r * Math.cos(hRad);
   lng += (r * Math.sin(hRad)) / Math.cos(lat * Math.PI / 180);
-  updatePano();
+  onViewChanged();
 }
 
 function showErr(msg){
@@ -207,7 +255,7 @@ function goPlace(newLat, newLng){
   heading = 34;
   hideResults();
   document.getElementById('picker-search').value = '';
-  updatePano();
+  onViewChanged();
 }
 
 async function snapView(){
@@ -260,7 +308,8 @@ window.addEventListener('message', e => {
   if((e.data || {}).type === 'streets-snap-request') snapView();
 });
 
-updatePano();
+updateHud();
+loadPreview();
 </script>
 </body>
 </html>

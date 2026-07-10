@@ -3240,6 +3240,39 @@ STREETS_BROWSER_UA = (
 STREETS_CAPTURE_WIDTH = 1280
 STREETS_CAPTURE_HEIGHT = 720
 STREETS_MIN_IMAGE_BYTES = 8000
+STREETS_PREVIEW_WIDTH = 960
+STREETS_PREVIEW_HEIGHT = 540
+STREETS_PREVIEW_MIN_BYTES = 2500
+_streets_chromium_ready = False
+
+
+def _ensure_streets_chromium():
+    """Install/locate Chromium on Render if the Docker layer was missed."""
+    global _streets_chromium_ready
+    if _streets_chromium_ready:
+        return
+    import subprocess
+    import sys
+
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", "0")
+    try:
+        from playwright._impl._driver import compute_driver_executable
+
+        driver = compute_driver_executable()
+        subprocess.run(
+            [sys.executable, driver, "install", "chromium"],
+            check=False,
+            capture_output=True,
+            timeout=180,
+        )
+    except Exception:
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=False,
+            capture_output=True,
+            timeout=180,
+        )
+    _streets_chromium_ready = True
 
 
 def _streets_streetview_url(lat: float, lng: float, heading: float, pitch: float, fov: float) -> str:
@@ -3259,17 +3292,17 @@ def _page_is_streetview(page) -> bool:
     url = (page.url or "").lower()
     if "map_action=pano" in url:
         return True
-    if re.search(r"3a,\d+y", url) or "1e3" in url or "!1e1" in url:
+    if re.search(r"3a,\d+y", url) or "1e3" in url or "!1e1" in url or "!2e10" in url:
         return True
     try:
-        if page.locator("canvas.widget-scene-canvas, #scene canvas, .widget-scene").count() > 0:
+        if page.locator("canvas.widget-scene-canvas, #scene canvas, .widget-scene, canvas").count() > 0:
             return True
     except Exception:
         pass
     return False
 
 
-def _streets_playwright_capture(data: dict):
+def _streets_playwright_capture(data: dict, *, preview: bool = False):
     """Screenshot Google Street View in headless Chromium — no Maps API."""
     mode = (data.get("mode") or "streetview").strip().lower()
     if mode not in ("streetview", "street", "pano", ""):
@@ -3291,8 +3324,16 @@ def _streets_playwright_capture(data: dict):
     except ImportError:
         return None, ("Playwright is not available on the server.", 503)
 
+    _ensure_streets_chromium()
+    cap_w = STREETS_PREVIEW_WIDTH if preview else STREETS_CAPTURE_WIDTH
+    cap_h = STREETS_PREVIEW_HEIGHT if preview else STREETS_CAPTURE_HEIGHT
+    min_bytes = STREETS_PREVIEW_MIN_BYTES if preview else STREETS_MIN_IMAGE_BYTES
+    jpeg_q = 78 if preview else 88
+    wait_ms = 5500 if preview else 7000
+
     last_err = ("Could not capture Street View — try again.", 500)
     for attempt in range(2):
+        browser = None
         try:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(
@@ -3304,19 +3345,16 @@ def _streets_playwright_capture(data: dict):
                     ],
                 )
                 context = browser.new_context(
-                    viewport={
-                        "width": STREETS_CAPTURE_WIDTH,
-                        "height": STREETS_CAPTURE_HEIGHT,
-                    },
+                    viewport={"width": cap_w, "height": cap_h},
                     user_agent=STREETS_BROWSER_UA,
                     locale="en-US",
                 )
                 page = context.new_page()
-                page.goto(url, wait_until="domcontentloaded", timeout=45_000)
-                page.wait_for_timeout(7000 if attempt == 0 else 10000)
+                page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                page.wait_for_timeout(wait_ms if attempt == 0 else wait_ms + 4000)
                 if not _page_is_streetview(page):
                     last_err = (
-                        "Street View only — no map or satellite at this spot. "
+                        "Street View only — no coverage at this spot. "
                         "Search a city street or famous landmark.",
                         400,
                     )
@@ -3328,15 +3366,22 @@ def _streets_playwright_capture(data: dict):
                     ).forEach(el => { el.style.visibility = 'hidden'; });
                 }""")
                 page.wait_for_timeout(400)
-                image_bytes = page.screenshot(type="jpeg", quality=88)
+                image_bytes = page.screenshot(type="jpeg", quality=jpeg_q)
                 browser.close()
-                if image_bytes and len(image_bytes) >= STREETS_MIN_IMAGE_BYTES:
+                browser = None
+                if image_bytes and len(image_bytes) >= min_bytes:
                     return image_bytes, None
                 last_err = (
                     "No Street View here — search a city street or famous landmark.",
                     400,
                 )
-        except Exception:
+        except Exception as exc:
+            app.logger.exception("Street View capture failed: %s", exc)
+            if browser:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
             last_err = ("Could not capture Street View — try again.", 500)
     return None, last_err
 
@@ -3378,10 +3423,27 @@ def arena_street_search():
         return jsonify({"error": "Place search unavailable — try again."}), 502
 
 
+@app.route("/studios/percfectcharacter/arena/street-preview")
+def arena_street_preview():
+    """Server-rendered Street View preview (Google blocks iframe embed)."""
+    data = {
+        "lat": request.args.get("lat"),
+        "lng": request.args.get("lng"),
+        "heading": request.args.get("heading", 34),
+        "pitch": request.args.get("pitch", 10),
+        "fov": request.args.get("fov", 90),
+        "mode": "streetview",
+    }
+    image_bytes, err = _streets_playwright_capture(data, preview=True)
+    if err:
+        return jsonify({"error": err[0]}), err[1]
+    return Response(image_bytes, mimetype="image/jpeg")
+
+
 @app.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
 def arena_street_capture():
     data = request.get_json(silent=True) or {}
-    image_bytes, err = _streets_playwright_capture(data)
+    image_bytes, err = _streets_playwright_capture(data, preview=False)
     if err:
         return jsonify({"error": err[0]}), err[1]
     b64 = base64.b64encode(image_bytes).decode("ascii")
