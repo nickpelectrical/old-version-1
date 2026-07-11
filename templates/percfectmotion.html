@@ -95,6 +95,7 @@
           <video id="stage-video" playsinline muted loop controls></video>
           <canvas id="stage-canvas"></canvas>
         </div>
+        <p class="credit-note stage-skeleton-err" id="stage-skeleton-err" style="display:none;text-align:left;margin-top:.5rem"></p>
       </div>
     </div>
   </div>
@@ -985,7 +986,7 @@ async function analyzeUploadedVideo(file){
   // Force numeric 1|2 (string "2" is fine for Form; mode from select)
   formData.append('character_count', mode === '2' ? '2' : '1');
   // sample_every_n thins MediaPipe re-detect cost only — analyzer always writes full duration
-  formData.append('sample_every_n', '1');
+  formData.append('sample_every_n', '4');
 
   try{
     setTrackStatus('Starting track job…');
@@ -1087,8 +1088,15 @@ async function onTrackSuccess(data){
   const durLabel = (srcDur != null && outDur != null && Math.abs(Number(srcDur)-Number(outDur)) > 0.4)
     ? `${outDur}s out (src ${srcDur}s)`
     : `${outDur != null ? outDur : '?'}s`;
+  const motionFrames = Number(data.motion_frames || data.motion_frames_1 || 0);
   document.getElementById('extract-meta').textContent =
-    `Motion 4.5 · job ${data.job_id||''} · mode ${dualOk?'2-char':'1-char'} · ${data.motion_frames||0} motion frames · ${data.resolution||''} · ${durLabel} · fps ${data.fps||'?'}`;
+    `Motion 4.5 · job ${data.job_id||''} · mode ${dualOk?'2-char':'1-char'} · ${motionFrames} motion frames · ${data.resolution||''} · ${durLabel} · fps ${data.fps||'?'}`;
+  if(motionFrames < 1){
+    motionAnalyzeErr(
+      'Extract finished but no skeleton was detected. Use a clip with a clear full-body person ' +
+      '(good lighting, 6–15s, facing camera). Stage map and layover need pose data.'
+    );
+  }
   if(wantedDual && dualOk){
     // dualOk true but remind to pick TWO different roster characters
     const tip = document.createElement('p');
@@ -1130,32 +1138,61 @@ async function onTrackSuccess(data){
   }
 }
 
+function motionJsonUrl(data, track){
+  const proxyJob = data.proxy_job_id || data.job_id;
+  if(proxyJob){
+    return motionApi('/api/motion-data/' + encodeURIComponent(proxyJob) + '?track=' + track);
+  }
+  const key = track === '2' ? 'motion_data_2' : (data.motion_data_1 ? 'motion_data_1' : 'motion_data');
+  const path = data[key] || data.motion_data;
+  return path ? motionAssetUrl(path) : '';
+}
+
 async function setupStagePreview(data, dual){
   const wrap=document.getElementById('stage-preview-wrap');
   const video=document.getElementById('stage-video');
   const canvas=document.getElementById('stage-canvas');
+  const skelErr=document.getElementById('stage-skeleton-err');
+  if(skelErr){ skelErr.style.display='none'; skelErr.textContent=''; }
   if(!wrap||!video||!canvas||!data.background_video){ hide('stage-preview-wrap'); return; }
   video.src = motionAssetUrl(data.background_video);
   show('stage-preview-wrap');
   setPipeline('stage', 'motion');
 
   try{
-    // Dual: load BOTH motion tracks (was only track 1 — looked like a single skeleton)
     const paths = [];
     if(dual){
-      if(data.motion_data_1) paths.push({ path: data.motion_data_1, color: '#00ff88', fill: '#66ffcc', label: 'T1' });
-      if(data.motion_data_2) paths.push({ path: data.motion_data_2, color: '#66b3ff', fill: '#9ad0ff', label: 'T2' });
-    } else if(data.motion_data){
-      paths.push({ path: data.motion_data, color: '#00ff88', fill: '#66ffcc', label: 'T1' });
+      if(data.motion_data_1 || data.motion_data_2_proxy) paths.push({ track:'1', color:'#00ff88', fill:'#66ffcc', label:'T1' });
+      if(data.motion_data_2 || data.motion_data_2_proxy) paths.push({ track:'2', color:'#66b3ff', fill:'#9ad0ff', label:'T2' });
+    } else if(data.motion_data || data.motion_data_proxy){
+      paths.push({ track:'1', color:'#00ff88', fill:'#66ffcc', label:'T1' });
     }
-    if(!paths.length) return;
+    if(!paths.length){
+      if(skelErr){
+        skelErr.textContent = 'No motion JSON in this extract — skeleton overlay unavailable.';
+        skelErr.style.display='block';
+      }
+      return;
+    }
 
     const tracks = await Promise.all(paths.map(async (p)=>{
-      const r = await fetch(motionAssetUrl(p.path));
+      const url = motionJsonUrl(data, p.track);
+      if(!url) return { frames: [], color: p.color, fill: p.fill, label: p.label };
+      const r = await fetch(url, { credentials: (url.startsWith('http') ? 'omit' : 'same-origin') });
+      if(!r.ok) throw new Error('Motion JSON HTTP ' + r.status);
       let frames = await r.json();
       if(!Array.isArray(frames)) frames = frames.frames || frames.motion || [];
       return { frames, color: p.color, fill: p.fill, label: p.label };
     }));
+    const totalFrames = tracks.reduce((n,t)=> n + (Array.isArray(t.frames) ? t.frames.length : 0), 0);
+    if(totalFrames < 1){
+      if(skelErr){
+        skelErr.textContent =
+          'Videos extracted but skeleton is empty — person may be off-frame, too small, or obscured. Try a clearer performance clip.';
+        skelErr.style.display='block';
+      }
+      return;
+    }
 
     const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
     const drawTrack=(ctx, frames, color, fill)=>{
@@ -1209,7 +1246,12 @@ async function setupStagePreview(data, dual){
     };
     video.ontimeupdate = draw;
     video.onloadeddata = ()=>{ video.play().catch(()=>{}); draw(); setPipeline('stage', 'stage'); };
-  }catch(_){}
+  }catch(e){
+    if(skelErr){
+      skelErr.textContent = 'Could not draw skeleton: ' + (e.message || 'motion data unavailable');
+      skelErr.style.display='block';
+    }
+  }
 }
 
 function onMotionFilePicked(file){

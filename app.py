@@ -7,6 +7,7 @@ from supabase import create_client, Client
 from functools import wraps
 import os
 import re
+import time
 import html
 import json
 import math
@@ -4641,6 +4642,82 @@ def _motion_jobs_cleanup():
         pass
 
 
+def _wake_motion_analyzer():
+    """Ping analyzer health (cold start on Render can take 30–90s)."""
+    try:
+        requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=90)
+    except Exception:
+        pass
+
+
+def _post_motion_analyze(video_bytes: bytes, filename: str, content_type: str,
+                         character_count: int, sample_every_n: int):
+    """POST to analyzer with retries on 502/503/504 (Render wake / overload)."""
+    form = {
+        "character_count": str(character_count),
+        "sample_every_n": str(sample_every_n),
+    }
+    last_err = "Motion analyzer unavailable."
+    for attempt in range(4):
+        if attempt:
+            time.sleep(8 + attempt * 6)
+            _wake_motion_analyzer()
+        files = {
+            "video": (
+                filename or "upload.mp4",
+                BytesIO(video_bytes),
+                content_type or "video/mp4",
+            ),
+        }
+        try:
+            resp = requests.post(
+                f"{MOTION_ANALYZER_URL}/analyze-motion",
+                files=files,
+                data=form,
+                timeout=_MOTION_ANALYZE_TIMEOUT,
+            )
+        except requests.exceptions.Timeout:
+            last_err = (
+                "Motion analysis timed out after 10 minutes — try a shorter clip "
+                "(6–15s is ideal)."
+            )
+            continue
+        except requests.exceptions.RequestException as e:
+            last_err = f"Could not reach the motion analyzer: {e}"
+            continue
+        body = None
+        try:
+            body = resp.json()
+        except ValueError:
+            snippet = (resp.text or "").strip()[:160]
+            last_err = (
+                f"Motion analyzer returned an invalid response (HTTP {resp.status_code})."
+                + (f" {snippet}" if snippet else "")
+            )
+            if resp.status_code in (502, 503, 504):
+                continue
+            return None, last_err
+        if resp.status_code in (502, 503, 504):
+            detail = ""
+            if isinstance(body, dict):
+                detail = body.get("detail") or body.get("error") or ""
+            last_err = (
+                detail
+                or f"Motion analyzer waking up or busy (HTTP {resp.status_code}). "
+                "Wait ~1 min and retry."
+            )
+            continue
+        if resp.status_code >= 400:
+            detail = body.get("detail") if isinstance(body, dict) else None
+            if isinstance(detail, list):
+                detail = "; ".join(str(d.get("msg") or d) for d in detail)
+            return None, detail or f"Analyzer error ({resp.status_code})."
+        if not isinstance(body, dict):
+            return None, "Analyzer returned unexpected payload."
+        return body, None
+    return None, last_err
+
+
 def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
                             content_type: str, character_count: str, sample_every_n: str):
     """Background: char extract + BG extract + motion track via analyzer service."""
@@ -4654,55 +4731,30 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
     job["error"] = None
     _motion_job_save(job_id, job)
     try:
-        files = {
-            "video": (filename or "upload.mp4", BytesIO(video_bytes), content_type or "video/mp4"),
-        }
-        # Force int-like form fields the analyzer FastAPI Form(int) accepts
         try:
             cc = 2 if int(character_count) == 2 else 1
         except (TypeError, ValueError):
             cc = 1
         try:
-            sn = max(1, min(5, int(sample_every_n or 1)))
+            sn = max(1, min(5, int(sample_every_n or 4)))
         except (TypeError, ValueError):
-            sn = 1
-        data = {
-            "character_count": str(cc),
-            "sample_every_n": str(sn),
-        }
-        resp = requests.post(
-            f"{MOTION_ANALYZER_URL}/analyze-motion",
-            files=files,
-            data=data,
-            timeout=_MOTION_ANALYZE_TIMEOUT,
+            sn = 4
+        body, err = _post_motion_analyze(
+            video_bytes, filename, content_type, cc, sn,
         )
-        try:
-            body = resp.json()
-        except ValueError:
+        if err:
             job["status"] = "failed"
-            job["error"] = "Motion analyzer returned an invalid response."
-            _motion_job_save(job_id, job)
-            return
-        if resp.status_code >= 400:
-            detail = body.get("detail") if isinstance(body, dict) else None
-            if isinstance(detail, list):
-                detail = "; ".join(str(d.get("msg") or d) for d in detail)
-            job["status"] = "failed"
-            job["error"] = detail or f"Analyzer error ({resp.status_code})."
-            _motion_job_save(job_id, job)
-            return
-        if not isinstance(body, dict):
-            job["status"] = "failed"
-            job["error"] = "Analyzer returned unexpected payload."
+            job["error"] = err
             _motion_job_save(job_id, job)
             return
         # Force success flag for client poller (some bodies omit it)
         body = dict(body)
         body["status"] = "success"
+        body["proxy_job_id"] = job_id
         # Rehost plates + motion JSON to Supabase (analyzer /tmp is ephemeral —
         # without this, skeletal overlay 404s and fails immediately).
         try:
-            body = _rehost_motion_result(body)
+            body = _rehost_motion_result(body, job_id=job_id)
             body["assets_durable"] = True
         except Exception as e:
             app.logger.exception("motion asset rehost failed")
@@ -4802,6 +4854,45 @@ def analyze_motion_proxy():
     }), 200
 
 
+@app.route("/api/motion-data/<job_id>")
+def motion_data_proxy(job_id):
+    """Same-origin motion JSON for stage skeleton (avoids CORS + ephemeral analyzer URLs)."""
+    _motion_jobs_cleanup()
+    safe = re.sub(r"[^a-zA-Z0-9_-]", "", job_id or "")[:32]
+    track = (request.args.get("track") or "1").strip()
+    cache_path = _MOTION_JOB_DIR / f"{safe}_motion_{track}.json"
+    if cache_path.is_file():
+        try:
+            return jsonify(json.loads(cache_path.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    job = _motion_job_load(job_id)
+    if not job or job.get("status") != "success":
+        return jsonify({"error": "Motion job not ready."}), 404
+    result = job.get("result") or {}
+    key = "motion_data"
+    if track == "2" and result.get("motion_data_2"):
+        key = "motion_data_2"
+    elif result.get("motion_data_1"):
+        key = "motion_data_1" if track != "2" else "motion_data_2"
+    url = result.get(key) or result.get("motion_data")
+    if not url:
+        return jsonify({"error": "No motion data for this job."}), 404
+    if not str(url).startswith("http"):
+        url = _motion_output_url(url)
+    try:
+        r = requests.get(url, timeout=120)
+        r.raise_for_status()
+        payload = r.json()
+        try:
+            cache_path.write_text(json.dumps(payload), encoding="utf-8")
+        except Exception:
+            pass
+        return jsonify(payload)
+    except Exception as e:
+        return jsonify({"error": f"Could not load motion JSON: {e}"}), 502
+
+
 @app.route("/api/analyze-motion/status/<job_id>")
 def analyze_motion_status(job_id):
     """Poll async track job (Motion 4.5). Always HTTP 200 with status field."""
@@ -4833,6 +4924,11 @@ def analyze_motion_status(job_id):
     result["status"] = "success"
     result["motion_product"] = "4.5"
     result["job_id"] = result.get("job_id") or job_id
+    result["proxy_job_id"] = job_id
+    if result.get("motion_data") or result.get("motion_data_1"):
+        result["motion_data_proxy"] = f"/api/motion-data/{job_id}?track=1"
+    if result.get("motion_data_2"):
+        result["motion_data_2_proxy"] = f"/api/motion-data/{job_id}?track=2"
     return jsonify(result), 200
 
 
@@ -5042,7 +5138,8 @@ def _motion_output_url(path_or_url: str) -> str:
     return f"{MOTION_ANALYZER_URL}{p}"
 
 
-def _rehost_motion_asset(path_or_url: str, *, kind: str = "bin") -> str:
+def _rehost_motion_asset(path_or_url: str, *, kind: str = "bin",
+                         cache_path: Path = None) -> str:
     """Download analyzer /outputs asset and rehost on Supabase so overlay survives.
 
     Analyzer stores files under ephemeral /tmp — Render restarts wipe them, so
@@ -5057,7 +5154,14 @@ def _rehost_motion_asset(path_or_url: str, *, kind: str = "bin") -> str:
         r = requests.get(src, timeout=180)
         r.raise_for_status()
         data = r.content
-        if not data or len(data) < 32:
+        if cache_path is not None:
+            try:
+                cache_path.parent.mkdir(parents=True, exist_ok=True)
+                cache_path.write_bytes(data)
+            except Exception:
+                pass
+        min_bytes = 1 if (kind == "json" or str(src).endswith(".json")) else 32
+        if not data or len(data) < min_bytes:
             return src
         if kind == "json" or src.endswith(".json"):
             ext, ctype, folder = "json", "application/json", "motion_json"
@@ -5076,7 +5180,7 @@ def _rehost_motion_asset(path_or_url: str, *, kind: str = "bin") -> str:
         return src
 
 
-def _rehost_motion_result(body: dict) -> dict:
+def _rehost_motion_result(body: dict, *, job_id: str = "") -> dict:
     """Rewrite analyzer result paths to durable Supabase URLs."""
     if not isinstance(body, dict):
         return body
@@ -5091,9 +5195,14 @@ def _rehost_motion_result(body: dict) -> dict:
     for k in video_keys:
         if out.get(k):
             out[k] = _rehost_motion_asset(out[k], kind="video")
+    track_cache = {"motion_data": "1", "motion_data_1": "1", "motion_data_2": "2"}
     for k in json_keys:
         if out.get(k):
-            out[k] = _rehost_motion_asset(out[k], kind="json")
+            cache = None
+            if job_id and k in track_cache:
+                safe = re.sub(r"[^a-zA-Z0-9_-]", "", job_id)[:32]
+                cache = _MOTION_JOB_DIR / f"{safe}_motion_{track_cache[k]}.json"
+            out[k] = _rehost_motion_asset(out[k], kind="json", cache_path=cache)
     # Absolute URLs so the browser / retarget never depend on analyzer host
     for k in list(out.keys()):
         if k.endswith("_video") or k.startswith("motion_data") or k == "metadata":
