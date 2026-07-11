@@ -44,7 +44,7 @@
           📚 Add from library
         </button>
         <div class="drop-zone lib-drop-zone" id="drop" data-lib-drop="character-ref" onclick="document.getElementById('file').click()">
-          <span id="drop-label">Drop / click / paste · add more refs (max 7)</span>
+          <span id="drop-label">Drop, click, or <strong>Cmd/Ctrl+V paste a photo</strong> (works in the prompt box too) · max 7</span>
           <div id="ref-thumbs" class="ref-thumbs" style="display:none"></div>
         </div>
         <input type="file" id="file" accept="image/*" multiple style="display:none" onchange="handleFile(this)" />
@@ -296,6 +296,11 @@
   background:rgba(248,113,113,.9); color:#fff; font-size:.7rem; font-weight:900; cursor:pointer; line-height:1;
 }
 .ref-url-row { display:flex; flex-direction:column; gap:0; }
+#drop.paste-flash, .paste-flash {
+  border-color: #00ff88 !important;
+  box-shadow: 0 0 0 3px rgba(0,255,136,.35);
+  transition: box-shadow .15s, border-color .15s;
+}
 </style>
 
 <script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
@@ -572,7 +577,41 @@ function openCharacterPhotoPicker(){
     }
   });
   if(window.PercfectPasteDrop){
-    PercfectPasteDrop.bind({ zone:'drop', accept:'image', urlInputId:'char-image-url', onFile:loadFile, onUrl:loadImageUrl });
+    PercfectPasteDrop.bind({
+      zone: 'drop',
+      accept: 'image',
+      urlInputId: 'char-image-url',
+      // Paste works while typing in the prompt — image still becomes a reference
+      focusIds: ['desc', 'review-prompt', 'char-image-url', 'gen-btn', 'upload-pane'],
+      onFile: function(f){
+        loadFile(f);
+        try {
+          const line = document.getElementById('ref-cost-line');
+          if (line) {
+            line.textContent = 'Pasted photo → @Image ' + refCount() + ' · ' + genCost() + ' credits';
+          }
+        } catch (_e) {}
+      },
+      onUrl: function(u){
+        loadImageUrl(u);
+      },
+    });
+  }
+  // Extra: document-level paste fallback for character page (if helper missing)
+  if (!window._charPasteFallback) {
+    window._charPasteFallback = true;
+    document.addEventListener('paste', function(e) {
+      if (window.PercfectPasteDrop) return; // handled by helper
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].kind === 'file' && items[i].type && items[i].type.startsWith('image/')) {
+          const f = items[i].getAsFile();
+          if (f) { e.preventDefault(); loadFile(f); }
+          break;
+        }
+      }
+    }, true);
   }
   if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone === 'function'){
     PercfectLibrary.registerDropZone(z, {
