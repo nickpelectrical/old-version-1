@@ -3475,8 +3475,29 @@ def extend_video():
 
 
 # ── Promo / Offers ────────────────────────────────────────
+# Typos / spoken forms → real code in promo_codes
+_PROMO_ALIASES = {
+    "LAUNCHMOTION": "MOTIONLAUNCH",
+    "MOTIONLAUCH": "MOTIONLAUNCH",
+    "MOTIONLAUNH": "MOTIONLAUNCH",
+    "MOITIONLAUNCH": "MOTIONLAUNCH",
+    "MOTION": "MOTIONLAUNCH",
+    "LAUNCHWEEK": "LAUNCH",
+    "SULTAN": "SULTANSPECIAL",
+    "SULTANS": "SULTANSPECIAL",
+    "DEVIANT": "DEVIANTVIP",
+    "DEVIANTART": "DEVIANTVIP",
+    "DAVIP": "DEVIANTVIP",
+}
+
+
 def _normalize_promo_code(code: str) -> str:
-    return "".join((code or "").upper().split())
+    """Uppercase, strip spaces/quotes/punctuation → letters+digits only."""
+    raw = (code or "").upper()
+    cleaned = re.sub(r"[^A-Z0-9]+", "", raw)
+    if not cleaned:
+        return ""
+    return _PROMO_ALIASES.get(cleaned, cleaned)
 
 
 def _lookup_stripe_promo(code: str):
@@ -3496,14 +3517,29 @@ def _redeem_db_promo(user_id, code: str):
     if not normalized:
         return None, "Enter a promo code."
 
+    # Avoid maybe_single() — empty result raises on some PostgREST clients → 500 Internal Error
     try:
-        res = supabase.table("promo_codes").select("*").eq("code", normalized).eq("active", True).maybe_single().execute()
-    except Exception:
-        return None, "Promo codes are not set up yet. Run the promo_codes SQL in Supabase."
+        res = (
+            supabase.table("promo_codes")
+            .select("*")
+            .eq("code", normalized)
+            .eq("active", True)
+            .limit(1)
+            .execute()
+        )
+        rows = res.data if res and getattr(res, "data", None) is not None else []
+        if not isinstance(rows, list):
+            rows = [rows] if rows else []
+        promo = rows[0] if rows else None
+    except Exception as e:
+        app.logger.warning("promo lookup failed for %s: %s", normalized, e)
+        return None, "Could not look up promo codes right now. Try again or email support@percfectai.com."
 
-    promo = res.data
     if not promo:
-        return None, None
+        return None, (
+            f"Code “{normalized}” not found. "
+            "Try LAUNCH, MOTIONLAUNCH, SULTANSPECIAL, or DEVIANTVIP (one word, no spaces)."
+        )
 
     if promo.get("expires_at"):
         try:
@@ -3511,7 +3547,7 @@ def _redeem_db_promo(user_id, code: str):
             if expires.tzinfo is None:
                 expires = expires.replace(tzinfo=datetime.timezone.utc)
             if expires < datetime.datetime.now(datetime.timezone.utc):
-                return None, "This promo code has expired."
+                return None, f"Code {normalized} has expired. Try MOTIONLAUNCH or email support@percfectai.com."
         except Exception:
             pass
 
@@ -3520,18 +3556,29 @@ def _redeem_db_promo(user_id, code: str):
         return None, "This promo code has reached its usage limit."
 
     try:
-        prior = supabase.table("promo_redemptions").select("id").eq("user_id", user_id).eq("promo_code_id", promo["id"]).execute()
-        if prior.data and len(prior.data) >= (promo.get("max_uses_per_user") or 1):
+        prior = (
+            supabase.table("promo_redemptions")
+            .select("id")
+            .eq("user_id", user_id)
+            .eq("promo_code_id", promo["id"])
+            .execute()
+        )
+        prior_rows = (prior.data if prior else None) or []
+        if prior_rows and len(prior_rows) >= (promo.get("max_uses_per_user") or 1):
             return None, "You have already redeemed this code."
-    except Exception:
-        pass
+    except Exception as e:
+        app.logger.warning("promo prior check failed: %s", e)
 
     img = int(promo.get("image_credits") or 0)
     vid = int(promo.get("video_credits") or 0)
     if img <= 0 and vid <= 0:
         return None, "This promo code has no credits attached."
 
-    _grant_credits(user_id, img + vid)
+    try:
+        _grant_credits(user_id, img + vid)
+    except Exception as e:
+        app.logger.exception("promo grant failed user=%s code=%s: %s", user_id, normalized, e)
+        return None, "Could not add credits. Try again or email support@percfectai.com."
 
     try:
         supabase.table("promo_redemptions").insert({
@@ -3541,25 +3588,29 @@ def _redeem_db_promo(user_id, code: str):
         supabase.table("promo_codes").update({
             "uses_count": (promo.get("uses_count") or 0) + 1,
         }).eq("id", promo["id"]).execute()
-    except Exception:
-        pass
+    except Exception as e:
+        app.logger.warning("promo redemption row failed (credits may already be granted): %s", e)
 
     parts = []
     if img:
         parts.append(f"{img} credits")
     if vid:
         parts.append(f"{vid} video seconds")
-    msg = f"Code redeemed! Added {' and '.join(parts)}."
+    msg = f"Code {normalized} redeemed! Added {' and '.join(parts)}."
     if promo.get("description"):
         msg = f"{promo['description']} — {msg}"
-    return {"ok": True, "message": msg, "image_credits": img, "video_credits": vid}, None
+    return {"ok": True, "message": msg, "image_credits": img, "video_credits": vid, "code": normalized}, None
 
 
 def _redeem_promo(user_id, code: str):
-    result, db_err = _redeem_db_promo(user_id, code)
+    try:
+        result, db_err = _redeem_db_promo(user_id, code)
+    except Exception as e:
+        app.logger.exception("promo redeem crash: %s", e)
+        return None, "Something went wrong redeeming that code. Try again or email support@percfectai.com."
     if result:
         return result, None
-    if db_err and "not set up" not in db_err:
+    if db_err:
         return None, db_err
 
     stripe_id = _lookup_stripe_promo(code)
@@ -3573,7 +3624,7 @@ def _redeem_promo(user_id, code: str):
             "message": f"Discount code {_normalize_promo_code(code)} will apply at checkout.",
         }, None
 
-    return None, db_err or "Invalid or expired promo code."
+    return None, "Invalid or expired promo code."
 
 
 @app.route("/redeem-promo", methods=["POST"])
@@ -3583,7 +3634,12 @@ def redeem_promo():
     if request.is_json:
         code = (request.get_json() or {}).get("code", code).strip()
 
-    result, err = _redeem_promo(current_user.id, code)
+    try:
+        result, err = _redeem_promo(current_user.id, code)
+    except Exception as e:
+        app.logger.exception("redeem-promo route crash: %s", e)
+        result, err = None, "Something went wrong. Try again or email support@percfectai.com."
+
     wants_json = request.is_json or "application/json" in request.headers.get("Accept", "")
 
     if err:
