@@ -2,44 +2,45 @@
 {% block title %}PERCFECT Studios{% endblock %}
 
 {% block content %}
-{# Clean black launch pad — layout from HOMEPAGE/1.png mockup #}
-<div class="shub">
+{# v=hub3 — black mockup launch pad (HOMEPAGE/1.png layout) #}
+<div class="shub" id="percfect-studios-hub" data-hub-version="3">
   <div class="shub-wrap">
     <h1 class="shub-logo">PERCFECT AI</h1>
+    <p class="shub-tagline">Pick a studio</p>
 
     <div class="shub-grid">
-      {# Top trio #}
+      {# Row 1 #}
       <a class="tile tile-a" href="/percfectstudios/photos">
-        {# Art crop already has Canva title — no HTML label (avoids double text) #}
-        <img src="/static/uploads/marketing/homepage/crop-pictures.jpg?v=hub2" alt="Percfect Pictures" width="800" height="720" loading="eager">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/crop-pictures.jpg?v=hub3')"></span>
+        <span class="lbl">Percfect Pictures</span>
       </a>
       <a class="tile tile-b" href="/studios/percfectcharacter">
-        <img class="contain" src="/static/uploads/marketing/homepage/hero-2.jpg?v=hub2" alt="Build Your Character" width="800" height="800" loading="eager">
+        <span class="tile-bg tile-bg-white" style="background-image:url('/static/uploads/marketing/homepage/hero-2.jpg?v=hub3')"></span>
         <span class="lbl lbl-2">Build Your<br>Character</span>
       </a>
       <a class="tile tile-c" href="/percfectstudios/videos">
-        <img src="/static/uploads/marketing/homepage/hero-1.jpg?v=hub2" alt="Percfect Videos" width="800" height="720" loading="eager">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/hero-1.jpg?v=hub3')"></span>
         <span class="lbl">Percfect Videos</span>
       </a>
 
-      {# Arena + Character shop (cast / fight) #}
+      {# Row 2: Arena + Shop #}
       <a class="tile tile-d" href="/studios/percfectcharacter/arena">
-        <img src="/static/uploads/marketing/homepage/hero-4.jpg?v=hub2" alt="The Arena" width="1600" height="700" loading="lazy">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/hero-4.jpg?v=hub3');background-position:center 28%"></span>
         <span class="lbl lbl-lg">The Arena</span>
       </a>
       <a class="tile tile-g tile-shop" href="/studios/character-shop">
-        <img src="/static/uploads/marketing/homepage/hero-4.jpg?v=hub2" alt="Character Shop" width="800" height="700" loading="lazy">
+        <span class="tile-bg tile-bg-dim" style="background-image:url('/static/uploads/marketing/homepage/hero-4.jpg?v=hub3');background-position:center 15%"></span>
         <span class="shop-badge">🛒 Shop</span>
         <span class="lbl lbl-2">Character<br>Shop</span>
       </a>
 
-      {# Gallery + Motion #}
+      {# Row 3: Gallery + Motion #}
       <a class="tile tile-e" href="/percfectstudios/photos" id="shub-gallery">
-        <img src="/static/uploads/marketing/homepage/hero-5.jpg?v=hub2" alt="Gallery" width="1200" height="600" loading="lazy">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/hero-5.jpg?v=hub3');background-position:center 22%"></span>
         <span class="lbl lbl-lg">Gallery</span>
       </a>
       <a class="tile tile-f" href="/studios/percfectmotion">
-        <img src="/static/uploads/marketing/homepage/hero-3.jpg?v=hub2" alt="Percfect Motion" width="1200" height="600" loading="lazy">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/hero-3.jpg?v=hub3');background-position:center 40%"></span>
         <span class="lbl lbl-lg">Percfect Motion</span>
       </a>
     </div>
@@ -56,45 +57,55 @@
 </div>
 
 <style>
-body:has(.shub) { background: #000 !important; }
-body:has(.shub) .footer { background: #000; border-top-color: #111; }
-body:has(.shub) .navbar {
-  background: rgba(0,0,0,.94) !important;
-  border-bottom-color: #141414 !important;
-}
-
-.shub {
+/* Force black page (no :has — works everywhere) */
+#percfect-studios-hub {
+  --shub-purple: #a78bfa;
   min-height: calc(100vh - 64px);
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
   background: #000;
+  color: #fff;
   display: flex;
   justify-content: center;
-  padding: 1.75rem 1rem 2.5rem;
+  padding: 1.75rem 1rem 3rem;
+  box-sizing: border-box;
+}
+body {
+  background: #000 !important;
 }
 
 .shub-wrap {
-  width: min(880px, 100%);
+  width: min(920px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.15rem;
+  gap: 0.85rem;
 }
 
-/* Title */
 .shub-logo {
-  margin: 0 0 .35rem;
-  font-size: clamp(2.2rem, 8vw, 3.6rem);
+  margin: 0;
+  font-size: clamp(2.4rem, 9vw, 3.8rem);
   font-weight: 900;
-  letter-spacing: .08em;
-  color: #efe6ff;
+  letter-spacing: 0.1em;
+  color: #f3e8ff;
   text-align: center;
   line-height: 1;
   text-shadow:
-    0 0 14px rgba(192,132,252,.9),
-    0 0 40px rgba(168,85,247,.65),
-    0 0 80px rgba(124,92,252,.35);
+    0 0 16px rgba(192, 132, 252, 1),
+    0 0 48px rgba(168, 85, 247, 0.75),
+    0 0 96px rgba(124, 92, 252, 0.4);
+}
+.shub-tagline {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(196, 181, 253, 0.65);
 }
 
-/* Grid — mockup proportions */
+/* 6-col grid */
 .shub-grid {
   width: 100%;
   display: grid;
@@ -103,9 +114,9 @@ body:has(.shub) .navbar {
     "a a b b c c"
     "d d d d g g"
     "e e e f f f";
-  gap: .75rem;
-  align-items: stretch;
+  gap: 0.8rem;
 }
+
 .tile-a { grid-area: a; }
 .tile-b { grid-area: b; }
 .tile-c { grid-area: c; }
@@ -119,196 +130,191 @@ body:has(.shub) .navbar {
   display: block;
   overflow: hidden;
   border-radius: 16px;
-  border: 1.5px solid rgba(168,85,247,.55);
-  background: #08080a;
-  text-decoration: none;
-  color: #fff;
-  box-shadow: 0 0 20px rgba(124,92,252,.18);
-  transition: border-color .15s, box-shadow .15s, transform .15s;
+  border: 2px solid rgba(168, 85, 247, 0.6);
+  background: #0a0a0c;
+  text-decoration: none !important;
+  color: #fff !important;
+  box-shadow: 0 0 24px rgba(124, 92, 252, 0.22);
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  min-height: 140px;
 }
 .tile:hover {
-  border-color: rgba(216,180,254,.9);
-  box-shadow: 0 0 32px rgba(168,85,247,.4);
-  transform: translateY(-2px);
-  color: #fff;
+  transform: translateY(-3px);
+  border-color: rgba(216, 180, 254, 0.95);
+  box-shadow: 0 0 40px rgba(168, 85, 247, 0.45);
+  color: #fff !important;
 }
 
-.tile img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-.tile img.contain {
-  object-fit: contain;
-  background: #fff;
-  padding: 8%;
-}
-
-/* Fixed aspect tiles so the grid stays neat */
-.tile-a, .tile-c { aspect-ratio: 5 / 4.4; }
-.tile-b { aspect-ratio: 1 / 1.08; }
-.tile-g { aspect-ratio: 1 / 1.08; min-height: 132px; }
-.tile-d { aspect-ratio: 2.2 / 1; min-height: 132px; }
-.tile-e, .tile-f { aspect-ratio: 2.1 / 1; min-height: 120px; }
-.tile-a img { object-position: center 35%; } /* keep Canva title in frame */
-.tile-d img { object-position: center 28%; }
-.tile-e img { object-position: center 22%; }
-.tile-f img { object-position: center 40%; }
-.tile-g img { object-position: center 20%; filter: brightness(.55) saturate(1.15); }
-.tile-shop {
-  border-color: rgba(250,204,21,.55);
-  box-shadow: 0 0 22px rgba(250,204,21,.18);
-}
-.tile-shop:hover {
-  border-color: rgba(253,224,71,.95);
-  box-shadow: 0 0 36px rgba(250,204,21,.35);
-}
-.shop-badge {
+/* Backgrounds via absolute layer — never collapses */
+.tile-bg {
   position: absolute;
-  top: .65rem; left: .65rem; z-index: 2;
-  font-family: var(--font-mono); font-size: .68rem; font-weight: 800;
-  letter-spacing: .08em; text-transform: uppercase;
-  color: #111;
-  background: linear-gradient(135deg, #fde68a, #f59e0b);
-  border-radius: 99px; padding: .28rem .65rem;
-  box-shadow: 0 4px 14px rgba(0,0,0,.4);
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: transform 0.45s ease;
+  z-index: 0;
+}
+.tile:hover .tile-bg { transform: scale(1.06); }
+.tile-bg-white {
+  background-color: #fff;
+  background-size: contain;
+  background-position: center 40%;
+}
+.tile-bg-dim {
+  filter: brightness(0.5) saturate(1.2);
 }
 
-/* Soft bottom fade so HTML labels read clean (not on pictures crop) */
-.tile-b::after,
-.tile-c::after,
-.tile-d::after,
-.tile-e::after,
-.tile-f::after,
-.tile-g::after {
-  content: '';
+.tile-a, .tile-c { aspect-ratio: 5 / 4.35; }
+.tile-b, .tile-g { aspect-ratio: 1 / 1.05; }
+.tile-d { aspect-ratio: 2.15 / 1; min-height: 150px; }
+.tile-e, .tile-f { aspect-ratio: 2 / 1; min-height: 130px; }
+
+/* Gradient for labels */
+.tile::after {
+  content: "";
   position: absolute;
   inset: auto 0 0 0;
-  height: 46%;
-  background: linear-gradient(180deg, transparent, rgba(0,0,0,.72) 70%, rgba(0,0,0,.88));
+  height: 55%;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.78) 55%, rgba(0, 0, 0, 0.92));
+  z-index: 1;
   pointer-events: none;
 }
-.tile-b::after,
-.tile-g::after {
-  height: 40%;
-  background: linear-gradient(180deg, transparent, rgba(0,0,0,.3) 50%, rgba(0,0,0,.72));
+.tile-b::after {
+  height: 45%;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.35) 40%, rgba(0, 0, 0, 0.8));
 }
 
 .lbl {
   position: absolute;
   left: 50%;
-  bottom: 10%;
+  bottom: 11%;
   transform: translateX(-50%);
-  z-index: 1;
+  z-index: 2;
   width: 92%;
   text-align: center;
   font-weight: 800;
-  font-size: clamp(.88rem, 2.1vw, 1.15rem);
+  font-size: clamp(0.9rem, 2.2vw, 1.2rem);
   line-height: 1.15;
-  letter-spacing: -.01em;
   color: #f3e8ff;
   text-shadow:
-    0 0 8px rgba(192,132,252,1),
-    0 0 18px rgba(168,85,247,.85),
-    0 2px 6px rgba(0,0,0,.85);
+    0 0 10px rgba(192, 132, 252, 1),
+    0 0 22px rgba(168, 85, 247, 0.9),
+    0 2px 8px #000;
   pointer-events: none;
 }
-.lbl-2 { bottom: 14%; font-size: clamp(.95rem, 2.3vw, 1.2rem); }
+.lbl-2 { bottom: 14%; font-size: clamp(0.95rem, 2.4vw, 1.25rem); }
 .lbl-lg {
-  bottom: 12%;
-  font-size: clamp(1.25rem, 3.4vw, 1.85rem);
-  letter-spacing: -.02em;
+  bottom: 13%;
+  font-size: clamp(1.35rem, 3.6vw, 2rem);
+  letter-spacing: -0.02em;
 }
 
-/* Minimal footer nav */
+.tile-shop {
+  border-color: rgba(250, 204, 21, 0.65);
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.22);
+}
+.tile-shop:hover {
+  border-color: #fde68a;
+  box-shadow: 0 0 42px rgba(250, 204, 21, 0.4);
+}
+.shop-badge {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  z-index: 3;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #111;
+  background: linear-gradient(135deg, #fde68a, #f59e0b);
+  border-radius: 99px;
+  padding: 0.3rem 0.7rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
 .shub-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: .4rem .55rem;
+  gap: 0.45rem;
   justify-content: center;
-  align-items: center;
-  margin-top: .25rem;
+  margin-top: 0.65rem;
 }
 .shub-nav a,
 .shub-nav button,
 .shub-nav .nav-pill {
-  font-size: .78rem;
+  font-size: 0.8rem;
   font-weight: 700;
-  color: rgba(233,213,255,.75);
-  background: transparent;
-  border: 1px solid rgba(167,139,250,.28);
+  color: rgba(233, 213, 255, 0.8);
+  background: rgba(20, 10, 40, 0.6);
+  border: 1px solid rgba(167, 139, 250, 0.35);
   border-radius: 999px;
-  padding: .35rem .8rem;
+  padding: 0.4rem 0.9rem;
   text-decoration: none;
   cursor: pointer;
   font-family: inherit;
-  transition: color .12s, border-color .12s, background .12s;
 }
 .shub-nav a:hover,
 .shub-nav button:hover {
   color: #fff;
-  border-color: rgba(196,181,253,.6);
-  background: rgba(124,92,252,.12);
+  border-color: #c4b5fd;
+  background: rgba(124, 92, 252, 0.2);
 }
 .shub-nav .nav-pill {
-  color: #c4b5fd;
   cursor: default;
-  border-color: rgba(167,139,250,.2);
+  color: #c4b5fd;
 }
 .shub-nav button {
   font-family: var(--font-mono);
-  letter-spacing: .08em;
-  color: #ddd6fe;
+  letter-spacing: 0.1em;
 }
 
 @media (max-width: 640px) {
   .shub-grid {
     grid-template-columns: 1fr;
     grid-template-areas:
-      "a"
-      "b"
-      "c"
-      "d"
-      "g"
-      "e"
-      "f";
-    max-width: 380px;
-    margin: 0 auto;
+      "a" "b" "c" "d" "g" "e" "f";
+    max-width: 400px;
   }
-  .tile-a, .tile-b, .tile-c, .tile-g { aspect-ratio: 16 / 11; }
-  .tile-d, .tile-e, .tile-f { aspect-ratio: 16 / 9; }
-  .shub { padding-top: 1.25rem; }
+  .tile-a, .tile-b, .tile-c, .tile-g,
+  .tile-d, .tile-e, .tile-f {
+    aspect-ratio: 16 / 10;
+    min-height: 160px;
+  }
 }
 </style>
 
 <script>
 (function () {
-  var g = document.getElementById('shub-gallery');
+  console.info("[hub] percfect studios hub v3");
+  var g = document.getElementById("shub-gallery");
   if (g) {
-    g.addEventListener('click', function (e) {
-      if (window.PercfectLibrary && typeof PercfectLibrary.open === 'function') {
+    g.addEventListener("click", function (e) {
+      if (window.PercfectLibrary && typeof PercfectLibrary.open === "function") {
         e.preventDefault();
         PercfectLibrary.open();
       }
     });
   }
-  var btn = document.getElementById('shub-copy');
+  var btn = document.getElementById("shub-copy");
   if (btn) {
-    btn.addEventListener('click', function () {
-      var code = btn.getAttribute('data-code') || 'LAUNCH';
+    btn.addEventListener("click", function () {
+      var code = btn.getAttribute("data-code") || "LAUNCH";
       var prev = btn.textContent;
       function ok() {
-        btn.textContent = 'Copied';
-        setTimeout(function () { btn.textContent = prev; }, 1400);
+        btn.textContent = "Copied";
+        setTimeout(function () {
+          btn.textContent = prev;
+        }, 1400);
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(code).then(ok).catch(function () {
-          window.prompt('Copy:', code);
+          window.prompt("Copy:", code);
         });
       } else {
-        window.prompt('Copy:', code);
+        window.prompt("Copy:", code);
         ok();
       }
     });
