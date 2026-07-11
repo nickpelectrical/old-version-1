@@ -37,29 +37,36 @@
         <button class="mode-btn" id="gender-female" onclick="setGender('female')">♀ Female</button>
       </div>
 
-      <!-- Photo (optional) + prompt (optional) — use either or both -->
+      <!-- Reference photos (0–7) + prompt — multi-ref uses @Image 1…N (Grok rules) -->
       <div class="mode-pane" id="upload-pane">
-        <label class="form-label">Reference photo <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(optional · drop or library)</span></label>
+        <label class="form-label">Reference photos <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(optional · up to 7 · 2 credits each)</span></label>
         <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openCharacterPhotoPicker()">
-          📚 Pick from library (photos · backgrounds · characters)
+          📚 Add from library
         </button>
         <div class="drop-zone lib-drop-zone" id="drop" data-lib-drop="character-ref" onclick="document.getElementById('file').click()">
-          <span id="drop-label">Drop, click, paste (Ctrl+V) · or drag from 📚 Library</span>
-          <img id="drop-preview" src="" alt="" style="display:none;max-height:90px;border-radius:8px;margin-top:.5rem;" />
+          <span id="drop-label">Drop / click / paste · add more refs (max 7)</span>
+          <div id="ref-thumbs" class="ref-thumbs" style="display:none"></div>
         </div>
-        <input type="file" id="file" accept="image/*" style="display:none" onchange="handleFile(this)" />
-        <input class="form-control mt-2" id="char-image-url" type="url" placeholder="…or paste an image URL" style="font-size:.8rem;padding:.45rem .75rem;" />
-        <p class="credit-note" style="text-align:left;margin-top:.35rem">Photo seeds the face / body. Leave empty to build from text only.</p>
+        <input type="file" id="file" accept="image/*" multiple style="display:none" onchange="handleFile(this)" />
+        <div class="ref-url-row">
+          <input class="form-control mt-2" id="char-image-url" type="url" placeholder="…or paste an image URL and Add" style="font-size:.8rem;padding:.45rem .75rem;" />
+          <button type="button" class="btn-outline-accent btn-sm" id="ref-url-add" onclick="addRefFromUrlField()" style="margin-top:.5rem">+ Add URL</button>
+        </div>
+        <p class="credit-note" style="text-align:left;margin-top:.35rem">
+          <strong>@Image 1</strong> = face/identity · later images = angles, outfit, detail.
+          Text only = 1 credit. Each photo = <strong>2 credits</strong>.
+        </p>
+        <p class="credit-note" id="ref-cost-line" style="text-align:left;margin-top:.15rem;color:#86efac">Cost: 1 credit (text only)</p>
       </div>
 
       <div class="mode-pane" id="describe-pane">
-        <label class="form-label">Prompt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(optional if you dropped a photo)</span></label>
-        <textarea class="form-control" id="desc" rows="3" placeholder="e.g. red cape, golden crown, cyberpunk armor — or full character description if no photo"></textarea>
-        <p class="credit-note" style="text-align:left;margin-top:.35rem">With a photo: add details you want changed or kept. Text only: describe the full character.</p>
+        <label class="form-label">Prompt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(optional if you have photos)</span></label>
+        <textarea class="form-control" id="desc" rows="3" placeholder="e.g. red cape, golden crown — or full description if no photos. Multi-ref: model uses @Image 1 face + other angles."></textarea>
+        <p class="credit-note" style="text-align:left;margin-top:.35rem">With photos: say what to keep/change. Text only: full character description.</p>
       </div>
 
       <button class="generate-btn" id="gen-btn" onclick="generateOne()" style="margin-top:.35rem">
-        <span class="btn-text">✦ Generate · 1 credit</span>
+        <span class="btn-text" id="gen-btn-label">✦ Generate · 1 credit</span>
         <span class="btn-spinner" style="display:none">Generating…</span>
       </button>
       {# Quiet secondary option — NOT a giant yellow CTA #}
@@ -273,6 +280,22 @@
 .rbtn.locked { opacity:.55; }
 .rbtn.danger:hover { border-color:var(--danger); color:var(--danger); }
 .d-block{display:block;}
+.ref-thumbs { display:flex; flex-wrap:wrap; gap:.45rem; justify-content:center; margin-top:.65rem; }
+.ref-thumb {
+  position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden;
+  border:2px solid rgba(0,255,136,.45); background:#0a0a12;
+}
+.ref-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+.ref-thumb .ref-tag {
+  position:absolute; left:3px; bottom:3px; font-size:.58rem; font-weight:800;
+  background:rgba(0,0,0,.75); color:#86efac; padding:1px 4px; border-radius:4px;
+  font-family:var(--font-mono);
+}
+.ref-thumb .ref-x {
+  position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%;
+  background:rgba(248,113,113,.9); color:#fff; font-size:.7rem; font-weight:900; cursor:pointer; line-height:1;
+}
+.ref-url-row { display:flex; flex-direction:column; gap:0; }
 </style>
 
 <script src="/static/js/studio_jobs.js?v=char-job-mem-1"></script>
@@ -283,12 +306,31 @@ let canDownload = {{ 'true' if user and user.has_purchased else 'false' }};
 const PACK_COST = {{ pack_cost|default(50) }};
 const REGEN_COST = 1;
 const SUPER_ACCURACY_COST = 5;
+const REF_CREDIT_EACH = 2;
+const MAX_REFS = 7;
 const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
 const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
-const state = { gender:null, mode:'describe', file:null, imageUrl:null, candidate:null, prompt:null, busy:false };
-function hasPhoto(){ return !!(state.file || state.imageUrl); }
+/** refs: [{kind:'file'|'url', file?:File, url?:string, preview:string}] */
+const state = { gender:null, mode:'describe', refs:[], file:null, imageUrl:null, candidate:null, prompt:null, busy:false };
+function hasPhoto(){ return (state.refs && state.refs.length > 0) || !!(state.file || state.imageUrl); }
+function refCount(){ return (state.refs && state.refs.length) || 0; }
+function genCost(){
+  const n = refCount();
+  return n <= 0 ? 1 : (REF_CREDIT_EACH * n);
+}
 function sourceMode(){ return hasPhoto() ? 'upload' : 'describe'; }
 function descText(){ return (document.getElementById('desc')?.value || '').trim(); }
+function updateGenCostUI(){
+  const n = refCount();
+  const cost = genCost();
+  const line = document.getElementById('ref-cost-line');
+  const lab = document.getElementById('gen-btn-label');
+  if(line){
+    if(n <= 0) line.textContent = 'Cost: 1 credit (text only)';
+    else line.textContent = 'Cost: ' + cost + ' credits (' + n + ' photo' + (n===1?'':'s') + ' × ' + REF_CREDIT_EACH + ') · @Image 1…' + n;
+  }
+  if(lab) lab.textContent = '✦ Generate · ' + cost + ' credit' + (cost===1?'':'s');
+}
 let finTimer = null;
 let _creditPayCallback = null;
 let _embeddedCheckout = null;
@@ -405,49 +447,93 @@ function setGender(g){ state.gender=g; document.getElementById('gender-male').cl
 /** @deprecated mode toggle removed — photo + prompt always available together */
 function setMode(m){ state.mode = m === 'upload' ? 'upload' : 'describe'; }
 
-/* ── Upload (always visible; combine with prompt) ── */
-function showDropPreview(src, label){
-  const p=document.getElementById('drop-preview');
-  p.src=src; p.style.display='block';
-  document.getElementById('drop-label').textContent=label||'Photo ready';
-  document.getElementById('drop').classList.add('has-image');
+/* ── Multi reference photos (0–7) · 2 credits each · @Image 1…N ── */
+function renderRefThumbs(){
+  const box = document.getElementById('ref-thumbs');
+  const drop = document.getElementById('drop');
+  const label = document.getElementById('drop-label');
+  if(!box) return;
+  const refs = state.refs || [];
+  if(!refs.length){
+    box.style.display = 'none';
+    box.innerHTML = '';
+    if(label) label.textContent = 'Drop / click / paste · add more refs (max ' + MAX_REFS + ')';
+    drop?.classList.remove('has-image');
+    state.file = null; state.imageUrl = null; state.mode = 'describe';
+    updateGenCostUI();
+    return;
+  }
+  box.style.display = 'flex';
+  box.innerHTML = refs.map((r,i) => (
+    '<div class="ref-thumb" data-i="'+i+'">' +
+      '<img src="'+escapeHtmlSa(r.preview)+'" alt="@Image '+(i+1)+'">' +
+      '<span class="ref-tag">@Image '+(i+1)+'</span>' +
+      '<button type="button" class="ref-x" aria-label="Remove" onclick="removeRef('+i+')">×</button>' +
+    '</div>'
+  )).join('');
+  if(label) label.textContent = refs.length + ' / ' + MAX_REFS + ' references · @Image 1 = face';
+  drop?.classList.add('has-image');
+  // Legacy single-field mirrors first ref (other code paths)
+  const first = refs[0];
+  state.file = first.kind === 'file' ? first.file : null;
+  state.imageUrl = first.kind === 'url' ? first.url : (first.preview && first.preview.startsWith('http') ? first.preview : null);
   state.mode = 'upload';
+  updateGenCostUI();
+}
+function removeRef(i){
+  state.refs.splice(i, 1);
+  renderRefThumbs();
 }
 function clearPhoto(){
-  state.file=null; state.imageUrl=null; state.mode='describe';
-  const p=document.getElementById('drop-preview');
-  if(p){ p.src=''; p.style.display='none'; }
-  const label=document.getElementById('drop-label');
-  if(label) label.textContent='Drop, click, paste (Ctrl+V) · or drag from 📚 Library';
-  document.getElementById('drop')?.classList.remove('has-image');
+  state.refs = [];
+  renderRefThumbs();
   const urlEl=document.getElementById('char-image-url'); if(urlEl) urlEl.value='';
   const fileEl=document.getElementById('file'); if(fileEl) fileEl.value='';
 }
-function handleFile(input){ if(input.files[0]) loadFile(input.files[0]); }
+function canAddRef(){
+  if(refCount() >= MAX_REFS){
+    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos (2 credits each).');
+    return false;
+  }
+  return true;
+}
+function handleFile(input){
+  if(!input.files) return;
+  Array.from(input.files).forEach(f => loadFile(f));
+  input.value = '';
+}
 function loadFile(file){
-  if(!file.type.startsWith('image/')) return;
-  state.file=file; state.imageUrl=null; state.mode='upload';
-  document.getElementById('char-image-url').value='';
-  const r=new FileReader();
-  r.onload=e=>showDropPreview(e.target.result, file.name);
+  if(!file || !file.type || !file.type.startsWith('image/')) return;
+  if(!canAddRef()) return;
+  const r = new FileReader();
+  r.onload = e => {
+    state.refs.push({ kind:'file', file, preview: e.target.result });
+    renderRefThumbs();
+  };
   r.readAsDataURL(file);
 }
 function loadImageUrl(url){
   if(!url) return;
-  state.imageUrl=url; state.file=null; state.mode='upload';
-  const urlEl=document.getElementById('char-image-url');
-  if(urlEl) urlEl.value=url;
-  showDropPreview(url, 'Image URL');
+  if(!canAddRef()) return;
+  // Replace if same URL already present
+  if(state.refs.some(x => x.url === url || x.preview === url)) return;
+  state.refs.push({ kind:'url', url, preview: url });
+  renderRefThumbs();
+}
+function addRefFromUrlField(){
+  const el = document.getElementById('char-image-url');
+  const url = (el && el.value || '').trim();
+  if(!url){ loudErr('gen-err','Paste an image URL first.'); return; }
+  loadImageUrl(url);
+  if(el) el.value = '';
 }
 
-/** Library photo / background / character still → character seed. */
+/** Library photo / background / character still → character refs. */
 window.applyLibraryCharacterRef = async function(p){
   if(!p) return;
   const url = p.url || p.thumb || p.primary_image_url || '';
   if(!url) throw new Error('No image on that library item');
   loadImageUrl(url);
-  const label = document.getElementById('drop-label');
-  if(label) label.textContent = '✓ Library: ' + (p.name || p.kind || 'photo');
   document.getElementById('upload-pane')?.scrollIntoView({ behavior:'smooth', block:'nearest' });
 };
 window.applyLibraryImage = window.applyLibraryCharacterRef;
@@ -459,13 +545,16 @@ function openCharacterPhotoPicker(){
     else { loudErr('gen-err','Library unavailable — log in and try again.'); }
     return;
   }
+  const room = Math.max(1, MAX_REFS - refCount());
   PercfectLibrary.openPhotoPicker({
-    title: 'Pick photo for PERCFECT CHARACTERS',
-    max: 1,
+    title: 'Add reference photos (max ' + room + ' more)',
+    max: room,
     open: true,
     onDone: async (_ids, items) => {
-      const item = items && items[0];
-      if(item) await applyLibraryCharacterRef(item);
+      for(const item of (items || [])){
+        if(!canAddRef()) break;
+        await applyLibraryCharacterRef(item);
+      }
     },
   });
 }
@@ -475,17 +564,23 @@ function openCharacterPhotoPicker(){
   if(!z) return;
   z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('drag-over');});
   z.addEventListener('dragleave',()=>z.classList.remove('drag-over'));
-  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('drag-over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);});
+  z.addEventListener('drop',e=>{
+    e.preventDefault(); z.classList.remove('drag-over');
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if(files && files.length){
+      Array.from(files).forEach(f => { if(f.type.startsWith('image/')) loadFile(f); });
+    }
+  });
   if(window.PercfectPasteDrop){
     PercfectPasteDrop.bind({ zone:'drop', accept:'image', urlInputId:'char-image-url', onFile:loadFile, onUrl:loadImageUrl });
   }
-  // Wire library drag even if auto-wire ran before this page script
   if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone === 'function'){
     PercfectLibrary.registerDropZone(z, {
       accept: ['character', 'image', 'photo', 'background'],
       onDrop: async (p) => { await applyLibraryCharacterRef(p); },
     });
   }
+  updateGenCostUI();
 })();
 
 /* ── Step 1: generate ONE shot (photo and/or prompt) ── */
@@ -529,16 +624,17 @@ async function _generateOne(opts){
   if(!state.gender){ loudErr(superAccuracy?'review-err':'gen-err','Pick male or female first.'); return; }
   const d = (opts.description != null ? String(opts.description) : descText()).trim();
   const photo = hasPhoto();
+  const nRefs = refCount();
   if(superAccuracy){
     if(!d){
       loudErr('review-err','Super accuracy needs your prompt text to search the web.');
       return;
     }
   } else if(!photo && !d){
-    loudErr('gen-err','Drop a photo and/or write a prompt — need at least one.');
+    loudErr('gen-err','Add photo(s) and/or write a prompt — need at least one.');
     return;
   }
-  const cost = superAccuracy ? SUPER_ACCURACY_COST : 1;
+  const cost = superAccuracy ? SUPER_ACCURACY_COST : genCost();
   if(getImgCredits() < cost){
     openCreditPayModal({ needed: cost, onPaid: () => _generateOne(opts) });
     return;
@@ -548,12 +644,13 @@ async function _generateOne(opts){
   if(superAccuracy){
     fd.append('super_accuracy', '1');
     fd.append('description', d);
-    // No client photo — backend finds the web still
   } else {
-    if(photo){
-      if(state.file) fd.append('image_file',state.file);
-      if(state.imageUrl) fd.append('image_url',state.imageUrl);
-    }
+    // Multi-ref: image_file_0… + image_url_0… for @Image 1…N
+    (state.refs || []).forEach((r, i) => {
+      if(r.kind === 'file' && r.file) fd.append('image_file_' + i, r.file);
+      else if(r.url) fd.append('image_url_' + i, r.url);
+      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_' + i, r.preview);
+    });
     if(d) fd.append('description', d);
   }
   state.mode = superAccuracy ? 'upload' : sourceMode();
@@ -570,9 +667,12 @@ async function _generateOne(opts){
   const img=document.getElementById('one-img'); img.style.display='none'; img.src='';
   const loadEl = document.getElementById('one-loading');
   loadEl.classList.add('show');
+  const costHint = superAccuracy
+    ? 'Think smarter · 5 credits'
+    : (nRefs ? (cost + ' credits · ' + nRefs + ' ref' + (nRefs===1?'':'s')) : '1 credit');
   loadEl.querySelector('p').innerHTML = superAccuracy
     ? 'Think smarter… looking up a better reference<br><small>~15–40 seconds · 5 credits</small>'
-    : 'Generating your character…<br><small>usually 5–20 seconds</small>';
+    : 'Generating your character…<br><small>usually 5–20 seconds · ' + costHint + '</small>';
   document.getElementById('one-out').scrollIntoView({behavior:'smooth',block:'center'});
   try{
     if(typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.postQueued){
@@ -581,8 +681,7 @@ async function _generateOne(opts){
     const data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/generate-one', fd, {
       deadlineMs: superAccuracy ? 180000 : 150000,
       onProgress: (_d, label) => {
-        loadEl.querySelector('p').innerHTML = (label || 'Working…') + '<br><small>' +
-          (superAccuracy ? 'Think smarter · 5 credits' : '1 credit') + '</small>';
+        loadEl.querySelector('p').innerHTML = (label || 'Working…') + '<br><small>' + costHint + '</small>';
       },
     });
     if(!data.url){
@@ -593,9 +692,9 @@ async function _generateOne(opts){
     state.candidate=data.url; state.prompt=data.prompt;
     img.src=data.url; img.style.display='block';
     if(data.seed_image_url || data.reference_image_url){
+      // Think smarter: replace refs with web seed
+      state.refs = [];
       loadImageUrl(data.seed_image_url || data.reference_image_url);
-      const label = document.getElementById('drop-label');
-      if(label) label.textContent = '✓ Think smarter reference photo';
     }
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');

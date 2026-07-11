@@ -47,10 +47,13 @@ load_dotenv()
 from credit_wallet import (
     CREDIT_PACKAGES,
     IMAGE_CREDIT_COST,
+    MAX_REFERENCE_PHOTOS,
+    REFERENCE_PHOTO_CREDIT_COST,
     SUBSCRIPTION_PLANS,
     VIDEO_CREDITS_PER_SECOND,
     add_credits_update,
     attach_stripe_price_ids,
+    character_generate_cost,
     credit_balance,
     deduct_update,
     image_cost,
@@ -204,6 +207,17 @@ CHARACTER_IMAGE_PROMPT = (
     "exact face, hairstyle, clothing, colors, and proportions as the original character. "
     "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
     "character design like a modern animated video game render."
+)
+
+# Multi-ref: Grok-style @Image N addressing (up to 7 refs; image edit API often 3).
+CHARACTER_MULTI_REF_PROMPT = (
+    "Using the reference images below (addressed as @Image 1, @Image 2, …), redraw ONE "
+    "consistent character as a clean high-quality 3D animated figure on a pure white "
+    "background. Full body, standing straight, casual pose. "
+    "Combine identity from the references: prefer face/identity from @Image 1, "
+    "and use later @Image tags for additional angles, outfit, or body detail when present. "
+    "Do not invent a different person. High detail, sharp lines, consistent lighting, "
+    "professional video-game character select render, no text, no watermark."
 )
 
 # Super accuracy: identity comes ONLY from the web-found photo (no name in the text
@@ -588,22 +602,43 @@ def pose_edit_prompt(pose_desc: str) -> str:
     return base
 
 
-def build_character_prompt(description: str, gender: str, has_image: bool) -> str:
-    """Compose the image prompt from gender + photo and/or text description.
+def build_character_prompt(
+    description: str,
+    gender: str,
+    has_image: bool,
+    num_refs: int = 0,
+) -> str:
+    """Compose the image prompt from gender + photo(s) and/or text description.
 
-    Photo + text are both allowed: the photo seeds identity; description steers
-    outfit, style, accessories, or other changes.
+    Multi-ref follows Grok Imagine rules: address each attachment as @Image N
+    in the prompt so the model knows which ref is face / body / outfit / style.
     """
     g = _gender_word(gender)
     desc = (description or "").strip()
-    if has_image:
-        prompt = CHARACTER_IMAGE_PROMPT
+    n = max(0, int(num_refs or 0))
+    if has_image or n > 0:
+        n = max(n, 1 if has_image else 0)
+        if n > 1:
+            # Explicit @Image tags (Grok multi-ref / reference-to-video convention)
+            tags = " ".join(f"@Image {i}" for i in range(1, n + 1))
+            roles = []
+            for i in range(1, n + 1):
+                if i == 1:
+                    roles.append(f"@Image {i} = primary face and identity")
+                elif i == 2:
+                    roles.append(f"@Image {i} = second angle or full body / outfit")
+                else:
+                    roles.append(f"@Image {i} = additional detail or style reference")
+            prompt = CHARACTER_MULTI_REF_PROMPT
+            prompt += f" Reference set: {tags}. " + "; ".join(roles) + "."
+        else:
+            prompt = CHARACTER_IMAGE_PROMPT + " Use @Image 1 as the sole identity reference."
         if g:
             prompt += f" The character is {g}."
         if desc:
             prompt += (
-                f" Also apply these details from the user (keep identity/face consistent"
-                f" with the reference photo): {desc}"
+                f" Also apply these user details (keep identity/face consistent with "
+                f"the @Image references): {desc}"
             )
         return prompt
     base = desc
@@ -1103,6 +1138,69 @@ def _get_form_image_url():
     if file and file.filename:
         return _file_to_data_uri(file)
     return image_url
+
+
+def _get_form_reference_images(max_n: int = None) -> list:
+    """Collect up to N reference images from form (files + URLs).
+
+    Accepts:
+      image_file / image_file_0… / image_files[]
+      image_url / image_url_0… / image_urls (JSON or comma-separated)
+    Order preserved for @Image 1…N addressing.
+    """
+    max_n = int(max_n or MAX_REFERENCE_PHOTOS)
+    urls: list = []
+
+    # Multi files: image_files or image_file_0..
+    multi = request.files.getlist("image_files") or request.files.getlist("image_file")
+    for f in multi:
+        if f and getattr(f, "filename", None):
+            try:
+                urls.append(_file_to_data_uri(f))
+            except Exception:
+                pass
+    for i in range(max_n):
+        f = request.files.get(f"image_file_{i}")
+        if f and f.filename:
+            try:
+                urls.append(_file_to_data_uri(f))
+            except Exception:
+                pass
+
+    # URLs
+    raw_list = request.form.get("image_urls") or request.form.get("source_images") or ""
+    if raw_list.strip().startswith("["):
+        try:
+            parsed = json.loads(raw_list)
+            if isinstance(parsed, list):
+                for u in parsed:
+                    if isinstance(u, str) and u.strip():
+                        urls.append(u.strip())
+        except Exception:
+            pass
+    else:
+        for part in re.split(r"[\n,]+", raw_list):
+            u = part.strip()
+            if u.startswith("http"):
+                urls.append(u)
+    for i in range(max_n):
+        u = (request.form.get(f"image_url_{i}") or "").strip()
+        if u:
+            urls.append(u)
+    single = (request.form.get("image_url") or "").strip()
+    if single:
+        urls.append(single)
+
+    # De-dupe preserve order
+    out, seen = [], set()
+    for u in urls:
+        if not u or u in seen:
+            continue
+        seen.add(u)
+        out.append(u)
+        if len(out) >= max_n:
+            break
+    return out
 
 
 def _user_facing_gen_error(err: str) -> str:
@@ -1672,15 +1770,14 @@ def generate_image_xai(
     """Generate or edit via grok-imagine-image.
 
     image_url: single source (Character / Studio default).
-    image_urls: up to 3 refs for multi-image edit (Motion extract start/mid/end).
-    When multiple refs are used, aspect_ratio defaults to 1:1 (first image no longer
-    forces a video plate ratio).
+    image_urls: multi-ref edit (Grok supports @Image N; API often 3, try up to 7).
+    When multiple refs are used, aspect_ratio defaults to 1:1.
     """
     from xai_keys import xai_headers
     headers = xai_headers()
     urls = []
     if image_urls:
-        urls = [u for u in image_urls if u][:3]
+        urls = [u for u in image_urls if u][:MAX_REFERENCE_PHOTOS]
     elif image_url:
         urls = [image_url]
 
@@ -1692,7 +1789,7 @@ def generate_image_xai(
                 "image": {"url": urls[0], "type": "image_url"},
             }
         else:
-            # Multi-image edit (up to 3) — same edits endpoint, images array
+            # Multi-image edit — images array; prompt should address @Image 1…N
             payload = {
                 "model": "grok-imagine-image",
                 "prompt": prompt,
@@ -1712,8 +1809,19 @@ def generate_image_xai(
         payload["aspect_ratio"] = aspect_ratio
     resp = requests.post(endpoint, json=payload, headers=headers, timeout=120)
     if not resp.ok:
-        # Fallback: some gateways only accept single "image" — try first URL
+        # Fallback ladder: first 3 refs, then single primary
         if urls and len(urls) > 1 and resp.status_code in (400, 422):
+            if len(urls) > 3:
+                payload_3 = {
+                    "model": "grok-imagine-image",
+                    "prompt": prompt,
+                    "images": [{"url": u, "type": "image_url"} for u in urls[:3]],
+                }
+                if aspect_ratio:
+                    payload_3["aspect_ratio"] = aspect_ratio
+                resp3 = requests.post(endpoint, json=payload_3, headers=headers, timeout=120)
+                if resp3.ok:
+                    return resp3.json()
             payload_fb = {
                 "model": "grok-imagine-image",
                 "prompt": prompt,
@@ -4447,9 +4555,9 @@ def percfect_character():
 def character_generate_one():
     """Step 1: generate a SINGLE shot for the user to approve (1 credit).
 
-    Super accuracy (super_accuracy=1): 5 credits — web-search \"picture of {prompt}\",
-    use the first still as the sole reference, rebuild the front shot.
-    Regular generate never runs web search.
+    Super accuracy (super_accuracy=1): 5 credits — web-search portrait of prompt.
+    Regular: 1 credit text-only, or 2 credits × each reference photo (max 7).
+    Multi-ref prompts use @Image 1…N addressing (Grok Imagine multi-ref rules).
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
@@ -4461,21 +4569,35 @@ def character_generate_one():
     super_accuracy = str(request.form.get("super_accuracy") or "").strip().lower() in (
         "1", "true", "yes", "on",
     )
-    cost = SUPER_ACCURACY_COST if super_accuracy else 1
+    description = request.form.get("description", "").strip()
+    gender = request.form.get("gender", "").strip()
+
+    ref_images = [] if super_accuracy else _get_form_reference_images(MAX_REFERENCE_PHOTOS)
+    # Legacy single-field fallback
+    if not ref_images and not super_accuracy:
+        one = _get_form_image_url()
+        if one:
+            ref_images = [one]
+    source_image = ref_images[0] if ref_images else None
+    n_refs = len(ref_images)
+    cost = character_generate_cost(n_refs, super_accuracy=super_accuracy)
 
     if not current_user.is_admin and bal < cost:
         return jsonify({
             "error": (
-                f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} "
+                f"{'Think smarter needs' if super_accuracy else 'You need'} {cost} "
                 f"credit{'s' if cost != 1 else ''} — you have {bal}. "
-                "Buy credits or redeem a coupon code."
+                + (
+                    f"({n_refs} reference photo{'s' if n_refs != 1 else ''} × "
+                    f"{REFERENCE_PHOTO_CREDIT_COST} credits)"
+                    if n_refs and not super_accuracy
+                    else "Buy credits or redeem a coupon code."
+                )
             ),
             "needed": cost,
+            "ref_count": n_refs,
+            "ref_credit_each": REFERENCE_PHOTO_CREDIT_COST,
         }), 402
-
-    source_image = _get_form_image_url()
-    description = request.form.get("description", "").strip()
-    gender = request.form.get("gender", "").strip()
 
     if super_accuracy:
         if not description:
@@ -4483,16 +4605,18 @@ def character_generate_one():
                 "error": "Super accuracy needs your character prompt text so we can search "
                          "for a picture of it. Type a prompt, then try again.",
             }), 400
-    elif not source_image and not description:
-        return jsonify({"error": "Upload a photo or describe your character."}), 400
+    elif not ref_images and not description:
+        return jsonify({"error": "Upload photo(s) or describe your character."}), 400
 
     payload = {
         "source_image": source_image,
+        "source_images": ref_images,
         "description": description,
         "gender": gender,
         "is_admin": current_user.is_admin,
         "super_accuracy": super_accuracy,
         "cost": cost,
+        "ref_count": n_refs,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_one", payload)))
 

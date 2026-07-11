@@ -956,30 +956,40 @@ def handle_api_image(user_id: int, payload: dict) -> dict:
 
 @register("character_one")
 def handle_character_one(user_id: int, payload: dict) -> dict:
-    """Regular generate-one (1 credit) OR Super accuracy web-seed rebuild (5 credits).
+    """Regular generate-one OR Super accuracy web-seed rebuild (5 credits).
 
-    Regular path never calls web search. Super accuracy is gated on super_accuracy=True only.
-    Both use the unified credit wallet (picture_credits + video_credits).
+    Regular cost: 1 credit text-only, or 2 credits × each reference photo (max 7).
+    Multi-ref uses @Image N addressing (Grok Imagine multi-reference rules).
     """
-    from credit_wallet import credit_balance
+    from credit_wallet import (
+        MAX_REFERENCE_PHOTOS,
+        character_generate_cost,
+        credit_balance,
+    )
 
     a = _app()
     is_admin = bool(payload.get("is_admin"))
     source_image = payload.get("source_image")
-    # Optional multi-ref (Motion extract: start / mid / end) — same CHARACTER_IMAGE_PROMPT
     source_images = payload.get("source_images") or []
     if isinstance(source_images, str):
         source_images = [source_images]
-    source_images = [u for u in source_images if u][:3]
+    source_images = [u for u in source_images if u][:MAX_REFERENCE_PHOTOS]
+    if not source_images and source_image:
+        source_images = [source_image]
+    if source_images and not source_image:
+        source_image = source_images[0]
     description = payload.get("description") or ""
     gender = payload.get("gender") or ""
     super_accuracy = bool(payload.get("super_accuracy"))
-    cost = int(payload.get("cost") or (a.SUPER_ACCURACY_COST if super_accuracy else 1))
-    if cost < 1:
-        cost = 1
-    # Never let a bad payload charge Super accuracy cost on a normal generate
-    if not super_accuracy:
-        cost = 1
+    n_refs = 0 if super_accuracy else len(source_images)
+    cost = character_generate_cost(n_refs, super_accuracy=super_accuracy)
+    # Prefer client/route cost only if it matches server math (never undercharge)
+    try:
+        claimed = int(payload.get("cost") or 0)
+        if claimed > cost:
+            cost = claimed
+    except (TypeError, ValueError):
+        pass
 
     res = a.supabase.table("users").select(
         "picture_credits,video_credits,images_today"
@@ -988,14 +998,13 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     bal = credit_balance(u)
     if not is_admin and bal < cost:
         raise Exception(
-            f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} "
+            f"{'Think smarter needs' if super_accuracy else 'You need'} {cost} "
             f"credit{'s' if cost != 1 else ''} — you have {bal}."
         )
 
     search_meta = None
     if super_accuracy:
         # Isolated branch — regular generate never enters here.
-        # Web search: a portrait of "{description}" → first still seeds rebuild.
         try:
             web_refs = a.find_picture_of_references(description, max_refs=5)
         except Exception as e:
@@ -1010,8 +1019,6 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 "Try a clearer name, or use regular Generate with your own photo."
             )
 
-        # Identity is in the photo — do NOT put the name back into the text prompt
-        # (that re-triggers blocks on many real-character names).
         g = ""
         try:
             g = a._gender_word(gender) if hasattr(a, "_gender_word") else ""
@@ -1049,11 +1056,16 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         source_images = []
     else:
         has_img = bool(source_image or source_images)
-        prompt = a.build_character_prompt(description, gender, has_img)
+        n = len(source_images) if source_images else (1 if source_image else 0)
+        prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
         if source_images and len(source_images) > 1:
-            r = a.generate_image_xai(prompt, image_urls=source_images, aspect_ratio="1:1")
+            r = a.generate_image_xai(
+                prompt, image_urls=source_images, aspect_ratio="1:1"
+            )
         else:
-            r = a.generate_image_xai(prompt, source_image or (source_images[0] if source_images else None))
+            r = a.generate_image_xai(
+                prompt, source_image or (source_images[0] if source_images else None)
+            )
         data = (r or {}).get("data") or []
         if not data or not data[0].get("url"):
             raise Exception(
@@ -1075,6 +1087,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         "type": "image",
         "charged": cost,
         "super_accuracy": super_accuracy,
+        "ref_count": n_refs,
     }
     if source_images:
         out["source_images"] = source_images
@@ -1083,7 +1096,6 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         out["search_query"] = search_meta.get("search_query")
         out["source_page_image"] = search_meta.get("source_url")
     if super_accuracy and source_image:
-        # So the UI can show / keep the web-found seed as the attached photo
         out["seed_image_url"] = source_image
     return out
 

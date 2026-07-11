@@ -14,6 +14,25 @@ import os
 from typing import Any, Dict, Optional
 
 IMAGE_CREDIT_COST = 1
+# Character multi-ref: each attached reference photo costs this many credits
+REFERENCE_PHOTO_CREDIT_COST = 2
+# Grok app / reference-to-video supports up to 7; image multi-edit API is often 3
+MAX_REFERENCE_PHOTOS = 7
+
+
+def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
+    """Unified wallet cost for character front-shot generate.
+
+    - Text only: 1 credit
+    - Each reference photo: +2 credits (includes the edit generate)
+    - Super accuracy (Think smarter): fixed 5
+    """
+    if super_accuracy:
+        return 5
+    n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
+    if n <= 0:
+        return IMAGE_CREDIT_COST
+    return REFERENCE_PHOTO_CREDIT_COST * n
 
 
 def _video_rate() -> int:
