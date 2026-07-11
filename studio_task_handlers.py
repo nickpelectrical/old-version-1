@@ -1249,8 +1249,7 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
 def handle_character_restyle(user_id: int, payload: dict) -> dict:
     """Create Version 2+ on the SAME player card (not a new roster entry).
 
-    tier light (5 credits): ONE small prop / accessory only
-    tier full  (10 credits): outfit / full look → Version 2+ on this card
+    Always full look at VERSION_FULL_COST (10) — no separate prop tier.
     For a separate roster card + own 360, use character_split_version (30).
     """
     a = _app()
@@ -1267,22 +1266,15 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         or ""
     ).strip()
     if not change:
-        raise Exception("Describe the Version 2 change (outfit, appearance, rendering, or prop).")
+        raise Exception("Describe the Version 2 change (outfit / look).")
 
-    tier = str(payload.get("tier") or payload.get("version_tier") or "full").strip().lower()
-    light_cost = int(getattr(a, "VERSION_LIGHT_COST", 5))
-    full_cost = int(getattr(a, "VERSION_FULL_COST", 10))
-    if tier in ("light", "5", "accessory", "prop", "minor", "small"):
-        tier = "light"
-        cost = light_cost
-    else:
-        tier = "full"
-        cost = full_cost
+    # Always full Version on same card (prop tier removed)
+    tier = "full"
+    cost = int(getattr(a, "VERSION_FULL_COST", 10))
     try:
         asked = int(payload.get("cost") or 0)
-        if asked in (light_cost, full_cost):
+        if asked >= cost:
             cost = asked
-            tier = "light" if cost == light_cost else "full"
     except (TypeError, ValueError):
         pass
 
@@ -1313,26 +1305,14 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     base = a._resolve_character_version(char, char.get("active_version_id") or "v1")
     src = base.get("primary_image_url") or char["primary_image_url"]
 
-    if tier == "light":
-        # One little prop/accessory only — never a full outfit redesign
-        front_prompt = (
-            f"Show the EXACT same character — identical face, body, hairstyle, and entire outfit — "
-            f"with ONLY this ONE small prop or accessory change: {change}. "
-            f"Examples of allowed changes: a single hat, glasses, necklace, sword in hand, badge, "
-            f"or small held item. Do NOT change clothing, colors, art style, or body. "
-            f"Full front view, standing, plain white background, clean high-quality 3D animated style, "
-            f"consistent lighting, no distortion."
-        )
-        pose_extra = f", still with only this one small prop/accessory: {change}"
-    else:
-        # Full outfit / look → Version 2+ on the same player card
-        front_prompt = (
-            f"Show the EXACT same character — identical face, body shape, and proportions — "
-            f"with this new Version 2 look (outfit / appearance / rendering): {change}. "
-            f"Full front view, standing, plain white background, clean high-quality 3D animated style, "
-            f"consistent lighting, no distortion. Keep identity locked; only the outfit/look changes."
-        )
-        pose_extra = f", same Version 2 outfit look: {change}"
+    # Full outfit / look → Version 2+ on the same player card
+    front_prompt = (
+        f"Show the EXACT same character — identical face, body shape, and proportions — "
+        f"with this new Version look (outfit / appearance / rendering): {change}. "
+        f"Full front view, standing, plain white background, clean high-quality 3D animated style, "
+        f"consistent lighting, no distortion. Keep identity locked; only the look changes."
+    )
+    pose_extra = f", same Version look: {change}"
 
     r0 = a.generate_image_xai(front_prompt, src)
     data0 = (r0 or {}).get("data") or []

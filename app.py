@@ -571,9 +571,10 @@ CHARACTER_POSES = [
 
 # Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
 CHARACTER_PACK_CREDIT_COST = 50
-# New character look on the SAME roster entry (Version 2, 3, …) — not a separate product
-VERSION_LIGHT_COST = 5   # one small prop / accessory only
-VERSION_FULL_COST = 10   # outfit / full look → Version 2+ on SAME player card
+# New look on the SAME roster entry (Version 2, 3, …) — not a separate product.
+# No separate "prop" tier: any Version change is a full look at VERSION_FULL_COST.
+VERSION_LIGHT_COST = 10  # legacy alias — treated as full (no prop tier)
+VERSION_FULL_COST = 10   # outfit / look → Version 2+ on SAME player card
 # Optional: promote active Version look to its own roster card + dedicated 360 spin
 VERSION_SPLIT_COST = 30
 CHARACTER_REGEN_CREDIT_COST = 1
@@ -4706,11 +4707,10 @@ def character_refine():
 @app.route("/studios/percfectcharacter/restyle", methods=["POST"])
 @login_required
 def character_restyle():
-    """Version on the same player card.
+    """Version 2+ on the same player card (outfit / look · 10 credits).
 
-    tier=light → VERSION_LIGHT_COST (5) — one little prop/accessory only
-    tier=full  → VERSION_FULL_COST (10) — outfit / full look as Version 2+
-    Stays on the same roster card. Use /split-version for a separate card + 360 (30).
+    Always full look — no separate prop tier (users just build another Version).
+    Use /split-version for a separate card + 360 (30).
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
@@ -4727,7 +4727,7 @@ def character_restyle():
     ).strip()
     if not change:
         return jsonify({
-            "error": "Describe the Version change (outfit, appearance, rendering, or prop).",
+            "error": "Describe the Version look (outfit / appearance).",
         }), 400
 
     cres = (
@@ -4756,8 +4756,8 @@ def character_restyle():
     if not char or not char.get("primary_image_url"):
         return jsonify({"error": "Character not found."}), 404
 
-    tier = (request.form.get("tier") or "full").strip().lower()
-    cost = VERSION_LIGHT_COST if tier in ("light", "5", "minor", "prop", "accessory") else VERSION_FULL_COST
+    # Always full Version look (10) — prop/light tier removed
+    cost = VERSION_FULL_COST
     bal = _user_credits(u)
     if not current_user.is_admin and bal < cost:
         return jsonify({
@@ -4773,7 +4773,7 @@ def character_restyle():
         "char_id": cid,
         "change": change,
         "outfit": change,
-        "tier": "light" if cost == VERSION_LIGHT_COST else "full",
+        "tier": "full",
         "cost": cost,
         "is_admin": current_user.is_admin,
     }
@@ -4906,14 +4906,13 @@ def character_edit():
         updates["gender"] = gender
 
     if adjust:
-        # Version 2+ on same character (tier dropdown: light 5 / full 10)
+        # Version 2+ on same character — always full look (10 credits)
         reset_daily_if_needed(current_user.id)
         ures = supabase.table("users").select(
             "picture_credits,video_credits,images_today"
         ).eq("id", current_user.id).single().execute()
         u = ures.data or {}
-        tier = (request.form.get("tier") or "full").strip().lower()
-        cost = VERSION_LIGHT_COST if tier in ("light", "5", "minor") else VERSION_FULL_COST
+        cost = VERSION_FULL_COST
         bal = _user_credits(u)
         if not current_user.is_admin and bal < cost:
             return jsonify({
@@ -4925,7 +4924,7 @@ def character_edit():
             "change": adjust,
             "outfit": adjust,
             "adjust": adjust,
-            "tier": "light" if cost == VERSION_LIGHT_COST else "full",
+            "tier": "full",
             "cost": cost,
             "name": name,
             "gender": gender,

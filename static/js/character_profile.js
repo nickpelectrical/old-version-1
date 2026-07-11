@@ -176,14 +176,12 @@
     },
 
     versionTier() {
-      const sel = $('profile-version-tier');
-      const v = (sel && sel.value) || 'full';
-      return v === 'light' ? 'light' : 'full';
+      // No separate "prop" tier — every Version change is a full look on this card
+      return 'full';
     },
 
     versionCost() {
-      // Light = one little prop (5). Full outfit = Version 2 on same card (10).
-      return this.versionTier() === 'light' ? 5 : 10;
+      return 10; // Version 2+ on same player card
     },
 
     splitCost() {
@@ -193,11 +191,7 @@
     syncVersionBtn() {
       const btn = $('profile-accessories-btn');
       if (!btn || btn.disabled) return;
-      const cost = this.versionCost();
-      const tier = this.versionTier();
-      btn.textContent = tier === 'light'
-        ? `✨ Add prop · same card (${cost} credits)`
-        : `✨ Outfit / Version 2 · same card (${cost} credits)`;
+      btn.textContent = `✨ Build Version · same card (${this.versionCost()} credits)`;
     },
 
     renderSideShots(c, shots) {
@@ -761,22 +755,16 @@
       const change = ($('profile-accessories-input')?.value || '').trim()
         || ($('profile-adjust-input')?.value || '').trim();
       if (!change) {
-        this.profileErr(
-          this.versionTier() === 'light'
-            ? 'Describe one little prop or accessory (e.g. “sword in hand”, “red glasses”).'
-            : 'Describe the outfit / Version 2 look (e.g. “red leather jacket and boots”).'
-        );
+        this.profileErr('Describe the new Version look (e.g. “red leather jacket and boots”).');
         return;
       }
-      const tier = this.versionTier();
+      const tier = 'full';
       const cost = this.versionCost();
       this.profileErr('');
       const btn = $('profile-accessories-btn');
       if (btn) {
         btn.disabled = true;
-        btn.textContent = tier === 'light'
-          ? `✨ Adding prop… (${cost} credits)`
-          : `✨ Building Version 2… (${cost} credits)`;
+        btn.textContent = `✨ Building Version… (${cost} credits)`;
       }
       const fd = new FormData();
       fd.append('character_id', String(id));
