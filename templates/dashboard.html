@@ -70,14 +70,27 @@
     {% for g in generations %}
     <div class="gallery-item" style="position:relative;">
       {% if g.type == 'image' %}
-        <img src="{{ g.output_url }}" alt="{{ g.prompt }}" loading="lazy" />
+        <img src="{{ g.output_url }}" alt="{{ g.prompt or 'Generated image' }}" loading="lazy"
+          class="gallery-media"
+          role="button" tabindex="0"
+          title="Click to enlarge"
+          data-full-url="{{ g.output_url }}"
+          data-media-type="image"
+          onclick="dashOpenMedia(this)"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();dashOpenMedia(this)}" />
       {% else %}
-        <video src="{{ g.output_url }}" muted loop autoplay></video>
+        <video src="{{ g.output_url }}" muted loop autoplay playsinline
+          class="gallery-media"
+          title="Click to enlarge"
+          data-full-url="{{ g.output_url }}"
+          data-media-type="video"
+          onclick="dashOpenMedia(this)"></video>
       {% endif %}
       <span class="type-badge">{{ g.type }}</span>
+      <button type="button" class="gallery-zoom-hint" onclick="event.stopPropagation();dashOpenMedia(this.closest('.gallery-item').querySelector('.gallery-media'))" title="Enlarge" aria-label="Enlarge">⛶</button>
       <button type="button" class="btn-share-x btn-sm"
-        style="position:absolute;bottom:8px;right:8px;padding:0.35rem 0.65rem;font-size:0.72rem;"
-        onclick="shareToX({{ g.output_url|tojson }}, {{ g.type|tojson }}, {{ (g.prompt or '')|tojson }})">𝕏</button>
+        style="position:absolute;bottom:8px;right:8px;padding:0.35rem 0.65rem;font-size:0.72rem;z-index:2;"
+        onclick="event.stopPropagation();shareToX({{ g.output_url|tojson }}, {{ g.type|tojson }}, {{ (g.prompt or '')|tojson }})">𝕏</button>
     </div>
     {% endfor %}
   </div>
@@ -87,4 +100,162 @@
   </div>
   {% endif %}
 </div>
+
+<style>
+.gallery-media {
+  cursor: zoom-in;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gallery-item:hover .gallery-media { filter: brightness(1.05); }
+.gallery-zoom-hint {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.25);
+  background: rgba(0,0,0,.55);
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+  transition: background .15s, opacity .15s;
+}
+.gallery-zoom-hint:hover { background: rgba(124,92,252,.85); opacity: 1; }
+.dash-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0,0,0,.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  cursor: zoom-out;
+}
+.dash-lightbox img,
+.dash-lightbox video {
+  max-width: min(96vw, 1200px);
+  max-height: min(82vh, 900px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  cursor: default;
+}
+.dash-lightbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: 1rem;
+  justify-content: center;
+}
+.dash-lightbox-bar button,
+.dash-lightbox-bar a {
+  font-size: .85rem;
+  font-weight: 700;
+  border-radius: 99px;
+  padding: .45rem 1rem;
+  border: 1px solid rgba(255,255,255,.2);
+  background: rgba(255,255,255,.08);
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+.dash-lightbox-bar button:hover,
+.dash-lightbox-bar a:hover {
+  background: rgba(124,92,252,.5);
+  border-color: rgba(196,181,253,.5);
+}
+</style>
+
+<script>
+function dashOpenMedia(el) {
+  if (!el) return;
+  var url = el.getAttribute('data-full-url') || el.currentSrc || el.src;
+  var type = el.getAttribute('data-media-type') || (el.tagName === 'VIDEO' ? 'video' : 'image');
+  if (!url) return;
+
+  // Prefer shared library lightbox when available (same as 📚 Library)
+  if (window.PercfectLibrary && typeof PercfectLibrary.openMediaLightbox === 'function') {
+    PercfectLibrary.openMediaLightbox({
+      url: url,
+      kind: type === 'video' ? 'video' : 'photo',
+      type: type,
+      name: el.getAttribute('alt') || (type === 'video' ? 'Video' : 'Photo'),
+      isVideo: type === 'video',
+    });
+    return;
+  }
+
+  document.querySelectorAll('.dash-lightbox').forEach(function (n) { n.remove(); });
+  var overlay = document.createElement('div');
+  overlay.className = 'dash-lightbox';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', 'Enlarged media');
+
+  var media;
+  if (type === 'video') {
+    media = document.createElement('video');
+    media.src = url;
+    media.controls = true;
+    media.autoplay = true;
+    media.loop = true;
+    media.playsInline = true;
+  } else {
+    media = document.createElement('img');
+    media.src = url;
+    media.alt = el.getAttribute('alt') || 'Enlarged';
+  }
+  media.addEventListener('click', function (e) { e.stopPropagation(); });
+
+  var bar = document.createElement('div');
+  bar.className = 'dash-lightbox-bar';
+  bar.addEventListener('click', function (e) { e.stopPropagation(); });
+
+  var closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = 'Close';
+  closeBtn.onclick = close;
+
+  var openBtn = document.createElement('a');
+  openBtn.href = url;
+  openBtn.target = '_blank';
+  openBtn.rel = 'noopener';
+  openBtn.textContent = 'Open original';
+
+  bar.appendChild(closeBtn);
+  bar.appendChild(openBtn);
+  overlay.appendChild(media);
+  overlay.appendChild(bar);
+  overlay.addEventListener('click', close);
+  document.body.appendChild(overlay);
+  document.body.style.overflow = 'hidden';
+
+  function onKey(e) {
+    if (e.key === 'Escape') close();
+  }
+  document.addEventListener('keydown', onKey);
+
+  function close() {
+    try { if (media.pause) media.pause(); } catch (_e) {}
+    overlay.remove();
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', onKey);
+  }
+}
+window.dashOpenMedia = dashOpenMedia;
+</script>
 {% endblock %}
