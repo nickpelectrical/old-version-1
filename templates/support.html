@@ -87,31 +87,33 @@
     </div>
 
     {% if show_debug_agent %}
-    {# ── Debug team agent (admin only) ── #}
+    {# ── Admin multi-agent architect (admin only) ── #}
     <div class="col-lg-4">
-      <div class="support-card support-agent-card h-100">
+      <div class="support-card support-agent-card support-admin-card h-100">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-          <h2 class="support-card-title mb-0">Debug Team</h2>
+          <h2 class="support-card-title mb-0">Admin Architect</h2>
           {% if debug_agent_ready %}
-            <span class="agent-status on">Admin · backend</span>
+            <span class="agent-status on">Multi-agent · online</span>
           {% else %}
-            <span class="agent-status off">Setup pending</span>
+            <span class="agent-status off">Key missing</span>
           {% endif %}
         </div>
         <p class="support-muted">
-          Admin only — backend / site debugger. Errors, stuck jobs, API failures.
-          Diagnosis first, then numbered engineering fixes.
+          <strong>Admin only</strong> — Grok multi-agent for product + code direction
+          (frontend, backend, UX vs Character.AI / Viggle-class apps).
+          Specs for Grok Build, bug diagnosis, deploy plans.
         </p>
         <div id="debug-agent-log" class="agent-log" aria-live="polite">
-          <div class="agent-msg bot">Debug Team (admin). Paste an error, URL, or bug report.</div>
+          <div class="agent-msg bot">Admin Architect online (multi-agent). Ask for product plans, bug fixes, or Grok Build prompts.</div>
         </div>
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'debug')">
-          <textarea id="debug-agent-input" class="form-control" rows="2" maxlength="4000"
-            placeholder="{% if debug_agent_ready %}e.g. Generate spins forever — console shows…{% else %}Debug key not set{% endif %}"
+          <textarea id="debug-agent-input" class="form-control" rows="3" maxlength="4000"
+            placeholder="{% if debug_agent_ready %}e.g. Design a better character onboarding flow + Grok Build steps…{% else %}Set XAI_DEBUG_SUPPORT_API_KEY{% endif %}"
             {% if not debug_agent_ready %}disabled{% endif %}></textarea>
           <button type="submit" class="btn btn-accent agent-send" id="debug-agent-send" {% if not debug_agent_ready %}disabled{% endif %}>Send</button>
         </form>
         <p id="debug-agent-err" class="gen-error" style="display:none;margin-top:.5rem"></p>
+        <p class="support-muted" style="margin:.5rem 0 0;font-size:.75rem">Model: grok-4.20-multi-agent · web search on · admin-gated</p>
       </div>
     </div>
     {% endif %}
@@ -160,6 +162,10 @@
 .agent-form { display:flex;gap:.45rem;align-items:flex-end; }
 .agent-form .form-control { flex:1;resize:vertical;min-height:2.5rem;font-size:.85rem; }
 .agent-send { white-space:nowrap;padding:.5rem .9rem; }
+.support-admin-card {
+  border-color: rgba(250,204,21,.35);
+  box-shadow: 0 0 24px rgba(250,204,21,.08);
+}
 </style>
 
 <script>
@@ -186,6 +192,13 @@ async function sendAgentMsg(e, agent) {
   const input = document.getElementById(agent + '-agent-input');
   const btn = document.getElementById(agent + '-agent-send');
   if (errEl) errEl.style.display = 'none';
+  if (agent === 'debug' && !debugAllowed) {
+    if (errEl) {
+      errEl.textContent = 'Debug Team is admin-only.';
+      errEl.style.display = 'block';
+    }
+    return false;
+  }
   if (!ready[agent]) {
     if (errEl) {
       errEl.textContent = 'This agent key is not configured yet.';

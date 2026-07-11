@@ -2329,7 +2329,7 @@ def index():
 def _support_agent_key(role: str = "debug") -> str:
     """Grok key for support agents.
 
-    role=debug → debug team website debugger (XAI_DEBUG_SUPPORT_API_KEY)
+    role=debug → admin multi-agent / debug (XAI_DEBUG_SUPPORT_API_KEY, then full key)
     role=user  → front-facing user support (XAI_USER_SUPPORT_API_KEY)
     """
     role = (role or "debug").strip().lower()
@@ -2342,12 +2342,14 @@ def _support_agent_key(role: str = "debug") -> str:
             k = (os.getenv(env) or "").strip()
             if k:
                 return k
-    # debug team (default)
+    # Admin multi-agent / debug team — prefer dedicated support keys, then full-access key
     for env in (
         "XAI_DEBUG_SUPPORT_API_KEY",
         "XAI_SUPPORT_API_KEY",
         "GROK_SUPPORT_API_KEY",
         "SUPPORT_XAI_API_KEY",
+        "XAI_FULL_API_KEY",
+        "XAI_ALL_MODELS_KEY",
     ):
         k = (os.getenv(env) or "").strip()
         if k:
@@ -2429,10 +2431,10 @@ def _support_product_facts() -> str:
 
 
 def _support_agent_instructions(role: str = "debug") -> str:
-    """Two agents:
+    """Agents:
 
-    - user  → speaks to customers (how-to). Key: XAI_USER_SUPPORT_API_KEY
-    - debug → backend / site bugs. Key: XAI_DEBUG_SUPPORT_API_KEY
+    - user  → customers (how-to). Key: XAI_USER_SUPPORT_API_KEY
+    - debug → admin multi-agent architect. Key: XAI_DEBUG_SUPPORT_API_KEY
     """
     role = (role or "debug").strip().lower()
     if role in ("user", "front", "customer", "help"):
@@ -2448,37 +2450,45 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "- Be warm, short, and clear\n"
             "- Simple troubleshooting only: hard-refresh (Cmd+Shift+R), check credits, log out/in\n"
             "- Never invent refunds, free credits, API keys, or internal secrets\n"
-            "- Do NOT write code patches or deep engineering diagnoses — that is Debug Team\n\n"
+            "- Do NOT write code patches or deep engineering diagnoses — that is admin Debug\n\n"
             "When it is CLEARLY a development / product bug (broken feature, infinite loading, "
             "errors after normal steps, site not working as designed) — not mere confusion:\n"
             "1) First line EXACTLY: [ESCALATE_TO_DEBUG]\n"
             "2) Second line: one-sentence bug summary for the backend debugger\n"
-            "3) Then a short friendly note to the customer that Debug Team is reviewing it\n"
+            "3) Then a short friendly note to the customer that engineering is reviewing it\n"
             "How-to and billing questions never escalate. Only escalate when you reason it is a real bug.\n\n"
             "Format (normal): Direct answer, optional short steps.\n"
             "Format (bug): [ESCALATE_TO_DEBUG] / summary / customer message."
             + _support_product_facts()
         )
     custom = (
-        os.getenv("XAI_SUPPORT_INSTRUCTIONS")
+        os.getenv("XAI_ADMIN_MULTIAGENT_INSTRUCTIONS")
+        or os.getenv("XAI_SUPPORT_INSTRUCTIONS")
         or os.getenv("XAI_DEBUG_SUPPORT_INSTRUCTIONS")
         or ""
     ).strip()
     if custom:
         return custom
     return (
-        "You are PercfectAI Debug Team — backend and website debugger. "
-        "You do NOT do casual customer chat; you diagnose and fix engineering bugs "
-        "for percfectai.com / PercfectStudios (Flask, JS, Render, Vercel, Supabase, xAI).\n\n"
+        "You work directly for the PercfectAI site admin (owner only — this chat is admin-gated).\n"
+        "You are an expert full-stack website developer for percfectai.com / PercfectStudios "
+        "(Flask, Jinja, JS, Render, Vercel, Supabase, xAI Imagine, credits, Characters, Arena, Motion).\n"
+        "You also know competitor/product patterns from Character.AI, Viggle, and similar AI character "
+        "experiences — use that knowledge to make Percfect more unique and sticky, without copying.\n\n"
+        "You can design and specify frontend and backend changes, UX polish, and creative UI that feels "
+        "premium and unique. Prefer concrete, implementable steps.\n\n"
+        "When the admin is coordinating with a Grok Build coding agent:\n"
+        "- Output clear implementation specs the coding agent can execute\n"
+        "- Translate product goals into file/route/UI tasks\n"
+        "- When the admin pastes Grok Build results, review and propose the next coding prompt\n"
+        "- Keep a tight back-and-forth: diagnosis → plan → exact changes → verify steps\n\n"
         "Guidelines:\n"
-        "- Analyze code, errors, URLs, API failures, job queues, credits, env issues\n"
-        "- Recommend precise HTML, CSS, JavaScript, or backend fixes\n"
-        "- Prioritize minimal changes that restore functionality\n"
-        "- Suggest browser console / network checks when useful\n"
-        "- Address compatibility, performance, timeouts, 404/500, stuck generate jobs\n"
-        "- Request missing logs only when essential\n"
-        "- Use web_search and x_search when needed for docs or live page context\n\n"
-        "Format: Diagnosis in one sentence, then numbered engineering fixes."
+        "- Be direct; lead with the answer, then steps\n"
+        "- Prefer minimal safe diffs; call out deploy/env risks\n"
+        "- Use web_search when you need live docs or to inspect public pages\n"
+        "- Never invent API keys, passwords, or grant refunds\n"
+        "- Never expose secrets; never help non-admin users (this channel is admin-only)\n\n"
+        "Format: short status, then numbered actions or code guidance."
         + _support_product_facts()
     )
 
@@ -2585,43 +2595,89 @@ def _support_call_xai(role: str, message: str, history: list) -> tuple:
     if not key:
         raise ValueError("Support agent is not configured yet. Email support@percfectai.com.")
 
-    model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
-    default_effort = "medium" if role == "user" else "high"
-    effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or default_effort).strip().lower()
-    if effort not in ("none", "low", "medium", "high"):
-        effort = default_effort
-    try:
-        max_out = int(os.getenv("XAI_SUPPORT_MAX_OUTPUT_TOKENS") or "8192")
-    except ValueError:
-        max_out = 8192
-    max_out = max(256, min(max_out, 128000))
+    role_l = (role or "user").strip().lower()
+    is_admin_agent = role_l in ("debug", "admin", "architect", "multi")
 
-    use_tools = (os.getenv("XAI_SUPPORT_TOOLS") or "1").strip().lower() not in (
-        "0", "false", "no", "off",
-    )
-    tools = (
-        [{"type": "web_search_preview"}, {"type": "x_search"}]
-        if use_tools
-        else []
-    )
-
-    payload = {
-        "model": model,
-        "instructions": _support_agent_instructions(role),
-        "max_output_tokens": max_out,
-        "reasoning": {"effort": effort},
-        "stream": True,
-        "input": _support_build_input(history, message),
-    }
-    if tools:
-        payload["tools"] = tools
+    # Admin multi-agent model (must use support/debug key — image keys lack access)
+    if is_admin_agent:
+        model = (
+            os.getenv("XAI_ADMIN_MULTIAGENT_MODEL")
+            or os.getenv("XAI_DEBUG_SUPPORT_MODEL")
+            or "grok-4.20-multi-agent-0309"
+        ).strip()
+        try:
+            max_out = int(os.getenv("XAI_ADMIN_MULTIAGENT_MAX_OUTPUT") or "32000")
+        except ValueError:
+            max_out = 32000
+        max_out = max(512, min(max_out, 200000))
+        try:
+            temperature = float(os.getenv("XAI_ADMIN_MULTIAGENT_TEMPERATURE") or "1.0")
+        except ValueError:
+            temperature = 1.0
+        temperature = max(0.0, min(temperature, 2.0))
+        use_tools = (os.getenv("XAI_ADMIN_MULTIAGENT_TOOLS") or "1").strip().lower() not in (
+            "0", "false", "no", "off",
+        )
+        # xAI responses API: web_search (not web_search_preview)
+        tools = [{"type": "web_search"}] if use_tools else []
+        payload = {
+            "model": model,
+            "instructions": _support_agent_instructions("debug"),
+            "max_output_tokens": max_out,
+            "temperature": temperature,
+            "stream": True,
+            "input": _support_build_input(history, message),
+        }
+        if tools:
+            payload["tools"] = tools
+        meta = {
+            "model": model,
+            "api": "responses",
+            "agent": "debug",
+            "multi_agent": True,
+            "temperature": temperature,
+        }
+    else:
+        model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
+        default_effort = "medium"
+        effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or default_effort).strip().lower()
+        if effort not in ("none", "low", "medium", "high"):
+            effort = default_effort
+        try:
+            max_out = int(os.getenv("XAI_SUPPORT_MAX_OUTPUT_TOKENS") or "8192")
+        except ValueError:
+            max_out = 8192
+        max_out = max(256, min(max_out, 128000))
+        use_tools = (os.getenv("XAI_SUPPORT_TOOLS") or "1").strip().lower() not in (
+            "0", "false", "no", "off",
+        )
+        tools = (
+            [{"type": "web_search"}, {"type": "x_search"}]
+            if use_tools
+            else []
+        )
+        payload = {
+            "model": model,
+            "instructions": _support_agent_instructions(role),
+            "max_output_tokens": max_out,
+            "reasoning": {"effort": effort},
+            "stream": True,
+            "input": _support_build_input(history, message),
+        }
+        if tools:
+            payload["tools"] = tools
+        meta = {
+            "model": model,
+            "api": "responses",
+            "agent": role,
+            "reasoning_effort": effort,
+        }
 
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
     url = f"{XAI_BASE_URL}/responses"
-    meta = {"model": model, "api": "responses", "agent": role, "reasoning_effort": effort}
 
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=180, stream=True)
