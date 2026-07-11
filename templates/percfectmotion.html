@@ -642,9 +642,17 @@ async function wakeMotionService(){
   return false;
 }
 
+const MOTION_BACKEND = 'https://percfectstudios.onrender.com';
 function motionApi(path){
-  const base = window.__MOTION_API_ORIGIN || '';
-  return base + path;
+  // percfectai.com proxies through Vercel — large video POSTs fail there. Always use Render.
+  const host = (location.hostname || '').toLowerCase();
+  if(host === 'percfectai.com' || host === 'www.percfectai.com'){
+    return MOTION_BACKEND + path;
+  }
+  return (window.__MOTION_API_ORIGIN || '') + path;
+}
+function motionFetchCred(){
+  return motionApi('/api/motion-health').startsWith('http') ? 'omit' : 'same-origin';
 }
 
 function renderExtractCards(data, dualOk){
@@ -994,7 +1002,7 @@ async function analyzeUploadedVideo(file){
     const response=await fetch(motionApi('/api/analyze-motion'), {
       method:'POST',
       body:formData,
-      credentials: (window.__MOTION_API_ORIGIN ? 'omit' : 'same-origin'),
+      credentials: motionFetchCred(),
     });
     let start;
     try{ start=await response.json(); }
@@ -1019,7 +1027,12 @@ async function analyzeUploadedVideo(file){
     const data = await pollTrackJob(pollId, setTrackStatus);
     await onTrackSuccess(data);
   }catch(e){
-    motionAnalyzeErr(e.message || 'Upload/track failed. Retry a shorter clip.');
+    const msg = e && e.message ? e.message : '';
+    if(/failed to fetch|networkerror|load failed/i.test(msg)){
+      motionAnalyzeErr('Upload could not reach the motion server. Hard-refresh (Cmd+Shift+R) and try again.');
+    } else {
+      motionAnalyzeErr(msg || 'Upload/track failed. Retry a shorter clip.');
+    }
   }finally{
     zone.classList.remove('analyzing');
     document.getElementById('motion-video-input').value='';
@@ -1029,7 +1042,7 @@ async function analyzeUploadedVideo(file){
 async function pollTrackJob(jobId, onTick){
   const deadline = Date.now() + 12*60*1000; // 12 min
   let n = 0;
-  const cred = window.__MOTION_API_ORIGIN ? 'omit' : 'same-origin';
+  const cred = motionFetchCred();
   while(Date.now() < deadline){
     n++;
     if(onTick) onTick(`Tracking ${jobId.slice(0,8)}… ${n*2}s · char · BG · skeleton`);
@@ -1140,13 +1153,12 @@ async function onTrackSuccess(data){
 }
 
 function motionJsonUrl(data, track){
-  const proxyJob = data.proxy_job_id || data.job_id;
-  if(proxyJob){
-    return motionApi('/api/motion-data/' + encodeURIComponent(proxyJob) + '?track=' + track);
-  }
   const key = track === '2' ? 'motion_data_2' : (data.motion_data_1 ? 'motion_data_1' : 'motion_data');
   const path = data[key] || data.motion_data;
-  return path ? motionAssetUrl(path) : '';
+  if(path) return motionAssetUrl(path);
+  const proxyJob = data.proxy_job_id || data.job_id;
+  if(proxyJob) return motionApi('/api/motion-data/' + encodeURIComponent(proxyJob) + '?track=' + track);
+  return '';
 }
 
 async function setupStagePreview(data, dual){
@@ -1179,7 +1191,7 @@ async function setupStagePreview(data, dual){
     const tracks = await Promise.all(paths.map(async (p)=>{
       const url = motionJsonUrl(data, p.track);
       if(!url) return { frames: [], color: p.color, fill: p.fill, label: p.label };
-      const r = await fetch(url, { credentials: (url.startsWith('http') ? 'omit' : 'same-origin') });
+      const r = await fetch(url, { credentials: motionFetchCred() });
       if(!r.ok) throw new Error('Motion JSON HTTP ' + r.status);
       let frames = await r.json();
       if(!Array.isArray(frames)) frames = frames.frames || frames.motion || [];
@@ -1278,8 +1290,6 @@ function initMotionUpload(){
   input.addEventListener('change', ()=>{
     const f=input.files&&input.files[0];
     if(f) onMotionFilePicked(f);
-    // allow picking the same file again
-    input.value='';
   });
 
   ['dragenter','dragover'].forEach(evt=>{

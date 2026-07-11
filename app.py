@@ -86,6 +86,44 @@ from whitenoise import WhiteNoise
 app.wsgi_app = WhiteNoise(app.wsgi_app, root=os.path.join(os.path.dirname(__file__), 'static'), prefix='static')
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
+# Motion APIs: browser on percfectai.com POSTs video direct to Render (bypasses Vercel body limit).
+_MOTION_CORS_ORIGINS = frozenset({
+    "https://percfectai.com",
+    "https://www.percfectai.com",
+})
+
+
+@app.after_request
+def _apply_motion_cors(response):
+    origin = request.headers.get("Origin", "")
+    if origin in _MOTION_CORS_ORIGINS:
+        path = request.path or ""
+        if (
+            path == "/api/motion-health"
+            or path.startswith("/api/analyze-motion")
+            or path.startswith("/api/motion-data")
+        ):
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Accept"
+            response.headers["Vary"] = "Origin"
+    return response
+
+
+@app.before_request
+def _motion_cors_preflight():
+    if request.method != "OPTIONS":
+        return None
+    origin = request.headers.get("Origin", "")
+    path = request.path or ""
+    if origin in _MOTION_CORS_ORIGINS and (
+        path == "/api/motion-health"
+        or path.startswith("/api/analyze-motion")
+        or path.startswith("/api/motion-data")
+    ):
+        return Response(status=204)
+    return None
+
 # ── Supabase ──────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
