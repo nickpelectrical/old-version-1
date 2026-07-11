@@ -383,12 +383,27 @@ def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
     return len(genders) == 2 and all(g == "male" for g in genders)
 
 
-def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2) -> str:
+def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2,
+                            custom_action: str = None) -> str:
+    bg = scene.strip() if scene and scene.strip() else "on a clean background"
+    # User-written interaction (Arena Custom)
+    if (action_key or "").strip().lower() == "custom" or (custom_action and (action_key or "").strip().lower() in ("", "custom")):
+        action = (custom_action or "").strip()
+        if not action:
+            return ""
+        # Keep user direction but frame it for multi-character video
+        if char_count == 1:
+            if not action.lower().startswith("the character"):
+                action = f"The character: {action}"
+            return _ACTION_BASE_SOLO.format(action=action, bg=bg)
+        if not any(action.lower().startswith(p) for p in ("the two", "they ", "the characters")):
+            action = f"The characters: {action}"
+        return _ACTION_BASE.format(action=action, bg=bg)
+
     action_key = resolve_arena_action(action_key)
     act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
     if not act:
         return ""
-    bg = scene.strip() if scene and scene.strip() else "on a clean background"
     action = act["action"]
     # Solo presets: rephrase dual language into singular performance.
     if char_count == 1:
@@ -401,8 +416,13 @@ def character_action_prompt(action_key: str, scene: str = None, char_count: int 
     return _ACTION_BASE.format(action=action, bg=bg)
 
 
-def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None) -> tuple:
+def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None,
+                        custom_action: str = None) -> tuple:
     """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
+    if (action_key or "").strip().lower() == "custom":
+        n = len(ids or []) or 2
+        prompt = character_action_prompt("custom", scene, char_count=n, custom_action=custom_action)
+        return prompt, "custom"
     if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
         bg = scene.strip() if scene and scene.strip() else "on a clean background"
         return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
@@ -5702,8 +5722,16 @@ def arena_generate():
             except Exception:
                 return jsonify({"error": "Couldn't read that background image."}), 400
 
+    custom_action = (request.form.get("custom_action") or request.form.get("custom_prompt") or "").strip()
+    if not action and custom_action:
+        action = "custom"
     if not action:
-        return jsonify({"error": "Pick an interaction."}), 400
+        return jsonify({"error": "Pick an interaction or write a custom one."}), 400
+    if (action or "").strip().lower() == "custom":
+        if len(custom_action) < 8:
+            return jsonify({"error": "Describe your custom interaction (a short sentence is enough)."}), 400
+        if len(custom_action) > 500:
+            custom_action = custom_action[:500]
 
     try:
         duration = int(request.form.get("duration", 6))
@@ -5722,12 +5750,16 @@ def arena_generate():
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
-    prompt, picked_action = arena_action_prompt(action, scene, rows=rows, ids=ids)
+    prompt, picked_action = arena_action_prompt(
+        action, scene, rows=rows, ids=ids, custom_action=custom_action,
+    )
     if not prompt:
-        return jsonify({"error": "Pick an interaction."}), 400
-    custom_prompt = (request.form.get("custom_prompt") or "").strip()
-    if custom_prompt:
-        prompt = f"{prompt} Additional direction: {custom_prompt}"
+        return jsonify({"error": "Pick an interaction or write a custom one."}), 400
+    # Optional extra direction on top of a preset (not used for full custom)
+    if (action or "").strip().lower() != "custom":
+        extra = (request.form.get("custom_prompt") or "").strip()
+        if extra and extra != custom_action:
+            prompt = f"{prompt} Additional direction: {extra[:300]}"
 
     raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
     primaries = _primaries_for_ids(rows, ids, raw_vids)

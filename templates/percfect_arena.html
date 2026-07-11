@@ -88,7 +88,23 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">5 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
+  <p class="section-label">5 · Custom interaction <span style="font-weight:400;color:var(--text-muted)">(write your own)</span></p>
+  <button type="button" class="action-chip" id="action-custom" onclick="selectAction('custom')" style="max-width:220px;margin-bottom:.75rem">
+    <span class="action-emoji">✏️</span><span>Custom</span>
+  </button>
+  <div id="custom-action-wrap" style="display:none">
+    <label class="form-label" for="custom-action-text">Describe what the characters do</label>
+    <textarea id="custom-action-text" class="form-control" rows="3" maxlength="500"
+      placeholder='e.g. "They spar with lightsabers in the rain, then bow respectfully"'
+      oninput="onCustomActionInput()"></textarea>
+    <p class="credit-note" style="text-align:left;margin-top:.4rem">
+      Be specific about motion and mood. Same credit cost as other scenes (video seconds).
+    </p>
+  </div>
+</div>
+
+<div class="container mb-4">
+  <p class="section-label">6 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
   <div class="bg-modes">
     <button class="bg-mode selected" id="bgm-none"   onclick="setBgMode('none')">None</button>
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
@@ -123,7 +139,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">6 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
+  <p class="section-label">7 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
   <div class="dur-chips">
     <button class="dur-chip selected" data-sec="6" onclick="setDuration(6,this)">6s</button>
     <button class="dur-chip" data-sec="10" onclick="setDuration(10,this)">10s</button>
@@ -552,7 +568,20 @@ function selectAction(key){
   if(chip) chip.classList.add('selected');
   const bg=chip&&chip.dataset.bg;
   if(bg){ setBgMode('preset'); const sel=document.getElementById('bg-preset'); if(sel) sel.value=bg; }
+  const wrap=document.getElementById('custom-action-wrap');
+  if(wrap) wrap.style.display = (key==='custom') ? 'block' : 'none';
+  if(key==='custom'){
+    const ta=document.getElementById('custom-action-text');
+    if(ta){ try{ ta.focus(); }catch(_e){} }
+  }
   updateCost();
+}
+function onCustomActionInput(){
+  if(selectedAction!=='custom') selectAction('custom');
+  else updateCost();
+}
+function customActionText(){
+  return (document.getElementById('custom-action-text')?.value || '').trim();
 }
 let selectedDuration = 6;
 function setDuration(sec, el){
@@ -565,12 +594,18 @@ function updateCost(){
   const btn=document.getElementById('arena-btn');
   const note=document.getElementById('arena-cost');
   const n=selected.length;
-  const ready = n>=2 && n<=3 && selectedAction;
+  const customOk = selectedAction!=='custom' || customActionText().length >= 8;
+  const ready = n>=2 && n<=3 && selectedAction && customOk;
   btn.disabled=!ready;
   if(n<2){ note.textContent='Pick 2–3 characters and a scene'; return; }
+  if(selectedAction==='custom' && !customOk){
+    note.textContent='Write your custom interaction (at least a short sentence)';
+    return;
+  }
+  if(!selectedAction){ note.textContent='Pick a scene or write a custom interaction'; return; }
   const lewd = selectedAction === 'lewd';
   const total = selectedDuration + (lewd ? LEWD_EXTRA : 0);
-  const extra = lewd ? ` · +${LEWD_EXTRA} Lewd` : '';
+  const extra = lewd ? ` · +${LEWD_EXTRA} Lewd` : (selectedAction==='custom' ? ' · custom' : '');
   note.innerHTML = `<strong>${total} credits</strong> (${selectedDuration}s${extra})`;
 }
 
@@ -649,7 +684,11 @@ function generateArena(){
 }
 async function _generateArena(){
   if(selected.length<2){ err('Pick at least 2 characters.'); return; }
-  if(!selectedAction){ err('Pick a scene or interaction.'); return; }
+  if(!selectedAction){ err('Pick a scene, interaction, or Custom.'); return; }
+  if(selectedAction==='custom' && customActionText().length < 8){
+    err('Describe your custom interaction (a short sentence is enough).');
+    return;
+  }
   hide('arena-err');
   const btn=document.getElementById('arena-btn');
   btn.disabled=true; btn.querySelector('.btn-text').style.display='none'; btn.querySelector('.btn-spinner').style.display='';
@@ -662,6 +701,9 @@ async function _generateArena(){
   fd.append('character_ids',selected.join(','));
   fd.append('character_version_ids', selected.map(id => selectedVersions[String(id)] || 'v1').join(','));
   fd.append('action',selectedAction);
+  if(selectedAction==='custom'){
+    fd.append('custom_action', customActionText());
+  }
   fd.append('duration',selectedDuration);
   fd.append('bg_mode',bgMode);
   if(bgMode==='preset'){ fd.append('bg_preset',document.getElementById('bg-preset').value); }
