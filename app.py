@@ -2865,6 +2865,88 @@ def support_chat():
     })
 
 
+# ── Grok Build bridge (admin) ─────────────────────────────
+def _require_admin_or_bridge():
+    """Admin session OR GROK_BUILD_BRIDGE_TOKEN for local worker."""
+    if current_user.is_authenticated and getattr(current_user, "is_admin", False):
+        return True
+    try:
+        from build_bridge import bridge_token_ok
+        if bridge_token_ok(request.headers.get("Authorization") or request.headers.get("X-Bridge-Token") or ""):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+@app.route("/studios/admin/build-tasks", methods=["GET", "POST"])
+@app.route("/percfectstudios/admin/build-tasks", methods=["GET", "POST"])
+def admin_build_tasks():
+    """Level 1+3 bridge: queue architect prompts for Grok Build worker."""
+    if not _require_admin_or_bridge():
+        if request.method == "GET" and not current_user.is_authenticated:
+            return jsonify({"error": "Log in as admin or pass GROK_BUILD_BRIDGE_TOKEN."}), 401
+        return jsonify({"error": "Admin only."}), 403
+
+    import build_bridge as bb
+
+    if request.method == "GET":
+        status = (request.args.get("status") or "").strip() or None
+        try:
+            limit = int(request.args.get("limit") or 30)
+        except ValueError:
+            limit = 30
+        tasks = bb.list_tasks(limit=limit, status=status)
+        return jsonify({"tasks": tasks, "count": len(tasks)})
+
+    body = request.get_json(silent=True) or {}
+    raw = (body.get("prompt") or body.get("text") or body.get("message") or "").strip()
+    if not raw:
+        return jsonify({"error": "prompt required"}), 400
+    title = (body.get("title") or "").strip()
+    auto = body.get("auto_approve")
+    if auto is None:
+        auto = True
+    prompt = bb.format_grok_build_prompt(raw, source=body.get("source") or "Admin Architect")
+    try:
+        uid = current_user.id if current_user.is_authenticated else None
+        task = bb.create_task(prompt, title=title, created_by=uid, auto_approve=bool(auto))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        app.logger.exception("build task create failed: %s", e)
+        return jsonify({"error": "Could not queue task."}), 500
+    return jsonify({"ok": True, "task": task})
+
+
+@app.route("/studios/admin/build-tasks/claim", methods=["POST"])
+@app.route("/percfectstudios/admin/build-tasks/claim", methods=["POST"])
+def admin_build_tasks_claim():
+    """Worker claims next approved/pending task."""
+    if not _require_admin_or_bridge():
+        return jsonify({"error": "Admin or bridge token required."}), 403
+    import build_bridge as bb
+    task = bb.claim_next()
+    if not task:
+        return jsonify({"ok": True, "task": None, "message": "No pending tasks."})
+    return jsonify({"ok": True, "task": task})
+
+
+@app.route("/studios/admin/build-tasks/<task_id>/complete", methods=["POST"])
+@app.route("/percfectstudios/admin/build-tasks/<task_id>/complete", methods=["POST"])
+def admin_build_tasks_complete(task_id):
+    if not _require_admin_or_bridge():
+        return jsonify({"error": "Admin or bridge token required."}), 403
+    import build_bridge as bb
+    body = request.get_json(silent=True) or {}
+    status = (body.get("status") or "done").strip().lower()
+    result = (body.get("result") or body.get("summary") or "").strip()
+    task = bb.complete_task(task_id, status=status, result=result)
+    if not task:
+        return jsonify({"error": "Task not found."}), 404
+    return jsonify({"ok": True, "task": task})
+
+
 @app.route("/percfectprotect")
 def percfect_protect():
     return render_template("percfectprotect.html")

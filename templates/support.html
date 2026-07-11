@@ -112,8 +112,18 @@
             {% if not debug_agent_ready %}disabled{% endif %}></textarea>
           <button type="submit" class="btn btn-accent agent-send" id="debug-agent-send" {% if not debug_agent_ready %}disabled{% endif %}>Send</button>
         </form>
+        <div class="bridge-actions">
+          <button type="button" class="btn btn-outline-accent btn-sm" id="btn-copy-build" onclick="copyLastForGrokBuild()">Copy for Grok Build</button>
+          <button type="button" class="btn btn-outline-accent btn-sm" id="btn-queue-build" onclick="queueLastForGrokBuild()">Queue for worker</button>
+          <button type="button" class="btn btn-outline-accent btn-sm" onclick="refreshBuildQueue()">Refresh queue</button>
+        </div>
         <p id="debug-agent-err" class="gen-error" style="display:none;margin-top:.5rem"></p>
-        <p class="support-muted" style="margin:.5rem 0 0;font-size:.75rem">Model: grok-4.20-multi-agent · web search on · admin-gated</p>
+        <p id="bridge-status" class="support-muted" style="margin:.45rem 0 0;font-size:.75rem"></p>
+        <div id="build-queue" class="build-queue" aria-live="polite"></div>
+        <p class="support-muted" style="margin:.5rem 0 0;font-size:.72rem">
+          Model: multi-agent · admin-only ·
+          Level&nbsp;1: Copy · Level&nbsp;3: Queue + <code>scripts/grok_build_bridge_worker.py</code>
+        </p>
       </div>
     </div>
     {% endif %}
@@ -166,6 +176,22 @@
   border-color: rgba(250,204,21,.35);
   box-shadow: 0 0 24px rgba(250,204,21,.08);
 }
+.bridge-actions {
+  display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .55rem;
+}
+.build-queue {
+  margin-top: .55rem; font-size: .75rem; color: var(--text-muted);
+  max-height: 140px; overflow-y: auto;
+}
+.build-queue .bq-item {
+  border: 1px solid var(--border); border-radius: 8px; padding: .35rem .5rem; margin-bottom: .35rem;
+  background: var(--bg-3);
+}
+.build-queue .bq-st { font-family: var(--font-mono); font-size: .65rem; text-transform: uppercase; }
+.build-queue .bq-st.pending, .build-queue .bq-st.approved { color: #fde68a; }
+.build-queue .bq-st.running { color: #93c5fd; }
+.build-queue .bq-st.done { color: #86efac; }
+.build-queue .bq-st.failed { color: #fca5a5; }
 </style>
 
 <script>
@@ -175,6 +201,7 @@ const ready = {
   debug: {{ 'true' if (show_debug_agent and debug_agent_ready) else 'false' }},
 };
 const debugAllowed = {{ 'true' if show_debug_agent else 'false' }};
+let lastArchitectReply = '';
 
 function appendMsg(agent, role, text) {
   const log = document.getElementById(agent + '-agent-log');
@@ -184,6 +211,98 @@ function appendMsg(agent, role, text) {
   div.textContent = text;
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
+  if (agent === 'debug' && role === 'bot') lastArchitectReply = text || '';
+}
+
+function wrapGrokBuildPrompt(text) {
+  const body = (text || '').trim();
+  if (!body) return '';
+  if (body.includes('### BUILD_TASK') || body.includes('## Grok Build task')) return body;
+  return (
+    '## Grok Build task\n' +
+    '**from:** Admin Architect (percfectai.com)\n' +
+    '**repo:** percfectstudios\n\n' +
+    '### BUILD_TASK\n' +
+    body + '\n\n' +
+    '### Instructions for Grok Build\n' +
+    '- Implement with minimal safe diffs in this repo.\n' +
+    '- Follow existing Flask / Jinja / JS patterns.\n' +
+    '- Do not invent secrets. Call out deploy risks.\n' +
+    '- Summarize files changed and how to verify.\n'
+  );
+}
+
+function setBridgeStatus(msg, isErr) {
+  const el = document.getElementById('bridge-status');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.color = isErr ? 'var(--danger)' : 'var(--text-muted)';
+}
+
+async function copyLastForGrokBuild() {
+  const prompt = wrapGrokBuildPrompt(lastArchitectReply);
+  if (!prompt) {
+    setBridgeStatus('No Architect reply yet — send a message first.', true);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(prompt);
+    setBridgeStatus('Copied Grok Build prompt — paste into this coding chat.');
+  } catch (e) {
+    window.prompt('Copy this into Grok Build:', prompt);
+    setBridgeStatus('Prompt shown — copy it into Grok Build.');
+  }
+}
+
+async function queueLastForGrokBuild() {
+  const prompt = wrapGrokBuildPrompt(lastArchitectReply);
+  if (!prompt) {
+    setBridgeStatus('No Architect reply yet — send a message first.', true);
+    return;
+  }
+  setBridgeStatus('Queuing…');
+  try {
+    const res = await fetch('/studios/admin/build-tasks', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ prompt: prompt, source: 'Admin Architect', auto_approve: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Queue failed');
+    setBridgeStatus('Queued for worker · id ' + (data.task && data.task.id));
+    refreshBuildQueue();
+  } catch (ex) {
+    setBridgeStatus(ex.message || 'Queue failed', true);
+  }
+}
+
+async function refreshBuildQueue() {
+  const box = document.getElementById('build-queue');
+  if (!box) return;
+  try {
+    const res = await fetch('/studios/admin/build-tasks?limit=8', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      box.innerHTML = '<div class="bq-item">' + (data.error || 'Queue unavailable') + '</div>';
+      return;
+    }
+    const tasks = data.tasks || [];
+    if (!tasks.length) {
+      box.innerHTML = '<div class="bq-item">Queue empty</div>';
+      return;
+    }
+    box.innerHTML = tasks.map(function (t) {
+      const st = (t.status || 'pending');
+      const title = (t.title || 'Task').replace(/</g, '&lt;');
+      return '<div class="bq-item"><span class="bq-st ' + st + '">' + st + '</span> · ' + title + '</div>';
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<div class="bq-item">Could not load queue</div>';
+  }
 }
 
 async function sendAgentMsg(e, agent) {
@@ -194,7 +313,7 @@ async function sendAgentMsg(e, agent) {
   if (errEl) errEl.style.display = 'none';
   if (agent === 'debug' && !debugAllowed) {
     if (errEl) {
-      errEl.textContent = 'Debug Team is admin-only.';
+      errEl.textContent = 'Admin Architect is admin-only.';
       errEl.style.display = 'block';
     }
     return false;
@@ -244,5 +363,9 @@ async function sendAgentMsg(e, agent) {
   }
   return false;
 }
+
+{% if show_debug_agent %}
+document.addEventListener('DOMContentLoaded', function () { refreshBuildQueue(); });
+{% endif %}
 </script>
 {% endblock %}

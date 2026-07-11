@@ -1,4 +1,6 @@
 .env
+data/
+ADMIN_QUEUE/
 __pycache__/
 *.pyc
 *.pyo
