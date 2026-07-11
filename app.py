@@ -2368,17 +2368,22 @@ def _support_agent_key(role: str = "debug") -> str:
 @app.route("/studios/support")
 @app.route("/percfectstudios/support")
 def support_page():
-    """Support hub: user help agent + debug team debugger.
+    """Support hub: customer agent for everyone; debug agent admin-only.
 
     Note: percfectai.com (Vercel edge) 404s bare /support before it reaches Render.
     Use /studios/support (and /percfectstudios/support) which are proxied correctly.
     """
+    is_admin = bool(
+        current_user.is_authenticated and getattr(current_user, "is_admin", False)
+    )
     return render_template(
         "support.html",
         debug_agent_ready=bool(_support_agent_key("debug")),
         user_agent_ready=bool(_support_agent_key("user")),
         agent_ready=bool(_support_agent_key("debug") or _support_agent_key("user")),
         video_rate=VIDEO_CREDITS_PER_SECOND,
+        show_debug_agent=is_admin,
+        is_admin=is_admin,
     )
 
 
@@ -2719,11 +2724,21 @@ def support_chat():
     Prefer /studios/support/chat (proxied). /api/support/chat still works on Render direct.
     """
     body = request.get_json(silent=True) or {}
-    role = (body.get("agent") or body.get("role") or "debug").strip().lower()
+    role = (body.get("agent") or body.get("role") or "user").strip().lower()
     if role in ("front", "customer", "help"):
         role = "user"
     if role not in ("debug", "user"):
-        role = "debug"
+        role = "user"
+
+    # Debug / backend agent is admin-only (UI hidden; enforce on API too)
+    if role == "debug":
+        if not (
+            current_user.is_authenticated
+            and getattr(current_user, "is_admin", False)
+        ):
+            return jsonify({
+                "error": "Debug Team is only available to site admins.",
+            }), 403
 
     message = (body.get("message") or "").strip()
     if not message:

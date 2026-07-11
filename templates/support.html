@@ -4,18 +4,23 @@
 {% block content %}
 <div class="container py-5 support-page">
   <div class="text-center mb-4">
-    <div class="support-badge">Two agents</div>
+    <div class="support-badge">{% if show_debug_agent %}Admin · dual agents{% else %}Help center{% endif %}</div>
     <h1 class="support-h1">Support</h1>
     <p class="support-sub">
-      <strong>User Support</strong> speaks to customers.
-      <strong>Debug Team</strong> diagnoses backend / site bugs.
-      If User Support is sure it’s a real bug, she hands off to Debug automatically.
+      {% if show_debug_agent %}
+        <strong>User Support</strong> for customers.
+        <strong>Debug Team</strong> (admin only) for backend / site bugs.
+        User Support can still escalate bugs to Debug automatically.
+      {% else %}
+        Ask <strong>User Support</strong> about credits, characters, Motion, Arena, and billing.
+        For account issues you can also email us.
+      {% endif %}
     </p>
   </div>
 
-  <div class="row g-4">
+  <div class="row g-4 justify-content-center">
     {# ── FAQ ── #}
-    <div class="col-lg-4">
+    <div class="col-lg-{% if show_debug_agent %}4{% else %}5{% endif %}">
       <div class="support-card h-100">
         <h2 class="support-card-title">Quick answers</h2>
         <div class="support-faq">
@@ -53,7 +58,7 @@
     </div>
 
     {# ── User front support agent ── #}
-    <div class="col-lg-4">
+    <div class="col-lg-{% if show_debug_agent %}4{% else %}5{% endif %}">
       <div class="support-card support-agent-card h-100">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
           <h2 class="support-card-title mb-0">User Support</h2>
@@ -64,11 +69,11 @@
           {% endif %}
         </div>
         <p class="support-muted">
-          Speaks to customers — how-to, credits, characters, Think smarter, Motion, Arena.
-          Clear product bugs are escalated to Debug Team (backend key).
+          How-to, credits, characters, Think smarter, Motion, Arena.
+          {% if show_debug_agent %}Clear product bugs can escalate to Debug Team automatically.{% endif %}
         </p>
         <div id="user-agent-log" class="agent-log" aria-live="polite">
-          <div class="agent-msg bot">Customer support here. Ask how to use Percfect — if the site is clearly broken, I’ll pass it to Debug Team.</div>
+          <div class="agent-msg bot">Customer support here. Ask how to use Percfect — credits, studios, coupons, billing.</div>
         </div>
 
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'user')">
@@ -81,23 +86,24 @@
       </div>
     </div>
 
-    {# ── Debug team agent ── #}
+    {% if show_debug_agent %}
+    {# ── Debug team agent (admin only) ── #}
     <div class="col-lg-4">
       <div class="support-card support-agent-card h-100">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
           <h2 class="support-card-title mb-0">Debug Team</h2>
           {% if debug_agent_ready %}
-            <span class="agent-status on">Backend bugs · online</span>
+            <span class="agent-status on">Admin · backend</span>
           {% else %}
             <span class="agent-status off">Setup pending</span>
           {% endif %}
         </div>
         <p class="support-muted">
-          Backend / site debugger — errors, stuck jobs, API failures, console logs.
-          Diagnosis in one sentence, then numbered engineering fixes.
+          Admin only — backend / site debugger. Errors, stuck jobs, API failures.
+          Diagnosis first, then numbered engineering fixes.
         </p>
         <div id="debug-agent-log" class="agent-log" aria-live="polite">
-          <div class="agent-msg bot">Debug Team (backend). Paste an error, URL, or bug report — diagnosis first, then numbered fixes.</div>
+          <div class="agent-msg bot">Debug Team (admin). Paste an error, URL, or bug report.</div>
         </div>
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'debug')">
           <textarea id="debug-agent-input" class="form-control" rows="2" maxlength="4000"
@@ -108,6 +114,7 @@
         <p id="debug-agent-err" class="gen-error" style="display:none;margin-top:.5rem"></p>
       </div>
     </div>
+    {% endif %}
   </div>
 </div>
 
@@ -159,8 +166,9 @@
 const histories = { user: [], debug: [] };
 const ready = {
   user: {{ 'true' if user_agent_ready else 'false' }},
-  debug: {{ 'true' if debug_agent_ready else 'false' }},
+  debug: {{ 'true' if (show_debug_agent and debug_agent_ready) else 'false' }},
 };
+const debugAllowed = {{ 'true' if show_debug_agent else 'false' }};
 
 function appendMsg(agent, role, text) {
   const log = document.getElementById(agent + '-agent-log');
