@@ -195,7 +195,7 @@ async function sendAgentMsg(e, agent) {
   btn.textContent = '…';
 
   try {
-    const res = await fetch('/api/support/chat', {
+    const res = await fetch('/studios/support/chat', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

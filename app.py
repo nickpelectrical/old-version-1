@@ -2365,8 +2365,14 @@ def _support_agent_key(role: str = "debug") -> str:
 @app.route("/support")
 @app.route("/help")
 @app.route("/debug-support")
+@app.route("/studios/support")
+@app.route("/percfectstudios/support")
 def support_page():
-    """Support hub: user help agent + debug team debugger."""
+    """Support hub: user help agent + debug team debugger.
+
+    Note: percfectai.com (Vercel edge) 404s bare /support before it reaches Render.
+    Use /studios/support (and /percfectstudios/support) which are proxied correctly.
+    """
     return render_template(
         "support.html",
         debug_agent_ready=bool(_support_agent_key("debug")),
@@ -2695,6 +2701,8 @@ def _support_parse_escalate(reply: str) -> tuple:
 
 
 @app.route("/api/support/chat", methods=["POST"])
+@app.route("/studios/support/chat", methods=["POST"])
+@app.route("/percfectstudios/support/chat", methods=["POST"])
 def support_chat():
     """Grok agents via xAI Responses API (grok-4.3).
 
@@ -2706,6 +2714,9 @@ def support_chat():
     When user agent decides it is a clear development bug, it emits
     [ESCALATE_TO_DEBUG] and the server calls the debug agent (debug key)
     with the bug context, then returns both replies.
+
+    Note: percfectai.com Vercel edge 404s /api/support/* before Render.
+    Prefer /studios/support/chat (proxied). /api/support/chat still works on Render direct.
     """
     body = request.get_json(silent=True) or {}
     role = (body.get("agent") or body.get("role") or "debug").strip().lower()
