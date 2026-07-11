@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Support · PercfectAI{% endblock %}
+
+{% block content %}
+<div class="container py-5 support-page">
+  <div class="text-center mb-4">
+    <div class="support-badge">Help center</div>
+    <h1 class="support-h1">Support</h1>
+    <p class="support-sub">Credits, characters, billing, Motion, Arena — get answers or talk to the agent.</p>
+  </div>
+
+  <div class="row g-4 justify-content-center">
+    {# ── Left: FAQ + email ── #}
+    <div class="col-lg-5">
+      <div class="support-card">
+        <h2 class="support-card-title">Quick answers</h2>
+        <div class="support-faq">
+          <details open>
+            <summary>One wallet for credits</summary>
+            <p>Image and video share <strong>one credit balance</strong>. 1 credit = 1 image. Video uses {{ video_rate|default(6) }} credits per second.</p>
+          </details>
+          <details>
+            <summary>Character generate</summary>
+            <p>Pick male/female, drop a photo and/or type a prompt, hit <strong>Generate</strong> (1 credit). Approve to build the full pack (angles + 360).</p>
+          </details>
+          <details>
+            <summary>Think smarter (5 credits)</summary>
+            <p>Optional under Generate. Searches the web for <em>a portrait of "your prompt"</em>, then rebuilds from that photo for harder names / better accuracy.</p>
+          </details>
+          <details>
+            <summary>Version 2 looks</summary>
+            <p>On a character profile: <strong>New version</strong> — Light (5) for a prop, Full (10) for outfit / appearance / rendering. Same roster entry; original stays Version 1.</p>
+          </details>
+          <details>
+            <summary>Motion / Arena</summary>
+            <p>Motion: upload a clip → extract → map your roster character onto the take. Arena: pick 2–3 characters + a scene for interaction videos.</p>
+          </details>
+          <details>
+            <summary>Billing &amp; refunds</summary>
+            <p>Manage packs under Buy Credits and Settings. For charge issues email support with your account email and approximate time of purchase.</p>
+          </details>
+        </div>
+      </div>
+
+      <div class="support-card mt-3">
+        <h2 class="support-card-title">Email</h2>
+        <p class="support-muted">Human support for billing, locked accounts, or bugs the agent can’t fix.</p>
+        <a class="btn btn-outline-accent" href="mailto:support@percfectai.com">support@percfectai.com</a>
+        <p class="support-muted mt-2 mb-0" style="font-size:.75rem">Include your username and what page you were on.</p>
+      </div>
+    </div>
+
+    {# ── Right: Grok support agent ── #}
+    <div class="col-lg-6">
+      <div class="support-card support-agent-card">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <h2 class="support-card-title mb-0">Support agent</h2>
+          {% if agent_ready %}
+            <span class="agent-status on">Online</span>
+          {% else %}
+            <span class="agent-status off">Setup pending</span>
+          {% endif %}
+        </div>
+        <p class="support-muted">Ask how to build characters, spend credits, use Think smarter, Motion, Arena, or rename versions.</p>
+
+        <div id="agent-log" class="agent-log" aria-live="polite">
+          <div class="agent-msg bot">
+            Hi — I’m the Percfect support agent. What do you need help with?
+          </div>
+        </div>
+
+        <form id="agent-form" class="agent-form" onsubmit="return sendSupportMsg(event)">
+          <textarea id="agent-input" class="form-control" rows="2" maxlength="1500"
+            placeholder="{% if agent_ready %}e.g. How do I make Version 2 of a character?{% else %}Agent key not configured yet — email support@percfectai.com{% endif %}"
+            {% if not agent_ready %}disabled{% endif %}></textarea>
+          <button type="submit" class="btn btn-accent agent-send" id="agent-send" {% if not agent_ready %}disabled{% endif %}>
+            Send
+          </button>
+        </form>
+        <p id="agent-err" class="gen-error" style="display:none;margin-top:.5rem"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.support-page { max-width: 1100px; }
+.support-badge {
+  display:inline-block;background:rgba(124,110,247,0.1);border:1px solid rgba(124,110,247,0.3);
+  border-radius:99px;padding:0.3rem 1rem;font-size:0.75rem;font-family:var(--font-mono);
+  color:var(--accent-2);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:1rem;
+}
+.support-h1 { font-size:2.1rem;font-weight:800;letter-spacing:-.03em;margin-bottom:.4rem; }
+.support-sub { color:var(--text-muted);max-width:520px;margin:0 auto 1.5rem; }
+.support-card {
+  background:var(--bg-2);border:1px solid var(--border);border-radius:16px;padding:1.25rem 1.35rem;
+}
+.support-card-title { font-size:1.05rem;font-weight:700;margin-bottom:.65rem; }
+.support-muted { color:var(--text-muted);font-size:.88rem;line-height:1.45; }
+.support-faq details {
+  border-top:1px solid var(--border);padding:.7rem 0;
+}
+.support-faq details:first-child { border-top:none;padding-top:0; }
+.support-faq summary {
+  cursor:pointer;font-weight:600;font-size:.92rem;list-style:none;
+}
+.support-faq summary::-webkit-details-marker { display:none; }
+.support-faq summary::before { content:'▸ '; color:var(--accent-2); }
+.support-faq details[open] summary::before { content:'▾ '; }
+.support-faq p { margin:.45rem 0 0;color:var(--text-muted);font-size:.86rem;line-height:1.5; }
+
+.agent-status {
+  font-family:var(--font-mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;
+  padding:.2rem .55rem;border-radius:99px;border:1px solid var(--border);
+}
+.agent-status.on { color:#86efac;border-color:rgba(134,239,172,.35);background:rgba(134,239,172,.08); }
+.agent-status.off { color:var(--text-muted); }
+
+.agent-log {
+  background:var(--bg-3);border:1px solid var(--border);border-radius:12px;
+  min-height:280px;max-height:420px;overflow-y:auto;padding:.85rem;margin-bottom:.75rem;
+}
+.agent-msg {
+  font-size:.88rem;line-height:1.45;margin-bottom:.65rem;padding:.55rem .7rem;border-radius:10px;
+  max-width:95%;white-space:pre-wrap;word-break:break-word;
+}
+.agent-msg.bot { background:rgba(124,92,252,.12);border:1px solid rgba(124,92,252,.22); }
+.agent-msg.user {
+  background:rgba(255,255,255,.04);border:1px solid var(--border);margin-left:auto;text-align:right;
+}
+.agent-form { display:flex;gap:.5rem;align-items:flex-end; }
+.agent-form .form-control { flex:1;resize:vertical;min-height:2.6rem; }
+.agent-send { white-space:nowrap;padding:.55rem 1.1rem; }
+</style>
+
+<script>
+const AGENT_READY = {{ 'true' if agent_ready else 'false' }};
+const history = [];
+
+function appendMsg(role, text) {
+  const log = document.getElementById('agent-log');
+  const div = document.createElement('div');
+  div.className = 'agent-msg ' + (role === 'user' ? 'user' : 'bot');
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendSupportMsg(e) {
+  e.preventDefault();
+  const err = document.getElementById('agent-err');
+  err.style.display = 'none';
+  if (!AGENT_READY) {
+    err.textContent = 'Support agent is not configured yet. Email support@percfectai.com.';
+    err.style.display = 'block';
+    return false;
+  }
+  const input = document.getElementById('agent-input');
+  const btn = document.getElementById('agent-send');
+  const text = (input.value || '').trim();
+  if (!text) return false;
+
+  appendMsg('user', text);
+  history.push({ role: 'user', content: text });
+  input.value = '';
+  btn.disabled = true;
+  btn.textContent = '…';
+
+  try {
+    const res = await fetch('/api/support/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ message: text, history: history.slice(-12) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Agent error');
+    const reply = data.reply || 'No reply — try again or email support@percfectai.com.';
+    appendMsg('bot', reply);
+    history.push({ role: 'assistant', content: reply });
+  } catch (ex) {
+    err.textContent = ex.message || 'Network error';
+    err.style.display = 'block';
+    appendMsg('bot', 'Sorry — I hit an error. Email support@percfectai.com if it keeps happening.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Send';
+    input.focus();
+  }
+  return false;
+}
+</script>
+{% endblock %}

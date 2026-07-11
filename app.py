@@ -2110,6 +2110,126 @@ def index():
     return render_template("index.html")
 
 
+def _support_agent_key() -> str:
+    """Dedicated Grok/xAI key for the support agent (preferred), else main pool."""
+    for env in (
+        "XAI_SUPPORT_API_KEY",
+        "GROK_SUPPORT_API_KEY",
+        "SUPPORT_XAI_API_KEY",
+    ):
+        k = (os.getenv(env) or "").strip()
+        if k:
+            return k
+    try:
+        from xai_keys import load_xai_keys
+        keys = load_xai_keys()
+        if keys:
+            return keys[0]
+    except Exception:
+        pass
+    return (os.getenv("XAI_API_KEY") or "").strip()
+
+
+@app.route("/support")
+@app.route("/help")
+def support_page():
+    """Public support hub + optional Grok support agent chat."""
+    return render_template(
+        "support.html",
+        agent_ready=bool(_support_agent_key()),
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+    )
+
+
+@app.route("/api/support/chat", methods=["POST"])
+def support_chat():
+    """Grok agent for site help. Uses XAI_SUPPORT_API_KEY when set."""
+    key = _support_agent_key()
+    if not key:
+        return jsonify({
+            "error": "Support agent is not configured yet. Email support@percfectai.com.",
+        }), 503
+
+    body = request.get_json(silent=True) or {}
+    message = (body.get("message") or "").strip()
+    if not message:
+        return jsonify({"error": "Type a message first."}), 400
+    if len(message) > 1500:
+        return jsonify({"error": "Message too long (max 1500 characters)."}), 400
+
+    history = body.get("history") or []
+    if not isinstance(history, list):
+        history = []
+
+    system = (
+        "You are PercfectAI’s support agent on percfectai.com. Be concise, friendly, and accurate. "
+        "Product facts:\n"
+        "• One unified credit wallet (picture_credits + video_credits). 1 credit = 1 image. "
+        f"Video costs {VIDEO_CREDITS_PER_SECOND} credits per second.\n"
+        "• Character page: gender + photo and/or prompt → Generate (1 credit). "
+        "Approve builds 4 angles + 360 spin pack.\n"
+        "• Think smarter (5 credits): optional. Searches the web for "
+        'exactly: a portrait of "{user prompt}", uses that still as image seed for rebuild. '
+        "Not a giant CTA — small link under Generate.\n"
+        "• Version 2+: same character roster entry. Light = 5 credits (prop/detail). "
+        "Full = 10 credits (outfit / appearance / rendering). Original stays Version 1.\n"
+        "• Arena: 2–3 characters + scene. Motion: upload clip → extract → map roster character.\n"
+        "• Buy credits at /buy-credits. Settings for account. Email support@percfectai.com for billing.\n"
+        "If you don’t know, say so and point them to email. Never invent API keys, passwords, or refunds."
+    )
+
+    messages = [{"role": "system", "content": system}]
+    for turn in history[-12:]:
+        if not isinstance(turn, dict):
+            continue
+        role = turn.get("role")
+        content = (turn.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content[:2000]})
+    # Ensure latest user message is present
+    if not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != message:
+        messages.append({"role": "user", "content": message})
+
+    model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-3-mini").strip()
+    try:
+        resp = requests.post(
+            f"{XAI_BASE_URL}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "messages": messages,
+                "temperature": 0.4,
+                "max_tokens": 700,
+            },
+            timeout=60,
+        )
+    except requests.RequestException as e:
+        app.logger.warning("support agent request failed: %s", e)
+        return jsonify({"error": "Support agent unreachable — try email support@percfectai.com."}), 502
+
+    if not resp.ok:
+        app.logger.warning("support agent HTTP %s: %s", resp.status_code, resp.text[:300])
+        return jsonify({
+            "error": "Support agent error — try again or email support@percfectai.com.",
+        }), 502
+
+    try:
+        data = resp.json()
+        reply = (
+            ((data.get("choices") or [{}])[0].get("message") or {}).get("content")
+            or ""
+        ).strip()
+    except Exception:
+        reply = ""
+    if not reply:
+        return jsonify({"error": "Empty agent reply — email support@percfectai.com."}), 502
+
+    return jsonify({"reply": reply, "model": model})
+
+
 @app.route("/percfectprotect")
 def percfect_protect():
     return render_template("percfectprotect.html")

@@ -1,3 +1,12 @@
+## 2026-07-11 — Support page + Grok agent hook
+
+- **`/support`** (also `/help`): FAQ, email, Support agent chat UI.
+- **API:** `POST /api/support/chat` → xAI chat completions.
+- **Key:** `XAI_SUPPORT_API_KEY` (or `GROK_SUPPORT_API_KEY`) preferred; else main xAI pool.
+- **Model:** `XAI_SUPPORT_MODEL` (default `grok-3-mini`).
+- Nav + footer + Settings link to Support.
+- Files: `templates/support.html`, `app.py`, `base.html`, `settings.html`, `.env.example`
+
 ## 2026-07-11 — Unified credits + rename + Version 2 (not “outfits”)
 
 - **Everyone on one wallet:** nav shows single “credits”; spin/fight/api video/logo/picture-percfect spend via `credit_balance` + `_apply_spend`.
