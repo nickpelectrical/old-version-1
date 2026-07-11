@@ -2141,9 +2141,130 @@ def support_page():
     )
 
 
+def _support_build_input(system: str, history: list, message: str) -> str:
+    """Flatten conversation for xAI /v1/responses `input` string."""
+    parts = [f"SYSTEM:\n{system.strip()}", ""]
+    for turn in (history or [])[-12:]:
+        if not isinstance(turn, dict):
+            continue
+        role = turn.get("role")
+        content = (turn.get("content") or "").strip()[:2000]
+        if not content:
+            continue
+        if role == "user":
+            parts.append(f"USER:\n{content}")
+        elif role == "assistant":
+            parts.append(f"ASSISTANT:\n{content}")
+    if not history or (history[-1].get("role") != "user" if history and isinstance(history[-1], dict) else True) or (
+        isinstance(history[-1], dict) and (history[-1].get("content") or "").strip() != message
+    ):
+        parts.append(f"USER:\n{message}")
+    parts.append("ASSISTANT:")
+    return "\n\n".join(parts)
+
+
+def _support_parse_responses_body(data: dict) -> str:
+    """Extract assistant text from xAI /v1/responses JSON."""
+    if not isinstance(data, dict):
+        return ""
+    # Common shapes
+    for key in ("output_text", "text", "response"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    # output: [ { content: [ { type, text } ] } ] or similar
+    out = data.get("output")
+    if isinstance(out, list):
+        chunks = []
+        for item in out:
+            if not isinstance(item, dict):
+                continue
+            # message-style
+            if item.get("type") in ("message", "output_text", None) or "content" in item:
+                content = item.get("content")
+                if isinstance(content, str) and content.strip():
+                    chunks.append(content.strip())
+                elif isinstance(content, list):
+                    for part in content:
+                        if isinstance(part, str) and part.strip():
+                            chunks.append(part.strip())
+                        elif isinstance(part, dict):
+                            t = part.get("text") or part.get("output_text") or part.get("value") or ""
+                            if isinstance(t, str) and t.strip():
+                                chunks.append(t.strip())
+                            elif isinstance(t, dict) and t.get("value"):
+                                chunks.append(str(t["value"]).strip())
+            t2 = item.get("text")
+            if isinstance(t2, str) and t2.strip():
+                chunks.append(t2.strip())
+        if chunks:
+            return "\n".join(chunks).strip()
+    # chat.completions fallback
+    try:
+        return (
+            ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        ).strip()
+    except Exception:
+        return ""
+
+
+def _support_parse_sse_stream(resp) -> str:
+    """Accumulate text deltas from a streamed /v1/responses body."""
+    chunks = []
+    for raw in resp.iter_lines(decode_unicode=True):
+        if not raw:
+            continue
+        line = raw.strip() if isinstance(raw, str) else raw.decode("utf-8", errors="ignore").strip()
+        if not line or line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            line = line[5:].strip()
+        if line == "[DONE]":
+            break
+        try:
+            evt = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(evt, dict):
+            continue
+        # delta / text event shapes
+        for k in ("delta", "text", "output_text"):
+            v = evt.get(k)
+            if isinstance(v, str) and v:
+                chunks.append(v)
+            elif isinstance(v, dict):
+                t = v.get("text") or v.get("content") or ""
+                if isinstance(t, str) and t:
+                    chunks.append(t)
+        # nested output delta
+        if evt.get("type") in (
+            "response.output_text.delta",
+            "response.delta",
+            "output_text.delta",
+            "message.delta",
+        ):
+            d = evt.get("delta")
+            if isinstance(d, str):
+                chunks.append(d)
+            elif isinstance(d, dict) and d.get("text"):
+                chunks.append(str(d["text"]))
+        # full completed event
+        if evt.get("type") in ("response.completed", "response.done"):
+            full = _support_parse_responses_body(evt.get("response") or evt)
+            if full:
+                return full
+    return "".join(chunks).strip()
+
+
 @app.route("/api/support/chat", methods=["POST"])
 def support_chat():
-    """Grok agent for site help. Uses XAI_SUPPORT_API_KEY when set."""
+    """Grok support agent via xAI Responses API (grok-4.3).
+
+    curl-equivalent:
+      POST https://api.x.ai/v1/responses
+      model grok-4.3, reasoning.effort low, input: \"...\"
+    Uses XAI_SUPPORT_API_KEY when set, else XAI_API_KEY / pool.
+    """
     key = _support_agent_key()
     if not key:
         return jsonify({
@@ -2170,7 +2291,7 @@ def support_chat():
         "Approve builds 4 angles + 360 spin pack.\n"
         "• Think smarter (5 credits): optional. Searches the web for "
         'exactly: a portrait of "{user prompt}", uses that still as image seed for rebuild. '
-        "Not a giant CTA — small link under Generate.\n"
+        "Small link under Generate — not a giant yellow button.\n"
         "• Version 2+: same character roster entry. Light = 5 credits (prop/detail). "
         "Full = 10 credits (outfit / appearance / rendering). Original stays Version 1.\n"
         "• Arena: 2–3 characters + scene. Motion: upload clip → extract → map roster character.\n"
@@ -2178,56 +2299,77 @@ def support_chat():
         "If you don’t know, say so and point them to email. Never invent API keys, passwords, or refunds."
     )
 
-    messages = [{"role": "system", "content": system}]
-    for turn in history[-12:]:
-        if not isinstance(turn, dict):
-            continue
-        role = turn.get("role")
-        content = (turn.get("content") or "").strip()
-        if role in ("user", "assistant") and content:
-            messages.append({"role": role, "content": content[:2000]})
-    # Ensure latest user message is present
-    if not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != message:
-        messages.append({"role": "user", "content": message})
+    model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
+    effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or "low").strip().lower()
+    if effort not in ("none", "low", "medium", "high"):
+        effort = "low"
 
-    model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-3-mini").strip()
+    payload = {
+        "model": model,
+        "reasoning": {"effort": effort},
+        "stream": False,
+        "input": _support_build_input(system, history, message),
+    }
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+    url = f"{XAI_BASE_URL}/responses"
+
     try:
-        resp = requests.post(
-            f"{XAI_BASE_URL}/chat/completions",
-            headers={
-                "Authorization": f"Bearer {key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": model,
-                "messages": messages,
-                "temperature": 0.4,
-                "max_tokens": 700,
-            },
-            timeout=60,
-        )
+        resp = requests.post(url, headers=headers, json=payload, timeout=90)
     except requests.RequestException as e:
         app.logger.warning("support agent request failed: %s", e)
         return jsonify({"error": "Support agent unreachable — try email support@percfectai.com."}), 502
 
+    # If non-stream rejected, retry with stream and accumulate
+    if not resp.ok and resp.status_code in (400, 422) and "stream" in (resp.text or "").lower():
+        try:
+            payload_s = dict(payload)
+            payload_s["stream"] = True
+            resp = requests.post(url, headers=headers, json=payload_s, timeout=90, stream=True)
+            if resp.ok:
+                reply = _support_parse_sse_stream(resp)
+                if reply:
+                    return jsonify({"reply": reply, "model": model, "api": "responses"})
+        except requests.RequestException as e:
+            app.logger.warning("support agent stream retry failed: %s", e)
+
     if not resp.ok:
-        app.logger.warning("support agent HTTP %s: %s", resp.status_code, resp.text[:300])
+        # One more try: stream=true always (matches docs curl)
+        try:
+            payload_s = dict(payload)
+            payload_s["stream"] = True
+            resp2 = requests.post(url, headers=headers, json=payload_s, timeout=90, stream=True)
+            if resp2.ok:
+                reply = _support_parse_sse_stream(resp2)
+                if reply:
+                    return jsonify({"reply": reply, "model": model, "api": "responses"})
+            app.logger.warning(
+                "support agent HTTP %s: %s",
+                resp.status_code, (resp.text or "")[:400],
+            )
+            if not resp2.ok:
+                app.logger.warning(
+                    "support agent stream HTTP %s: %s",
+                    resp2.status_code, (resp2.text or "")[:400],
+                )
+        except requests.RequestException as e:
+            app.logger.warning("support agent stream failed: %s", e)
         return jsonify({
             "error": "Support agent error — try again or email support@percfectai.com.",
         }), 502
 
     try:
         data = resp.json()
-        reply = (
-            ((data.get("choices") or [{}])[0].get("message") or {}).get("content")
-            or ""
-        ).strip()
     except Exception:
-        reply = ""
+        data = {}
+    reply = _support_parse_responses_body(data)
     if not reply:
+        app.logger.warning("support agent empty parse: %s", str(data)[:400])
         return jsonify({"error": "Empty agent reply — email support@percfectai.com."}), 502
 
-    return jsonify({"reply": reply, "model": model})
+    return jsonify({"reply": reply, "model": model, "api": "responses"})
 
 
 @app.route("/percfectprotect")

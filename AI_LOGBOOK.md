@@ -1,9 +1,13 @@
+## 2026-07-11 — Support agent uses xAI /v1/responses (grok-4.3)
+
+- Matches docs curl: `POST /v1/responses`, model `grok-4.3`, `reasoning.effort=low`, `input` string.
+- Stream false first; falls back to stream=true and SSE accumulate if needed.
+- Key: `XAI_SUPPORT_API_KEY` or existing `XAI_API_KEY` pool.
+
 ## 2026-07-11 — Support page + Grok agent hook
 
 - **`/support`** (also `/help`): FAQ, email, Support agent chat UI.
-- **API:** `POST /api/support/chat` → xAI chat completions.
-- **Key:** `XAI_SUPPORT_API_KEY` (or `GROK_SUPPORT_API_KEY`) preferred; else main xAI pool.
-- **Model:** `XAI_SUPPORT_MODEL` (default `grok-3-mini`).
+- **API:** `POST /api/support/chat` → xAI Responses API.
 - Nav + footer + Settings link to Support.
 - Files: `templates/support.html`, `app.py`, `base.html`, `settings.html`, `.env.example`
 
