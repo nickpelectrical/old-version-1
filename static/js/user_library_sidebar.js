@@ -1012,35 +1012,7 @@
       },
     });
 
-    // Motion upload zone
-    registerDropZone($('motion-upload-zone') || document.querySelector('[data-lib-drop="motion"]'), {
-      accept: ['video', 'character'],
-      onDrop: async (p) => {
-        if (typeof global.applyLibraryMotion === 'function') {
-          await global.applyLibraryMotion(p);
-          return;
-        }
-        // Character spin → use as reference video if available
-        const url = p.spin || (p.kind === 'video' ? p.url : '');
-        if (!url) {
-          toast('Drop a video or a character with 360° spin');
-          return;
-        }
-        const res = await fetch(url);
-        const blob = await res.blob();
-        const file = new File([blob], 'library-motion.mp4', { type: blob.type || 'video/mp4' });
-        const input = document.getElementById('motion-video-input');
-        if (input) {
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          input.files = dt.files;
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        if (typeof global.analyzeUploadedVideo === 'function') {
-          await global.analyzeUploadedVideo(file);
-        }
-      },
-    });
+    // Motion upload: percfectmotion.html registers its own zone (label + browse + library drag)
 
     // Character builder reference photo (PERCFECT CHARACTERS)
     const charDrop =

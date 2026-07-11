@@ -58,15 +58,16 @@
         <option value="2">2 Characters (dual track)</option>
       </select>
     </div>
-    <div class="upload-zone" id="motion-upload-zone" data-lib-drop="motion">
-      <input type="file" id="motion-video-input" accept="video/*" hidden>
+    <label class="upload-zone" id="motion-upload-zone" for="motion-video-input">
+      <input type="file" id="motion-video-input" class="motion-file-input" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm">
       <div class="upload-zone-inner">
         <span class="upload-zone-icon">🎬</span>
-        <p class="upload-zone-title">Drop reference video</p>
-        <p class="upload-zone-sub">or <button type="button" class="upload-zone-btn" onclick="event.stopPropagation();document.getElementById('motion-video-input').click()">browse</button></p>
+        <p class="upload-zone-title">Click to choose a video from Finder</p>
+        <p class="upload-zone-sub">whole zone opens the file picker — MP4, MOV, or WebM</p>
         <p class="upload-zone-limit">MP4 / MOV / WebM · best 6–15s · max ~45s · full length kept · cold start 2–8 min</p>
       </div>
-    </div>
+    </label>
+    <p class="credit-note" style="text-align:left;margin-top:.5rem">Tip: whole zone is clickable — pick a file from Finder, not from 📚 Library.</p>
     <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
     <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
   </div>
@@ -219,9 +220,10 @@
 .motion-mode-select { max-width:320px; }
 .motion-char-assign-row { margin-bottom:.65rem; }
 .motion-char-assign-row label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.3rem; }
-.upload-zone { border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2.2rem 1.5rem; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; }
+.upload-zone { display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2.2rem 1.5rem; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; margin:0; }
 .upload-zone.dragover { border-color:#00ff88; background:rgba(0,255,136,.06); }
 .upload-zone.analyzing { opacity:.7; pointer-events:none; cursor:wait; }
+.motion-file-input { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .upload-zone-inner { pointer-events:none; }
 .upload-zone-icon { font-size:2rem; display:block; margin-bottom:.5rem; }
 .upload-zone-title { font-weight:700; font-size:1rem; margin:0 0 .35rem; }
@@ -1210,22 +1212,67 @@ async function setupStagePreview(data, dual){
   }catch(_){}
 }
 
+function onMotionFilePicked(file){
+  if(!file) return;
+  const ok = /^video\//i.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name || '');
+  if(!ok){
+    motionAnalyzeErr('Pick a video file (MP4, MOV, or WebM).');
+    return;
+  }
+  analyzeUploadedVideo(file);
+}
+
+window.analyzeUploadedVideo = analyzeUploadedVideo;
+window.onMotionFilePicked = onMotionFilePicked;
+
 function initMotionUpload(){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
   if(!zone||!input) return;
-  zone.addEventListener('click', ()=>{ if(!zone.classList.contains('analyzing')) input.click(); });
-  input.addEventListener('change', ()=>{ const f=input.files&&input.files[0]; if(f) analyzeUploadedVideo(f); });
-  ['dragenter','dragover'].forEach(evt=>{
-    zone.addEventListener(evt, e=>{ e.preventDefault(); e.stopPropagation(); zone.classList.add('dragover'); });
+  if(zone._motionUploadInit) return;
+  zone._motionUploadInit = true;
+
+  input.addEventListener('change', ()=>{
+    const f=input.files&&input.files[0];
+    if(f) onMotionFilePicked(f);
+    // allow picking the same file again
+    input.value='';
   });
-  ['dragleave','drop'].forEach(evt=>{
-    zone.addEventListener(evt, e=>{ e.preventDefault(); e.stopPropagation(); zone.classList.remove('dragover'); });
+
+  ['dragenter','dragover'].forEach(evt=>{
+    zone.addEventListener(evt, e=>{
+      e.preventDefault();
+      e.stopPropagation();
+      if(!zone.classList.contains('analyzing')) zone.classList.add('dragover');
+    });
+  });
+  zone.addEventListener('dragleave', e=>{
+    e.preventDefault();
+    zone.classList.remove('dragover');
   });
   zone.addEventListener('drop', e=>{
+    e.preventDefault();
+    e.stopPropagation();
+    zone.classList.remove('dragover');
+    if(zone.classList.contains('analyzing')) return;
     const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
-    if(f) analyzeUploadedVideo(f);
+    if(f) onMotionFilePicked(f);
   });
+
+  // Library drags only — do not steal native file clicks (zone is <label for=input> now)
+  if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone==='function'){
+    PercfectLibrary.registerDropZone(zone, {
+      accept: ['video', 'character'],
+      onDrop: async (p)=>{
+        const url = p.spin || (p.kind==='video' ? p.url : '');
+        if(!url){ toast?.('Drop a video or character with 360° spin'); return; }
+        const res=await fetch(url);
+        const blob=await res.blob();
+        const file=new File([blob], 'library-motion.mp4', { type: blob.type||'video/mp4' });
+        onMotionFilePicked(file);
+      },
+    });
+  }
 }
 
 function runRetarget(){
