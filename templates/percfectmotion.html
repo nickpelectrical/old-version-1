@@ -91,8 +91,9 @@
     <div class="stage-block">
       <p class="subhead">4 · Stage mapping</p>
       <p class="credit-note" style="text-align:left">
-        Green coordinate grid over the <strong>background plate</strong> + tracked skeleton.
-        Pink line = feet / floor. This is the metric stage for skeletal alignment.
+        Transparent 3D stage grid (50%) over the <strong>background plate</strong> + tracked skeleton.
+        Feet cross = world anchor for mimicry; outline color chips = full costume palette.
+        Same coordinates drive roster character overlay.
       </p>
       <div class="stage-preview-wrap" id="stage-preview-wrap" style="display:none">
         <div class="stage-preview" id="stage-preview">
@@ -128,7 +129,7 @@
       </button>
       <div class="motion-assign-summary" id="motion-layover-pick-summary" style="margin-top:.75rem">No character selected yet.</div>
       <button type="button" class="generate-btn" id="retarget-btn" onclick="runRetarget()" disabled style="margin-top:.85rem">
-        <span class="btn-text">▶ Skeletal overlay on plate</span>
+        <span class="btn-text">▶ Master overlay · mimic on plate</span>
         <span class="btn-spinner" style="display:none">Analyzing character pose · mapping to motion…</span>
       </button>
       <p class="credit-note" id="retarget-cost">Finish extract, then Use my character.</p>
@@ -626,7 +627,7 @@ function updateRetargetCost(){
     : 'Click Use my character and pick one from your library.';
   else {
     const cost = estimateRetargetCredits(lastAnalysis.duration_sec);
-    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · ${dual?'dual ':''}skeletal align + layover · ready to run`;
+    note.innerHTML = `<strong>${cost} credits</strong> · ~${lastAnalysis.duration_sec||'?'}s · ${dual?'dual ':''}feet-lock overlay + smooth stage align · ready`;
   }
 }
 
@@ -1235,6 +1236,41 @@ async function setupStagePreview(data, dual){
     }
 
     const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+    /** 50% transparent 3D-style stage grid for accurate movement reading */
+    const drawStageGrid=(ctx,W,H)=>{
+      const horizon=Math.floor(H*0.38);
+      const vpX=W/2, vpY=horizon;
+      ctx.save();
+      ctx.globalAlpha=0.50;
+      ctx.lineWidth=1;
+      // depth lines → vanishing point
+      for(let i=-6;i<=6;i++){
+        const xFloor=W/2 + i*(W*0.09);
+        ctx.strokeStyle = i===0 ? 'rgba(0,255,136,0.85)' : 'rgba(0,255,136,0.28)';
+        ctx.beginPath(); ctx.moveTo(vpX,vpY); ctx.lineTo(xFloor,H); ctx.stroke();
+      }
+      // floor bands
+      for(let i=1;i<=10;i++){
+        const t=i/10;
+        const y=horizon + (H-horizon)*Math.pow(t,0.85);
+        const half=W*0.15 + W*0.45*t;
+        ctx.strokeStyle = i%2===0 ? 'rgba(0,255,136,0.45)' : 'rgba(0,68,34,0.4)';
+        ctx.beginPath();
+        ctx.moveTo(Math.max(0,vpX-half), y);
+        ctx.lineTo(Math.min(W,vpX+half), y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+      // world axes
+      const ax=28, ay=H-28;
+      ctx.strokeStyle='#ff4444'; ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(ax+36,ay); ctx.stroke();
+      ctx.strokeStyle='#44ff44'; ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(ax,ay-36); ctx.stroke();
+      ctx.strokeStyle='#44aaff'; ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(ax+20,ay-16); ctx.stroke();
+      ctx.fillStyle='rgba(0,255,136,0.9)';
+      ctx.font='11px sans-serif';
+      ctx.fillText('stage XYZ', ax+42, ay-6);
+      ctx.restore();
+    };
     const drawTrack=(ctx, frames, color, fill)=>{
       if(!Array.isArray(frames)||!frames.length) return;
       const ratio = video.duration > 0 ? (video.currentTime / video.duration) : 0;
@@ -1257,6 +1293,7 @@ async function setupStagePreview(data, dual){
       });
       // floor / feet for this track
       const f=(px(27).y+px(28).y)/2;
+      const fx=(px(27).x+px(28).x)/2;
       ctx.strokeStyle=color;
       ctx.globalAlpha=0.55;
       ctx.lineWidth=1.5;
@@ -1264,6 +1301,33 @@ async function setupStagePreview(data, dual){
       ctx.globalAlpha=1;
       const hx=(px(23).x+px(24).x)/2, hy=(px(23).y+px(24).y)/2;
       ctx.beginPath(); ctx.arc(hx,hy,7,0,Math.PI*2); ctx.stroke();
+      // feet cross + world anchor (stage meters) for mimicry
+      ctx.beginPath();
+      ctx.moveTo(fx-8,f); ctx.lineTo(fx+8,f);
+      ctx.moveTo(fx,f-8); ctx.lineTo(fx,f+8);
+      ctx.stroke();
+      const wa = entry.world_anchor;
+      const box = entry.scale_box;
+      if(wa){
+        ctx.fillStyle=color;
+        ctx.font='11px sans-serif';
+        ctx.fillText('('+Number(wa.x).toFixed(1)+',0,'+Number(wa.z).toFixed(1)+')m', fx+10, f+14);
+      }
+      if(box && box.body_height_norm){
+        ctx.fillStyle=color;
+        ctx.font='10px sans-serif';
+        ctx.globalAlpha=0.85;
+        ctx.fillText('h='+Number(box.body_height_norm).toFixed(2), hx+10, hy-8);
+        ctx.globalAlpha=1;
+      }
+      // outline color chips if present
+      const cols = entry.outline_colors || [];
+      cols.slice(0,6).forEach((hex,i)=>{
+        ctx.fillStyle = hex || '#888';
+        ctx.fillRect(fx+10+i*14, f+18, 12, 10);
+        ctx.strokeStyle='#fff';
+        ctx.strokeRect(fx+10+i*14, f+18, 12, 10);
+      });
     };
     const draw=()=>{
       if(!video.videoWidth) return;
@@ -1271,17 +1335,17 @@ async function setupStagePreview(data, dual){
       canvas.height=video.videoHeight;
       const ctx=canvas.getContext('2d');
       ctx.clearRect(0,0,canvas.width,canvas.height);
-      ctx.strokeStyle='rgba(0,255,136,0.35)';
-      ctx.lineWidth=1;
-      const step=Math.max(24, Math.floor(canvas.width/16));
-      for(let x=0;x<canvas.width;x+=step){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
-      for(let y=0;y<canvas.height;y+=step){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+      drawStageGrid(ctx, canvas.width, canvas.height);
       tracks.forEach(t=>drawTrack(ctx, t.frames, t.color, t.fill));
       // legend
       if(tracks.length>1){
         ctx.font='12px sans-serif';
         ctx.fillStyle='#00ff88'; ctx.fillText('Track 1', 10, 18);
         ctx.fillStyle='#66b3ff'; ctx.fillText('Track 2', 10, 34);
+      } else {
+        ctx.font='11px sans-serif';
+        ctx.fillStyle='rgba(0,255,136,0.9)';
+        ctx.fillText('Stage map · skeleton + world feet for character mimicry', 10, 18);
       }
     };
     video.ontimeupdate = draw;

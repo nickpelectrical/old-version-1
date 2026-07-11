@@ -5826,9 +5826,11 @@ def _rehost_motion_result(body: dict, *, job_id: str = "") -> dict:
     video_keys = (
         "background_video", "character_video",
         "character_1_video", "character_2_video",
+        "skeleton_overlay",
     )
     json_keys = (
         "motion_data", "motion_data_1", "motion_data_2", "metadata",
+        "stage", "perimeter_track",
     )
     for k in video_keys:
         if out.get(k):
@@ -5843,7 +5845,11 @@ def _rehost_motion_result(body: dict, *, job_id: str = "") -> dict:
             out[k] = _rehost_motion_asset(out[k], kind="json", cache_path=cache)
     # Absolute URLs so the browser / retarget never depend on analyzer host
     for k in list(out.keys()):
-        if k.endswith("_video") or k.startswith("motion_data") or k == "metadata":
+        if (
+            k.endswith("_video")
+            or k.startswith("motion_data")
+            or k in ("metadata", "skeleton_overlay", "stage", "perimeter_track")
+        ):
             if out.get(k) and not str(out[k]).startswith("http"):
                 out[k] = _motion_output_url(out[k])
     return out

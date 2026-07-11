@@ -777,6 +777,7 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
         "tracks": len(tracks),
         "characters": len(char_slice),
         "pose_sources": [p.get("source") for p in profiles],
+        "overlay_engine": "percfect_overlay_v2",
     }
 
 

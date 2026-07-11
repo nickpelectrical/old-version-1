@@ -1,3 +1,23 @@
+## 2026-07-11 — Master skeletal overlay (retarget v2)
+
+- **`motion_retarget.py` rewrite (percfect_overlay_v2):**
+  - Feet-lock placement (error ~1px in unit test); soft clamp so floor contact wins over “fully in frame”
+  - Prefer analyzer `scale_box` / `world_anchor`; EMA smooth (α≈0.32) kills jitter
+  - Sparse track → plate frame mapping (sample_every_n safe); quality-hold on bad poses
+  - Dual: paint far→near by depth; trimmed + feathered cutouts; auto near-white key
+  - Removed force-center fallback; last resort stays on locked place
+- Handler returns `overlay_engine`; Motion UI CTA “Master overlay · mimic on plate”
+- Files: `motion_retarget.py`, `studio_task_handlers.py`, `templates/percfectmotion.html`
+
+## 2026-07-11 — Outline multi-color + transparent 3D stage for skeletal mimicry
+
+- **Analyzer v2.8.1:** As outline forms, recognize **all** colors inside perimeter (LAB k-means, interior mask, pose-region head/upper/lower — Re-ID style). Grow mask using multi-color palette. Track lock uses full palette sets.
+- **Stage graph:** Export `stage.json` (floor from ankles, metric from body height) + `perimeter_track.json` + per-frame `scale_box` / `world_anchor` on motion JSON. Skeleton overlay draws 50% green perspective grid + world feet coords.
+- **Retarget:** `skeletal_place` prefers analyzer `scale_box` + `world_anchor` so roster chars mimic subject on same stage.
+- **UI:** Motion stage canvas = perspective XYZ grid, world meters, outline color chips.
+- **Rehost:** `skeleton_overlay`, `stage`, `perimeter_track` durable URLs.
+- Files: `motion_analyzer/percfect_motion_analyzer_v2.py`, `motion_retarget.py`, `templates/percfectmotion.html`, `app.py`
+
 ## 2026-07-11 — Motion page: actually pick + upload video
 
 - **Wake no longer blocks:** `/api/motion-health` uses 4s timeout; cold start returns 200 `waking` and pings analyzer in background.
