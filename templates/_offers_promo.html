@@ -174,13 +174,13 @@
     border-radius: 10px; padding: .6rem .85rem;
   }
   .offers-flash {
-    margin-top: .75rem; font-size: .84rem; border-radius: 10px; padding: .65rem .9rem;
+    margin-top: .75rem; font-size: .88rem; font-weight: 600; border-radius: 10px; padding: .75rem .95rem;
   }
   .offers-flash.ok {
-    color: #6ee7b7; background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.28);
+    color: #6ee7b7; background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.35);
   }
   .offers-flash.err {
-    color: #fca5a5; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.28);
+    color: #fecaca; background: rgba(248,113,113,.14); border: 1px solid rgba(248,113,113,.4);
   }
   .offers-foot {
     margin-top: .75rem; font-size: .72rem; color: var(--text-muted);
@@ -230,14 +230,24 @@
   </div>
   {% endif %}
 
-  <form class="offers-form" method="POST" action="/redeem-promo" id="offers-form">
-    <input type="hidden" name="redirect" value="{{ redirect_url or '' }}">
+  <form class="offers-form" method="POST" action="/studios/redeem-promo" id="offers-form">
+    <input type="hidden" name="redirect" value="{{ redirect_url or '/buy-credits' }}">
     <input type="hidden" name="tab" value="offers">
     <input type="text" name="code" id="offers-code-input" class="offers-input"
       placeholder="ENTER CODE" maxlength="32" autocomplete="off" required
       aria-label="Promo code">
     <button type="submit" class="offers-submit" id="offers-submit-btn">Apply code</button>
   </form>
+
+  {# Always show result on this card (query param survives when flash is easy to miss) #}
+  {% set pe = request.args.get('promo_error') %}
+  {% set po = request.args.get('promo_ok') %}
+  {% if pe %}
+  <div class="offers-flash err" role="alert" id="offers-promo-error">{{ pe }}</div>
+  {% endif %}
+  {% if po %}
+  <div class="offers-flash ok" role="status" id="offers-promo-ok">{{ po }}</div>
+  {% endif %}
 
   {% if checkout_promo %}
   <div class="offers-applied">✓ Checkout discount <strong>{{ checkout_promo }}</strong> ready for your next purchase.</div>

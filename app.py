@@ -3536,10 +3536,9 @@ def _redeem_db_promo(user_id, code: str):
         return None, "Could not look up promo codes right now. Try again or email support@percfectai.com."
 
     if not promo:
-        return None, (
-            f"Code “{normalized}” not found. "
-            "Try LAUNCH, MOTIONLAUNCH, SULTANSPECIAL, or DEVIANTVIP (one word, no spaces)."
-        )
+        # Friendly message — show what they typed (normalized) when useful
+        typed = (code or "").strip() or normalized
+        return None, f"The code “{typed}” doesn’t exist."
 
     if promo.get("expires_at"):
         try:
@@ -3547,13 +3546,13 @@ def _redeem_db_promo(user_id, code: str):
             if expires.tzinfo is None:
                 expires = expires.replace(tzinfo=datetime.timezone.utc)
             if expires < datetime.datetime.now(datetime.timezone.utc):
-                return None, f"Code {normalized} has expired. Try MOTIONLAUNCH or email support@percfectai.com."
+                return None, f"The code “{normalized}” is expired."
         except Exception:
             pass
 
     max_uses = promo.get("max_uses")
     if max_uses is not None and (promo.get("uses_count") or 0) >= max_uses:
-        return None, "This promo code has reached its usage limit."
+        return None, f"The code “{normalized}” is no longer available."
 
     try:
         prior = (
@@ -3565,14 +3564,14 @@ def _redeem_db_promo(user_id, code: str):
         )
         prior_rows = (prior.data if prior else None) or []
         if prior_rows and len(prior_rows) >= (promo.get("max_uses_per_user") or 1):
-            return None, "You have already redeemed this code."
+            return None, f"You already redeemed “{normalized}”."
     except Exception as e:
         app.logger.warning("promo prior check failed: %s", e)
 
     img = int(promo.get("image_credits") or 0)
     vid = int(promo.get("video_credits") or 0)
     if img <= 0 and vid <= 0:
-        return None, "This promo code has no credits attached."
+        return None, f"The code “{normalized}” doesn’t exist."
 
     try:
         _grant_credits(user_id, img + vid)
@@ -3627,7 +3626,31 @@ def _redeem_promo(user_id, code: str):
     return None, "Invalid or expired promo code."
 
 
+def _promo_return_url(*, ok: bool = False, message: str = "") -> str:
+    """Safe post-redeem redirect. Never send users to a dead / blocked path."""
+    dest = (request.form.get("redirect") or "").strip()
+    # Settings offers tab
+    if dest.startswith("/settings") or "settings" in (request.referrer or ""):
+        base = url_for("account_settings") + "#offers"
+        if message and not ok:
+            # query before hash
+            from urllib.parse import quote
+            return url_for("account_settings") + "?promo_error=" + quote(message[:240]) + "#offers"
+        if message and ok:
+            from urllib.parse import quote
+            return url_for("account_settings") + "?promo_ok=" + quote(message[:240]) + "#offers"
+        return base
+    # Default: buy credits offers block
+    from urllib.parse import quote
+    if message and not ok:
+        return url_for("buy_credits") + "?promo_error=" + quote(message[:240])
+    if message and ok:
+        return url_for("buy_credits") + "?promo_ok=" + quote(message[:240])
+    return url_for("buy_credits")
+
+
 @app.route("/redeem-promo", methods=["POST"])
+@app.route("/studios/redeem-promo", methods=["POST"])
 @login_required
 def redeem_promo():
     code = request.form.get("code", "").strip()
@@ -3646,19 +3669,14 @@ def redeem_promo():
         if wants_json:
             return jsonify({"error": err}), 400
         flash(err, "danger")
-        return redirect(request.referrer or url_for("buy_credits"))
+        return redirect(_promo_return_url(ok=False, message=err))
 
     if wants_json:
         return jsonify(result)
 
-    flash(result["message"], "success")
-    dest = request.form.get("redirect") or request.referrer or url_for("buy_credits")
-    if "#" in dest:
-        return redirect(dest)
-    tab = request.form.get("tab", "offers")
-    if "settings" in dest:
-        return redirect(url_for("account_settings") + f"#{tab}")
-    return redirect(dest)
+    msg = (result or {}).get("message") or "Code redeemed."
+    flash(msg, "success")
+    return redirect(_promo_return_url(ok=True, message=msg))
 
 
 # ── Stripe: Buy Credits ───────────────────────────────────
