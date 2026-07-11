@@ -2195,7 +2195,7 @@ def _support_agent_instructions() -> str:
         "• Unified credits: 1 credit = 1 image; "
         f"video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
         "• Characters: Generate 1 credit; Think smarter 5 credits searches "
-        "a portrait of the user prompt; Version 2 Light 5 / Full 10 on same roster entry.
+        "a portrait of the user prompt; Version 2 Light 5 / Full 10 on same roster entry.\n"
 "
         "• Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
         "Never invent API keys, passwords, or refunds."
