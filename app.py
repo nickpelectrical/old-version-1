@@ -209,13 +209,14 @@ CHARACTER_IMAGE_PROMPT = (
     "character design like a modern animated video game render."
 )
 
-# Multi-ref: Grok-style @Image N addressing (up to 7 refs; image edit API often 3).
+# Multi-ref: xAI official addressing is <IMAGE_1>, <IMAGE_2>, … (docs reference-to-video /
+# multi-image). Grok app UI uses @ — we normalize both. Up to 7 refs; image edit often 3.
 CHARACTER_MULTI_REF_PROMPT = (
-    "Using the reference images below (addressed as @Image 1, @Image 2, …), redraw ONE "
+    "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
     "background. Full body, standing straight, casual pose. "
-    "Combine identity from the references: prefer face/identity from @Image 1, "
-    "and use later @Image tags for additional angles, outfit, or body detail when present. "
+    "Combine identity from the references: prefer face/identity from <IMAGE_1>, "
+    "and use later <IMAGE_N> tags for additional angles, outfit, or body detail when present. "
     "Do not invent a different person. High detail, sharp lines, consistent lighting, "
     "professional video-game character select render, no text, no watermark."
 )
@@ -605,6 +606,22 @@ def pose_edit_prompt(pose_desc: str) -> str:
     return base
 
 
+def _normalize_image_ref_tags(text: str) -> str:
+    """Map Grok-app @Image 1 / @image1 style to official xAI <IMAGE_1> tags."""
+    if not text:
+        return text
+    import re as _re
+    # @Image 1, @image1, @IMAGE_1, Image 1 (loose) → <IMAGE_1>
+    out = text
+    out = _re.sub(
+        r"@?\s*[Ii]mage[\s_]*(\d+)",
+        lambda m: f"<IMAGE_{int(m.group(1))}>",
+        out,
+    )
+    # Already correct <IMAGE_1> left alone by above if written as Image_1 only
+    return out
+
+
 def build_character_prompt(
     description: str,
     gender: str,
@@ -613,36 +630,43 @@ def build_character_prompt(
 ) -> str:
     """Compose the image prompt from gender + photo(s) and/or text description.
 
-    Multi-ref follows Grok Imagine rules: address each attachment as @Image N
-    in the prompt so the model knows which ref is face / body / outfit / style.
+    Multi-ref follows xAI docs: address attachments as <IMAGE_1>, <IMAGE_2>, …
+    (same as reference-to-video). User may type @Image 1 in the box — we normalize.
     """
     g = _gender_word(gender)
-    desc = (description or "").strip()
+    desc = _normalize_image_ref_tags((description or "").strip())
     n = max(0, int(num_refs or 0))
     if has_image or n > 0:
         n = max(n, 1 if has_image else 0)
+        user_has_tags = bool(desc and "<IMAGE_" in desc)
         if n > 1:
-            # Explicit @Image tags (Grok multi-ref / reference-to-video convention)
-            tags = " ".join(f"@Image {i}" for i in range(1, n + 1))
+            tags = " ".join(f"<IMAGE_{i}>" for i in range(1, n + 1))
             roles = []
             for i in range(1, n + 1):
                 if i == 1:
-                    roles.append(f"@Image {i} = primary face and identity")
+                    roles.append(f"<IMAGE_{i}> = primary face and identity")
                 elif i == 2:
-                    roles.append(f"@Image {i} = second angle or full body / outfit")
+                    roles.append(f"<IMAGE_{i}> = second angle or full body / outfit")
                 else:
-                    roles.append(f"@Image {i} = additional detail or style reference")
+                    roles.append(f"<IMAGE_{i}> = additional detail or style reference")
             prompt = CHARACTER_MULTI_REF_PROMPT
             prompt += f" Reference set: {tags}. " + "; ".join(roles) + "."
         else:
-            prompt = CHARACTER_IMAGE_PROMPT + " Use @Image 1 as the sole identity reference."
+            prompt = (
+                CHARACTER_IMAGE_PROMPT
+                + " Use <IMAGE_1> as the sole identity reference."
+            )
         if g:
             prompt += f" The character is {g}."
         if desc:
-            prompt += (
-                f" Also apply these user details (keep identity/face consistent with "
-                f"the @Image references): {desc}"
-            )
+            if user_has_tags:
+                # User already addressed refs in the text box (paste + @ / <IMAGE_N>)
+                prompt += f" User direction (respect any <IMAGE_N> mentions): {desc}"
+            else:
+                prompt += (
+                    f" Also apply these user details (keep identity/face consistent with "
+                    f"the <IMAGE_N> references): {desc}"
+                )
         return prompt
     base = desc
     if g:

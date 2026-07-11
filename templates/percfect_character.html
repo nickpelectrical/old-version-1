@@ -53,16 +53,20 @@
           <button type="button" class="btn-outline-accent btn-sm" id="ref-url-add" onclick="addRefFromUrlField()" style="margin-top:.5rem">+ Add URL</button>
         </div>
         <p class="credit-note" style="text-align:left;margin-top:.35rem">
-          <strong>@Image 1</strong> = face/identity · later images = angles, outfit, detail.
-          Text only = 1 credit. Each photo = <strong>2 credits</strong>.
+          <strong>xAI rule:</strong> paste photos into the <strong>prompt box</strong> (or here).
+          Each paste inserts <code>&lt;IMAGE_1&gt;</code>, <code>&lt;IMAGE_2&gt;</code>… (same as Grok’s @ refs).
+          <strong>&lt;IMAGE_1&gt;</strong> = face · later = angles / outfit. Text only = 1 credit · each photo = <strong>2 credits</strong>.
         </p>
         <p class="credit-note" id="ref-cost-line" style="text-align:left;margin-top:.15rem;color:#86efac">Cost: 1 credit (text only)</p>
       </div>
 
       <div class="mode-pane" id="describe-pane">
-        <label class="form-label">Prompt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(optional if you have photos)</span></label>
-        <textarea class="form-control" id="desc" rows="3" placeholder="e.g. red cape, golden crown — or full description if no photos. Multi-ref: model uses @Image 1 face + other angles."></textarea>
-        <p class="credit-note" style="text-align:left;margin-top:.35rem">With photos: say what to keep/change. Text only: full character description.</p>
+        <label class="form-label">Prompt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(paste photos here — inserts &lt;IMAGE_N&gt;)</span></label>
+        <textarea class="form-control" id="desc" rows="4" placeholder="Paste a photo (Cmd/Ctrl+V) — inserts <IMAGE_1>. Example: face from <IMAGE_1>, outfit from <IMAGE_2>, red cape and boots"></textarea>
+        <p class="credit-note" style="text-align:left;margin-top:.35rem">
+          Type <code>@</code> or <code>&lt;IMAGE_1&gt;</code> to name which photo is face vs outfit (xAI multi-ref).
+          Paste another photo → <code>&lt;IMAGE_2&gt;</code> appears at the cursor.
+        </p>
       </div>
 
       <button class="generate-btn" id="gen-btn" onclick="generateOne()" style="margin-top:.35rem">
@@ -472,11 +476,11 @@ function renderRefThumbs(){
   box.innerHTML = refs.map((r,i) => (
     '<div class="ref-thumb" data-i="'+i+'">' +
       '<img src="'+escapeHtmlSa(r.preview)+'" alt="@Image '+(i+1)+'">' +
-      '<span class="ref-tag">@Image '+(i+1)+'</span>' +
+      '<span class="ref-tag">&lt;IMAGE_'+(i+1)+'&gt;</span>' +
       '<button type="button" class="ref-x" aria-label="Remove" onclick="removeRef('+i+')">×</button>' +
     '</div>'
   )).join('');
-  if(label) label.textContent = refs.length + ' / ' + MAX_REFS + ' references · @Image 1 = face';
+  if(label) label.textContent = refs.length + ' / ' + MAX_REFS + ' refs · <IMAGE_1> = face (paste into prompt)';
   drop?.classList.add('has-image');
   // Legacy single-field mirrors first ref (other code paths)
   const first = refs[0];
@@ -507,23 +511,57 @@ function handleFile(input){
   Array.from(input.files).forEach(f => loadFile(f));
   input.value = '';
 }
-function loadFile(file){
-  if(!file || !file.type || !file.type.startsWith('image/')) return;
+/** Insert xAI tag <IMAGE_N> at cursor in prompt (or append). Official docs use this form. */
+function insertImageTagAtCursor(n, elId){
+  const el = document.getElementById(elId || 'desc');
+  if(!el) return;
+  const tag = '<IMAGE_' + n + '>';
+  const start = el.selectionStart != null ? el.selectionStart : el.value.length;
+  const end = el.selectionEnd != null ? el.selectionEnd : start;
+  const before = el.value.slice(0, start);
+  const after = el.value.slice(end);
+  // Space padding so tags don't glue to words
+  const needLead = before.length && !/\s$/.test(before);
+  const needTrail = after.length && !/^\s/.test(after);
+  const piece = (needLead ? ' ' : '') + tag + (needTrail ? ' ' : '');
+  el.value = before + piece + after;
+  const pos = (before + piece).length;
+  try {
+    el.focus();
+    el.setSelectionRange(pos, pos);
+  } catch (_e) {}
+}
+
+function loadFile(file, opts){
+  opts = opts || {};
+  if(!file || !(file.type || '').startsWith('image/')) {
+    // allow empty type for some clipboard pastes
+    if(!file || !/\.(png|jpe?g|gif|webp|heic)$/i.test(file.name || '')) return;
+  }
   if(!canAddRef()) return;
   const r = new FileReader();
   r.onload = e => {
     state.refs.push({ kind:'file', file, preview: e.target.result });
     renderRefThumbs();
+    const n = refCount();
+    // xAI: put <IMAGE_N> into the prompt text box at the caret
+    if(opts.insertTag !== false){
+      insertImageTagAtCursor(n, opts.textareaId || 'desc');
+    }
   };
   r.readAsDataURL(file);
 }
-function loadImageUrl(url){
+function loadImageUrl(url, opts){
+  opts = opts || {};
   if(!url) return;
   if(!canAddRef()) return;
-  // Replace if same URL already present
   if(state.refs.some(x => x.url === url || x.preview === url)) return;
   state.refs.push({ kind:'url', url, preview: url });
   renderRefThumbs();
+  const n = refCount();
+  if(opts.insertTag !== false){
+    insertImageTagAtCursor(n, opts.textareaId || 'desc');
+  }
 }
 function addRefFromUrlField(){
   const el = document.getElementById('char-image-url');
@@ -581,38 +619,45 @@ function openCharacterPhotoPicker(){
       zone: 'drop',
       accept: 'image',
       urlInputId: 'char-image-url',
-      // Paste works while typing in the prompt — image still becomes a reference
-      focusIds: ['desc', 'review-prompt', 'char-image-url', 'gen-btn', 'upload-pane'],
+      // Paste while typing in prompt → attach ref + insert <IMAGE_N> at cursor
+      focusIds: ['desc', 'review-prompt', 'char-image-url', 'gen-btn', 'upload-pane', 'describe-pane'],
       onFile: function(f){
-        loadFile(f);
+        const ta = (document.activeElement && document.activeElement.id === 'review-prompt')
+          ? 'review-prompt' : 'desc';
+        loadFile(f, { insertTag: true, textareaId: ta });
         try {
           const line = document.getElementById('ref-cost-line');
           if (line) {
-            line.textContent = 'Pasted photo → @Image ' + refCount() + ' · ' + genCost() + ' credits';
+            line.textContent = 'Pasted → <IMAGE_' + refCount() + '> in prompt · ' + genCost() + ' credits';
           }
         } catch (_e) {}
       },
       onUrl: function(u){
-        loadImageUrl(u);
+        loadImageUrl(u, { insertTag: true });
       },
     });
   }
-  // Extra: document-level paste fallback for character page (if helper missing)
-  if (!window._charPasteFallback) {
-    window._charPasteFallback = true;
-    document.addEventListener('paste', function(e) {
-      if (window.PercfectPasteDrop) return; // handled by helper
+  // Direct paste on the prompt textarea (belt + suspenders)
+  ['desc', 'review-prompt'].forEach(function(tid){
+    const ta = document.getElementById(tid);
+    if(!ta || ta._imgPaste) return;
+    ta._imgPaste = true;
+    ta.addEventListener('paste', function(e){
       const items = e.clipboardData && e.clipboardData.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].kind === 'file' && items[i].type && items[i].type.startsWith('image/')) {
+      if(!items) return;
+      for(let i = 0; i < items.length; i++){
+        if(items[i].kind === 'file' && (items[i].type || '').startsWith('image/')){
           const f = items[i].getAsFile();
-          if (f) { e.preventDefault(); loadFile(f); }
+          if(f){
+            e.preventDefault();
+            e.stopPropagation();
+            loadFile(f, { insertTag: true, textareaId: tid });
+          }
           break;
         }
       }
     }, true);
-  }
+  });
   if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone === 'function'){
     PercfectLibrary.registerDropZone(z, {
       accept: ['character', 'image', 'photo', 'background'],
