@@ -1,3 +1,9 @@
+## 2026-07-11 — Motion page: actually pick + upload video
+
+- **Wake no longer blocks:** `/api/motion-health` uses 4s timeout; cold start returns 200 `waking` and pings analyzer in background.
+- **Client:** always POST large videos to Render (not Vercel); soft wake ≤5s then upload anyway; full-zone file input; accept empty MIME + .mov; size guard; clearer status/errors.
+- Files: `app.py` (motion_health), `templates/percfectmotion.html`
+
 ## 2026-07-11 — Support agent uses xAI /v1/responses (grok-4.3)
 
 - Matches docs curl: `POST /v1/responses`, model `grok-4.3`, `reasoning.effort=low`, `input` string.

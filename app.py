@@ -5395,9 +5395,22 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
 
 @app.route("/api/motion-health")
 def motion_health():
-    """Wake / health-check the motion analyzer before a long upload."""
+    """Fast health for Motion page — never block the browser for 90s.
+
+    Cold-start: return 200 {status:waking} quickly and ping the analyzer in a
+    background thread so the client can start the upload without waiting.
+    """
+    import threading
+
+    def _ping():
+        try:
+            requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=120)
+        except Exception:
+            pass
+
     try:
-        resp = requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=90)
+        # Short timeout so the UI never freezes on cold start
+        resp = requests.get(f"{MOTION_ANALYZER_URL}/health", timeout=4)
         try:
             body = resp.json()
         except ValueError:
@@ -5406,11 +5419,24 @@ def motion_health():
             body = {"raw": body}
         body["motion_product"] = "4.5"
         body["async_track"] = True
-        return jsonify(body), resp.status_code
+        body["proxy"] = "percfectstudios"
+        return jsonify(body), (200 if resp.ok else resp.status_code)
     except requests.exceptions.Timeout:
-        return jsonify({"error": "Motion analyzer is waking up — try again shortly.", "motion_product": "4.5"}), 504
+        threading.Thread(target=_ping, daemon=True).start()
+        return jsonify({
+            "status": "waking",
+            "motion_product": "4.5",
+            "async_track": True,
+            "message": "Analyzer cold-starting — upload can proceed.",
+        }), 200
     except requests.exceptions.RequestException:
-        return jsonify({"error": "Motion analyzer unreachable.", "motion_product": "4.5"}), 502
+        threading.Thread(target=_ping, daemon=True).start()
+        return jsonify({
+            "status": "waking",
+            "motion_product": "4.5",
+            "async_track": True,
+            "message": "Analyzer unreachable right now — retrying wake in background.",
+        }), 200
 
 
 @app.route("/api/analyze-motion", methods=["POST"])
