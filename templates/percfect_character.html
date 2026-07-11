@@ -44,7 +44,7 @@
           📚 Add from library
         </button>
         <div class="drop-zone lib-drop-zone" id="drop" data-lib-drop="character-ref" onclick="document.getElementById('file').click()">
-          <span id="drop-label">Drop, click, or <strong>Cmd/Ctrl+V paste a photo</strong> (works in the prompt box too) · max 7</span>
+          <span id="drop-label">Paste a photo in the <strong>prompt box</strong> (Cmd/Ctrl+V) → thumbnail + <code>&lt;IMAGE_1&gt;</code> appear · max 7</span>
           <div id="ref-thumbs" class="ref-thumbs" style="display:none"></div>
         </div>
         <input type="file" id="file" accept="image/*" multiple style="display:none" onchange="handleFile(this)" />
@@ -532,24 +532,53 @@ function insertImageTagAtCursor(n, elId){
   } catch (_e) {}
 }
 
+function isImageFile(file){
+  if(!file) return false;
+  const t = (file.type || '').toLowerCase();
+  if(t.startsWith('image/')) return true;
+  if(/\.(png|jpe?g|gif|webp|heic|heif|bmp)$/i.test(file.name || '')) return true;
+  // Clipboard pastes often have empty type + name like "image.png" or blank
+  if(!t && file.size > 32) return true;
+  return false;
+}
 function loadFile(file, opts){
   opts = opts || {};
-  if(!file || !(file.type || '').startsWith('image/')) {
-    // allow empty type for some clipboard pastes
-    if(!file || !/\.(png|jpe?g|gif|webp|heic)$/i.test(file.name || '')) return;
-  }
+  if(!isImageFile(file)) return;
   if(!canAddRef()) return;
+  // Normalize clipboard blobs so FileReader always has something to read
+  let f = file;
+  if(!f.type || f.type === 'application/octet-stream'){
+    try {
+      f = new File([file], file.name || ('paste-' + (refCount()+1) + '.png'), {
+        type: (file.type && file.type.startsWith('image/')) ? file.type : 'image/png',
+      });
+    } catch (_e) { f = file; }
+  }
   const r = new FileReader();
   r.onload = e => {
-    state.refs.push({ kind:'file', file, preview: e.target.result });
+    state.refs.push({ kind:'file', file: f, preview: e.target.result });
     renderRefThumbs();
     const n = refCount();
-    // xAI: put <IMAGE_N> into the prompt text box at the caret
+    // xAI: put <IMAGE_N> into the prompt at the caret
     if(opts.insertTag !== false){
       insertImageTagAtCursor(n, opts.textareaId || 'desc');
     }
+    updateGenCostUI();
+    // Flash drop zone so both "things" are obvious: thumb + tag
+    const zone = document.getElementById('drop');
+    if(zone){
+      zone.classList.add('paste-flash');
+      setTimeout(() => zone.classList.remove('paste-flash'), 600);
+    }
+    const line = document.getElementById('ref-cost-line');
+    if(line){
+      line.textContent =
+        '✓ <IMAGE_' + n + '> in prompt + thumbnail · ' +
+        genCost() + ' credits (' + n + ' photo' + (n===1?'':'s') + ' × 2)';
+    }
   };
-  r.readAsDataURL(file);
+  r.onerror = () => loudErr('gen-err', 'Could not read pasted photo — try again or drop the file.');
+  r.readAsDataURL(f);
 }
 function loadImageUrl(url, opts){
   opts = opts || {};
