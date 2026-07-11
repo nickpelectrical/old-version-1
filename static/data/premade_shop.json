@@ -1,6 +1,6 @@
 {
   "version": 1,
   "max_listings": 25,
-  "default_price_credits": 40,
+  "default_price_credits": 30,
   "listings": []
 }

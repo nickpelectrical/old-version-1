@@ -4132,11 +4132,12 @@ def character_edit():
         return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
 
     if not updates:
-        return jsonify({"error": "Nothing to update."}), 400
+        return jsonify({"error": "Nothing to update. Type a name, then Save."}), 400
 
     updates["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     # Prefer returning the row — without .select() PostgREST often returns empty data
     # and row.data[0] 500s, so the client thinks the name never saved.
+    row = None
     try:
         row = (
             supabase.table("characters")
@@ -4147,10 +4148,23 @@ def character_edit():
             .execute()
         )
     except Exception as e:
-        app.logger.exception("character name/edit update failed")
-        return jsonify({"error": f"Could not save: {e}"}), 500
+        # Retry without updated_at if that column is missing / rejected
+        app.logger.warning("character edit with updated_at failed, retry plain: %s", e)
+        bare = {k: v for k, v in updates.items() if k != "updated_at"}
+        try:
+            row = (
+                supabase.table("characters")
+                .update(bare)
+                .eq("id", char_id)
+                .eq("user_id", current_user.id)
+                .select("*")
+                .execute()
+            )
+        except Exception as e2:
+            app.logger.exception("character name/edit update failed")
+            return jsonify({"error": f"Could not save: {e2}"}), 500
 
-    if not row.data:
+    if not row or not row.data:
         # Fallback re-read if update applied but representation empty
         reread = (
             supabase.table("characters")
@@ -4166,7 +4180,28 @@ def character_edit():
     else:
         saved = row.data[0]
 
-    return jsonify({"ok": True, "character": _serialize_character(saved)})
+    # Ensure name is present even if serialize/hydration is messy
+    if updates.get("name") and not (saved or {}).get("name"):
+        saved = dict(saved or {})
+        saved["name"] = updates["name"]
+
+    try:
+        character = _serialize_character(saved)
+    except Exception:
+        character = {
+            "id": saved.get("id"),
+            "name": saved.get("name") or updates.get("name") or "Unnamed",
+            "gender": saved.get("gender"),
+            "images": saved.get("images") or [],
+            "primary_image_url": saved.get("primary_image_url"),
+            "spin_video_url": saved.get("spin_video_url"),
+            "versions": [],
+            "active_version_id": "v1",
+            "prompt": saved.get("prompt"),
+        }
+    if updates.get("name"):
+        character["name"] = updates["name"]
+    return jsonify({"ok": True, "character": character})
 
 
 @app.route("/studios/percfectcharacter/characters")

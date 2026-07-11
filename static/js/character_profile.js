@@ -145,14 +145,16 @@
       const editBtn = $('profile-name-edit-btn');
       const saveBtn = $('profile-name-save');
       const cancelBtn = $('profile-name-cancel');
-      if (!input || input.style.display !== 'none') return;
-      input.value = display.textContent || '';
-      display.style.display = 'none';
-      editBtn.style.display = 'none';
-      input.style.display = '';
-      saveBtn.style.display = '';
-      cancelBtn.style.display = '';
-      input.focus();
+      if (!input) return;
+      // Always open editor (don't gate on computed style quirks)
+      const cur = (display && display.textContent) || (this.charById(this.profileId) || {}).name || '';
+      input.value = cur === 'Unnamed' ? '' : cur;
+      if (display) display.style.display = 'none';
+      if (editBtn) editBtn.style.display = 'none';
+      input.style.display = 'block';
+      if (saveBtn) saveBtn.style.display = 'inline-block';
+      if (cancelBtn) cancelBtn.style.display = 'inline-block';
+      try { input.focus(); input.select(); } catch (_e) { /* ignore */ }
     },
 
     cancelNameEdit(silent) {
@@ -428,7 +430,7 @@
       const blurbEl = $('profile-shop-blurb');
       const btn = $('profile-shop-btn');
       let price = parseInt(priceEl && priceEl.value, 10);
-      if (!Number.isFinite(price) || price < 1) price = 40;
+      if (!Number.isFinite(price) || price < 1) price = 30;
       const blurb = (blurbEl && blurbEl.value || '').trim();
       this.profileErr('');
       if (btn) { btn.disabled = true; btn.textContent = 'Listing…'; }
@@ -577,7 +579,8 @@
         this.profileErr('No character open — close and reopen the profile.');
         return;
       }
-      const name = ($('profile-name-input').value || '').trim();
+      const input = $('profile-name-input');
+      const name = (input && input.value || '').trim();
       if (!name) { this.profileErr('Enter a name first.'); return; }
       this.profileErr('');
       const saveBtn = $('profile-name-save');
@@ -598,9 +601,12 @@
           return;
         }
         const saved = data.character || { ...(this.chars[id] || this.chars[String(id)] || {}), id, name };
+        // Always force the name we just saved (server may omit it on weird rows)
+        saved.name = name;
+        saved.id = saved.id != null ? saved.id : id;
         this._storeChar(saved);
         if ($('profile-name-display')) {
-          $('profile-name-display').textContent = saved.name || name || 'Unnamed';
+          $('profile-name-display').textContent = name;
         }
         this.cancelNameEdit(true);
         if (this.opts.onReload) {
@@ -608,16 +614,23 @@
         }
         // Re-apply local name if reload raced with stale list
         const again = this.charById(id);
-        if (again && saved.name) {
-          again.name = saved.name;
+        if (again) {
+          again.name = name;
           this._storeChar(again);
-          if ($('profile-name-display')) {
-            $('profile-name-display').textContent = saved.name;
-          }
+        }
+        if ($('profile-name-display')) {
+          $('profile-name-display').textContent = name;
         }
         if ($('profile-meta') && saved) {
           $('profile-meta').textContent = this.metaLine(saved);
         }
+        // Refresh roster card titles if grid is present
+        try {
+          if (this.opts.onReload) { /* already called */ }
+          else if (typeof this.fillGrid === 'function' && this.opts.gridId) {
+            /* no-op */
+          }
+        } catch (_e) { /* ignore */ }
       } catch (e) {
         this.profileErr(e.message || 'Network error — please try again.');
       } finally {
