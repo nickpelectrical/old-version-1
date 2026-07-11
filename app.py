@@ -557,6 +557,9 @@ CHARACTER_POSES = [
 
 # Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
 CHARACTER_PACK_CREDIT_COST = 50
+# New character look on the SAME roster entry (Version 2, 3, …) — not a separate product
+VERSION_LIGHT_COST = 5   # accessory / prop / small detail
+VERSION_FULL_COST = 10   # outfit, appearance, or rendering change
 CHARACTER_REGEN_CREDIT_COST = 1
 CHARACTER_SPIN_DURATION_SEC = 6
 
@@ -1023,6 +1026,11 @@ class User(UserMixin):
 
     def get_id(self):
         return str(self.id)
+
+    @property
+    def credits(self) -> int:
+        """Unified wallet total (everyone is on one credit system)."""
+        return int(self.picture_credits or 0) + int(self.video_credits or 0)
 
 
 @login_manager.user_loader
@@ -2189,12 +2197,22 @@ def _load_settings_user(user_id):
 @app.context_processor
 def inject_share_context():
     handle = ""
+    wallet = 0
     if current_user.is_authenticated:
         try:
             handle = _twitter_handle(_load_settings_user(current_user.id))
         except Exception:
             pass
-    return {"twitter_handle": handle}
+        try:
+            wallet = int(getattr(current_user, "credits", 0) or 0)
+        except Exception:
+            wallet = int(getattr(current_user, "picture_credits", 0) or 0) + int(
+                getattr(current_user, "video_credits", 0) or 0
+            )
+    return {
+        "twitter_handle": handle,
+        "unified_credits": wallet,
+    }
 
 
 def _ensure_stripe_customer(user_data: dict):
@@ -3265,20 +3283,19 @@ def api_generate_image():
 @require_api_key
 def api_generate_video():
     user = g.api_user
-    if user["video_credits"] <= 0:
-        return jsonify({"error": "No video credits remaining."}), 402
-
+    bal = _user_credits(user)
     body = request.get_json(silent=True) or {}
     prompt = body.get("prompt", "").strip()
     image_url = body.get("image_url", "").strip() or None
     duration = int(body.get("duration", 6))
     duration = max(5, min(15, duration))
+    cost = video_cost(duration)
     if not prompt:
         return jsonify({"error": "prompt is required"}), 400
-    if user["video_credits"] < duration:
-        return jsonify({"error": f"Not enough video seconds. You have {user['video_credits']}s remaining."}), 402
+    if bal < cost:
+        return jsonify({"error": f"Not enough credits. Need {cost}, have {bal}."}), 402
 
-    payload = {"prompt": prompt, "image_url": image_url, "duration": duration}
+    payload = {"prompt": prompt, "image_url": image_url, "duration": duration, "cost": cost}
     return jsonify(async_payload(enqueue(studio_jobs, user["id"], "api_video", payload)))
 
 
@@ -4106,9 +4123,12 @@ def character_refine():
 @app.route("/studios/percfectcharacter/restyle", methods=["POST"])
 @login_required
 def character_restyle():
-    """Re-style an existing character into a new outfit: edit the front shot into the
-    new outfit, rebuild the 3 poses to match, and save it as a NEW character so the
-    original is kept. Costs 1 image credit per shot that succeeds (up to 4)."""
+    """Version 2+ on the same character: change outfit / appearance / rendering.
+
+    tier=light → VERSION_LIGHT_COST (5) small prop/detail
+    tier=full  → VERSION_FULL_COST (10) outfit/appearance/rendering
+    Not a separate roster entry.
+    """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,video_credits,images_today"
@@ -4116,28 +4136,64 @@ def character_restyle():
     u = res.data or {}
 
     char_id = request.form.get("character_id", "").strip()
-    outfit = request.form.get("outfit", "").strip()
-    if not outfit:
-        return jsonify({"error": "Describe the new outfit."}), 400
+    change = (
+        request.form.get("change")
+        or request.form.get("outfit")
+        or request.form.get("adjust")
+        or ""
+    ).strip()
+    if not change:
+        return jsonify({
+            "error": "Describe the Version change (outfit, appearance, rendering, or prop).",
+        }), 400
 
-    cres = supabase.table("characters").select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
-    char = cres.data if cres else None
+    cres = (
+        supabase.table("characters")
+        .select("id,primary_image_url")
+        .eq("id", char_id if not str(char_id).isdigit() else int(char_id))
+        .eq("user_id", current_user.id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
+    if not char or not char.get("primary_image_url"):
+        # retry raw id if coerce path missed
+        try:
+            cres2 = (
+                supabase.table("characters")
+                .select("id,primary_image_url")
+                .eq("id", int(char_id) if str(char_id).isdigit() else char_id)
+                .eq("user_id", current_user.id)
+                .limit(1)
+                .execute()
+            )
+            char = (cres2.data or [None])[0]
+        except Exception:
+            char = None
     if not char or not char.get("primary_image_url"):
         return jsonify({"error": "Character not found."}), 404
 
-    COST = 4
+    tier = (request.form.get("tier") or "full").strip().lower()
+    cost = VERSION_LIGHT_COST if tier in ("light", "5", "minor", "prop", "accessory") else VERSION_FULL_COST
     bal = _user_credits(u)
-    if not current_user.is_admin and bal < COST:
+    if not current_user.is_admin and bal < cost:
         return jsonify({
-            "error": f"Outfit / accessories need {COST} credits — you have {bal}. Buy credits or redeem a coupon code.",
-            "needed": COST,
+            "error": f"Version change needs {cost} credits — you have {bal}. Buy credits or redeem a coupon code.",
+            "needed": cost,
         }), 402
 
     try:
         cid = int(char_id)
     except (TypeError, ValueError):
         cid = char_id
-    payload = {"char_id": cid, "outfit": outfit, "is_admin": current_user.is_admin}
+    payload = {
+        "char_id": cid,
+        "change": change,
+        "outfit": change,
+        "tier": "light" if cost == VERSION_LIGHT_COST else "full",
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+    }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
 
 
@@ -4145,54 +4201,80 @@ def character_restyle():
 @login_required
 def character_generate_spin():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
-    user_data = res.data
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
 
     char_id = request.form.get("character_id", "").strip()
-    cres = supabase.table("characters").select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
-    char = cres.data if cres else None
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", current_user.id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
     if not char:
         return jsonify({"error": "Character not found."}), 404
     if not char.get("primary_image_url"):
         return jsonify({"error": "This character has no image."}), 400
 
+    # Spin is 6s video → unified rate (credits per second)
     duration = 6
-    if not current_user.is_admin and user_data["video_credits"] < duration:
-        return jsonify({"error": f"Not enough video seconds. Buy credits or redeem a coupon code."}), 402
+    cost = video_cost(duration)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"360° spin needs {cost} credits ({VIDEO_CREDITS_PER_SECOND}/sec × {duration}s) — you have {bal}.",
+            "needed": cost,
+        }), 402
 
-    payload = {"char_id": char_id, "is_admin": current_user.is_admin}
+    payload = {"char_id": cid, "is_admin": current_user.is_admin, "cost": cost, "duration": duration}
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "spin", payload)))
 
 
 @app.route("/studios/percfectcharacter/edit", methods=["POST"])
 @login_required
 def character_edit():
+    """Rename / gender / prompt — free. Version 2 appearance goes through /restyle."""
     raw_id = request.form.get("character_id", "").strip()
     if not raw_id:
         return jsonify({"error": "Missing character id."}), 400
-    # IDs are integers in DB — coerce so string form ids still match
     try:
         char_id = int(raw_id)
     except (TypeError, ValueError):
         char_id = raw_id
 
-    cres = (
-        supabase.table("characters")
-        .select("*")
-        .eq("id", char_id)
-        .eq("user_id", current_user.id)
-        .maybe_single()
-        .execute()
-    )
-    char = cres.data if cres else None
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("*")
+            .eq("id", char_id)
+            .eq("user_id", current_user.id)
+            .limit(1)
+            .execute()
+        )
+        char = (cres.data or [None])[0]
+    except Exception as e:
+        app.logger.exception("character edit load failed")
+        return jsonify({"error": f"Could not load character: {e}"}), 500
     if not char:
         return jsonify({"error": "Character not found."}), 404
 
     updates = {}
     name = request.form.get("name", "").strip()
     gender = request.form.get("gender", "").strip()
-    adjust = request.form.get("adjust", "").strip()
-    # prompt may be sent from celebrate save (empty string clears)
+    adjust = (
+        request.form.get("adjust", "").strip()
+        or request.form.get("change", "").strip()
+        or request.form.get("outfit", "").strip()
+    )
     if "prompt" in request.form:
         updates["prompt"] = (request.form.get("prompt") or "").strip()[:2000]
     if name:
@@ -4201,20 +4283,27 @@ def character_edit():
         updates["gender"] = gender
 
     if adjust:
-        # Same product as accessories: full 4-angle version on this character (4 credits)
+        # Version 2+ on same character (tier dropdown: light 5 / full 10)
         reset_daily_if_needed(current_user.id)
-        ures = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
-        u = ures.data
-        COST = 4
-        if not current_user.is_admin and u["picture_credits"] < COST:
+        ures = supabase.table("users").select(
+            "picture_credits,video_credits,images_today"
+        ).eq("id", current_user.id).single().execute()
+        u = ures.data or {}
+        tier = (request.form.get("tier") or "full").strip().lower()
+        cost = VERSION_LIGHT_COST if tier in ("light", "5", "minor") else VERSION_FULL_COST
+        bal = _user_credits(u)
+        if not current_user.is_admin and bal < cost:
             return jsonify({
-                "error": f"Outfit / accessories need {COST} image credits — you have {u['picture_credits']}.",
-                "needed": COST,
+                "error": f"Version change needs {cost} credits — you have {bal}.",
+                "needed": cost,
             }), 402
         payload = {
             "char_id": char_id,
+            "change": adjust,
             "outfit": adjust,
             "adjust": adjust,
+            "tier": "light" if cost == VERSION_LIGHT_COST else "full",
+            "cost": cost,
             "name": name,
             "gender": gender,
             "is_admin": current_user.is_admin,
@@ -4222,16 +4311,14 @@ def character_edit():
         return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
 
     if not updates:
-        return jsonify({"error": "Nothing to update. Type a name, then Save."}), 400
+        return jsonify({"error": "Nothing to update. Type a name, then Save name."}), 400
 
-    # supabase-py 2.5.x: update().eq() has no .select() — update then re-read
     bare = dict(updates)
     try:
         supabase.table("characters").update(bare).eq("id", char_id).eq(
             "user_id", current_user.id
         ).execute()
     except Exception as e:
-        # Retry without updated_at if column missing
         app.logger.warning("character edit failed, retry without updated_at: %s", e)
         bare2 = {k: v for k, v in bare.items() if k != "updated_at"}
         try:
@@ -4240,19 +4327,24 @@ def character_edit():
             ).execute()
         except Exception as e2:
             app.logger.exception("character name/edit update failed")
-            return jsonify({"error": f"Could not save: {e2}"}), 500
+            err = str(e2)
+            if "select" in err.lower():
+                err = "Could not save name (database update). Try again or hard-refresh."
+            return jsonify({"error": err}), 500
 
-    reread = (
-        supabase.table("characters")
-        .select("*")
-        .eq("id", char_id)
-        .eq("user_id", current_user.id)
-        .maybe_single()
-        .execute()
-    )
-    saved = reread.data if reread else None
+    try:
+        reread = (
+            supabase.table("characters")
+            .select("*")
+            .eq("id", char_id)
+            .eq("user_id", current_user.id)
+            .limit(1)
+            .execute()
+        )
+        saved = (reread.data or [None])[0]
+    except Exception:
+        saved = None
     if not saved:
-        # Update may have applied; return optimistic payload so UI still updates
         saved = dict(char)
         saved.update(updates)
 
@@ -4264,10 +4356,10 @@ def character_edit():
         character = _serialize_character(saved)
     except Exception:
         character = {
-            "id": saved.get("id"),
+            "id": saved.get("id") or char_id,
             "name": saved.get("name") or updates.get("name") or "Unnamed",
             "gender": saved.get("gender"),
-            "images": saved.get("images") or [],
+            "images": [x for x in (saved.get("images") or []) if isinstance(x, str)],
             "primary_image_url": saved.get("primary_image_url"),
             "spin_video_url": saved.get("spin_video_url"),
             "versions": [],
@@ -6423,16 +6515,23 @@ def chatroom_send():
 def chatroom_fight():
     """Generate a fight clip between 2 of the user's characters and post it to the room."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("video_credits,videos_today").eq("id", current_user.id).single().execute()
-    u = res.data
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
 
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
     if len(ids) != 2:
         return jsonify({"error": "Pick exactly 2 characters to fight."}), 400
 
     duration = 6
-    if not current_user.is_admin and u["video_credits"] < duration:
-        return jsonify({"error": f"A fight needs {duration} video seconds — you have {u['video_credits']}. Buy credits or redeem a coupon code."}), 402
+    cost = video_cost(duration)
+    bal = _user_credits(u)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"A fight needs {cost} credits — you have {bal}. Buy credits or redeem a coupon code.",
+            "needed": cost,
+        }), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
@@ -6444,6 +6543,8 @@ def chatroom_fight():
     payload = {
         "character_ids": ids,
         "is_admin": current_user.is_admin,
+        "cost": cost,
+        "duration": duration,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "fight", payload)))
 
@@ -6506,13 +6607,16 @@ def picture_percfect_page():
 @app.route("/studios/picturepercfect/process", methods=["POST"])
 @login_required
 def picture_percfect_process():
-    """Process ONE photo (1 image credit): optional smart split, upscale, watermark.
+    """Process ONE photo (1 credit): optional smart split, upscale, watermark.
     Returns finished JPEGs as data URIs — nothing is stored server-side."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
-    user_data = res.data
-    if not current_user.is_admin and user_data["picture_credits"] <= 0:
-        return jsonify({"error": "No image credits remaining. Buy credits or redeem a coupon code."}), 402
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < 1:
+        return jsonify({"error": f"No credits remaining (you have {bal}). Buy credits or redeem a coupon code."}), 402
 
     photo = request.files.get("photo")
     logo = request.files.get("logo")
@@ -6551,10 +6655,11 @@ def picture_percfect_process():
         return jsonify({"error": "Processing failed — is the photo a valid image?"}), 422
 
     if not current_user.is_admin:
-        supabase.table("users").update({
-            "picture_credits": user_data["picture_credits"] - 1,
-            "images_today": user_data["images_today"] + 1,
-        }).eq("id", current_user.id).execute()
+        if not _apply_spend(
+            current_user.id, user_data, 1,
+            {"images_today": int(user_data.get("images_today") or 0) + 1},
+        ):
+            return jsonify({"error": "No credits remaining."}), 402
 
     images = ["data:image/jpeg;base64," + base64.b64encode(b).decode() for b in results]
     return jsonify({"ok": True, "count": len(images), "images": images,
@@ -6564,12 +6669,15 @@ def picture_percfect_process():
 @app.route("/studios/picturepercfect/generate-logo", methods=["POST"])
 @login_required
 def picture_percfect_generate_logo():
-    """Generate a watermark logo with AI (1 image credit) — same engine as image gen."""
+    """Generate a watermark logo with AI (1 credit) — same engine as image gen."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
-    user_data = res.data
-    if not current_user.is_admin and user_data["picture_credits"] <= 0:
-        return jsonify({"error": "No image credits remaining."}), 402
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < 1:
+        return jsonify({"error": f"No credits remaining (you have {bal})."}), 402
 
     brand = request.form.get("brand", "").strip()
     style = request.form.get("logo_style", "clean minimal").strip()

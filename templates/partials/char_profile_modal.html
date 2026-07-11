@@ -92,7 +92,7 @@
             </div>
             <div class="profile-info">
               <div class="profile-name-row">
-                <h2 class="profile-name-display" id="profile-name-display" onclick="CharProfile.toggleNameEdit()" title="Click to rename" style="cursor:pointer"></h2>
+                <h2 class="profile-name-display" id="profile-name-display" title="Current name"></h2>
                 <button type="button" class="profile-name-edit-btn" id="profile-name-edit-btn" onclick="CharProfile.toggleNameEdit()" title="Edit name">✎ Rename</button>
                 <input class="profile-name-input form-control" id="profile-name-input" maxlength="80" placeholder="Character name" style="display:none;min-width:12rem" onkeydown="if(event.key==='Enter'){event.preventDefault();CharProfile.saveName();}" />
                 <button type="button" class="profile-name-save rbtn" id="profile-name-save" style="display:none" onclick="CharProfile.saveName()">Save name</button>
@@ -128,11 +128,18 @@
               </div>
 
               <div class="profile-panel">
-                <div class="profile-label">Accessories &amp; outfit <span style="font-weight:400;text-transform:none;letter-spacing:0">· 4 image credits · new version</span></div>
-                <input class="form-control" id="profile-accessories-input" placeholder='e.g. golden crown, knight armor, red cape' />
-                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">👗 Apply outfit (4 credits)</button>
-                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">Builds all 4 angles and saves as Version 2+ on this character — not a separate roster entry.</p>
-                <!-- keep id for legacy adjust button if any script references it -->
+                <div class="profile-label">New version <span style="font-weight:400;text-transform:none;letter-spacing:0">· change outfit / appearance / rendering</span></div>
+                <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
+                  Same character stays on your roster. This adds <strong>Version 2</strong> (then 3, 4…) you can pick in Arena &amp; Motion.
+                </p>
+                <label class="credit-note" style="display:block;text-align:left;margin:0 0 .25rem;font-size:.72rem" for="profile-version-tier">What kind of change?</label>
+                <select class="form-control" id="profile-version-tier" style="margin-bottom:.45rem" onchange="if(window.CharProfile)CharProfile.syncVersionBtn()">
+                  <option value="light">Light — prop / accessory / small detail · 5 credits</option>
+                  <option value="full" selected>Full look — outfit / appearance / rendering · 10 credits</option>
+                </select>
+                <input class="form-control" id="profile-accessories-input" placeholder='e.g. red leather jacket, cyberpunk rendering, golden sword in hand' />
+                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">✨ Build Version (10 credits)</button>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">Rebuilds all 4 angles for the new look. Original stays Version 1.</p>
                 <input type="hidden" id="profile-adjust-input" value="" />
                 <button type="button" id="profile-adjust-btn" style="display:none" onclick="CharProfile.applyAccessories()"></button>
               </div>

@@ -782,40 +782,61 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
 
 @register("spin")
 def handle_spin(user_id: int, payload: dict) -> dict:
+    from credit_wallet import credit_balance
+
     a = _app()
     char_id = payload["char_id"]
     is_admin = bool(payload.get("is_admin"))
+    duration = int(payload.get("duration") or 6)
+    cost = int(payload.get("cost") or a.video_cost(duration))
 
-    cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
-    char = cres.data if cres else None
+    cres = (
+        a.supabase.table("characters")
+        .select("*")
+        .eq("id", char_id)
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
     if not char:
         raise Exception("Character not found.")
     image_url = char.get("primary_image_url")
     if not image_url:
         raise Exception("This character has no image.")
 
-    duration = 6
-    res = a.supabase.table("users").select("video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", user_id).single().execute()
     user_data = res.data or {}
-    if not is_admin and int(user_data.get("video_credits") or 0) < duration:
-        raise Exception("Not enough video seconds. Buy credits or redeem a coupon code.")
+    bal = credit_balance(user_data)
+    if not is_admin and bal < cost:
+        raise Exception(f"360 spin needs {cost} credits — you have {bal}.")
 
     result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, image_url, duration)
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
+    if not video_url:
+        raise Exception("Spin video failed. You were NOT charged.")
     video_url = a._persist_video(video_url)
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "video_credits": int(user_data.get("video_credits") or 0) - duration,
-            "videos_today": int(user_data.get("videos_today") or 0) + 1,
-        }).eq("id", user_id).execute()
+        if not a._apply_spend(
+            user_id, user_data, cost,
+            {"videos_today": int(user_data.get("videos_today") or 0) + 1},
+        ):
+            raise Exception("No credits remaining.")
 
-    a.supabase.table("characters").update({
-        "spin_video_url": video_url,
-        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    }).eq("id", char_id).execute()
+    try:
+        a.supabase.table("characters").update({
+            "spin_video_url": video_url,
+            "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }).eq("id", char_id).execute()
+    except Exception:
+        a.supabase.table("characters").update({
+            "spin_video_url": video_url,
+        }).eq("id", char_id).execute()
 
     a.supabase.table("generations").insert({
         "user_id": user_id, "type": "video",
@@ -823,20 +844,25 @@ def handle_spin(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    return {"url": video_url, "type": "video", "charged": duration}
-
+    return {"url": video_url, "type": "video", "charged": cost}
 
 @register("fight")
 def handle_fight(user_id: int, payload: dict) -> dict:
+    from credit_wallet import credit_balance
+
     a = _app()
     ids = payload.get("character_ids") or []
     is_admin = bool(payload.get("is_admin"))
     duration = 6
+    cost = int(payload.get("cost") or a.video_cost(duration))
 
-    res = a.supabase.table("users").select("video_credits,videos_today,username").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,videos_today,username"
+    ).eq("id", user_id).single().execute()
     u = res.data or {}
-    if not is_admin and int(u.get("video_credits") or 0) < duration:
-        raise Exception(f"A fight needs {duration} video seconds — you have {u.get('video_credits', 0)}.")
+    bal = credit_balance(u)
+    if not is_admin and bal < cost:
+        raise Exception(f"A fight needs {cost} credits — you have {bal}.")
 
     cres = a.supabase.table("characters").select("*").in_("id", ids).eq("user_id", user_id).execute()
     rows = {str(c["id"]): c for c in (cres.data or [])}
@@ -854,30 +880,36 @@ def handle_fight(user_id: int, payload: dict) -> dict:
     video_url = a._persist_video(video_url)
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "video_credits": int(u.get("video_credits") or 0) - duration,
-            "videos_today": int(u.get("videos_today") or 0) + 1,
-        }).eq("id", user_id).execute()
+        if not a._apply_spend(
+            user_id, u, cost,
+            {"videos_today": int(u.get("videos_today") or 0) + 1},
+        ):
+            raise Exception("No credits remaining.")
 
     row = a.supabase.table("chat_messages").insert({
         "user_id": user_id, "username": u.get("username") or "",
         "body": f"⚔️ {names[0]} vs {names[1]}!", "type": "fight", "media_url": video_url,
     }).execute()
     msg = (row.data or [{}])[0]
-    return {"message": msg, "url": video_url, "type": "video", "charged": duration}
-
+    return {"message": msg, "url": video_url, "type": "video", "charged": cost}
 
 @register("api_video")
 def handle_api_video(user_id: int, payload: dict) -> dict:
+    from credit_wallet import credit_balance
+
     a = _app()
     prompt = payload["prompt"]
     image_url = payload.get("image_url")
     duration = int(payload.get("duration") or 6)
+    cost = int(payload.get("cost") or a.video_cost(duration))
 
-    res = a.supabase.table("users").select("video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", user_id).single().execute()
     user = res.data or {}
-    if int(user.get("video_credits") or 0) < duration:
-        raise Exception(f"Not enough video seconds. You have {user.get('video_credits')}s remaining.")
+    bal = credit_balance(user)
+    if bal < cost:
+        raise Exception(f"Not enough credits. You have {bal}, need {cost}.")
 
     result = a.generate_video_xai(prompt, image_url, duration)
     video_url = (result.get("video") or {}).get("url") \
@@ -885,10 +917,11 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
         or (result.get("data") or [{}])[0].get("url")
     video_url = a._persist_video(video_url)
 
-    a.supabase.table("users").update({
-        "video_credits": int(user.get("video_credits") or 0) - duration,
-        "videos_today": int(user.get("videos_today") or 0) + 1,
-    }).eq("id", user_id).execute()
+    if not a._apply_spend(
+        user_id, user, cost,
+        {"videos_today": int(user.get("videos_today") or 0) + 1},
+    ):
+        raise Exception("No credits remaining.")
 
     a.supabase.table("generations").insert({
         "user_id": user_id, "type": "video",
@@ -896,8 +929,7 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    return {"url": video_url, "type": "video"}
-
+    return {"url": video_url, "type": "video", "charged": cost}
 
 @register("api_image")
 def handle_api_image(user_id: int, payload: dict) -> dict:
@@ -1199,10 +1231,10 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
 
 @register("character_restyle")
 def handle_character_restyle(user_id: int, payload: dict) -> dict:
-    """Outfit/accessories: full 4-angle look as a NEW VERSION on the same character (not a new roster row).
+    """Create Version 2+ on the SAME character (not a new roster entry).
 
-    Always 4 image credits. Original remains Version 1; new look is Version 2, 3, …
-    Versions are stored even when DB columns are missing (embedded in images JSON).
+    tier light (5 credits): prop / small detail
+    tier full  (10 credits): outfit / appearance / rendering
     """
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -1211,10 +1243,31 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         char_id = int(char_id)
     except (TypeError, ValueError):
         pass
-    outfit = (payload.get("outfit") or payload.get("adjust") or "").strip()
-    if not outfit:
-        raise Exception("Describe the accessories or outfit.")
-    cost = 4
+    change = (
+        payload.get("change")
+        or payload.get("outfit")
+        or payload.get("adjust")
+        or ""
+    ).strip()
+    if not change:
+        raise Exception("Describe the Version 2 change (outfit, appearance, rendering, or prop).")
+
+    tier = str(payload.get("tier") or payload.get("version_tier") or "full").strip().lower()
+    light_cost = int(getattr(a, "VERSION_LIGHT_COST", 5))
+    full_cost = int(getattr(a, "VERSION_FULL_COST", 10))
+    if tier in ("light", "5", "accessory", "prop", "minor", "small"):
+        tier = "light"
+        cost = light_cost
+    else:
+        tier = "full"
+        cost = full_cost
+    try:
+        asked = int(payload.get("cost") or 0)
+        if asked in (light_cost, full_cost):
+            cost = asked
+            tier = "light" if cost == light_cost else "full"
+    except (TypeError, ValueError):
+        pass
 
     from credit_wallet import credit_balance
 
@@ -1224,42 +1277,56 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     u = res.data or {}
     bal = credit_balance(u)
     if not is_admin and bal < cost:
-        raise Exception(
-            f"Outfit / accessories need {cost} credits — you have {bal}."
-        )
+        raise Exception(f"Version change needs {cost} credits — you have {bal}.")
 
     cres = (
         a.supabase.table("characters")
         .select("*")
         .eq("id", char_id)
         .eq("user_id", user_id)
-        .maybe_single()
+        .limit(1)
         .execute()
     )
-    char = cres.data if cres else None
+    char = (cres.data or [None])[0]
     if not char or not char.get("primary_image_url"):
         raise Exception("Character not found.")
     char = a._hydrate_character_row(char)
 
-    # Existing versions (ensures v1 = current original look before this restyle)
     versions = list(a._character_versions(char))
-
-    # Base still = active look (or original)
     base = a._resolve_character_version(char, char.get("active_version_id") or "v1")
     src = base.get("primary_image_url") or char["primary_image_url"]
 
-    front_prompt = (
-        f"Show the EXACT same character — identical face, hairstyle, body and proportions — "
-        f"with this outfit/accessories applied: {outfit}. Full front view, standing, plain white "
-        f"background, clean high-quality 3D animated style, consistent lighting, no distortion."
-    )
-    new_front = a.generate_image_xai(front_prompt, src)["data"][0]["url"]
-    extras = a.CHARACTER_POSES[1:]  # left, right, back (after front)
+    if tier == "light":
+        front_prompt = (
+            f"Show the EXACT same character — identical face, body, hairstyle, and current clothing — "
+            f"with ONLY this small change applied: {change}. "
+            f"Do not redesign the outfit or art style. Full front view, standing, plain white background, "
+            f"clean high-quality 3D animated style, consistent lighting, no distortion."
+        )
+        pose_extra = f", still with this small change only: {change}"
+    else:
+        front_prompt = (
+            f"Show the EXACT same character — identical face, body shape, and proportions — "
+            f"with this new Version look (outfit / appearance / rendering): {change}. "
+            f"Full front view, standing, plain white background, clean high-quality 3D animated style, "
+            f"consistent lighting, no distortion. Keep identity locked; only the look changes."
+        )
+        pose_extra = f", same Version look: {change}"
+
+    r0 = a.generate_image_xai(front_prompt, src)
+    data0 = (r0 or {}).get("data") or []
+    if not data0 or not data0[0].get("url"):
+        raise Exception("Version front shot failed. You were NOT charged.")
+    new_front = data0[0]["url"]
+    extras = a.CHARACTER_POSES[1:]
 
     def _mk(desc):
-        # Keep outfit on every angle
-        desc_with = f"{desc}, still wearing / with: {outfit}"
-        return a.generate_image_xai(a.pose_edit_prompt(desc_with), new_front)["data"][0]["url"]
+        desc_with = f"{desc}{pose_extra}"
+        rr = a.generate_image_xai(a.pose_edit_prompt(desc_with), new_front)
+        d = (rr or {}).get("data") or []
+        if not d or not d[0].get("url"):
+            raise Exception("pose gen returned no image")
+        return d[0]["url"]
 
     results = [None] * len(extras)
     shot_errors = []
@@ -1274,7 +1341,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
 
     if any(r is None for r in results):
         raise Exception(
-            "Could not build all 4 angles for this outfit. You were NOT charged. "
+            "Could not build all 4 angles for this version. You were NOT charged. "
             + ("; ".join(shot_errors[:3]) if shot_errors else "Try again.")
         )
 
@@ -1283,7 +1350,6 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         images = list(ex.map(a._persist_image, images))
     new_front = images[0]
 
-    # Next version id: v2, v3, …
     nums = []
     for v in versions:
         vid = str(v.get("id") or "")
@@ -1291,7 +1357,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
             nums.append(int(vid[1:]))
     next_n = max(nums) + 1 if nums else 2
     new_vid = f"v{next_n}"
-    label = (outfit[:40] + ("…" if len(outfit) > 40 else "")) or new_vid
+    label = (change[:40] + ("…" if len(change) > 40 else "")) or new_vid
     new_version = {
         "id": new_vid,
         "label": label,
@@ -1299,6 +1365,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         "primary_image_url": new_front,
         "spin_video_url": None,
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "tier": tier,
     }
     versions = list(versions) + [new_version]
 
@@ -1315,7 +1382,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     saved = a._update_character_row(char_id, user_id, with_cols, fallback)
 
     if not saved:
-        raise Exception("Outfit applied but could not save the character. Contact support.")
+        raise Exception("Version built but could not save the character. Contact support.")
 
     return {
         "ok": True,
@@ -1323,20 +1390,21 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         "images": images,
         "charged": cost,
         "version_id": new_vid,
+        "tier": tier,
         "type": "character",
-        "message": f"Saved as {new_vid} on this character (not a new roster entry).",
+        "message": f"Saved as {new_vid} on this character (same roster entry).",
         "versions": a._character_versions(saved),
     }
 
 
 @register("character_adjust")
 def handle_character_adjust(user_id: int, payload: dict) -> dict:
-    """Same as outfit restyle — full 4-angle version on same character for 4 credits."""
-    outfit = (payload.get("adjust") or payload.get("outfit") or "").strip()
+    """Alias: Version 2+ appearance change on the same character."""
+    change = (payload.get("adjust") or payload.get("outfit") or payload.get("change") or "").strip()
     payload = dict(payload)
-    payload["outfit"] = outfit
+    payload["change"] = change
+    payload["outfit"] = change
     return handle_character_restyle(user_id, payload)
-
 
 # ── Other generators ──────────────────────────────────────────
 
@@ -1371,12 +1439,18 @@ def handle_princess_image(user_id: int, payload: dict) -> dict:
 
 @register("picture_logo")
 def handle_picture_logo(user_id: int, payload: dict) -> dict:
+    from credit_wallet import credit_balance
+
     a = _app()
     is_admin = bool(payload.get("is_admin"))
     prompt = payload["prompt"]
 
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
     user_data = res.data or {}
+    if not is_admin and credit_balance(user_data) < 1:
+        raise Exception(f"You need 1 credit — you have {credit_balance(user_data)}.")
 
     result = a.generate_image_xai(prompt)
     data = (result or {}).get("data") or []
@@ -1386,9 +1460,11 @@ def handle_picture_logo(user_id: int, payload: dict) -> dict:
     image_url = a._persist_image(image_url)
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "picture_credits": int(user_data.get("picture_credits") or 0) - 1,
-            "images_today": int(user_data.get("images_today") or 0) + 1,
-        }).eq("id", user_id).execute()
+        if not a._apply_spend(
+            user_id, user_data, 1,
+            {"images_today": int(user_data.get("images_today") or 0) + 1},
+        ):
+            raise Exception("No credits remaining.")
 
     return {"ok": True, "logo_url": image_url, "type": "image", "charged": 1}
+

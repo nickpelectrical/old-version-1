@@ -158,7 +158,7 @@
     },
 
     cancelNameEdit(silent) {
-      const c = this.chars[this.profileId];
+      const c = this.charById(this.profileId);
       const display = $('profile-name-display');
       const input = $('profile-name-input');
       const editBtn = $('profile-name-edit-btn');
@@ -173,6 +173,26 @@
       if (saveBtn) saveBtn.style.display = 'none';
       if (cancelBtn) cancelBtn.style.display = 'none';
       if (!silent) this.profileErr('');
+    },
+
+    versionTier() {
+      const sel = $('profile-version-tier');
+      const v = (sel && sel.value) || 'full';
+      return v === 'light' ? 'light' : 'full';
+    },
+
+    versionCost() {
+      return this.versionTier() === 'light' ? 5 : 10;
+    },
+
+    syncVersionBtn() {
+      const btn = $('profile-accessories-btn');
+      if (!btn || btn.disabled) return;
+      const cost = this.versionCost();
+      const tier = this.versionTier();
+      btn.textContent = tier === 'light'
+        ? `✨ Build Version · light (${cost} credits)`
+        : `✨ Build Version · full look (${cost} credits)`;
     },
 
     renderSideShots(c, shots) {
@@ -367,16 +387,16 @@
       this.celebrateMode = !!openOpts.celebrate;
       this.celebrateDownloadUrl = openOpts.downloadUrl || '';
       this.celebratePackCharged = openOpts.packCharged || 0;
-      const c = this.chars[id];
+      const c = this.charById(id);
       if (!c) return;
-      this.profileId = id;
+      this.profileId = c.id != null ? c.id : id;
       this.profileSlot = 0;
       this.profileErr('');
       this.cancelNameEdit(true);
 
       const shots = this.shots(c);
-      $('profile-name-display').textContent = c.name || 'Unnamed';
-      $('profile-name-input').value = c.name || '';
+      if ($('profile-name-display')) $('profile-name-display').textContent = c.name || 'Unnamed';
+      if ($('profile-name-input')) $('profile-name-input').value = c.name || '';
       $('profile-meta').textContent = this.metaLine(c);
       const desc = (c.prompt || '').trim();
       const descEl = $('profile-desc');
@@ -403,6 +423,7 @@
       this.renderVersions(c);
       this.renderProfileActions(c);
       this.renderShopPanel(c);
+      this.syncVersionBtn();
 
       if (!this.modal) this.modal = new bootstrap.Modal($('profileModal'));
       if (!this.celebrateMode) this.clearCelebrateMode();
@@ -657,12 +678,13 @@
     },
 
     renderVersions(c) {
+      // versions UI below — Original + Version 2+ looks
       const wrap = $('profile-versions');
       if (!wrap) return;
       const vers = this.versionsOf(c);
       const active = c.active_version_id || 'v1';
       if (vers.length <= 1) {
-        wrap.innerHTML = '<span style="font-size:.78rem;color:var(--text-muted)">Version 1 · Original (add an outfit to create Version 2)</span>';
+        wrap.innerHTML = '<span style="font-size:.78rem;color:var(--text-muted)">Version 1 · Original (build a new Version below to change look)</span>';
         return;
       }
       wrap.innerHTML = vers.map(v => {
@@ -715,7 +737,7 @@
       } catch (_e) { /* local switch still works */ }
     },
 
-    /** Adjust + accessories are the same: 4 credits, new version on this character. */
+    /** Version 2+: same character, new look (not a separate roster entry). */
     async applyAdjust() {
       const adj = ($('profile-adjust-input')?.value || '').trim()
         || ($('profile-accessories-input')?.value || '').trim();
@@ -727,18 +749,33 @@
 
     async applyAccessories() {
       const id = this.profileId;
-      const outfit = ($('profile-accessories-input')?.value || '').trim()
+      if (!id) {
+        this.profileErr('No character open — close and reopen the profile.');
+        return;
+      }
+      const change = ($('profile-accessories-input')?.value || '').trim()
         || ($('profile-adjust-input')?.value || '').trim();
-      if (!outfit) { this.profileErr('Describe the accessories or outfit first.'); return; }
+      if (!change) {
+        this.profileErr('Describe the Version change (outfit, appearance, rendering, or prop).');
+        return;
+      }
+      const tier = this.versionTier();
+      const cost = this.versionCost();
       this.profileErr('');
       const btn = $('profile-accessories-btn');
-      if (btn) { btn.disabled = true; btn.textContent = '👗 Building Version… (4 credits)'; }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = `✨ Building ${tier === 'light' ? 'light' : 'full'} Version… (${cost} credits)`;
+      }
       const fd = new FormData();
       fd.append('character_id', String(id));
-      fd.append('outfit', outfit);
+      fd.append('change', change);
+      fd.append('outfit', change);
+      fd.append('tier', tier);
+      fd.append('cost', String(cost));
       try {
         if (!global.PercfectStudioJobs) {
-          this.profileErr('Job system unavailable — hard-refresh the page.');
+          this.profileErr('Job system unavailable — hard-refresh the page (Cmd+Shift+R).');
           return;
         }
         const data = await global.PercfectStudioJobs.postQueued(
@@ -747,22 +784,21 @@
           {
             deadlineMs: 600000,
             onProgress: (_d, label) => {
-              if (btn) btn.textContent = label || '👗 Building Version…';
+              if (btn) btn.textContent = label || '✨ Building Version…';
             },
           }
         );
         if (!data.ok && !data.character) {
-          this.profileErr(data.error || 'Outfit failed.');
+          this.profileErr(data.error || 'Version build failed.');
           return;
         }
         const saved = data.character;
         if (saved) {
           this._storeChar(saved);
-          this.adjImgCredits(-(data.charged || 4));
+          this.adjImgCredits(-(data.charged != null ? data.charged : cost));
           if (this.opts.onReload) {
             try { await this.opts.onReload(); } catch (_e) { /* keep local */ }
           }
-          // Prefer the newly returned character (has versions)
           this.open(saved.id);
           if (data.version_id) this.selectVersion(data.version_id);
           if ($('profile-accessories-input')) $('profile-accessories-input').value = '';
@@ -774,9 +810,12 @@
           }
         }
       } catch (e) {
-        this.profileErr(e.message || e.data?.error || 'Outfit failed — try again.');
+        this.profileErr(e.message || e.data?.error || 'Version build failed — try again.');
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = '👗 Apply outfit (4 credits)'; }
+        if (btn) {
+          btn.disabled = false;
+          this.syncVersionBtn();
+        }
       }
     },
 

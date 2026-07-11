@@ -1,3 +1,13 @@
+## 2026-07-11 — Unified credits + rename + Version 2 (not “outfits”)
+
+- **Everyone on one wallet:** nav shows single “credits”; spin/fight/api video/logo/picture-percfect spend via `credit_balance` + `_apply_spend`.
+- **Rename:** safer character load (`limit(1)` not fragile maybe_single); profile uses `charById`; clear Save name path.
+- **No more “outfits product”:** profile panel is **New version** (outfit / appearance / rendering). Dropdown:
+  - Light · prop/small detail · **5 credits**
+  - Full look · outfit/appearance/rendering · **10 credits**
+  Saves as Version 2+ on **same** roster character (v1 original kept).
+- **Files:** `app.py`, `studio_task_handlers.py`, `templates/base.html`, `partials/char_profile_modal.html`, `static/js/character_profile.js`, `templates/percfect_character.html`
+
 ## 2026-07-11 — Character generate + Motion upload (wallet + isolation)
 
 - **Root cause (Characters):** `character_one` / finalize / refine / restyle still checked & deducted **only** `picture_credits` after the site moved to a **unified wallet** (`picture_credits + video_credits`). UI showed the merged balance → client allowed gen → server rejected or charged wrong. Super accuracy shares `character_one` but only runs when `super_accuracy=true`; regular path never hits web search. Also hardened empty xAI responses + job finish under postgres+inline (`mark()` was a no-op so jobs could stick pending).

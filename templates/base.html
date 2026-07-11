@@ -360,8 +360,9 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       <ul class="navbar-nav ms-auto align-items-center">
         {% if current_user.is_authenticated %}
           <li class="nav-item me-3 d-none d-md-flex align-items-center" style="gap:0.4rem;">
-            <span class="credit-badge" title="Image credits"><span class="dot"></span><span id="nav-img-credits">{{ current_user.picture_credits or 0 }}</span> img</span>
-            <span class="credit-badge" title="Video credits"><span class="dot" style="background:var(--accent-3)"></span><span id="nav-vid-credits">{{ current_user.video_credits or 0 }}</span> vid</span>
+            <span class="credit-badge" title="One wallet for images + video"><span class="dot"></span><span id="nav-img-credits">{{ current_user.credits }}</span> credits</span>
+            {# keep id for any JS that still updates vid badge — same unified number #}
+            <span id="nav-vid-credits" style="display:none" aria-hidden="true">{{ current_user.credits }}</span>
           </li>
           <li class="nav-item me-2">
             <button type="button" class="btn btn-sm btn-outline-accent" id="nav-lib-btn" onclick="if(window.PercfectLibrary)PercfectLibrary.toggle()" title="Your characters, photos, videos, backgrounds">📚 Library</button>
@@ -731,7 +732,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 
 {% include 'partials/char_profile_modal.html' %}
 {% include 'partials/user_library_sidebar.html' %}
-<script src="{{ url_for('static', filename='js/character_profile.js') }}?v=name-shop-30"></script>
+<script src="{{ url_for('static', filename='js/character_profile.js') }}?v=version2-tier-1"></script>
 <script src="{{ url_for('static', filename='js/user_library_sidebar.js') }}?v=motion-browse-fix-1"></script>
 <script src="{{ url_for('static', filename='js/paste_drop.js') }}"></script>
 <script src="{{ url_for('static', filename='js/extend_byo.js') }}"></script>
