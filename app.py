@@ -3623,7 +3623,8 @@ def _redeem_promo(user_id, code: str):
             "message": f"Discount code {_normalize_promo_code(code)} will apply at checkout.",
         }, None
 
-    return None, "Invalid or expired promo code."
+    typed = (code or "").strip() or _normalize_promo_code(code)
+    return None, f"The code “{typed}” doesn’t exist."
 
 
 def _promo_return_url(*, ok: bool = False, message: str = "") -> str:
