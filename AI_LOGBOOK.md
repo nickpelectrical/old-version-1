@@ -1,3 +1,11 @@
+## 2026-07-10 — Motion browse upload fix (not drag-drop)
+
+- **Grok:** User only uses Finder browse — never drag-and-drop. Live page still had `hidden` file input + small browse button + `input.click()`; unreliable for native pick.
+- **Fix:** `<label for="motion-video-input">` wraps whole upload zone; input visually hidden (not `hidden` attr); `change` → `onMotionFilePicked` → `analyzeUploadedVideo`. Copy says "Click to choose a video from Finder".
+- **Library:** Removed `autoWirePageZones` motion registration in `user_library_sidebar.js` — motion page registers library drag in `initMotionUpload()` only.
+- **Files:** `templates/percfectmotion.html`, `static/js/user_library_sidebar.js`, `templates/base.html` (cache bust).
+- **Deploy:** `git push origin main` → commit `7e379c6`.
+
 ## 2026-07-10 — Fix API key required on character generate
 
 - Cause: studio_jobs.js fell back to /api/generation-job (API-key only) after soft 404 while job still writing.
