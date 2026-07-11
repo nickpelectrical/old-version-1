@@ -2141,9 +2141,12 @@ def support_page():
     )
 
 
-def _support_build_input(system: str, history: list, message: str) -> str:
-    """Flatten conversation for xAI /v1/responses `input` string."""
-    parts = [f"SYSTEM:\n{system.strip()}", ""]
+def _support_build_input(history: list, message: str) -> str:
+    """Flatten multi-turn chat into xAI /v1/responses `input` string.
+
+    System/role policy goes in the separate `instructions` field (see curl docs).
+    """
+    parts = []
     for turn in (history or [])[-12:]:
         if not isinstance(turn, dict):
             continue
@@ -2152,15 +2155,48 @@ def _support_build_input(system: str, history: list, message: str) -> str:
         if not content:
             continue
         if role == "user":
-            parts.append(f"USER:\n{content}")
+            parts.append(f"User: {content}")
         elif role == "assistant":
-            parts.append(f"ASSISTANT:\n{content}")
-    if not history or (history[-1].get("role") != "user" if history and isinstance(history[-1], dict) else True) or (
-        isinstance(history[-1], dict) and (history[-1].get("content") or "").strip() != message
+            parts.append(f"Assistant: {content}")
+    # Always end with the latest user message as the active input
+    if not parts or not (
+        isinstance(history[-1], dict)
+        and history[-1].get("role") == "user"
+        and (history[-1].get("content") or "").strip() == message
     ):
-        parts.append(f"USER:\n{message}")
-    parts.append("ASSISTANT:")
-    return "\n\n".join(parts)
+        parts.append(message)
+    elif parts:
+        # history already ends with this user line — use last content only as input if single turn
+        pass
+    return "\n\n".join(parts).strip() or message
+
+
+def _support_agent_instructions() -> str:
+    """Default = website debugger agent (user curl). + Percfect product context."""
+    custom = (os.getenv("XAI_SUPPORT_INSTRUCTIONS") or "").strip()
+    if custom:
+        return custom
+    base = (
+        "You are a website debugger that troubleshoots and resolves web issues on demand.\n\n"
+        "Guidelines:\n"
+        "- Analyze provided code, errors, or URLs to identify root causes\n"
+        "- Recommend precise HTML, CSS, or JavaScript fixes\n"
+        "- Prioritize minimal changes that restore functionality\n"
+        "- Suggest browser console checks or dev tools for verification\n"
+        "- Address compatibility, performance, and responsiveness issues\n"
+        "- Request missing details like error logs only when essential\n\n"
+        "Format: Diagnosis in one sentence, then numbered fixes."
+    )
+    site = (
+        "\n\nYou also support PercfectAI (percfectai.com) users:\n"
+        "• Unified credits: 1 credit = 1 image; "
+        f"video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
+        "• Characters: Generate 1 credit; Think smarter 5 credits searches "
+        'a portrait of "{prompt}"; Version 2 Light 5 / Full 10 on same roster entry.\n'
+        "• Motion / Arena / Buy credits / email support@percfectai.com for billing.\n"
+        "Never invent API keys, passwords, or refunds."
+    )
+    return base + site
 
 
 def _support_parse_responses_body(data: dict) -> str:
@@ -2258,12 +2294,17 @@ def _support_parse_sse_stream(resp) -> str:
 
 @app.route("/api/support/chat", methods=["POST"])
 def support_chat():
-    """Grok support agent via xAI Responses API (grok-4.3).
+    """Grok website-debugger agent via xAI Responses API (matches console curl).
 
-    curl-equivalent:
-      POST https://api.x.ai/v1/responses
-      model grok-4.3, reasoning.effort low, input: \"...\"
-    Uses XAI_SUPPORT_API_KEY when set, else XAI_API_KEY / pool.
+    POST https://api.x.ai/v1/responses
+      model: grok-4.3
+      instructions: website debugger guidelines
+      reasoning.effort: high
+      tools: web_search_preview, x_search
+      stream: true
+      input: user message (+ short history)
+
+    Key: XAI_SUPPORT_API_KEY or XAI_API_KEY / pool.
     """
     key = _support_agent_key()
     if not key:
@@ -2275,93 +2316,110 @@ def support_chat():
     message = (body.get("message") or "").strip()
     if not message:
         return jsonify({"error": "Type a message first."}), 400
-    if len(message) > 1500:
-        return jsonify({"error": "Message too long (max 1500 characters)."}), 400
+    if len(message) > 4000:
+        return jsonify({"error": "Message too long (max 4000 characters)."}), 400
 
     history = body.get("history") or []
     if not isinstance(history, list):
         history = []
 
-    system = (
-        "You are PercfectAI’s support agent on percfectai.com. Be concise, friendly, and accurate. "
-        "Product facts:\n"
-        "• One unified credit wallet (picture_credits + video_credits). 1 credit = 1 image. "
-        f"Video costs {VIDEO_CREDITS_PER_SECOND} credits per second.\n"
-        "• Character page: gender + photo and/or prompt → Generate (1 credit). "
-        "Approve builds 4 angles + 360 spin pack.\n"
-        "• Think smarter (5 credits): optional. Searches the web for "
-        'exactly: a portrait of "{user prompt}", uses that still as image seed for rebuild. '
-        "Small link under Generate — not a giant yellow button.\n"
-        "• Version 2+: same character roster entry. Light = 5 credits (prop/detail). "
-        "Full = 10 credits (outfit / appearance / rendering). Original stays Version 1.\n"
-        "• Arena: 2–3 characters + scene. Motion: upload clip → extract → map roster character.\n"
-        "• Buy credits at /buy-credits. Settings for account. Email support@percfectai.com for billing.\n"
-        "If you don’t know, say so and point them to email. Never invent API keys, passwords, or refunds."
-    )
-
     model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
-    effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or "low").strip().lower()
+    effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or "high").strip().lower()
     if effort not in ("none", "low", "medium", "high"):
-        effort = "low"
+        effort = "high"
+
+    try:
+        max_out = int(os.getenv("XAI_SUPPORT_MAX_OUTPUT_TOKENS") or "8192")
+    except ValueError:
+        max_out = 8192
+    # Cap for web UI latency/cost; raise via env if needed (model max ~718401)
+    max_out = max(256, min(max_out, 128000))
+
+    use_tools = (os.getenv("XAI_SUPPORT_TOOLS") or "1").strip().lower() not in (
+        "0", "false", "no", "off",
+    )
+    tools = []
+    if use_tools:
+        tools = [
+            {"type": "web_search_preview"},
+            {"type": "x_search"},
+        ]
 
     payload = {
         "model": model,
+        "instructions": _support_agent_instructions(),
+        "max_output_tokens": max_out,
         "reasoning": {"effort": effort},
-        "stream": False,
-        "input": _support_build_input(system, history, message),
+        "stream": True,
+        "input": _support_build_input(history, message),
     }
+    if tools:
+        payload["tools"] = tools
+
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
     url = f"{XAI_BASE_URL}/responses"
 
+    # Primary path: stream=true (docs curl) — accumulate SSE into one reply for the UI
     try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=90)
+        resp = requests.post(url, headers=headers, json=payload, timeout=180, stream=True)
     except requests.RequestException as e:
         app.logger.warning("support agent request failed: %s", e)
         return jsonify({"error": "Support agent unreachable — try email support@percfectai.com."}), 502
 
-    # If non-stream rejected, retry with stream and accumulate
-    if not resp.ok and resp.status_code in (400, 422) and "stream" in (resp.text or "").lower():
-        try:
-            payload_s = dict(payload)
-            payload_s["stream"] = True
-            resp = requests.post(url, headers=headers, json=payload_s, timeout=90, stream=True)
-            if resp.ok:
-                reply = _support_parse_sse_stream(resp)
-                if reply:
-                    return jsonify({"reply": reply, "model": model, "api": "responses"})
-        except requests.RequestException as e:
-            app.logger.warning("support agent stream retry failed: %s", e)
+    if resp.ok:
+        reply = _support_parse_sse_stream(resp)
+        if reply:
+            return jsonify({
+                "reply": reply,
+                "model": model,
+                "api": "responses",
+                "reasoning_effort": effort,
+            })
+        # Stream OK but empty parse — fall through to non-stream
+        app.logger.warning("support agent stream empty; retrying non-stream")
 
-    if not resp.ok:
-        # One more try: stream=true always (matches docs curl)
-        try:
-            payload_s = dict(payload)
-            payload_s["stream"] = True
-            resp2 = requests.post(url, headers=headers, json=payload_s, timeout=90, stream=True)
-            if resp2.ok:
-                reply = _support_parse_sse_stream(resp2)
-                if reply:
-                    return jsonify({"reply": reply, "model": model, "api": "responses"})
-            app.logger.warning(
-                "support agent HTTP %s: %s",
-                resp.status_code, (resp.text or "")[:400],
-            )
-            if not resp2.ok:
-                app.logger.warning(
-                    "support agent stream HTTP %s: %s",
-                    resp2.status_code, (resp2.text or "")[:400],
-                )
-        except requests.RequestException as e:
-            app.logger.warning("support agent stream failed: %s", e)
+    # Fallback: non-stream
+    try:
+        payload_ns = dict(payload)
+        payload_ns["stream"] = False
+        resp2 = requests.post(url, headers=headers, json=payload_ns, timeout=180)
+    except requests.RequestException as e:
+        app.logger.warning("support agent non-stream failed: %s", e)
+        return jsonify({"error": "Support agent error — try again or email support@percfectai.com."}), 502
+
+    if not resp2.ok:
+        # Last try: drop tools (some keys may not allow agent tools)
+        if tools:
+            try:
+                payload_nt = dict(payload)
+                payload_nt.pop("tools", None)
+                payload_nt["stream"] = True
+                resp3 = requests.post(url, headers=headers, json=payload_nt, timeout=180, stream=True)
+                if resp3.ok:
+                    reply = _support_parse_sse_stream(resp3)
+                    if reply:
+                        return jsonify({
+                            "reply": reply,
+                            "model": model,
+                            "api": "responses",
+                            "tools": False,
+                        })
+            except requests.RequestException:
+                pass
+        app.logger.warning(
+            "support agent HTTP %s / %s: %s | %s",
+            resp.status_code, resp2.status_code,
+            (resp.text or "")[:300], (resp2.text or "")[:300],
+        )
         return jsonify({
             "error": "Support agent error — try again or email support@percfectai.com.",
         }), 502
 
     try:
-        data = resp.json()
+        data = resp2.json()
     except Exception:
         data = {}
     reply = _support_parse_responses_body(data)
@@ -2369,7 +2427,12 @@ def support_chat():
         app.logger.warning("support agent empty parse: %s", str(data)[:400])
         return jsonify({"error": "Empty agent reply — email support@percfectai.com."}), 502
 
-    return jsonify({"reply": reply, "model": model, "api": "responses"})
+    return jsonify({
+        "reply": reply,
+        "model": model,
+        "api": "responses",
+        "reasoning_effort": effort,
+    })
 
 
 @app.route("/percfectprotect")

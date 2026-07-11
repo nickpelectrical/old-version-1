@@ -54,18 +54,20 @@
     <div class="col-lg-6">
       <div class="support-card support-agent-card">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-          <h2 class="support-card-title mb-0">Support agent</h2>
+          <h2 class="support-card-title mb-0">Website debugger</h2>
           {% if agent_ready %}
-            <span class="agent-status on">Online</span>
+            <span class="agent-status on">Grok 4.3 · online</span>
           {% else %}
             <span class="agent-status off">Setup pending</span>
           {% endif %}
         </div>
-        <p class="support-muted">Ask how to build characters, spend credits, use Think smarter, Motion, Arena, or rename versions.</p>
+        <p class="support-muted">
+          Troubleshoot site bugs, paste errors/URLs/code, or ask about Percfect credits, characters, Think smarter, Motion, Arena.
+        </p>
 
         <div id="agent-log" class="agent-log" aria-live="polite">
           <div class="agent-msg bot">
-            Hi — I’m the Percfect support agent. What do you need help with?
+            Hi — I’m the Percfect website debugger (Grok 4.3). Paste an error, URL, or describe what’s broken.
           </div>
         </div>
 
