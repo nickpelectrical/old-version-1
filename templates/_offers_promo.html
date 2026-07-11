@@ -1,48 +1,284 @@
-{# Offers promo code block — include with optional compact=1 #}
+{# Offers / promo redeem block — include with optional compact=1 #}
+{# Homepage untouched. Used on buy-credits + settings. #}
 <style>
   .offers-card {
-    background: linear-gradient(135deg, rgba(124,92,252,0.12), rgba(224,64,251,0.06));
-    border: 1px solid rgba(124,92,252,0.35);
-    border-radius: 16px;
-    padding: {% if compact %}1.25rem{% else %}1.5rem{% endif %};
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 80% 60% at 100% 0%, rgba(224,64,251,.14), transparent 55%),
+      radial-gradient(ellipse 70% 50% at 0% 100%, rgba(124,92,252,.16), transparent 50%),
+      linear-gradient(165deg, rgba(18,16,32,.98), rgba(12,11,22,.99));
+    border: 1px solid rgba(167,139,250,.4);
+    border-radius: 20px;
+    padding: {% if compact %}1.15rem 1.15rem 1.25rem{% else %}1.4rem 1.45rem 1.5rem{% endif %};
     margin-bottom: {% if compact %}0{% else %}1.5rem{% endif %};
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,.04) inset,
+      0 18px 48px rgba(0,0,0,.35),
+      0 0 60px rgba(124,92,252,.08);
   }
-  .offers-card h3, .offers-card .offers-title {
-    font-size: {% if compact %}0.95rem{% else %}1.1rem{% endif %};
-    font-weight: 800; margin-bottom: 0.35rem; letter-spacing: -0.02em;
+  .offers-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, #a78bfa, #e040fb, #67e8f9, transparent);
+    opacity: .9;
   }
-  .offers-card .offers-sub {
-    color: var(--text-muted); font-size: 0.82rem; margin-bottom: 1rem;
+  .offers-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: .75rem; flex-wrap: wrap; margin-bottom: {% if compact %}.75rem{% else %}1rem{% endif %};
   }
-  .offers-form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .offers-badge {
+    display: inline-flex; align-items: center; gap: .4rem;
+    font-family: var(--font-mono); font-size: .68rem; font-weight: 700;
+    letter-spacing: .1em; text-transform: uppercase;
+    color: #c4b5fd;
+    background: rgba(124,92,252,.18);
+    border: 1px solid rgba(167,139,250,.35);
+    border-radius: 99px; padding: .28rem .7rem;
+  }
+  .offers-badge .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #34d399; box-shadow: 0 0 8px #34d399;
+    animation: offersPulse 1.8s ease-in-out infinite;
+  }
+  @keyframes offersPulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .45; transform: scale(.85); }
+  }
+  .offers-title {
+    font-size: {% if compact %}1.05rem{% else %}1.25rem{% endif %};
+    font-weight: 900; letter-spacing: -.03em; margin: .55rem 0 .25rem; line-height: 1.15;
+  }
+  .offers-title span {
+    background: linear-gradient(135deg, #fff 10%, #c4b5fd 45%, #f0abfc 100%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .offers-sub {
+    color: var(--text-muted); font-size: {% if compact %}.8rem{% else %}.88rem{% endif %};
+    margin: 0; max-width: 36rem; line-height: 1.45;
+  }
+  .offers-featured {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem;
+    margin: {% if compact %}.85rem 0{% else %}1.1rem 0{% endif %};
+    padding: .85rem 1rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(124,92,252,.22), rgba(224,64,251,.1));
+    border: 1px solid rgba(167,139,250,.45);
+    box-shadow: 0 8px 28px rgba(124,92,252,.12);
+  }
+  .offers-ticket {
+    flex: 1; min-width: 140px;
+  }
+  .offers-ticket-label {
+    font-family: var(--font-mono); font-size: .62rem; letter-spacing: .12em;
+    text-transform: uppercase; color: #a78bfa; margin-bottom: .25rem;
+  }
+  .offers-ticket-code {
+    font-family: var(--font-mono); font-size: clamp(1.35rem, 4vw, 1.75rem);
+    font-weight: 800; letter-spacing: .14em; color: #fff;
+    text-shadow: 0 0 24px rgba(167,139,250,.45);
+    line-height: 1.1;
+  }
+  .offers-ticket-meta {
+    font-size: .78rem; color: var(--text-muted); margin-top: .3rem;
+  }
+  .offers-ticket-meta strong { color: #86efac; font-weight: 700; }
+  .offers-use-btn {
+    border: none; cursor: pointer;
+    padding: .7rem 1.15rem; border-radius: 12px;
+    font-weight: 800; font-size: .88rem; white-space: nowrap;
+    color: #0b0a12;
+    background: linear-gradient(135deg, #c4b5fd, #e879f9 55%, #67e8f9);
+    box-shadow: 0 6px 22px rgba(192,132,252,.35);
+    transition: transform .15s, filter .15s;
+  }
+  .offers-use-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  .offers-use-btn:active { transform: translateY(0); }
+
+  .offers-codes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: .5rem;
+    margin-bottom: {% if compact %}.75rem{% else %}1rem{% endif %};
+  }
+  .offers-chip {
+    display: flex; flex-direction: column; gap: .15rem;
+    text-align: left;
+    padding: .55rem .7rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.08);
+    background: rgba(255,255,255,.03);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color .15s, background .15s, transform .12s;
+    font: inherit;
+  }
+  .offers-chip:hover {
+    border-color: rgba(167,139,250,.55);
+    background: rgba(124,92,252,.12);
+    transform: translateY(-1px);
+  }
+  .offers-chip.active {
+    border-color: #a78bfa;
+    background: rgba(124,92,252,.2);
+    box-shadow: 0 0 0 1px rgba(167,139,250,.25);
+  }
+  .offers-chip-code {
+    font-family: var(--font-mono); font-size: .78rem; font-weight: 800;
+    letter-spacing: .06em; color: #e9d5ff;
+  }
+  .offers-chip-amt {
+    font-size: .68rem; color: var(--text-muted);
+  }
+  .offers-chip-amt em { color: #86efac; font-style: normal; font-weight: 700; }
+
+  .offers-form {
+    display: flex; gap: .5rem; flex-wrap: wrap; align-items: stretch;
+  }
   .offers-input {
     flex: 1; min-width: 160px;
-    background: var(--bg-3); border: 1px solid var(--border-2);
-    color: var(--text); border-radius: 10px; padding: 0.65rem 0.9rem;
-    font-size: 0.9rem; font-family: var(--font-mono); letter-spacing: 0.06em;
+    background: rgba(0,0,0,.35);
+    border: 1px solid rgba(167,139,250,.35);
+    color: #fff;
+    border-radius: 12px;
+    padding: .75rem 1rem;
+    font-size: .95rem;
+    font-family: var(--font-mono);
+    letter-spacing: .1em;
     text-transform: uppercase;
   }
+  .offers-input::placeholder { color: rgba(196,181,253,.45); letter-spacing: .08em; }
   .offers-input:focus {
-    outline: none; border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(124,92,252,0.15);
+    outline: none;
+    border-color: #c4b5fd;
+    box-shadow: 0 0 0 3px rgba(124,92,252,.25);
   }
+  .offers-submit {
+    border: none; cursor: pointer;
+    padding: .75rem 1.25rem;
+    border-radius: 12px;
+    font-weight: 800; font-size: .9rem;
+    white-space: nowrap;
+    color: #fff;
+    background: linear-gradient(135deg, #7c5cfc, #a855f7);
+    box-shadow: 0 4px 18px rgba(124,92,252,.35);
+    transition: transform .15s, filter .15s;
+  }
+  .offers-submit:hover { transform: translateY(-1px); filter: brightness(1.08); }
+  .offers-submit:disabled { opacity: .55; cursor: wait; transform: none; }
+
   .offers-applied {
-    margin-top: 0.75rem; font-size: 0.82rem; color: var(--success);
-    background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.25);
-    border-radius: 10px; padding: 0.55rem 0.85rem;
+    margin-top: .75rem; font-size: .82rem; color: #6ee7b7;
+    background: rgba(52,211,153,.1);
+    border: 1px solid rgba(52,211,153,.28);
+    border-radius: 10px; padding: .6rem .85rem;
   }
+  .offers-flash {
+    margin-top: .75rem; font-size: .84rem; border-radius: 10px; padding: .65rem .9rem;
+  }
+  .offers-flash.ok {
+    color: #6ee7b7; background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.28);
+  }
+  .offers-flash.err {
+    color: #fca5a5; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.28);
+  }
+  .offers-foot {
+    margin-top: .75rem; font-size: .72rem; color: var(--text-muted);
+    display: flex; flex-wrap: wrap; gap: .35rem .85rem;
+  }
+  .offers-foot span::before { content: '· '; opacity: .5; }
+  .offers-foot span:first-child::before { content: ''; }
 </style>
 
-<div class="offers-card">
-  <div class="offers-title">🎁 Offers</div>
-  <p class="offers-sub">Have a promo code? Redeem free credits or apply a checkout discount.</p>
-  <form class="offers-form" method="POST" action="/redeem-promo">
+<div class="offers-card" id="offers-promo-card">
+  <div class="offers-head">
+    <div>
+      <div class="offers-badge"><span class="dot"></span> Launch offers · live</div>
+      <div class="offers-title"><span>Redeem a promo code</span></div>
+      <p class="offers-sub">Tap a code or type one — credits drop into your wallet instantly. One redeem per code per account.</p>
+    </div>
+  </div>
+
+  {# Hero ticket — main public launch code #}
+  <div class="offers-featured">
+    <div class="offers-ticket">
+      <div class="offers-ticket-label">Featured code</div>
+      <div class="offers-ticket-code" id="offers-featured-code">LAUNCH</div>
+      <div class="offers-ticket-meta"><strong>16 credits</strong> · 10 images + video time · unlimited uses</div>
+    </div>
+    <button type="button" class="offers-use-btn" onclick="offersUseCode('LAUNCH')">Use LAUNCH</button>
+  </div>
+
+  {% if not compact %}
+  <div class="offers-codes" role="list" aria-label="Promo codes">
+    <button type="button" class="offers-chip" data-code="LAUNCH" onclick="offersUseCode('LAUNCH')">
+      <span class="offers-chip-code">LAUNCH</span>
+      <span class="offers-chip-amt"><em>16</em> credits · open</span>
+    </button>
+    <button type="button" class="offers-chip" data-code="SULTANSPECIAL" onclick="offersUseCode('SULTANSPECIAL')">
+      <span class="offers-chip-code">SULTANSPECIAL</span>
+      <span class="offers-chip-amt"><em>35</em> credits · VIP</span>
+    </button>
+    <button type="button" class="offers-chip" data-code="DEVIANTVIP" onclick="offersUseCode('DEVIANTVIP')">
+      <span class="offers-chip-code">DEVIANTVIP</span>
+      <span class="offers-chip-amt"><em>65</em> credits · DA</span>
+    </button>
+    <button type="button" class="offers-chip" data-code="MOTIONLAUNCH" onclick="offersUseCode('MOTIONLAUNCH')">
+      <span class="offers-chip-code">MOTIONLAUNCH</span>
+      <span class="offers-chip-amt"><em>60</em> credits · Motion</span>
+    </button>
+  </div>
+  {% endif %}
+
+  <form class="offers-form" method="POST" action="/redeem-promo" id="offers-form">
     <input type="hidden" name="redirect" value="{{ redirect_url or '' }}">
     <input type="hidden" name="tab" value="offers">
-    <input type="text" name="code" class="offers-input" placeholder="PROMO CODE" maxlength="32" autocomplete="off" required>
-    <button type="submit" class="btn btn-accent" style="white-space:nowrap;">Apply Code</button>
+    <input type="text" name="code" id="offers-code-input" class="offers-input"
+      placeholder="ENTER CODE" maxlength="32" autocomplete="off" required
+      aria-label="Promo code">
+    <button type="submit" class="offers-submit" id="offers-submit-btn">Apply code</button>
   </form>
+
   {% if checkout_promo %}
-  <div class="offers-applied">✓ <strong>{{ checkout_promo }}</strong> ready — discount applies on your next checkout.</div>
+  <div class="offers-applied">✓ Checkout discount <strong>{{ checkout_promo }}</strong> ready for your next purchase.</div>
   {% endif %}
+
+  <div class="offers-foot">
+    <span>1 credit = 1 image</span>
+    <span>6 credits ≈ 1s video</span>
+    <span>Credits never expire</span>
+  </div>
 </div>
+
+<script>
+(function () {
+  function offersUseCode(code) {
+    var input = document.getElementById('offers-code-input');
+    if (!input) return;
+    input.value = (code || '').toUpperCase();
+    document.querySelectorAll('.offers-chip').forEach(function (el) {
+      el.classList.toggle('active', el.getAttribute('data-code') === code);
+    });
+    try { input.focus(); } catch (_e) {}
+    // Smooth scroll to form if needed
+    try {
+      input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (_e) {}
+  }
+  window.offersUseCode = offersUseCode;
+
+  var form = document.getElementById('offers-form');
+  if (form && !form._wired) {
+    form._wired = true;
+    form.addEventListener('submit', function () {
+      var btn = document.getElementById('offers-submit-btn');
+      var input = document.getElementById('offers-code-input');
+      if (input) input.value = (input.value || '').trim().toUpperCase();
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Applying…';
+      }
+    });
+  }
+})();
+</script>

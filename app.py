@@ -698,8 +698,18 @@ def _looks_like_image_url(url: str) -> bool:
     return False
 
 
+def _is_google_cloud_api_key(key: str) -> bool:
+    """Custom Search JSON API expects classic Cloud API keys (AIza…), not OAuth/AQ tokens."""
+    k = (key or "").strip()
+    return k.startswith("AIza") and len(k) >= 30
+
+
 def _web_image_search_candidates(query: str, limit: int = 8) -> list:
-    """Return candidate image URLs for query. Prefers Google (CSE/SerpAPI), then Bing scrape."""
+    """Return candidate image URLs for query.
+
+    Order: Google CSE (optional AIza key) → SerpAPI → Bing Images (default, no key) → Wikimedia.
+    Think smarter works without any Google key via Bing.
+    """
     q = (query or "").strip()
     if not q:
         return []
@@ -710,32 +720,56 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
             "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         ),
         "Accept-Language": "en-US,en;q=0.9",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
 
-    # 1) Google Custom Search JSON API (true Google) when configured
+    def _push(link: str):
+        if link and _looks_like_image_url(link):
+            out.append(link)
+
+    # 1) Google Custom Search JSON API — only classic AIza… keys with Custom Search API enabled
+    # CX: Programmable Search Engine id (cse.google.com / programmablesearchengine.google.com)
     cse_key = (os.getenv("GOOGLE_CSE_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    cse_cx = (os.getenv("GOOGLE_CSE_CX") or os.getenv("GOOGLE_CSE_ID") or "").strip()
+    cse_cx = (
+        os.getenv("GOOGLE_CSE_CX")
+        or os.getenv("GOOGLE_CSE_ID")
+        or "550adf4c7106a4ee6"  # Percfect Think smarter programmable search engine
+    ).strip()
     if cse_key and cse_cx:
-        try:
-            r = requests.get(
-                "https://www.googleapis.com/customsearch/v1",
-                params={
-                    "key": cse_key,
-                    "cx": cse_cx,
-                    "q": q,
-                    "searchType": "image",
-                    "num": min(10, limit),
-                    "safe": "active",
-                },
-                timeout=20,
+        if not _is_google_cloud_api_key(cse_key):
+            app.logger.warning(
+                "GOOGLE_CSE_API_KEY is not a Cloud API key (need AIza… with Custom Search API). "
+                "Ignoring; using Bing. Got prefix=%r",
+                cse_key[:6],
             )
-            if r.ok:
-                for item in (r.json().get("items") or []):
-                    link = item.get("link") or ""
-                    if _looks_like_image_url(link):
-                        out.append(link)
-        except Exception as e:
-            app.logger.warning("Google CSE image search failed: %s", e)
+        else:
+            try:
+                r = requests.get(
+                    "https://www.googleapis.com/customsearch/v1",
+                    params={
+                        "key": cse_key,
+                        "cx": cse_cx,
+                        "q": q,
+                        "searchType": "image",
+                        "num": min(10, limit),
+                        "safe": "active",
+                    },
+                    timeout=20,
+                )
+                if r.ok:
+                    for item in (r.json().get("items") or []):
+                        _push(item.get("link") or "")
+                    if out:
+                        app.logger.info("Think smarter: Google CSE returned %s hits", len(out))
+                else:
+                    # 403 = API not enabled or key restricted; do not hard-fail product
+                    app.logger.warning(
+                        "Google CSE HTTP %s: %s",
+                        r.status_code,
+                        (r.text or "")[:220],
+                    )
+            except Exception as e:
+                app.logger.warning("Google CSE image search failed: %s", e)
 
     # 2) SerpAPI Google Images
     serp = (os.getenv("SERPAPI_KEY") or "").strip()
@@ -754,13 +788,11 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
             )
             if r.ok:
                 for item in (r.json().get("images_results") or []):
-                    link = item.get("original") or item.get("thumbnail") or ""
-                    if _looks_like_image_url(link):
-                        out.append(link)
+                    _push(item.get("original") or item.get("thumbnail") or "")
         except Exception as e:
             app.logger.warning("SerpAPI image search failed: %s", e)
 
-    # 3) Bing Images HTML (reliable free fallback — same query string as Google)
+    # 3) Bing Images HTML — primary free path (no API key). Verified live for portraits.
     if len(out) < limit:
         try:
             r = requests.get(
@@ -770,16 +802,63 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
                 timeout=25,
             )
             if r.ok:
-                # murl&quot;:&quot;https://...&quot;
                 found = re.findall(r"murl&quot;:&quot;(https?://[^&]+?)&quot;", r.text)
                 if not found:
                     found = re.findall(r'"murl"\s*:\s*"(https?://[^"]+)"', r.text)
+                if not found:
+                    found = re.findall(r"murl\\u0022:\\u0022(https?://[^\\]+?)\\u0022", r.text)
+                before = len(out)
                 for raw in found:
                     link = html.unescape(raw.replace("\\u0026", "&").replace("\\/", "/"))
-                    if _looks_like_image_url(link):
-                        out.append(link)
+                    _push(link)
+                    if len(out) >= limit:
+                        break
+                if len(out) > before:
+                    app.logger.info(
+                        "Think smarter: Bing returned %s image URLs for %r",
+                        len(out) - before, q[:60],
+                    )
         except Exception as e:
             app.logger.warning("Bing image search failed: %s", e)
+
+    # 4) Wikimedia Commons file search — free, stable for well-known names
+    if len(out) < limit:
+        try:
+            # Strip portrait boilerplate for better Commons hits
+            wiki_q = re.sub(
+                r'^\s*a\s+portrait\s+of\s+', "", q, flags=re.I
+            ).strip().strip('"').strip("'") or q
+            r = requests.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "format": "json",
+                    "generator": "search",
+                    "gsrsearch": wiki_q[:120],
+                    "gsrlimit": min(10, limit),
+                    "gsrnamespace": 6,  # File:
+                    "prop": "imageinfo",
+                    "iiprop": "url|mime",
+                    "iiurlwidth": 1024,
+                },
+                headers={"User-Agent": headers["User-Agent"] + " PercfectStudios/1.0"},
+                timeout=20,
+            )
+            if r.ok:
+                pages = ((r.json() or {}).get("query") or {}).get("pages") or {}
+                for page in pages.values():
+                    infos = page.get("imageinfo") or []
+                    if not infos:
+                        continue
+                    info = infos[0]
+                    mime = (info.get("mime") or "").lower()
+                    if mime and not mime.startswith("image/"):
+                        continue
+                    _push(info.get("thumburl") or info.get("url") or "")
+                    if len(out) >= limit:
+                        break
+        except Exception as e:
+            app.logger.warning("Wikimedia image search failed: %s", e)
 
     # Deduplicate preserving order
     seen = set()
@@ -792,6 +871,8 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
         uniq.append(u)
         if len(uniq) >= limit:
             break
+    if not uniq:
+        app.logger.warning("Think smarter: zero image candidates for %r", q[:80])
     return uniq
 
 

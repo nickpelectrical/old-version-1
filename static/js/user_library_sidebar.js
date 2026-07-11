@@ -543,6 +543,7 @@
     }
     if (kind === 'backgrounds') toast('Background selected');
     else if (kind === 'photos') toast(items.length === 1 ? 'Photo reference set' : 'Photo references set');
+    else if (kind === 'videos' || kind === 'video') toast(items.length === 1 ? 'Video selected' : `${ids.length} videos selected`);
     else toast(ids.length === 1 ? 'Character selected' : `${ids.length} characters selected`);
   }
 
@@ -811,6 +812,9 @@
   /** Wire a drop zone to accept library drags. */
   function registerDropZone(el, opts) {
     if (!el) return;
+    // Avoid stacking duplicate listeners when page + autoWire both register
+    if (el._percfectLibDropBound) return;
+    el._percfectLibDropBound = true;
     const cfg = opts || {};
     el.classList.add('lib-drop-zone');
 
@@ -1012,7 +1016,29 @@
       },
     });
 
-    // Motion upload: percfectmotion.html registers its own zone (label + browse + library drag)
+    // Motion performance upload (percfectmotion.html also self-registers; this is the backup wire)
+    registerDropZone(
+      $('motion-upload-zone') || document.querySelector('[data-lib-drop="motion-video"]'),
+      {
+        accept: ['video', 'character'],
+        onDrop: async (p) => {
+          if (typeof global.applyLibraryMotionVideo === 'function') {
+            await global.applyLibraryMotionVideo(p);
+            return;
+          }
+          if (typeof global.applyLibraryVideo === 'function') {
+            await global.applyLibraryVideo(p);
+            return;
+          }
+          if (typeof global.onMotionFilePicked === 'function' && p && p.url) {
+            const res = await fetch(p.url);
+            const blob = await res.blob();
+            const file = new File([blob], 'library-video.mp4', { type: blob.type || 'video/mp4' });
+            global.onMotionFilePicked(file);
+          }
+        },
+      }
+    );
 
     // Character builder reference photo (PERCFECT CHARACTERS)
     const charDrop =

@@ -59,15 +59,20 @@
       </select>
     </div>
 
-    {# Step A: pick file (input is real + visible-flow; no invisible overlay traps) #}
-    <div class="upload-zone" id="motion-upload-zone">
+    {# Step A: pick file — OS drag, Library drag, paste, or Choose… #}
+    <div class="upload-zone lib-drop-zone" id="motion-upload-zone" data-lib-drop="motion-video"
+         title="Drop a video here, drag from 📚 Library, or paste">
       <div class="upload-zone-inner" id="motion-upload-inner">
         <span class="upload-zone-icon">🎬</span>
-        <p class="upload-zone-title" id="motion-file-title">1 · Choose a performance video</p>
-        <p class="upload-zone-sub" id="motion-file-sub">MP4, MOV, or WebM · best 6–15s · max ~45s / ~50MB</p>
+        <p class="upload-zone-title" id="motion-file-title">1 · Drop or choose a performance video</p>
+        <p class="upload-zone-sub" id="motion-file-sub">
+          Drag a file here · drag from <strong>📚 Library → Videos</strong> · paste · or Choose…
+          <br>MP4 / MOV / WebM · best 6–15s · max ~45s / ~50MB
+        </p>
         <p class="upload-zone-limit" id="motion-file-name">No file selected yet</p>
         <div class="upload-actions">
           <label class="upload-pick-btn" id="motion-pick-btn" for="motion-video-input">📁 Choose video…</label>
+          <button type="button" class="upload-pick-btn upload-pick-btn-lib" id="motion-lib-btn" onclick="openMotionVideoPicker()">📚 From Library</button>
           <input type="file" id="motion-video-input" class="motion-file-input-visible" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm" aria-label="Choose performance video">
         </div>
       </div>
@@ -245,18 +250,27 @@
 .motion-mode-select { max-width:320px; }
 .motion-char-assign-row { margin-bottom:.65rem; }
 .motion-char-assign-row label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.3rem; }
-.upload-zone { position:relative; display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2rem 1.5rem; text-align:center; transition:border-color .15s, background .15s; margin:0 0 .85rem; min-height:9rem; }
-.upload-zone.dragover { border-color:#00ff88; background:rgba(0,255,136,.06); }
+.upload-zone { position:relative; display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2rem 1.5rem; text-align:center; transition:border-color .15s, background .15s, box-shadow .15s; margin:0 0 .85rem; min-height:9rem; }
+.upload-zone.dragover,
+.upload-zone.lib-drop-hover { border-color:#00ff88; background:rgba(0,255,136,.08); box-shadow:0 0 0 3px rgba(0,255,136,.18); }
 .upload-zone.has-file { border-color:rgba(0,255,136,.5); background:rgba(0,255,136,.06); }
-.upload-zone.analyzing { opacity:.85; }
-.upload-zone-inner { position:relative; z-index:1; }
-.upload-actions { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; justify-content:center; margin-top:.85rem; }
+.upload-zone.analyzing { opacity:.85; pointer-events:none; }
+.upload-zone-inner { position:relative; z-index:1; pointer-events:none; }
+.upload-zone-inner .upload-actions,
+.upload-zone-inner label,
+.upload-zone-inner button,
+.upload-zone-inner input { pointer-events:auto; }
+.upload-actions { display:flex; flex-wrap:wrap; gap:.55rem; justify-content:center; align-items:center; margin-top:.85rem; }
 .upload-pick-btn {
   display:inline-block; padding:.7rem 1.35rem; border-radius:12px;
   border:1px solid rgba(0,255,136,.55); background:rgba(0,255,136,.14); color:#86efac;
   font-weight:800; font-size:.95rem; cursor:pointer; font-family:var(--font-main);
 }
 .upload-pick-btn:hover { background:rgba(0,255,136,.28); }
+.upload-pick-btn-lib {
+  border:1px solid rgba(124,92,252,.55); background:rgba(124,92,252,.16); color:#c4b5fd;
+}
+.upload-pick-btn-lib:hover { background:rgba(124,92,252,.3); border-color:var(--accent); }
 /* Real visible file control path — label is the click target; input stays accessible */
 .motion-file-input-visible {
   position:absolute; width:1px; height:1px; padding:0; margin:-1px;
@@ -1525,6 +1539,103 @@ function onMotionFilePicked(file){
   // Do NOT auto-start — user hits Extract motion (clear button)
 }
 
+/**
+ * Library video (or character 360 spin) / remote URL → real File for extract.
+ * Library drag only carries a URL payload — not a File — so we must fetch it.
+ */
+async function applyLibraryMotionVideo(p){
+  if(!p) throw new Error('Nothing dropped');
+  const url = (p.kind === 'character' ? (p.spin || p.spin_video_url || '') : '')
+    || p.url || p.thumb || p.primary_image_url || '';
+  if(!url) throw new Error('That library item has no video URL');
+  // Character without spin is not usable as performance clip
+  if(p.kind === 'character' && !(p.spin || p.spin_video_url)){
+    throw new Error('That character has no 360° video — pick a clip from Library → Videos');
+  }
+  const nameHint = (p.name || 'library-video').replace(/[^\w.\-]+/g, '_').slice(0, 48);
+  const nameEl = document.getElementById('motion-file-name');
+  if(nameEl) nameEl.textContent = 'Loading from library…';
+  let blob = null;
+  // 1) Direct fetch (signed Supabase / CDN URLs usually allow CORS GET)
+  try{
+    const res = await fetch(url, { credentials: 'omit', mode: 'cors' });
+    if(res.ok) blob = await res.blob();
+  }catch(_e){ /* CORS / network — try proxy */ }
+  // 2) Same-origin proxy used site-wide for downloads
+  if(!blob || blob.size < 1000){
+    try{
+      const res2 = await fetch('/share/fetch?url=' + encodeURIComponent(url), { credentials: 'same-origin' });
+      if(res2.ok) blob = await res2.blob();
+    }catch(_e){ /* fall through */ }
+  }
+  // 3) Last try: bare fetch (same-origin library URLs)
+  if(!blob || blob.size < 1000){
+    try{
+      const res3 = await fetch(url);
+      if(res3.ok) blob = await res3.blob();
+    }catch(_e){
+      throw new Error('Could not download video (CORS or network). Save it and drop the file instead.');
+    }
+  }
+  if(!blob || blob.size < 1000) throw new Error('Could not download that video — try Choose video… with a local file.');
+  if(blob.size > 50 * 1024 * 1024) throw new Error('Video too large (max ~50MB)');
+  let ext = 'mp4';
+  const t = (blob.type || '').toLowerCase();
+  if(t.includes('webm')) ext = 'webm';
+  else if(t.includes('quicktime') || /\.mov(\?|$)/i.test(url)) ext = 'mov';
+  else if(/\.(webm)(\?|$)/i.test(url)) ext = 'webm';
+  else if(/\.(mov)(\?|$)/i.test(url)) ext = 'mov';
+  const file = new File([blob], nameHint + '.' + ext, { type: blob.type || ('video/' + (ext === 'mov' ? 'quicktime' : ext)) });
+  onMotionFilePicked(file);
+  try{
+    const zone = document.getElementById('motion-upload-zone');
+    if(zone) zone.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }catch(_e){}
+  return file;
+}
+
+window.applyLibraryVideo = applyLibraryMotionVideo;
+window.applyLibraryExtend = applyLibraryMotionVideo;
+window.applyLibraryMotionVideo = applyLibraryMotionVideo;
+
+function openMotionVideoPicker(){
+  if(!LOGGED_IN){
+    if(typeof openAuthModal==='function') openAuthModal('signup');
+    return;
+  }
+  if(typeof PercfectLibrary === 'undefined'){
+    motionAnalyzeErr('Library unavailable — hard-refresh the page.');
+    return;
+  }
+  // Prefer videos tab if picker supports kind; fall back to open + toast
+  if(typeof PercfectLibrary.openPicker === 'function'){
+    PercfectLibrary.openPicker({
+      tab: 'videos',
+      kind: 'videos',
+      max: 1,
+      min: 1,
+      title: 'Pick a performance video',
+      autoDone: true,
+      open: true,
+      onDone: async (_ids, items) => {
+        const item = (items && items[0]) || null;
+        if(!item){ motionAnalyzeErr('No video selected.'); return; }
+        try{
+          await applyLibraryMotionVideo(item);
+        }catch(e){ motionAnalyzeErr(e.message || 'Could not use that video'); }
+      },
+    });
+    return;
+  }
+  if(typeof PercfectLibrary.open === 'function'){
+    PercfectLibrary.open();
+    motionAnalyzeErr('Open Videos tab and drag a clip onto the drop zone.');
+    return;
+  }
+  motionAnalyzeErr('Library unavailable — hard-refresh the page.');
+}
+window.openMotionVideoPicker = openMotionVideoPicker;
+
 window.analyzeUploadedVideo = analyzeUploadedVideo;
 window.onMotionFilePicked = onMotionFilePicked;
 
@@ -1532,17 +1643,37 @@ function setMotionUploadBusy(busy){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
   const pick=document.getElementById('motion-pick-btn');
+  const libBtn=document.getElementById('motion-lib-btn');
   const go=document.getElementById('motion-extract-btn');
   const goText=document.getElementById('motion-extract-btn-text');
   const goSpin=document.getElementById('motion-extract-spinner');
   if(zone) zone.classList.toggle('analyzing', !!busy);
   if(input) input.disabled = !!busy;
   if(pick) pick.style.pointerEvents = busy ? 'none' : '';
+  if(libBtn) libBtn.disabled = !!busy;
   if(go){
     go.disabled = !!busy || !pendingMotionFile;
     if(goText) goText.style.display = busy ? 'none' : 'inline';
     if(goSpin) goSpin.style.display = busy ? 'inline' : 'none';
   }
+}
+
+function parseLibraryDropPayload(dt){
+  if(!dt) return null;
+  try{
+    const mime = (window.PercfectLibrary && PercfectLibrary.MIME) || 'application/x-percfect-library';
+    const raw = dt.getData(mime);
+    if(raw) return JSON.parse(raw);
+  }catch(_e){}
+  try{
+    // Some browsers only expose custom types in dragover, not always in drop — try text
+    const plain = (dt.getData('text/plain') || '').trim();
+    if(plain && plain.startsWith('{')) return JSON.parse(plain);
+    if(plain && /^https?:\/\//i.test(plain)) return { kind: 'video', url: plain, name: 'Dropped URL' };
+  }catch(_e){}
+  const uri = (dt.getData('text/uri-list') || '').trim().split('\n')[0];
+  if(uri && /^https?:\/\//i.test(uri)) return { kind: 'video', url: uri, name: 'Dropped URL' };
+  return null;
 }
 
 function initMotionUpload(){
@@ -1574,27 +1705,96 @@ function initMotionUpload(){
     }
   });
 
+  const markDrag = (on) => {
+    if(zone.classList.contains('analyzing')) return;
+    zone.classList.toggle('dragover', !!on);
+    zone.classList.toggle('lib-drop-hover', !!on);
+  };
+
   ;['dragenter','dragover'].forEach(ev=>{
     zone.addEventListener(ev, (e)=>{
       e.preventDefault();
       e.stopPropagation();
-      if(!zone.classList.contains('analyzing')) zone.classList.add('dragover');
+      try{ if(e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; }catch(_e){}
+      markDrag(true);
     });
   });
-  zone.addEventListener('dragleave', (e)=>{ e.preventDefault(); zone.classList.remove('dragover'); });
-  zone.addEventListener('drop', (e)=>{
+  zone.addEventListener('dragleave', (e)=>{
+    e.preventDefault();
+    // Only clear when leaving the zone entirely (not child hops)
+    if(e.relatedTarget && zone.contains(e.relatedTarget)) return;
+    markDrag(false);
+  });
+  zone.addEventListener('drop', async (e)=>{
     e.preventDefault();
     e.stopPropagation();
-    zone.classList.remove('dragover');
+    markDrag(false);
     if(zone.classList.contains('analyzing')) return;
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if(f) onMotionFilePicked(f);
-    else motionAnalyzeErr('Drop a video file (MP4 / MOV / WebM).');
+
+    // 1) OS / Finder file drop
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if(files && files.length){
+      e.stopImmediatePropagation();
+      const f = files[0];
+      console.info('[motion] file drop', f && f.name, f && f.type, f && f.size);
+      onMotionFilePicked(f);
+      return;
+    }
+
+    // 2) Library sidebar drag (JSON payload, no File)
+    const payload = parseLibraryDropPayload(e.dataTransfer);
+    if(payload){
+      e.stopImmediatePropagation();
+      console.info('[motion] library drop', payload.kind, payload.name || payload.url);
+      try{
+        await applyLibraryMotionVideo(payload);
+      }catch(err){
+        motionAnalyzeErr(err.message || 'Could not use that library item');
+      }
+      return;
+    }
+
+    motionAnalyzeErr('Drop a video file, or drag one from 📚 Library → Videos.');
   });
+
+  // Prevent browser from navigating away when a file is dropped outside the zone
+  ;['dragover','drop'].forEach(ev=>{
+    document.addEventListener(ev, (e)=>{
+      if(!e.dataTransfer) return;
+      const types = [...(e.dataTransfer.types || [])];
+      const isFile = types.includes('Files') || types.includes('application/x-moz-file');
+      if(isFile || types.includes('application/x-percfect-library')){
+        // only prevent default so drops work; don't stop propagation for other zones
+        if(ev === 'dragover') e.preventDefault();
+      }
+    });
+  });
+
+  // Paste video from clipboard
+  if(window.PercfectPasteDrop){
+    PercfectPasteDrop.bind({
+      zone: 'motion-upload-zone',
+      accept: 'video',
+      focusIds: ['motion-extract-btn', 'motion-pick-btn', 'motion-lib-btn'],
+      onFile: (f) => onMotionFilePicked(f),
+      onUrl: async (u) => {
+        try{ await applyLibraryMotionVideo({ kind: 'video', url: u, name: 'Pasted URL' }); }
+        catch(err){ motionAnalyzeErr(err.message || 'Could not use pasted URL'); }
+      },
+    });
+  }
+
+  // Library drop registration (same path as Studios / Characters)
+  if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone === 'function'){
+    PercfectLibrary.registerDropZone(zone, {
+      accept: ['video', 'character'],
+      onDrop: async (p) => { await applyLibraryMotionVideo(p); },
+    });
+  }
 
   updateMotionFileUI(null);
   setPipeline('upload', null);
-  console.info('[motion] upload wired · Extract button · API', motionApi('/api/analyze-motion'));
+  console.info('[motion] upload wired · file / library / paste ·', motionApi('/api/analyze-motion'));
 }
 
 function runRetarget(){

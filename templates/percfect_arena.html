@@ -7,7 +7,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT ARENA · pick your fighters · choose the scene</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">Select 2–3 characters from your roster, pick an interaction or cinematic scene — fencing duels, dance-offs, motorcycle races — and watch them come to life together.</p>
+    <p class="hero-sub">1) Write or pick an interaction · 2) Open Library and pick <strong>2–3 fighters</strong> · 3) Hit Generate. Small chips keep the page tight — custom prompt stays sticky at the top.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -22,16 +22,40 @@
   </div>
 </div>
 
+{# Sticky top custom prompt — always visible for customizing the interaction #}
+<div class="arena-prompt-sticky" id="arena-prompt-sticky">
+  <div class="container">
+    <div class="arena-prompt-bar">
+      <div class="arena-prompt-head">
+        <span class="arena-prompt-title">✏️ Your interaction</span>
+        <span class="arena-prompt-hint" id="arena-prompt-hint">Type what they do — or tap a chip below</span>
+      </div>
+      <textarea id="custom-action-text" class="form-control arena-prompt-input" rows="2" maxlength="500"
+        placeholder='e.g. "They spar with lightsabers in the rain, then bow respectfully"'
+        oninput="onCustomActionInput()"
+        onfocus="selectAction('custom')"></textarea>
+      <div class="arena-prompt-foot">
+        <button type="button" class="action-chip action-chip-sm" id="action-custom" onclick="selectAction('custom')">
+          <span class="action-emoji">✏️</span><span>Custom</span>
+        </button>
+        <span class="arena-prompt-note">Custom uses the same credit cost as other scenes (video seconds).</span>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="container mb-4">
-  <p class="section-label">1 · Fighters <span id="sel-count" class="sel-count"></span></p>
+  <p class="section-label">1 · Fighters <span id="sel-count" class="sel-count"></span>
+    <span class="section-step-hint">required · pick 2 or 3</span>
+  </p>
 
   {# ONE source only: the same 📚 Library sidebar (zoom works). No second roster grid. #}
-  <div class="arena-fighter-panel" style="border:1px solid var(--border);border-radius:14px;background:var(--bg-2);padding:1rem 1.1rem;margin-bottom:1rem">
+  <div class="arena-fighter-panel" id="arena-fighter-panel" style="border:1px solid var(--border);border-radius:14px;background:var(--bg-2);padding:1rem 1.1rem;margin-bottom:1rem">
     <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;justify-content:space-between;margin-bottom:.85rem">
       <div>
         <div style="font-weight:800;font-size:.95rem;letter-spacing:-.02em">Select 2–3 characters</div>
         <div style="font-size:.78rem;color:var(--text-muted);margin-top:.2rem">
-          Same <strong>📚 Library</strong> you already use · tap fighters · <strong>⛶</strong> zoom · <strong>Use these</strong> at 2 or 3
+          Open <strong>📚 Library</strong> → tap 2–3 fighters → <strong>Use these</strong>
         </div>
       </div>
       <button type="button" class="btn-accent" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="padding:.55rem 1.1rem;border-radius:10px;border:none;font-weight:700;white-space:nowrap">
@@ -49,38 +73,35 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">2 · Quick interactions</p>
-  <div class="action-grid">
+  <p class="section-label">2 · Interactions <span class="section-step-hint">tap a chip · or write your own above</span></p>
+
+  <p class="cat-label">Quick</p>
+  <div class="action-grid action-grid-compact">
     {% for key, a in actions.items() %}
-    <button class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
       <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
     </button>
     {% endfor %}
   </div>
-</div>
 
-<div class="container mb-4">
-  <p class="section-label">3 · Cinematic scene</p>
   {% for cat in ['Combat','Sports','Dance','Racing'] %}
   <p class="cat-label">{{ cat }}</p>
-  <div class="action-grid" style="margin-bottom:1.4rem;">
+  <div class="action-grid action-grid-compact">
     {% for key, a in scenarios.items() if a.category == cat %}
-    <button class="action-chip" id="action-{{ key }}" data-bg="{{ a.bg }}" onclick="selectAction('{{ key }}')">
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" data-bg="{{ a.bg }}" onclick="selectAction('{{ key }}')">
       <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
     </button>
     {% endfor %}
   </div>
   {% endfor %}
-</div>
 
-<div class="container mb-4">
-  <p class="section-label">4 · Other interactions</p>
-  <div class="action-grid">
-    <button class="action-chip action-chip-lewd" id="action-lewd" onclick="selectAction('lewd')">
-      <span class="action-emoji">🎲</span><span>Lewd (random · +{{ lewd_extra }})</span>
+  <p class="cat-label">Other</p>
+  <div class="action-grid action-grid-compact">
+    <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" onclick="selectAction('lewd')">
+      <span class="action-emoji">🎲</span><span>Lewd · +{{ lewd_extra }}</span>
     </button>
     {% for key, a in other_actions.items() %}
-    <button class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
       <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
     </button>
     {% endfor %}
@@ -88,23 +109,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">5 · Custom interaction <span style="font-weight:400;color:var(--text-muted)">(write your own)</span></p>
-  <button type="button" class="action-chip" id="action-custom" onclick="selectAction('custom')" style="max-width:220px;margin-bottom:.75rem">
-    <span class="action-emoji">✏️</span><span>Custom</span>
-  </button>
-  <div id="custom-action-wrap" style="display:none">
-    <label class="form-label" for="custom-action-text">Describe what the characters do</label>
-    <textarea id="custom-action-text" class="form-control" rows="3" maxlength="500"
-      placeholder='e.g. "They spar with lightsabers in the rain, then bow respectfully"'
-      oninput="onCustomActionInput()"></textarea>
-    <p class="credit-note" style="text-align:left;margin-top:.4rem">
-      Be specific about motion and mood. Same credit cost as other scenes (video seconds).
-    </p>
-  </div>
-</div>
-
-<div class="container mb-4">
-  <p class="section-label">6 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
+  <p class="section-label">3 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
   <div class="bg-modes">
     <button class="bg-mode selected" id="bgm-none"   onclick="setBgMode('none')">None</button>
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
@@ -139,7 +144,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">7 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
+  <p class="section-label">4 · Video length <span style="font-weight:400;color:var(--text-muted)">(you pay the seconds you pick)</span></p>
   <div class="dur-chips">
     <button class="dur-chip selected" data-sec="6" onclick="setDuration(6,this)">6s</button>
     <button class="dur-chip" data-sec="10" onclick="setDuration(10,this)">10s</button>
@@ -148,14 +153,18 @@
 </div>
 
 <div class="container mb-6">
-  <button class="generate-btn generate-btn-video" id="arena-btn" onclick="generateArena()" disabled>
+  <button type="button" class="generate-btn generate-btn-video" id="arena-btn" onclick="generateArena()">
     <span class="btn-text">▶ Generate scene</span>
     <span class="btn-spinner" style="display:none">Generating… (~90s)</span>
   </button>
-  <p class="credit-note" id="arena-cost">Pick 2–3 characters and a scene</p>
+  <p class="credit-note" id="arena-cost">Step 1: pick 2–3 fighters · Step 2: write or pick an interaction</p>
+  <p class="arena-guide" id="arena-guide" style="display:none" role="status"></p>
 
   <div class="progress-wrap" id="arena-wrap" style="display:none">
-    <div class="progress-top"><span>Creating your scene…</span><span class="progress-time"><span id="arena-elapsed">0</span>s</span></div>
+    <div class="progress-top">
+      <span id="arena-progress-label">Creating your scene…</span>
+      <span class="progress-time"><span id="arena-elapsed">0</span>s</span>
+    </div>
     <div class="progress-track"><div class="progress-bar" id="arena-bar"></div></div>
     <div class="progress-hint">Usually 60–120 seconds · do not refresh</div>
   </div>
@@ -225,9 +234,10 @@
 .hero-sub { color:var(--text-muted); font-size:1rem; max-width:560px; margin:0 auto 1.75rem; }
 .hero-credits { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; }
 .free-badge { border-color:rgba(124,92,252,.4)!important; color:var(--accent-2)!important; }
-.section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.9rem; }
-.cat-label { font-family:var(--font-mono); font-size:.75rem; font-weight:700; letter-spacing:.1em; color:var(--accent-3); text-transform:uppercase; margin:.2rem 0 .6rem; }
-.sel-count { color:var(--accent-2); margin-left:.5rem; }
+.section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.75rem; display:flex; flex-wrap:wrap; align-items:baseline; gap:.45rem; }
+.section-step-hint { font-weight:500; text-transform:none; letter-spacing:0; color:var(--accent-2); font-size:.72rem; }
+.cat-label { font-family:var(--font-mono); font-size:.65rem; font-weight:700; letter-spacing:.1em; color:var(--accent-3); text-transform:uppercase; margin:.85rem 0 .35rem; }
+.sel-count { color:var(--accent-2); margin-left:.15rem; }
 .roster-empty { color:var(--text-muted); font-size:.9rem; padding:2rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); }
 .roster-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:1rem; }
 .acard { background:var(--bg-2); border:2px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; cursor:pointer; transition:all .15s; position:relative; }
@@ -240,12 +250,29 @@
 .acard.selected .acard-check { display:flex; }
 .acard-order { position:absolute; top:.5rem; left:.5rem; background:rgba(0,0,0,.7); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.15rem .5rem; border-radius:6px; }
 
-.action-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:.6rem; }
-.action-chip { display:flex; flex-direction:column; align-items:center; gap:.35rem; padding:1rem .5rem; border-radius:14px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.85rem; font-weight:600; cursor:pointer; transition:all .15s; }
-.action-chip:hover { border-color:var(--accent); transform:translateY(-2px); }
+/* Sticky top custom interaction prompt */
+.arena-prompt-sticky { position:sticky; top:3.6rem; z-index:40; background:rgba(10,10,18,.92); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--border); padding:.65rem 0 .75rem; margin-bottom:1.25rem; }
+.arena-prompt-bar { border:1px solid rgba(124,92,252,.35); border-radius:14px; background:var(--bg-2); padding:.75rem .9rem; box-shadow:0 8px 28px rgba(0,0,0,.25); }
+.arena-prompt-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.35rem .75rem; margin-bottom:.45rem; }
+.arena-prompt-title { font-weight:800; font-size:.9rem; letter-spacing:-.02em; }
+.arena-prompt-hint { font-size:.75rem; color:var(--text-muted); }
+.arena-prompt-input { resize:vertical; min-height:2.6rem; font-size:.92rem; }
+.arena-prompt-foot { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .75rem; margin-top:.5rem; }
+.arena-prompt-note { font-size:.72rem; color:var(--text-muted); }
+.arena-guide { text-align:center; font-size:.88rem; font-weight:600; color:var(--accent-2); background:rgba(124,92,252,.1); border:1px solid rgba(124,92,252,.28); border-radius:10px; padding:.65rem .9rem; margin:-.35rem 0 1rem; }
+.arena-guide.arena-guide-warn { color:#fbbf24; background:rgba(251,191,36,.08); border-color:rgba(251,191,36,.35); }
+.arena-fighter-panel.arena-need-pick { border-color:rgba(251,191,36,.55)!important; box-shadow:0 0 0 2px rgba(251,191,36,.2); animation:arenaPulse 1.2s ease-in-out 2; }
+@keyframes arenaPulse{0%,100%{box-shadow:0 0 0 0 rgba(251,191,36,0)}50%{box-shadow:0 0 0 4px rgba(251,191,36,.25)}}
+
+/* Compact interaction chips — dense row of small pills */
+.action-grid { display:flex; flex-wrap:wrap; gap:.35rem; margin-bottom:.15rem; }
+.action-grid-compact { gap:.3rem; }
+.action-chip { display:inline-flex; flex-direction:row; align-items:center; gap:.3rem; padding:.35rem .65rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.78rem; font-weight:600; cursor:pointer; transition:all .12s; line-height:1.2; white-space:nowrap; }
+.action-chip-sm { padding:.28rem .55rem; font-size:.74rem; }
+.action-chip:hover { border-color:var(--accent); background:rgba(124,92,252,.12); }
 .action-chip.selected { border-color:var(--accent); background:var(--accent); color:#fff; }
 .action-chip-lewd.selected { border-color:#e85d8a; background:linear-gradient(135deg,#e85d8a,#c43d6e); }
-.action-emoji { font-size:1.5rem; }
+.action-emoji { font-size:.95rem; line-height:1; }
 .bg-modes { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.6rem; }
 .bg-mode { padding:.5rem 1rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.85rem; font-weight:600; cursor:pointer; transition:all .15s; }
 .bg-mode:hover { border-color:var(--accent); }
@@ -263,6 +290,8 @@
 .generate-btn { width:100%; padding:.75rem; border-radius:14px; border:none; cursor:pointer; background:linear-gradient(135deg,#3d6ee8,#2a4fcf); color:#fff; font-size:1rem; font-weight:700; font-family:var(--font-main); transition:all .2s; margin-bottom:.5rem; box-shadow:0 4px 24px rgba(61,110,232,.3); }
 .generate-btn:hover { transform:translateY(-2px); box-shadow:0 8px 32px rgba(61,110,232,.45); }
 .generate-btn:disabled { opacity:.55; transform:none; cursor:not-allowed; box-shadow:none; }
+.generate-btn.generate-btn-need { opacity:.92; background:linear-gradient(135deg,#4a5a8a,#3a4a7a); }
+.generate-btn.generate-btn-ready { opacity:1; }
 .credit-note { font-size:.78rem; color:var(--text-muted); text-align:center; margin-bottom:1rem; }
 .output-area { background:var(--bg-3); border:1px solid var(--border); border-radius:var(--radius-lg); min-height:300px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
 .output-area video { max-width:100%; max-height:480px; width:100%; border-radius:var(--radius); display:none; object-fit:contain; }
@@ -518,7 +547,12 @@ function refreshSelection(){
   const prev=document.getElementById('arena-selected-preview');
   if(sum){
     if(!n) sum.innerHTML = 'None selected — <strong>Open Library</strong>, tap 2–3 characters (⛶ zooms), then <strong>Use these</strong> (works at 2).';
-    else sum.innerHTML = `<strong>${n}</strong> selected · set Version per fighter if needed · pick an action below`;
+    else if(n===1) sum.innerHTML = `<strong>1</strong> selected · pick <strong>1 more</strong> fighter (need 2–3 total)`;
+    else sum.innerHTML = `<strong>${n}</strong> selected · set Version per fighter if needed · pick an interaction (or write custom at top)`;
+  }
+  if(n>=2){
+    const panel=document.getElementById('arena-fighter-panel');
+    if(panel) panel.classList.remove('arena-need-pick');
   }
   if(prev){
     if(!n){
@@ -568,17 +602,29 @@ function selectAction(key){
   if(chip) chip.classList.add('selected');
   const bg=chip&&chip.dataset.bg;
   if(bg){ setBgMode('preset'); const sel=document.getElementById('bg-preset'); if(sel) sel.value=bg; }
-  const wrap=document.getElementById('custom-action-wrap');
-  if(wrap) wrap.style.display = (key==='custom') ? 'block' : 'none';
   if(key==='custom'){
     const ta=document.getElementById('custom-action-text');
-    if(ta){ try{ ta.focus(); }catch(_e){} }
+    if(ta){ try{ ta.focus({preventScroll:true}); }catch(_e){ try{ ta.focus(); }catch(__e){} } }
+    const hint=document.getElementById('arena-prompt-hint');
+    if(hint) hint.textContent='Custom selected — describe the motion';
+  } else {
+    const hint=document.getElementById('arena-prompt-hint');
+    if(hint) hint.textContent='Chip selected · edit the box to switch to Custom';
   }
+  hideGuide();
   updateCost();
 }
 function onCustomActionInput(){
+  // Typing always means custom interaction
   if(selectedAction!=='custom') selectAction('custom');
   else updateCost();
+  const t=customActionText();
+  const hint=document.getElementById('arena-prompt-hint');
+  if(hint){
+    if(t.length>=8) hint.textContent='Custom ready · still need 2–3 fighters below';
+    else if(t.length) hint.textContent='Keep typing — a short sentence is enough';
+    else hint.textContent='Type what they do — or tap a chip below';
+  }
 }
 function customActionText(){
   return (document.getElementById('custom-action-text')?.value || '').trim();
@@ -590,23 +636,55 @@ function setDuration(sec, el){
   if(el) el.classList.add('selected');
   updateCost();
 }
+function hideGuide(){
+  const g=document.getElementById('arena-guide');
+  if(g){ g.style.display='none'; g.textContent=''; }
+  const panel=document.getElementById('arena-fighter-panel');
+  if(panel) panel.classList.remove('arena-need-pick');
+}
+function showGuide(msg, {warn=true, highlightFighters=false}={}){
+  const g=document.getElementById('arena-guide');
+  if(g){
+    g.textContent=msg;
+    g.style.display='block';
+    g.classList.toggle('arena-guide-warn', !!warn);
+  }
+  const panel=document.getElementById('arena-fighter-panel');
+  if(panel){
+    panel.classList.toggle('arena-need-pick', !!highlightFighters);
+    if(highlightFighters){
+      try{ panel.scrollIntoView({behavior:'smooth', block:'center'}); }catch(_e){}
+    }
+  }
+}
 function updateCost(){
   const btn=document.getElementById('arena-btn');
   const note=document.getElementById('arena-cost');
   const n=selected.length;
   const customOk = selectedAction!=='custom' || customActionText().length >= 8;
   const ready = n>=2 && n<=3 && selectedAction && customOk;
-  btn.disabled=!ready;
-  if(n<2){ note.textContent='Pick 2–3 characters and a scene'; return; }
-  if(selectedAction==='custom' && !customOk){
-    note.textContent='Write your custom interaction (at least a short sentence)';
+  const spinning = btn && btn.querySelector('.btn-spinner') && btn.querySelector('.btn-spinner').style.display!=='none';
+  // Keep Generate clickable so missing steps can show a clear guide (not a dead disabled click)
+  if(btn && !spinning){
+    btn.disabled=false;
+    btn.classList.toggle('generate-btn-ready', !!ready);
+    btn.classList.toggle('generate-btn-need', !ready);
+  }
+  if(n<2){
+    note.innerHTML = n===0
+      ? '<strong>Next:</strong> pick <strong>2–3 fighters</strong> (Open Library above) · then choose an interaction'
+      : `<strong>Next:</strong> pick <strong>${2-n} more fighter${2-n>1?'s':''}</strong> (need 2–3 total)`;
     return;
   }
-  if(!selectedAction){ note.textContent='Pick a scene or write a custom interaction'; return; }
+  if(selectedAction==='custom' && !customOk){
+    note.textContent='Write your custom interaction in the box at the top (at least a short sentence)';
+    return;
+  }
+  if(!selectedAction){ note.textContent='Pick a chip below the fighters, or write a custom interaction at the top'; return; }
   const lewd = selectedAction === 'lewd';
   const total = selectedDuration + (lewd ? LEWD_EXTRA : 0);
   const extra = lewd ? ` · +${LEWD_EXTRA} Lewd` : (selectedAction==='custom' ? ' · custom' : '');
-  note.innerHTML = `<strong>${total} credits</strong> (${selectedDuration}s${extra})`;
+  note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s${extra})`;
 }
 
 let bgMode='none', bgFile=null;
@@ -683,13 +761,34 @@ function generateArena(){
   else { openAuthModal('signup'); }
 }
 async function _generateArena(){
-  if(selected.length<2){ err('Pick at least 2 characters.'); return; }
-  if(!selectedAction){ err('Pick a scene, interaction, or Custom.'); return; }
-  if(selectedAction==='custom' && customActionText().length < 8){
-    err('Describe your custom interaction (a short sentence is enough).');
+  hide('arena-err');
+  hideGuide();
+  if(selected.length<2){
+    const need = 2 - selected.length;
+    const msg = selected.length===0
+      ? 'Pick 2 characters first — open Library, select fighters, then hit Use these.'
+      : `You need ${need} more fighter${need>1?'s':''} (2–3 total). Open Library and pick another.`;
+    showGuide(msg, {warn:true, highlightFighters:true});
+    err(msg);
+    // Open the picker so they don't have to hunt for it
+    setTimeout(()=>{ try{ openArenaCharacterPicker(); }catch(_e){} }, 350);
     return;
   }
-  hide('arena-err');
+  if(!selectedAction){
+    showGuide('Pick an interaction chip, or type your own scene in the prompt bar at the top.', {warn:true});
+    err('Pick a scene, interaction, or write a Custom prompt at the top.');
+    const bar=document.getElementById('arena-prompt-sticky');
+    if(bar){ try{ bar.scrollIntoView({behavior:'smooth', block:'start'}); }catch(_e){} }
+    return;
+  }
+  if(selectedAction==='custom' && customActionText().length < 8){
+    showGuide('Describe your custom interaction in the top prompt (a short sentence is enough).', {warn:true});
+    err('Describe your custom interaction (a short sentence is enough).');
+    const ta=document.getElementById('custom-action-text');
+    if(ta){ try{ ta.focus(); ta.scrollIntoView({behavior:'smooth', block:'center'}); }catch(_e){} }
+    return;
+  }
+  hideGuide();
   const btn=document.getElementById('arena-btn');
   btn.disabled=true; btn.querySelector('.btn-text').style.display='none'; btn.querySelector('.btn-spinner').style.display='';
   document.getElementById('arena-ph').style.display='';
@@ -697,6 +796,11 @@ async function _generateArena(){
   document.getElementById('arena-actions').style.display='none';
   hide('arena-extend');
   startProgress();
+  // Scroll progress into view so the loading bar is obvious
+  try{
+    const wrap=document.getElementById('arena-wrap');
+    if(wrap) wrap.scrollIntoView({behavior:'smooth', block:'nearest'});
+  }catch(_e){}
   const fd=new FormData();
   fd.append('character_ids',selected.join(','));
   fd.append('character_version_ids', selected.map(id => selectedVersions[String(id)] || 'v1').join(','));
@@ -715,7 +819,7 @@ async function _generateArena(){
     try { data = await PercfectStudioJobs.resolveGenerationResponse(res, {
       onProgress: (_d, label) => {
         const el = document.getElementById('arena-progress-label');
-        if (el) el.textContent = label;
+        if (el) el.textContent = label || 'Creating your scene…';
       },
     }); }
     catch(e){ err(e.message||'Generation failed.'); return; }
@@ -732,8 +836,31 @@ async function _generateArena(){
   }catch(e){ err('Network error — please try again.'); }
   finally{ btn.disabled=false; btn.querySelector('.btn-text').style.display=''; btn.querySelector('.btn-spinner').style.display='none'; stopProgress(); updateCost(); }
 }
-function startProgress(){ let el=0; const MAX=120; show('arena-wrap'); document.getElementById('arena-bar').style.width='0%'; document.getElementById('arena-elapsed').textContent='0'; arenaTimer=setInterval(()=>{ el++; document.getElementById('arena-elapsed').textContent=el; document.getElementById('arena-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
-function stopProgress(){ if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;} document.getElementById('arena-bar').style.width='100%'; setTimeout(()=>hide('arena-wrap'),400); }
+function startProgress(){
+  let el=0; const MAX=120;
+  show('arena-wrap');
+  const bar=document.getElementById('arena-bar');
+  const elapsed=document.getElementById('arena-elapsed');
+  const label=document.getElementById('arena-progress-label');
+  if(bar) bar.style.width='0%';
+  if(elapsed) elapsed.textContent='0';
+  if(label) label.textContent='Creating your scene…';
+  if(arenaTimer){ clearInterval(arenaTimer); arenaTimer=null; }
+  arenaTimer=setInterval(()=>{
+    el++;
+    if(elapsed) elapsed.textContent=el;
+    if(bar) bar.style.width=Math.min(95,(el/MAX)*100)+'%';
+    if(label && el===15) label.textContent='Still rendering — hang tight…';
+    if(label && el===45) label.textContent='Almost there — composing the scene…';
+    if(label && el===90) label.textContent='Taking a bit longer than usual…';
+  },1000);
+}
+function stopProgress(){
+  if(arenaTimer){clearInterval(arenaTimer);arenaTimer=null;}
+  const bar=document.getElementById('arena-bar');
+  if(bar) bar.style.width='100%';
+  setTimeout(()=>hide('arena-wrap'),400);
+}
 
 /* ── Extend (after generate) — same engine as PERCFECT VIDEOS ── */
 const VIDEO_RATE = {{ video_rate|default(6) }};

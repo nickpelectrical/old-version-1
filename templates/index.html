@@ -1,14 +1,323 @@
 {% extends "base.html" %}
-{% block title %}PercfectAI{% endblock %}
+{% block title %}PercfectAI · Create characters. Stage scenes. Move.{% endblock %}
 {% block content %}
-<div class="container py-5 text-center">
-  <h1 class="mb-3" style="font-size:clamp(2.5rem,6vw,4rem);font-weight:700;letter-spacing:-0.03em;">
-    Percfect<span style="color:var(--accent)">AI</span>
-  </h1>
-  <p class="text-muted mb-4" style="font-size:1.2rem;">AI image &amp; video generation powered by xAI Aurora</p>
-  <div class="d-flex gap-3 justify-content-center">
-    <a href="/percfectstudios" class="btn btn-accent px-4 py-2">Open Studios</a>
-    <a href="/register" class="btn btn-outline-accent px-4 py-2">Get Started</a>
+{# Launch homepage — hero stills from marketing/homepage/hero-1…5.jpg #}
+<section class="hp-hero" id="hp-hero" aria-label="PercfectAI">
+  <div class="hp-slides" id="hp-slides">
+    {% for n in range(1, 6) %}
+    <div class="hp-slide{% if n == 1 %} is-active{% endif %}"
+         style="background-image:url('/static/uploads/marketing/homepage/hero-{{ n }}.jpg')"
+         data-slide="{{ n }}"></div>
+    {% endfor %}
   </div>
-</div>
+  <div class="hp-hero-veil"></div>
+  <div class="hp-hero-inner container">
+    <div class="hp-badge"><span class="hp-dot"></span> PercfectAI · live launch</div>
+    <h1 class="hp-title">Make it <span class="hp-grad">percfect</span></h1>
+    <p class="hp-sub">
+      Characters · photos · videos · arena scenes · real motion overlay.
+      One wallet. Powered by xAI.
+    </p>
+    <div class="hp-cta-row">
+      {% if user %}
+        <a href="/percfectstudios" class="btn-accent hp-btn">Open studios</a>
+        <a href="/buy-credits" class="btn-outline-accent hp-btn">Buy credits</a>
+      {% else %}
+        <a href="/register" class="btn-accent hp-btn">Get started</a>
+        <a href="/percfectstudios" class="btn-outline-accent hp-btn">Browse studios</a>
+      {% endif %}
+    </div>
+
+    {# Coupon ticket — honest: code gives credits, signup alone does not #}
+    <div class="hp-coupon">
+      <div class="hp-coupon-left">
+        <div class="hp-coupon-kicker">Launch week code</div>
+        <div class="hp-coupon-code">LAUNCH</div>
+        <div class="hp-coupon-meta"><strong>16 credits</strong> · 10 images + video time · once per account</div>
+      </div>
+      <div class="hp-coupon-right">
+        {% if user %}
+          <a href="/buy-credits" class="hp-coupon-btn">Redeem on Buy Credits →</a>
+        {% else %}
+          <a href="/register" class="hp-coupon-btn">Sign up, then redeem →</a>
+        {% endif %}
+        <button type="button" class="hp-coupon-copy" id="hp-copy-launch" data-code="LAUNCH">Copy code</button>
+      </div>
+    </div>
+
+    <div class="hp-dots" id="hp-dots" role="tablist" aria-label="Hero slides">
+      {% for n in range(1, 6) %}
+      <button type="button" class="hp-dot-btn{% if n == 1 %} is-active{% endif %}" data-i="{{ n - 1 }}" aria-label="Slide {{ n }}"></button>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="hp-studios container">
+  <p class="hp-section-label">Studios</p>
+  <div class="hp-studio-grid">
+    <a class="hp-studio" href="/percfectstudios/photos">
+      <span class="hp-studio-icon">🖼</span>
+      <h2>Photos</h2>
+      <p>Prompt, styles, image-to-image, batches.</p>
+    </a>
+    <a class="hp-studio" href="/percfectstudios/videos">
+      <span class="hp-studio-icon">🎬</span>
+      <h2>Videos</h2>
+      <p>Text-to-video, animate stills, extend clips.</p>
+    </a>
+    <a class="hp-studio" href="/studios/percfectcharacter">
+      <span class="hp-studio-icon">🎭</span>
+      <h2>Characters</h2>
+      <p>Multi-angle packs, 360° spins, roster.</p>
+    </a>
+    <a class="hp-studio" href="/studios/percfectcharacter/arena">
+      <span class="hp-studio-icon">⚔</span>
+      <h2>Arena</h2>
+      <p>2–3 fighters, scenes, custom interactions.</p>
+    </a>
+    <a class="hp-studio" href="/studios/percfectmotion">
+      <span class="hp-studio-icon">🦴</span>
+      <h2>Motion</h2>
+      <p>Extract performance · skeletal layover.</p>
+    </a>
+    <a class="hp-studio" href="/studios/character-shop">
+      <span class="hp-studio-icon">🛒</span>
+      <h2>Shop</h2>
+      <p>Premade characters ready for your roster.</p>
+    </a>
+  </div>
+</section>
+
+<section class="hp-codes container">
+  <p class="hp-section-label">Promo codes</p>
+  <div class="hp-code-row">
+    <div class="hp-code-pill"><code>LAUNCH</code><span>16 credits</span></div>
+    <div class="hp-code-pill"><code>SULTANSPECIAL</code><span>35 credits</span></div>
+    <div class="hp-code-pill"><code>DEVIANTVIP</code><span>65 credits</span></div>
+    <div class="hp-code-pill"><code>MOTIONLAUNCH</code><span>60 credits</span></div>
+  </div>
+  <p class="hp-codes-note">
+    Redeem under <a href="/buy-credits">Buy Credits → Offers</a>
+    {% if not user %} after you <a href="/register">create an account</a>{% endif %}.
+    One redeem per code per account.
+  </p>
+</section>
+
+<style>
+.hp-hero {
+  position: relative;
+  min-height: min(88vh, 820px);
+  display: flex; align-items: flex-end;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.hp-slides { position: absolute; inset: 0; }
+.hp-slide {
+  position: absolute; inset: 0;
+  background-size: cover;
+  background-position: center 25%;
+  opacity: 0;
+  transition: opacity 1.1s ease;
+  transform: scale(1.04);
+}
+.hp-slide.is-active { opacity: 1; transform: scale(1); transition: opacity 1.1s ease, transform 8s ease; }
+.hp-hero-veil {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, rgba(5,5,10,.35) 0%, rgba(5,5,10,.55) 40%, rgba(5,5,10,.92) 100%),
+    linear-gradient(90deg, rgba(5,5,10,.55) 0%, transparent 45%);
+  pointer-events: none;
+}
+.hp-hero-inner {
+  position: relative; z-index: 2;
+  padding: 3.5rem 1rem 2.75rem;
+  max-width: 720px;
+  margin-right: auto;
+  margin-left: auto;
+  width: 100%;
+}
+@media (min-width: 900px) {
+  .hp-hero-inner { margin-left: max(1rem, calc((100% - 1100px) / 2)); padding-bottom: 3.25rem; }
+}
+.hp-badge {
+  display: inline-flex; align-items: center; gap: .45rem;
+  font-family: var(--font-mono); font-size: .72rem; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent-3);
+  background: rgba(124,92,252,.14); border: 1px solid rgba(124,92,252,.35);
+  border-radius: 99px; padding: .35rem .9rem; margin-bottom: 1.1rem;
+}
+.hp-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #34d399;
+  box-shadow: 0 0 10px #34d399; animation: hpPulse 1.8s ease-in-out infinite;
+}
+@keyframes hpPulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+.hp-title {
+  font-size: clamp(2.4rem, 7vw, 3.8rem); font-weight: 900;
+  letter-spacing: -.045em; line-height: 1.05; margin: 0 0 .85rem;
+}
+.hp-grad {
+  background: linear-gradient(135deg, #fff 0%, #c4b5fd 40%, #e879f9 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.hp-sub {
+  color: rgba(255,255,255,.72); font-size: 1.05rem; max-width: 34rem;
+  line-height: 1.5; margin: 0 0 1.35rem;
+}
+.hp-cta-row { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1.35rem; }
+.hp-btn { padding: .7rem 1.35rem !important; border-radius: 12px !important; font-weight: 700 !important; }
+
+.hp-coupon {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(124,92,252,.28), rgba(224,64,251,.12));
+  border: 1px solid rgba(196,181,253,.45);
+  box-shadow: 0 12px 40px rgba(0,0,0,.35), 0 0 40px rgba(124,92,252,.12);
+  max-width: 34rem;
+}
+.hp-coupon-kicker {
+  font-family: var(--font-mono); font-size: .62rem; letter-spacing: .12em;
+  text-transform: uppercase; color: #c4b5fd; margin-bottom: .2rem;
+}
+.hp-coupon-code {
+  font-family: var(--font-mono); font-size: 1.65rem; font-weight: 800;
+  letter-spacing: .16em; color: #fff; text-shadow: 0 0 24px rgba(167,139,250,.5);
+  line-height: 1.1;
+}
+.hp-coupon-meta { font-size: .78rem; color: rgba(255,255,255,.65); margin-top: .3rem; }
+.hp-coupon-meta strong { color: #86efac; }
+.hp-coupon-right { display: flex; flex-direction: column; gap: .4rem; align-items: stretch; min-width: 11rem; }
+.hp-coupon-btn {
+  display: inline-block; text-align: center; text-decoration: none;
+  padding: .65rem .9rem; border-radius: 10px; font-weight: 800; font-size: .82rem;
+  color: #0b0a12;
+  background: linear-gradient(135deg, #c4b5fd, #e879f9 60%, #67e8f9);
+  box-shadow: 0 6px 20px rgba(192,132,252,.3);
+}
+.hp-coupon-btn:hover { filter: brightness(1.06); color: #0b0a12; }
+.hp-coupon-copy {
+  border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25);
+  color: #e9d5ff; border-radius: 10px; padding: .45rem .75rem;
+  font-size: .75rem; font-weight: 700; cursor: pointer; font-family: var(--font-mono);
+}
+.hp-coupon-copy:hover { border-color: rgba(196,181,253,.5); }
+.hp-coupon-copy.copied { color: #86efac; border-color: rgba(52,211,153,.4); }
+
+.hp-dots {
+  display: flex; gap: .4rem; margin-top: 1.35rem;
+}
+.hp-dot-btn {
+  width: 8px; height: 8px; border-radius: 99px; border: none;
+  background: rgba(255,255,255,.25); cursor: pointer; padding: 0;
+  transition: width .2s, background .2s;
+}
+.hp-dot-btn.is-active { width: 22px; background: #c4b5fd; }
+
+.hp-studios { padding: 3rem 1rem 1.5rem; }
+.hp-section-label {
+  font-family: var(--font-mono); font-size: .7rem; font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+.hp-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: .75rem;
+}
+.hp-studio {
+  display: block; text-decoration: none; color: inherit;
+  padding: 1.1rem 1rem;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.hp-studio:hover {
+  border-color: rgba(124,92,252,.5);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px rgba(0,0,0,.25);
+  color: inherit;
+}
+.hp-studio-icon { font-size: 1.4rem; display: block; margin-bottom: .45rem; }
+.hp-studio h2 {
+  font-size: .98rem; font-weight: 800; margin: 0 0 .3rem; letter-spacing: -.02em;
+}
+.hp-studio p {
+  margin: 0; font-size: .78rem; color: var(--text-muted); line-height: 1.4;
+}
+
+.hp-codes { padding: 1rem 1rem 4rem; }
+.hp-code-row {
+  display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem;
+}
+.hp-code-pill {
+  display: inline-flex; align-items: center; gap: .55rem;
+  padding: .45rem .75rem; border-radius: 99px;
+  border: 1px solid rgba(124,92,252,.3);
+  background: rgba(124,92,252,.08);
+  font-size: .78rem;
+}
+.hp-code-pill code {
+  font-family: var(--font-mono); font-weight: 800; letter-spacing: .06em;
+  color: #e9d5ff; font-size: .8rem;
+}
+.hp-code-pill span { color: var(--text-muted); }
+.hp-codes-note {
+  font-size: .8rem; color: var(--text-muted); margin: 0;
+}
+.hp-codes-note a { color: var(--accent-2); }
+</style>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.hp-slide'));
+  var dots = Array.prototype.slice.call(document.querySelectorAll('.hp-dot-btn'));
+  if (!slides.length) return;
+  var i = 0;
+  var timer = null;
+
+  function go(n) {
+    i = (n + slides.length) % slides.length;
+    slides.forEach(function (el, idx) { el.classList.toggle('is-active', idx === i); });
+    dots.forEach(function (el, idx) { el.classList.toggle('is-active', idx === i); });
+  }
+  function next() { go(i + 1); }
+  function start() {
+    if (timer) clearInterval(timer);
+    timer = setInterval(next, 4500);
+  }
+  dots.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      go(parseInt(btn.getAttribute('data-i'), 10) || 0);
+      start();
+    });
+  });
+  start();
+
+  var copyBtn = document.getElementById('hp-copy-launch');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var code = copyBtn.getAttribute('data-code') || 'LAUNCH';
+      function done() {
+        copyBtn.textContent = 'Copied ✓';
+        copyBtn.classList.add('copied');
+        setTimeout(function () {
+          copyBtn.textContent = 'Copy code';
+          copyBtn.classList.remove('copied');
+        }, 1800);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(done).catch(function () {
+          window.prompt('Copy code:', code);
+        });
+      } else {
+        window.prompt('Copy code:', code);
+        done();
+      }
+    });
+  }
+})();
+</script>
 {% endblock %}
