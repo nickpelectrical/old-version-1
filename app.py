@@ -2110,9 +2110,25 @@ def index():
     return render_template("index.html")
 
 
-def _support_agent_key() -> str:
-    """Dedicated Grok/xAI key for the support agent (preferred), else main pool."""
+def _support_agent_key(role: str = "debug") -> str:
+    """Grok key for support agents.
+
+    role=debug → debug team website debugger (XAI_DEBUG_SUPPORT_API_KEY)
+    role=user  → front-facing user support (XAI_USER_SUPPORT_API_KEY)
+    """
+    role = (role or "debug").strip().lower()
+    if role in ("user", "front", "customer", "help"):
+        for env in (
+            "XAI_USER_SUPPORT_API_KEY",
+            "XAI_FRONT_SUPPORT_API_KEY",
+            "GROK_USER_SUPPORT_API_KEY",
+        ):
+            k = (os.getenv(env) or "").strip()
+            if k:
+                return k
+    # debug team (default)
     for env in (
+        "XAI_DEBUG_SUPPORT_API_KEY",
         "XAI_SUPPORT_API_KEY",
         "GROK_SUPPORT_API_KEY",
         "SUPPORT_XAI_API_KEY",
@@ -2134,10 +2150,12 @@ def _support_agent_key() -> str:
 @app.route("/help")
 @app.route("/debug-support")
 def support_page():
-    """Debug Team Support — FAQ + Grok website-debugger agent."""
+    """Support hub: user help agent + debug team debugger."""
     return render_template(
         "support.html",
-        agent_ready=bool(_support_agent_key()),
+        debug_agent_ready=bool(_support_agent_key("debug")),
+        user_agent_ready=bool(_support_agent_key("user")),
+        agent_ready=bool(_support_agent_key("debug") or _support_agent_key("user")),
         video_rate=VIDEO_CREDITS_PER_SECOND,
     )
 
@@ -2172,12 +2190,46 @@ def _support_build_input(history: list, message: str) -> str:
     return "\n\n".join(parts).strip() or message
 
 
-def _support_agent_instructions() -> str:
-    """Debug Team Support — website debugger + Percfect product context."""
-    custom = (os.getenv("XAI_SUPPORT_INSTRUCTIONS") or "").strip()
+def _support_product_facts() -> str:
+    return (
+        "\n\nPercfect product facts:\n"
+        f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
+        "- Characters: Generate 1 credit; Think smarter 5 credits searches "
+        "a portrait of the user prompt; Version 2 Light 5 / Full 10 on same roster entry.\n"
+        "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
+        "Never invent API keys, passwords, or refunds."
+    )
+
+
+def _support_agent_instructions(role: str = "debug") -> str:
+    """Instructions per agent role (debug team vs front user support)."""
+    role = (role or "debug").strip().lower()
+    if role in ("user", "front", "customer", "help"):
+        custom = (os.getenv("XAI_USER_SUPPORT_INSTRUCTIONS") or "").strip()
+        if custom:
+            return custom
+        return (
+            "You are PercfectAI User Support — the friendly front-of-house help agent "
+            "for customers on percfectai.com.\n\n"
+            "Guidelines:\n"
+            "- Explain how to use the site in plain language\n"
+            "- Help with credits, Generate, Think smarter, Version 2, Motion, Arena, shop\n"
+            "- Be warm, short, and clear; no jargon unless they ask\n"
+            "- If something is broken, give simple steps (hard-refresh, check credits, retry) "
+            "and offer email support@percfectai.com\n"
+            "- Do not invent refunds, free credits, or internal secrets\n"
+            "- Use web_search / x_search only when it helps answer their product question\n\n"
+            "Format: Direct answer first, then optional short steps."
+            + _support_product_facts()
+        )
+    custom = (
+        os.getenv("XAI_SUPPORT_INSTRUCTIONS")
+        or os.getenv("XAI_DEBUG_SUPPORT_INSTRUCTIONS")
+        or ""
+    ).strip()
     if custom:
         return custom
-    base = (
+    return (
         "You are PercfectAI Debug Team Support — a website debugger that troubleshoots "
         "and resolves web issues on demand for percfectai.com / PercfectStudios.\n\n"
         "Guidelines:\n"
@@ -2189,16 +2241,8 @@ def _support_agent_instructions() -> str:
         "- Request missing details like error logs only when essential\n"
         "- Use web_search and x_search tools when you need live docs or public page context\n\n"
         "Format: Diagnosis in one sentence, then numbered fixes."
+        + _support_product_facts()
     )
-    site = (
-        "\n\nPercfect product facts (when users ask product + debug together):\n"
-        f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
-        "- Characters: Generate 1 credit; Think smarter 5 credits searches "
-        "a portrait of the user prompt; Version 2 Light 5 / Full 10 on same roster entry.\n"
-        "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
-        "Never invent API keys, passwords, or refunds."
-    )
-    return base + site
 
 
 def _support_parse_responses_body(data: dict) -> str:
@@ -2296,25 +2340,29 @@ def _support_parse_sse_stream(resp) -> str:
 
 @app.route("/api/support/chat", methods=["POST"])
 def support_chat():
-    """Grok website-debugger agent via xAI Responses API (matches console curl).
+    """Grok agents via xAI Responses API (grok-4.3).
 
-    POST https://api.x.ai/v1/responses
-      model: grok-4.3
-      instructions: website debugger guidelines
-      reasoning.effort: high
-      tools: web_search_preview, x_search
-      stream: true
-      input: user message (+ short history)
+    Body: { message, history?, agent?: \"debug\"|\"user\" }
 
-    Key: XAI_SUPPORT_API_KEY or XAI_API_KEY / pool.
+    - agent=debug → XAI_DEBUG_SUPPORT_API_KEY (website debugger / debug team)
+    - agent=user  → XAI_USER_SUPPORT_API_KEY (front user support)
+
+    curl shape: model grok-4.3, instructions, reasoning.effort high,
+    tools web_search_preview + x_search, stream true, input message.
     """
-    key = _support_agent_key()
+    body = request.get_json(silent=True) or {}
+    role = (body.get("agent") or body.get("role") or "debug").strip().lower()
+    if role in ("front", "customer", "help"):
+        role = "user"
+    if role not in ("debug", "user"):
+        role = "debug"
+
+    key = _support_agent_key(role)
     if not key:
         return jsonify({
             "error": "Support agent is not configured yet. Email support@percfectai.com.",
         }), 503
 
-    body = request.get_json(silent=True) or {}
     message = (body.get("message") or "").strip()
     if not message:
         return jsonify({"error": "Type a message first."}), 400
@@ -2326,15 +2374,16 @@ def support_chat():
         history = []
 
     model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
-    effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or "high").strip().lower()
+    # User agent can stay lighter; debug uses high effort by default
+    default_effort = "medium" if role == "user" else "high"
+    effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or default_effort).strip().lower()
     if effort not in ("none", "low", "medium", "high"):
-        effort = "high"
+        effort = default_effort
 
     try:
         max_out = int(os.getenv("XAI_SUPPORT_MAX_OUTPUT_TOKENS") or "8192")
     except ValueError:
         max_out = 8192
-    # Cap for web UI latency/cost; raise via env if needed (model max ~718401)
     max_out = max(256, min(max_out, 128000))
 
     use_tools = (os.getenv("XAI_SUPPORT_TOOLS") or "1").strip().lower() not in (
@@ -2349,7 +2398,7 @@ def support_chat():
 
     payload = {
         "model": model,
-        "instructions": _support_agent_instructions(),
+        "instructions": _support_agent_instructions(role),
         "max_output_tokens": max_out,
         "reasoning": {"effort": effort},
         "stream": True,
@@ -2378,6 +2427,7 @@ def support_chat():
                 "reply": reply,
                 "model": model,
                 "api": "responses",
+                "agent": role,
                 "reasoning_effort": effort,
             })
         # Stream OK but empty parse — fall through to non-stream
@@ -2407,6 +2457,7 @@ def support_chat():
                             "reply": reply,
                             "model": model,
                             "api": "responses",
+                            "agent": role,
                             "tools": False,
                         })
             except requests.RequestException:
@@ -2433,6 +2484,7 @@ def support_chat():
         "reply": reply,
         "model": model,
         "api": "responses",
+        "agent": role,
         "reasoning_effort": effort,
     })
 
