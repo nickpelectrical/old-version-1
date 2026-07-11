@@ -3808,32 +3808,38 @@ def _character_save_payload(shots, versions, active_version_id, primary=None, ex
 
 
 def _update_character_row(char_id, user_id, with_cols: dict, fallback: dict):
-    """Update character; fall back when versions columns are missing."""
+    """Update character; fall back when versions columns are missing.
+
+    supabase-py 2.5.x: update().eq() returns SyncFilterRequestBuilder without .select().
+    Always update then re-read the row.
+    """
+    def _do_update(payload: dict):
+        supabase.table("characters").update(payload).eq("id", char_id).eq(
+            "user_id", user_id
+        ).execute()
+
+    try:
+        _do_update(with_cols)
+    except Exception as e:
+        app.logger.warning("character update with versions columns failed: %s", e)
+        try:
+            _do_update(fallback)
+        except Exception as e2:
+            app.logger.exception("character update fallback failed: %s", e2)
+            return None
     try:
         row = (
             supabase.table("characters")
-            .update(with_cols)
+            .select("*")
             .eq("id", char_id)
             .eq("user_id", user_id)
-            .select("*")
+            .maybe_single()
             .execute()
         )
-        saved = (row.data or [None])[0]
-        if saved is not None:
-            return saved
-    except Exception as e:
-        app.logger.warning("character update with versions columns failed: %s", e)
-    row = (
-        supabase.table("characters")
-        .update(fallback)
-        .eq("id", char_id)
-        .eq("user_id", user_id)
-        .select("*")
-        .execute()
-    )
-    saved = (row.data or [None])[0]
+        saved = row.data if row else None
+    except Exception:
+        saved = None
     if saved is not None:
-        # Re-attach versions for serialize when columns absent
         saved = dict(saved)
         if "versions" in with_cols:
             saved["versions"] = with_cols["versions"]
@@ -4154,55 +4160,40 @@ def character_edit():
     if not updates:
         return jsonify({"error": "Nothing to update. Type a name, then Save."}), 400
 
-    updates["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    # Prefer returning the row — without .select() PostgREST often returns empty data
-    # and row.data[0] 500s, so the client thinks the name never saved.
-    row = None
+    # supabase-py 2.5.x: update().eq() has no .select() — update then re-read
+    bare = dict(updates)
     try:
-        row = (
-            supabase.table("characters")
-            .update(updates)
-            .eq("id", char_id)
-            .eq("user_id", current_user.id)
-            .select("*")
-            .execute()
-        )
+        supabase.table("characters").update(bare).eq("id", char_id).eq(
+            "user_id", current_user.id
+        ).execute()
     except Exception as e:
-        # Retry without updated_at if that column is missing / rejected
-        app.logger.warning("character edit with updated_at failed, retry plain: %s", e)
-        bare = {k: v for k, v in updates.items() if k != "updated_at"}
+        # Retry without updated_at if column missing
+        app.logger.warning("character edit failed, retry without updated_at: %s", e)
+        bare2 = {k: v for k, v in bare.items() if k != "updated_at"}
         try:
-            row = (
-                supabase.table("characters")
-                .update(bare)
-                .eq("id", char_id)
-                .eq("user_id", current_user.id)
-                .select("*")
-                .execute()
-            )
+            supabase.table("characters").update(bare2).eq("id", char_id).eq(
+                "user_id", current_user.id
+            ).execute()
         except Exception as e2:
             app.logger.exception("character name/edit update failed")
             return jsonify({"error": f"Could not save: {e2}"}), 500
 
-    if not row or not row.data:
-        # Fallback re-read if update applied but representation empty
-        reread = (
-            supabase.table("characters")
-            .select("*")
-            .eq("id", char_id)
-            .eq("user_id", current_user.id)
-            .maybe_single()
-            .execute()
-        )
-        if not reread.data:
-            return jsonify({"error": "Save failed — character not updated."}), 500
-        saved = reread.data
-    else:
-        saved = row.data[0]
+    reread = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", char_id)
+        .eq("user_id", current_user.id)
+        .maybe_single()
+        .execute()
+    )
+    saved = reread.data if reread else None
+    if not saved:
+        # Update may have applied; return optimistic payload so UI still updates
+        saved = dict(char)
+        saved.update(updates)
 
-    # Ensure name is present even if serialize/hydration is messy
-    if updates.get("name") and not (saved or {}).get("name"):
-        saved = dict(saved or {})
+    if updates.get("name"):
+        saved = dict(saved)
         saved["name"] = updates["name"]
 
     try:
