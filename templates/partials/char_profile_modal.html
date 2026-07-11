@@ -108,7 +108,10 @@
                 </div>
                 <div class="profile-label">Looks / versions</div>
                 <div id="profile-versions" class="profile-versions" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.65rem"></div>
-                <p class="credit-note" style="text-align:left;margin:0 0 .5rem;font-size:.72rem">Original is Version 1. Outfit changes save as Version 2, 3… on this same character.</p>
+                <p class="credit-note" style="text-align:left;margin:0 0 .5rem;font-size:.72rem">
+                  <strong>Version 1</strong> = original. Prop or outfit changes stay on <strong>this same player card</strong> as Version 2, 3…
+                  Want a whole new card with its own 360°? Use “Separate player card” below (30 credits).
+                </p>
               </div>
 
               <div class="profile-desc-wrap">
@@ -128,18 +131,27 @@
               </div>
 
               <div class="profile-panel">
-                <div class="profile-label">New version <span style="font-weight:400;text-transform:none;letter-spacing:0">· change outfit / appearance / rendering</span></div>
+                <div class="profile-label">New version <span style="font-weight:400;text-transform:none;letter-spacing:0">· same player card</span></div>
                 <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
-                  Same character stays on your roster. This adds <strong>Version 2</strong> (then 3, 4…) you can pick in Arena &amp; Motion.
+                  Always stays on <strong>this</strong> roster card. Switch looks in Arena &amp; Motion.
                 </p>
                 <label class="credit-note" style="display:block;text-align:left;margin:0 0 .25rem;font-size:.72rem" for="profile-version-tier">What kind of change?</label>
                 <select class="form-control" id="profile-version-tier" style="margin-bottom:.45rem" onchange="if(window.CharProfile)CharProfile.syncVersionBtn()">
-                  <option value="light">Light — prop / accessory / small detail · 5 credits</option>
-                  <option value="full" selected>Full look — outfit / appearance / rendering · 10 credits</option>
+                  <option value="light">Light — one little prop / accessory only · 5 credits</option>
+                  <option value="full" selected>Full outfit / Version 2 look · 10 credits</option>
                 </select>
-                <input class="form-control" id="profile-accessories-input" placeholder='e.g. red leather jacket, cyberpunk rendering, golden sword in hand' />
+                <input class="form-control" id="profile-accessories-input" placeholder='Light: “golden sword in hand” · Full: “red leather jacket and boots”' />
                 <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">✨ Build Version (10 credits)</button>
-                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">Rebuilds all 4 angles for the new look. Original stays Version 1.</p>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">
+                  Light = one prop only (not a clothing redesign). Full outfit = <strong>Version 2</strong> on this card. Rebuilds 4 angles. Original stays V1.
+                </p>
+                <hr style="border:none;border-top:1px solid var(--border);margin:.85rem 0">
+                <div class="profile-label" style="margin-bottom:.35rem">Separate player card <span style="font-weight:400;text-transform:none;letter-spacing:0">· own 360°</span></div>
+                <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
+                  Clone the <strong>active Version</strong> into a brand-new roster character with its own 360° spin video.
+                  This card keeps all Versions. <strong>30 credits</strong>.
+                </p>
+                <button type="button" class="rbtn" id="profile-split-btn" onclick="CharProfile.splitToNewCard()">🃏 Separate player card + 360° · 30 credits</button>
                 <input type="hidden" id="profile-adjust-input" value="" />
                 <button type="button" id="profile-adjust-btn" style="display:none" onclick="CharProfile.applyAccessories()"></button>
               </div>

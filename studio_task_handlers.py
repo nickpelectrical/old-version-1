@@ -1247,10 +1247,11 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
 
 @register("character_restyle")
 def handle_character_restyle(user_id: int, payload: dict) -> dict:
-    """Create Version 2+ on the SAME character (not a new roster entry).
+    """Create Version 2+ on the SAME player card (not a new roster entry).
 
-    tier light (5 credits): prop / small detail
-    tier full  (10 credits): outfit / appearance / rendering
+    tier light (5 credits): ONE small prop / accessory only
+    tier full  (10 credits): outfit / full look → Version 2+ on this card
+    For a separate roster card + own 360, use character_split_version (30).
     """
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -1313,21 +1314,25 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     src = base.get("primary_image_url") or char["primary_image_url"]
 
     if tier == "light":
+        # One little prop/accessory only — never a full outfit redesign
         front_prompt = (
-            f"Show the EXACT same character — identical face, body, hairstyle, and current clothing — "
-            f"with ONLY this small change applied: {change}. "
-            f"Do not redesign the outfit or art style. Full front view, standing, plain white background, "
-            f"clean high-quality 3D animated style, consistent lighting, no distortion."
+            f"Show the EXACT same character — identical face, body, hairstyle, and entire outfit — "
+            f"with ONLY this ONE small prop or accessory change: {change}. "
+            f"Examples of allowed changes: a single hat, glasses, necklace, sword in hand, badge, "
+            f"or small held item. Do NOT change clothing, colors, art style, or body. "
+            f"Full front view, standing, plain white background, clean high-quality 3D animated style, "
+            f"consistent lighting, no distortion."
         )
-        pose_extra = f", still with this small change only: {change}"
+        pose_extra = f", still with only this one small prop/accessory: {change}"
     else:
+        # Full outfit / look → Version 2+ on the same player card
         front_prompt = (
             f"Show the EXACT same character — identical face, body shape, and proportions — "
-            f"with this new Version look (outfit / appearance / rendering): {change}. "
+            f"with this new Version 2 look (outfit / appearance / rendering): {change}. "
             f"Full front view, standing, plain white background, clean high-quality 3D animated style, "
-            f"consistent lighting, no distortion. Keep identity locked; only the look changes."
+            f"consistent lighting, no distortion. Keep identity locked; only the outfit/look changes."
         )
-        pose_extra = f", same Version look: {change}"
+        pose_extra = f", same Version 2 outfit look: {change}"
 
     r0 = a.generate_image_xai(front_prompt, src)
     data0 = (r0 or {}).get("data") or []
@@ -1421,6 +1426,158 @@ def handle_character_adjust(user_id: int, payload: dict) -> dict:
     payload["change"] = change
     payload["outfit"] = change
     return handle_character_restyle(user_id, payload)
+
+
+@register("character_split_version")
+def handle_character_split_version(user_id: int, payload: dict) -> dict:
+    """Promote a Version look → NEW separate player card + dedicated 360° spin.
+
+    Cost VERSION_SPLIT_COST (30). Source character keeps all Versions.
+    """
+    import datetime
+    from credit_wallet import credit_balance
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_id = payload.get("char_id")
+    version_id = (payload.get("version_id") or "").strip() or None
+    cost = int(payload.get("cost") or getattr(a, "VERSION_SPLIT_COST", 30))
+    try:
+        asked = int(payload.get("cost") or 0)
+        if asked >= cost:
+            cost = asked
+    except (TypeError, ValueError):
+        pass
+
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today,videos_today"
+    ).eq("id", user_id).single().execute()
+    u = res.data or {}
+    bal = credit_balance(u)
+    if not is_admin and bal < cost:
+        raise Exception(
+            f"Separate player card needs {cost} credits — you have {bal}."
+        )
+
+    cres = (
+        a.supabase.table("characters")
+        .select("*")
+        .eq("id", char_id)
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
+    if not char:
+        raise Exception("Character not found.")
+    char = a._hydrate_character_row(char)
+
+    look_id = version_id or char.get("active_version_id") or "v1"
+    look = a._resolve_character_version(char, look_id)
+    images = [x for x in (look.get("images") or []) if isinstance(x, str) and x]
+    primary = look.get("primary_image_url") or (images[0] if images else None)
+    if not primary:
+        raise Exception("This Version has no front image to clone.")
+    if not images:
+        images = [primary]
+
+    base_name = (payload.get("name") or "").strip()
+    if not base_name:
+        base_name = (char.get("name") or "Character").strip()
+        label = (look.get("label") or look_id or "").strip()
+        if label and label.lower() not in ("original", "v1"):
+            base_name = f"{base_name} · {label[:32]}"
+    base_name = base_name[:80]
+
+    # New card starts as Original (v1) with this look's shots — clean separate player
+    insert_row = {
+        "user_id": user_id,
+        "name": base_name,
+        "prompt": char.get("prompt") or "",
+        "gender": char.get("gender") or "",
+        "primary_image_url": primary,
+        "images": images[:4],
+        "source_mode": char.get("source_mode") or "upload",
+    }
+    # Optional columns when present
+    try:
+        insert_row["active_version_id"] = "v1"
+    except Exception:
+        pass
+
+    try:
+        ins = a.supabase.table("characters").insert(insert_row).execute()
+        new_char = (ins.data or [None])[0]
+    except Exception as e:
+        # Retry without optional columns
+        insert_row.pop("active_version_id", None)
+        try:
+            ins = a.supabase.table("characters").insert(insert_row).execute()
+            new_char = (ins.data or [None])[0]
+        except Exception as e2:
+            raise Exception(f"Could not create separate player card: {e2}") from e2
+
+    if not new_char or not new_char.get("id"):
+        raise Exception("Separate player card insert failed.")
+
+    new_id = new_char["id"]
+    spin_url = None
+    spin_err = None
+    try:
+        result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, primary, 6)
+        spin_url = (
+            (result.get("video") or {}).get("url")
+            or result.get("url")
+            or (result.get("data") or [{}])[0].get("url")
+        )
+        if spin_url:
+            spin_url = a._persist_video(spin_url)
+            a.supabase.table("characters").update(
+                {"spin_video_url": spin_url}
+            ).eq("id", new_id).eq("user_id", user_id).execute()
+    except Exception as e:
+        spin_err = str(e)[:200]
+        a.app.logger.warning("split-version spin failed for %s: %s", new_id, e)
+
+    if not is_admin:
+        if not a._apply_spend(
+            user_id, u, cost,
+            {
+                "images_today": int(u.get("images_today") or 0) + 1,
+                "videos_today": int(u.get("videos_today") or 0) + (1 if spin_url else 0),
+            },
+        ):
+            raise Exception("No credits remaining.")
+
+    # Reload full row
+    fres = (
+        a.supabase.table("characters")
+        .select("*")
+        .eq("id", new_id)
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+    saved = (fres.data or [None])[0] or new_char
+    msg = f"New player card “{base_name}” created"
+    if spin_url:
+        msg += " with its own 360° spin."
+    else:
+        msg += " (360° spin pending — use roster 🎥 if needed)."
+        if spin_err:
+            msg += f" Spin note: {spin_err}"
+
+    return {
+        "ok": True,
+        "character": a._serialize_character(saved),
+        "source_character_id": char_id,
+        "source_version_id": look_id,
+        "charged": cost,
+        "spin_video_url": spin_url,
+        "type": "character",
+        "message": msg,
+    }
+
 
 # ── Other generators ──────────────────────────────────────────
 

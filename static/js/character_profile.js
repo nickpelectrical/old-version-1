@@ -182,7 +182,12 @@
     },
 
     versionCost() {
+      // Light = one little prop (5). Full outfit = Version 2 on same card (10).
       return this.versionTier() === 'light' ? 5 : 10;
+    },
+
+    splitCost() {
+      return 30; // separate player card + own 360
     },
 
     syncVersionBtn() {
@@ -191,8 +196,8 @@
       const cost = this.versionCost();
       const tier = this.versionTier();
       btn.textContent = tier === 'light'
-        ? `✨ Build Version · light (${cost} credits)`
-        : `✨ Build Version · full look (${cost} credits)`;
+        ? `✨ Add prop · same card (${cost} credits)`
+        : `✨ Outfit / Version 2 · same card (${cost} credits)`;
     },
 
     renderSideShots(c, shots) {
@@ -737,7 +742,7 @@
       } catch (_e) { /* local switch still works */ }
     },
 
-    /** Version 2+: same character, new look (not a separate roster entry). */
+    /** Version 2+: same player card, new look (not a separate roster entry). */
     async applyAdjust() {
       const adj = ($('profile-adjust-input')?.value || '').trim()
         || ($('profile-accessories-input')?.value || '').trim();
@@ -756,7 +761,11 @@
       const change = ($('profile-accessories-input')?.value || '').trim()
         || ($('profile-adjust-input')?.value || '').trim();
       if (!change) {
-        this.profileErr('Describe the Version change (outfit, appearance, rendering, or prop).');
+        this.profileErr(
+          this.versionTier() === 'light'
+            ? 'Describe one little prop or accessory (e.g. “sword in hand”, “red glasses”).'
+            : 'Describe the outfit / Version 2 look (e.g. “red leather jacket and boots”).'
+        );
         return;
       }
       const tier = this.versionTier();
@@ -765,7 +774,9 @@
       const btn = $('profile-accessories-btn');
       if (btn) {
         btn.disabled = true;
-        btn.textContent = `✨ Building ${tier === 'light' ? 'light' : 'full'} Version… (${cost} credits)`;
+        btn.textContent = tier === 'light'
+          ? `✨ Adding prop… (${cost} credits)`
+          : `✨ Building Version 2… (${cost} credits)`;
       }
       const fd = new FormData();
       fd.append('character_id', String(id));
@@ -806,7 +817,7 @@
           const meta = $('profile-meta');
           if (meta) {
             meta.textContent = (this.metaLine(saved) || '') +
-              (data.version_id ? ` · ${data.version_id} saved on this character` : '');
+              (data.version_id ? ` · ${data.version_id} on this player card` : '');
           }
         }
       } catch (e) {
@@ -815,6 +826,70 @@
         if (btn) {
           btn.disabled = false;
           this.syncVersionBtn();
+        }
+      }
+    },
+
+    /** Clone active Version → new roster card + own 360 (30 credits). */
+    async splitToNewCard() {
+      const id = this.profileId;
+      const c = this.charById(id);
+      if (!id || !c) {
+        this.profileErr('No character open — close and reopen the profile.');
+        return;
+      }
+      const cost = this.splitCost();
+      const vid = c.active_version_id || 'v1';
+      this.profileErr('');
+      const btn = $('profile-split-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = `🃏 Creating separate card + 360… (${cost} credits)`;
+      }
+      const fd = new FormData();
+      fd.append('character_id', String(id));
+      fd.append('version_id', String(vid));
+      fd.append('cost', String(cost));
+      try {
+        if (!global.PercfectStudioJobs) {
+          this.profileErr('Job system unavailable — hard-refresh the page (Cmd+Shift+R).');
+          return;
+        }
+        const data = await global.PercfectStudioJobs.postQueued(
+          '/studios/percfectcharacter/split-version',
+          fd,
+          {
+            deadlineMs: 600000,
+            onProgress: (_d, label) => {
+              if (btn) btn.textContent = label || '🃏 Building separate card…';
+            },
+          }
+        );
+        if (!data.ok && !data.character) {
+          this.profileErr(data.error || 'Could not create separate player card.');
+          return;
+        }
+        this.adjImgCredits(-(data.charged != null ? data.charged : cost));
+        if (data.character) {
+          this._storeChar(data.character);
+          if (this.opts.onReload) {
+            try { await this.opts.onReload(); } catch (_e) { /* keep local */ }
+          }
+          // Open the NEW player card
+          this.open(data.character.id);
+          this.profileErr('');
+          const meta = $('profile-meta');
+          if (meta) {
+            meta.textContent = (this.metaLine(data.character) || '') +
+              ' · new player card' + (data.spin_video_url ? ' + 360°' : '');
+          }
+        }
+      } catch (e) {
+        this.profileErr(e.message || e.data?.error || 'Separate player card failed — try again.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '🃏 Separate player card + 360° · 30 credits';
         }
       }
     },

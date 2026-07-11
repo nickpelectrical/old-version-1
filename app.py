@@ -572,8 +572,10 @@ CHARACTER_POSES = [
 # Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
 CHARACTER_PACK_CREDIT_COST = 50
 # New character look on the SAME roster entry (Version 2, 3, …) — not a separate product
-VERSION_LIGHT_COST = 5   # accessory / prop / small detail
-VERSION_FULL_COST = 10   # outfit, appearance, or rendering change
+VERSION_LIGHT_COST = 5   # one small prop / accessory only
+VERSION_FULL_COST = 10   # outfit / full look → Version 2+ on SAME player card
+# Optional: promote active Version look to its own roster card + dedicated 360 spin
+VERSION_SPLIT_COST = 30
 CHARACTER_REGEN_CREDIT_COST = 1
 CHARACTER_SPIN_DURATION_SEC = 6
 
@@ -4704,11 +4706,11 @@ def character_refine():
 @app.route("/studios/percfectcharacter/restyle", methods=["POST"])
 @login_required
 def character_restyle():
-    """Version 2+ on the same character: change outfit / appearance / rendering.
+    """Version on the same player card.
 
-    tier=light → VERSION_LIGHT_COST (5) small prop/detail
-    tier=full  → VERSION_FULL_COST (10) outfit/appearance/rendering
-    Not a separate roster entry.
+    tier=light → VERSION_LIGHT_COST (5) — one little prop/accessory only
+    tier=full  → VERSION_FULL_COST (10) — outfit / full look as Version 2+
+    Stays on the same roster card. Use /split-version for a separate card + 360 (30).
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
@@ -4776,6 +4778,46 @@ def character_restyle():
         "is_admin": current_user.is_admin,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
+
+
+@app.route("/studios/percfectcharacter/split-version", methods=["POST"])
+@login_required
+def character_split_version():
+    """Promote active (or chosen) Version look → NEW separate player card + 360 spin.
+
+    Costs VERSION_SPLIT_COST (30). Original character and its Version list stay untouched.
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
+    bal = _user_credits(u)
+    cost = VERSION_SPLIT_COST
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": (
+                f"Separate player card needs {cost} credits — you have {bal}. "
+                "This clones the active Version look and builds its own 360° spin."
+            ),
+            "needed": cost,
+        }), 402
+
+    char_id = request.form.get("character_id", "").strip()
+    version_id = (request.form.get("version_id") or "").strip() or None
+    try:
+        cid = int(char_id) if str(char_id).isdigit() else char_id
+    except (TypeError, ValueError):
+        cid = char_id
+
+    payload = {
+        "char_id": cid,
+        "version_id": version_id,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+        "name": (request.form.get("name") or "").strip()[:80],
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_split_version", payload)))
 
 
 @app.route("/studios/percfectcharacter/generate-spin", methods=["POST"])
