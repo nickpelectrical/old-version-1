@@ -1,0 +1,5 @@
+python-telegram-bot>=21.0
+httpx>=0.27
+edge-tts>=6.1
+# optional STT (pick one path — OpenAI Whisper API is simplest on phone quality)
+# openai>=1.0
