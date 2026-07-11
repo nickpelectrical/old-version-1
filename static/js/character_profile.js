@@ -789,7 +789,7 @@
           this.profileErr('Job system unavailable — hard-refresh the page (Cmd+Shift+R).');
           return;
         }
-        const data = await global.PercfectStudioJobs.postQueued(
+        const raw = await global.PercfectStudioJobs.postQueued(
           '/studios/percfectcharacter/restyle',
           fd,
           {
@@ -799,8 +799,10 @@
             },
           }
         );
+        // Job poll may leave fields on .result if flatten missed — accept both shapes
+        const data = (raw && raw.character) ? raw : Object.assign({}, raw, (raw && raw.result) || {});
         if (!data.ok && !data.character) {
-          this.profileErr(data.error || 'Version build failed.');
+          this.profileErr(data.error || raw.error || 'Version build failed.');
           return;
         }
         const saved = data.character;
@@ -855,7 +857,7 @@
           this.profileErr('Job system unavailable — hard-refresh the page (Cmd+Shift+R).');
           return;
         }
-        const data = await global.PercfectStudioJobs.postQueued(
+        const raw = await global.PercfectStudioJobs.postQueued(
           '/studios/percfectcharacter/split-version',
           fd,
           {
@@ -865,8 +867,9 @@
             },
           }
         );
+        const data = (raw && raw.character) ? raw : Object.assign({}, raw, (raw && raw.result) || {});
         if (!data.ok && !data.character) {
-          this.profileErr(data.error || 'Could not create separate player card.');
+          this.profileErr(data.error || raw.error || 'Could not create separate player card.');
           return;
         }
         this.adjImgCredits(-(data.charged != null ? data.charged : cost));

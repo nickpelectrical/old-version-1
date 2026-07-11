@@ -1405,8 +1405,10 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     if not saved:
         raise Exception("Version built but could not save the character. Contact support.")
 
+    # Include url (primary) so job poll flatten works even if only .url is checked
     return {
         "ok": True,
+        "url": new_front,
         "character": a._serialize_character(saved),
         "images": images,
         "charged": cost,

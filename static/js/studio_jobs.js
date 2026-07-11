@@ -8,10 +8,25 @@
   const DEADLINE_VIDEO_MS = 600000;
 
   function deadlineForKind(kind) {
-    if (kind === 'image' || kind === 'character_one' || kind === 'character_finalize') {
+    // Character restyle rebuilds 4 angles — needs video-length budget
+    if (
+      kind === 'image' ||
+      kind === 'character_one' ||
+      kind === 'api_image' ||
+      kind === 'picture_logo'
+    ) {
       return DEADLINE_IMAGE_MS;
     }
     return DEADLINE_VIDEO_MS;
+  }
+
+  /** Flatten job.result onto the poll payload so callers can use data.character / data.url. */
+  function flattenDone(data) {
+    if (!data || typeof data !== 'object') return data;
+    const r = data.result;
+    if (!r || typeof r !== 'object') return data;
+    // Always merge result fields (restyle returns character/ok, not url)
+    return Object.assign({}, data, r);
   }
 
   function queueLabel(data) {
@@ -103,13 +118,14 @@
       }
       if (onProgress) onProgress(data, queueLabel(data));
       if (data.status === 'done') {
-        if (data.result && typeof data.result === 'object' && data.result.url && !data.url) {
-          return Object.assign({}, data, data.result);
-        }
-        return data;
+        return flattenDone(data);
       }
       if (data.status === 'failed') {
-        throw new Error(data.error || (data.result && data.result.error) || 'Generation failed.');
+        const errMsg =
+          data.error ||
+          (data.result && (data.result.error || data.result.message)) ||
+          'Generation failed.';
+        throw new Error(errMsg);
       }
       await new Promise((r) => setTimeout(r, interval));
     }
