@@ -466,21 +466,22 @@ function renderRefThumbs(){
   if(!refs.length){
     box.style.display = 'none';
     box.innerHTML = '';
-    if(label) label.textContent = 'Drop / click / paste · add more refs (max ' + MAX_REFS + ')';
+    if(label) label.textContent = 'Paste a photo in the prompt box (Cmd/Ctrl+V) → shows here as <IMAGE_1> · max ' + MAX_REFS;
     drop?.classList.remove('has-image');
     state.file = null; state.imageUrl = null; state.mode = 'describe';
     updateGenCostUI();
     return;
   }
+  // Same strip as if you dropped the photo here
   box.style.display = 'flex';
   box.innerHTML = refs.map((r,i) => (
     '<div class="ref-thumb" data-i="'+i+'">' +
-      '<img src="'+escapeHtmlSa(r.preview)+'" alt="@Image '+(i+1)+'">' +
+      '<img src="'+escapeHtmlSa(r.preview)+'" alt="IMAGE_'+(i+1)+'">' +
       '<span class="ref-tag">&lt;IMAGE_'+(i+1)+'&gt;</span>' +
       '<button type="button" class="ref-x" aria-label="Remove" onclick="removeRef('+i+')">×</button>' +
     '</div>'
   )).join('');
-  if(label) label.textContent = refs.length + ' / ' + MAX_REFS + ' refs · <IMAGE_1> = face (paste into prompt)';
+  if(label) label.textContent = refs.length + ' / ' + MAX_REFS + ' in reference strip · same as drop';
   drop?.classList.add('has-image');
   // Legacy single-field mirrors first ref (other code paths)
   const first = refs[0];
@@ -488,6 +489,8 @@ function renderRefThumbs(){
   state.imageUrl = first.kind === 'url' ? first.url : (first.preview && first.preview.startsWith('http') ? first.preview : null);
   state.mode = 'upload';
   updateGenCostUI();
+  // Keep the strip visible when a paste lands
+  try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_e) {}
 }
 function removeRef(i){
   state.refs.splice(i, 1);
@@ -643,46 +646,56 @@ function openCharacterPhotoPicker(){
       Array.from(files).forEach(f => { if(f.type.startsWith('image/')) loadFile(f); });
     }
   });
+  // Paste = same as drop into reference strip + <IMAGE_N> in prompt
+  function pastePhotoAsRef(f, textareaId){
+    loadFile(f, { insertTag: true, textareaId: textareaId || 'desc' });
+  }
   if(window.PercfectPasteDrop){
     PercfectPasteDrop.bind({
       zone: 'drop',
       accept: 'image',
       urlInputId: 'char-image-url',
-      // Paste while typing in prompt → attach ref + insert <IMAGE_N> at cursor
       focusIds: ['desc', 'review-prompt', 'char-image-url', 'gen-btn', 'upload-pane', 'describe-pane'],
       onFile: function(f){
         const ta = (document.activeElement && document.activeElement.id === 'review-prompt')
           ? 'review-prompt' : 'desc';
-        loadFile(f, { insertTag: true, textareaId: ta });
-        try {
-          const line = document.getElementById('ref-cost-line');
-          if (line) {
-            line.textContent = 'Pasted → <IMAGE_' + refCount() + '> in prompt · ' + genCost() + ' credits';
-          }
-        } catch (_e) {}
+        pastePhotoAsRef(f, ta);
       },
       onUrl: function(u){
         loadImageUrl(u, { insertTag: true });
       },
     });
   }
-  // Direct paste on the prompt textarea (belt + suspenders)
+  // Direct paste on the prompt textarea → same path as dropping on the strip
   ['desc', 'review-prompt'].forEach(function(tid){
     const ta = document.getElementById(tid);
     if(!ta || ta._imgPaste) return;
     ta._imgPaste = true;
     ta.addEventListener('paste', function(e){
-      const items = e.clipboardData && e.clipboardData.items;
-      if(!items) return;
-      for(let i = 0; i < items.length; i++){
-        if(items[i].kind === 'file' && (items[i].type || '').startsWith('image/')){
+      const cd = e.clipboardData;
+      if(!cd) return;
+      // Prefer file items (screenshots / photos)
+      const items = cd.items;
+      if(items){
+        for(let i = 0; i < items.length; i++){
+          if(items[i].kind !== 'file') continue;
           const f = items[i].getAsFile();
-          if(f){
+          if(f && isImageFile(f)){
             e.preventDefault();
             e.stopPropagation();
-            loadFile(f, { insertTag: true, textareaId: tid });
+            pastePhotoAsRef(f, tid);
+            return;
           }
-          break;
+        }
+      }
+      if(cd.files && cd.files.length){
+        for(let i = 0; i < cd.files.length; i++){
+          if(isImageFile(cd.files[i])){
+            e.preventDefault();
+            e.stopPropagation();
+            pastePhotoAsRef(cd.files[i], tid);
+            return;
+          }
         }
       }
     }, true);
