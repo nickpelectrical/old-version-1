@@ -5124,6 +5124,7 @@ def character_download(char_id):
 
 def _shop_catalog():
     catalog = char_shop.load_catalog(supabase, app.logger, fallback_path=_SHOP_FALLBACK)
+
     # Backfill PERCFECT watermarks for older listings that only stored clean masters
     try:
         changed = False
@@ -5138,7 +5139,9 @@ def _shop_catalog():
             except Exception as e:
                 app.logger.warning("shop watermark backfill failed for %s: %s", item.get("id"), e)
         if changed:
-            char_shop.save_catalog(supabase, catalog, app.logger)
+            char_shop.save_catalog(
+                supabase, catalog, app.logger, fallback_path=_SHOP_FALLBACK
+            )
     except Exception:
         app.logger.exception("shop watermark backfill error")
     return catalog
@@ -5311,7 +5314,9 @@ def character_shop_publish():
     catalog = _shop_catalog()
     try:
         catalog = char_shop.publish_listing(catalog, listing)
-        char_shop.save_catalog(supabase, catalog, app.logger)
+        char_shop.save_catalog(
+            supabase, catalog, app.logger, fallback_path=_SHOP_FALLBACK
+        )
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
@@ -5335,12 +5340,19 @@ def character_shop_unlist():
         return jsonify({"error": "Admin only."}), 403
     body = request.get_json(silent=True) or {}
     listing_id = str(body.get("listing_id") or request.form.get("listing_id") or "").strip()
-    if not listing_id:
-        return jsonify({"error": "listing_id required."}), 400
+    # Empty listing_id or "all" → unlist every active premade
     catalog = _shop_catalog()
     try:
-        catalog = char_shop.unlist_listing(catalog, listing_id)
-        char_shop.save_catalog(supabase, catalog, app.logger)
+        if not listing_id or listing_id.lower() in ("all", "*"):
+            for item in catalog.get("listings") or []:
+                if item.get("active") is not False:
+                    item["active"] = False
+                    item["unlisted_at"] = char_shop._now_iso()
+        else:
+            catalog = char_shop.unlist_listing(catalog, listing_id)
+        char_shop.save_catalog(
+            supabase, catalog, app.logger, fallback_path=_SHOP_FALLBACK
+        )
     except Exception as e:
         return jsonify({"error": str(e)}), 400
     return jsonify({"ok": True, "count": len(char_shop.active_listings(catalog))})

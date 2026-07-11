@@ -10,6 +10,7 @@ import datetime
 import json
 import uuid
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 SHOP_STORAGE_BUCKET = "previews"
@@ -35,32 +36,56 @@ def empty_catalog(max_listings: int = SHOP_MAX_DEFAULT, default_price: int = SHO
     }
 
 
+def _parse_catalog_bytes(raw) -> Optional[dict]:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
+    except Exception:
+        return None
+    if isinstance(data, dict) and isinstance(data.get("listings"), list):
+        return data
+    return None
+
+
+def _load_local_catalog(fallback_path: str = None) -> Optional[dict]:
+    if not fallback_path:
+        return None
+    try:
+        with open(fallback_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("listings"), list):
+            return data
+    except Exception:
+        return None
+    return None
+
+
 def load_catalog(supabase, app_logger=None, fallback_path: str = None) -> dict:
-    """Load catalog from storage; fall back to on-disk JSON or empty."""
+    """Load catalog from storage; fall back to on-disk JSON or empty.
+
+    Local file wins when it sets force_local=true (used when storage write is
+    blocked by RLS but we need to unlist / update the shop from the repo).
+    """
+    storage_cat = None
     try:
         raw = supabase.storage.from_(SHOP_STORAGE_BUCKET).download(SHOP_STORAGE_PATH)
-        if raw:
-            data = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
-            if isinstance(data, dict) and isinstance(data.get("listings"), list):
-                return data
+        storage_cat = _parse_catalog_bytes(raw)
     except Exception as e:
         if app_logger:
             app_logger.debug("shop catalog storage miss: %s", e)
 
-    if fallback_path:
-        try:
-            with open(fallback_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get("listings"), list):
-                return data
-        except Exception as e:
-            if app_logger:
-                app_logger.debug("shop catalog file miss: %s", e)
-
+    local_cat = _load_local_catalog(fallback_path)
+    if local_cat and local_cat.get("force_local"):
+        return local_cat
+    if storage_cat:
+        return storage_cat
+    if local_cat:
+        return local_cat
     return empty_catalog()
 
 
-def save_catalog(supabase, catalog: dict, app_logger=None) -> None:
+def save_catalog(supabase, catalog: dict, app_logger=None, fallback_path: str = None) -> None:
     catalog = dict(catalog or empty_catalog())
     catalog["updated_at"] = _now_iso()
     catalog.setdefault("version", 1)
@@ -68,13 +93,17 @@ def save_catalog(supabase, catalog: dict, app_logger=None) -> None:
     catalog.setdefault("default_price_credits", SHOP_PRICE_DEFAULT)
     if not isinstance(catalog.get("listings"), list):
         catalog["listings"] = []
+    # Clear force_local after a successful admin save so storage is source of truth again
+    catalog.pop("force_local", None)
     body = json.dumps(catalog, ensure_ascii=False, indent=2).encode("utf-8")
+    storage_ok = False
     try:
         supabase.storage.from_(SHOP_STORAGE_BUCKET).upload(
             SHOP_STORAGE_PATH,
             body,
             file_options={"content-type": "application/json", "upsert": "true"},
         )
+        storage_ok = True
     except Exception as e:
         try:
             supabase.storage.from_(SHOP_STORAGE_BUCKET).update(
@@ -82,10 +111,32 @@ def save_catalog(supabase, catalog: dict, app_logger=None) -> None:
                 body,
                 file_options={"content-type": "application/json", "upsert": "true"},
             )
+            storage_ok = True
         except Exception as e2:
             if app_logger:
-                app_logger.exception("shop catalog save failed: %s / %s", e, e2)
-            raise
+                app_logger.warning("shop catalog storage save failed: %s / %s", e, e2)
+    # Always mirror to local fallback so unlist works without service_role
+    path = fallback_path
+    if not path:
+        try:
+            path = str(Path(__file__).resolve().parent / "static" / "data" / "premade_shop.json")
+        except Exception:
+            path = None
+    if path:
+        try:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            local = dict(catalog)
+            if not storage_ok:
+                local["force_local"] = True
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(local, f, ensure_ascii=False, indent=2)
+        except Exception as e3:
+            if app_logger:
+                app_logger.warning("shop catalog local save failed: %s", e3)
+            if not storage_ok:
+                raise
+    elif not storage_ok:
+        raise RuntimeError("Could not save shop catalog to storage or disk.")
 
 
 def active_listings(catalog: dict) -> List[dict]:
