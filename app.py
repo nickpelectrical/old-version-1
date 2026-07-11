@@ -2173,7 +2173,7 @@ def _support_build_input(history: list, message: str) -> str:
 
 
 def _support_agent_instructions() -> str:
-    """Debug Team Support — website debugger (user curl) + Percfect product context."""
+    """Debug Team Support — website debugger + Percfect product context."""
     custom = (os.getenv("XAI_SUPPORT_INSTRUCTIONS") or "").strip()
     if custom:
         return custom
@@ -2192,12 +2192,10 @@ def _support_agent_instructions() -> str:
     )
     site = (
         "\n\nPercfect product facts (when users ask product + debug together):\n"
-        "• Unified credits: 1 credit = 1 image; "
-        f"video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
-        "• Characters: Generate 1 credit; Think smarter 5 credits searches "
+        f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
+        "- Characters: Generate 1 credit; Think smarter 5 credits searches "
         "a portrait of the user prompt; Version 2 Light 5 / Full 10 on same roster entry.\n"
-"
-        "• Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
+        "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
         "Never invent API keys, passwords, or refunds."
     )
     return base + site
