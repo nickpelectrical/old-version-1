@@ -994,16 +994,19 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     search_meta = None
     if super_accuracy:
         # Isolated branch — regular generate never enters here.
-        # Real / named characters often fail pure text regen. Search the web for a
-        # picture of the prompt, then rebuild from that photo only (like paste-ref).
+        # Web search: a portrait of "{description}" → first still seeds rebuild.
         try:
             web_refs = a.find_picture_of_references(description, max_refs=5)
         except Exception as e:
-            raise Exception(str(e) or "Super accuracy search failed. Regular generate still works — try Build without Super accuracy.")
+            raise Exception(
+                str(e)
+                or 'Think smarter search failed (looks for a portrait of your prompt). '
+                   'Regular Generate still works.'
+            )
         if not web_refs:
             raise Exception(
-                "Super accuracy could not obtain a reference picture. "
-                "Try a clearer name, or use regular generate with your own photo."
+                f'Think smarter could not find a portrait of "{description[:80]}". '
+                "Try a clearer name, or use regular Generate with your own photo."
             )
 
         # Identity is in the photo — do NOT put the name back into the text prompt
