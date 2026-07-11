@@ -2335,10 +2335,17 @@ async def health():
     return {
         "status": "ok",
         "service": "percfect-motion-analyzer-v2",
-        "version": "2.6.0",
+        "version": ANALYZER_VERSION,
+        "features": [
+            "outline_multi_color_palette",
+            "transparent_3d_stage",
+            "skeleton_overlay",
+            "character_spotter",
+        ],
         "mediapipe": mp.__version__,
         "api": "tasks",
         "duration_policy": "write_every_frame",
+        "motion_product": "4.5-stage-spotter",
     }
 
 
