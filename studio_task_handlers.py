@@ -923,6 +923,13 @@ def handle_api_image(user_id: int, payload: dict) -> dict:
 
 @register("character_one")
 def handle_character_one(user_id: int, payload: dict) -> dict:
+    """Regular generate-one (1 credit) OR Super accuracy web-seed rebuild (5 credits).
+
+    Regular path never calls web search. Super accuracy is gated on super_accuracy=True only.
+    Both use the unified credit wallet (picture_credits + video_credits).
+    """
+    from credit_wallet import credit_balance
+
     a = _app()
     is_admin = bool(payload.get("is_admin"))
     source_image = payload.get("source_image")
@@ -937,25 +944,35 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     cost = int(payload.get("cost") or (a.SUPER_ACCURACY_COST if super_accuracy else 1))
     if cost < 1:
         cost = 1
+    # Never let a bad payload charge Super accuracy cost on a normal generate
+    if not super_accuracy:
+        cost = 1
 
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
     u = res.data or {}
-    if not is_admin and int(u.get("picture_credits") or 0) < cost:
+    bal = credit_balance(u)
+    if not is_admin and bal < cost:
         raise Exception(
-            f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} image "
-            f"credit{'s' if cost != 1 else ''} — you have {u.get('picture_credits', 0)}."
+            f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} "
+            f"credit{'s' if cost != 1 else ''} — you have {bal}."
         )
 
     search_meta = None
     if super_accuracy:
+        # Isolated branch — regular generate never enters here.
         # Real / named characters often fail pure text regen. Search the web for a
         # picture of the prompt, then rebuild from that photo only (like paste-ref).
         try:
             web_refs = a.find_picture_of_references(description, max_refs=5)
         except Exception as e:
-            raise Exception(str(e) or "Super accuracy search failed.")
+            raise Exception(str(e) or "Super accuracy search failed. Regular generate still works — try Build without Super accuracy.")
         if not web_refs:
-            raise Exception("Super accuracy could not obtain a reference picture.")
+            raise Exception(
+                "Super accuracy could not obtain a reference picture. "
+                "Try a clearer name, or use regular generate with your own photo."
+            )
 
         # Identity is in the photo — do NOT put the name back into the text prompt
         # (that re-triggers blocks on many real-character names).
@@ -973,7 +990,10 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         for ref in web_refs:
             try:
                 r = a.generate_image_xai(prompt, ref.get("url"))
-                url = a._persist_image(r["data"][0]["url"])
+                data = (r or {}).get("data") or []
+                if not data or not data[0].get("url"):
+                    raise Exception("xAI returned no image for this reference.")
+                url = a._persist_image(data[0]["url"])
                 search_meta = ref
                 source_image = ref.get("url")
                 break
@@ -988,6 +1008,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
             raise Exception(
                 "Super accuracy found web photos but could not rebuild from them. "
                 + (str(last_err) if last_err else "Try a clearer name or photo.")
+                + " Regular Build character still works without Super accuracy."
             )
         source_images = []
     else:
@@ -997,14 +1018,20 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
             r = a.generate_image_xai(prompt, image_urls=source_images, aspect_ratio="1:1")
         else:
             r = a.generate_image_xai(prompt, source_image or (source_images[0] if source_images else None))
-        url = r["data"][0]["url"]
-        url = a._persist_image(url)
+        data = (r or {}).get("data") or []
+        if not data or not data[0].get("url"):
+            raise Exception(
+                "No image was returned — the prompt may have been filtered. "
+                "You were NOT charged. Try rephrasing or attach a photo."
+            )
+        url = a._persist_image(data[0]["url"])
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - cost),
-            "images_today": int(u.get("images_today") or 0) + cost,
-        }).eq("id", user_id).execute()
+        if not a._apply_spend(
+            user_id, u, cost,
+            {"images_today": int(u.get("images_today") or 0) + cost},
+        ):
+            raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
     out = {
         "url": url,
@@ -1027,6 +1054,8 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
 
 @register("character_finalize")
 def handle_character_finalize(user_id: int, payload: dict) -> dict:
+    from credit_wallet import credit_balance
+
     a = _app()
     is_admin = bool(payload.get("is_admin"))
     primary = payload["primary_image_url"]
@@ -1035,17 +1064,23 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     name = (payload.get("name") or "Unnamed Character")[:80]
     source_mode = payload.get("source_mode") or "describe"
 
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
     u = res.data or {}
     extra_n = 3
-    if not is_admin and int(u.get("picture_credits") or 0) < extra_n:
-        raise Exception(f"You need {extra_n} image credits to build the full character.")
+    bal = credit_balance(u)
+    if not is_admin and bal < extra_n:
+        raise Exception(f"You need {extra_n} credits to build the full character — you have {bal}.")
 
     extras = a.CHARACTER_POSES[1:]
 
     def _make_shot(desc):
         rr = a.generate_image_xai(a.pose_edit_prompt(desc), primary)
-        return rr["data"][0]["url"]
+        data = (rr or {}).get("data") or []
+        if not data or not data[0].get("url"):
+            raise Exception("pose gen returned no image")
+        return data[0]["url"]
 
     results = [None] * len(extras)
     shot_errors = []
@@ -1064,11 +1099,12 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     primary = images[0]
 
     if not is_admin:
-        spent_img = len(images) - 1
-        a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - spent_img),
-            "images_today": int(u.get("images_today") or 0) + spent_img,
-        }).eq("id", user_id).execute()
+        spent_img = max(0, len(images) - 1)
+        if spent_img and not a._apply_spend(
+            user_id, u, spent_img,
+            {"images_today": int(u.get("images_today") or 0) + spent_img},
+        ):
+            raise Exception("No credits remaining after build. Contact support if charged incorrectly.")
 
     motion_profile = a.build_motion_profile(primary)
     insert_row = {
@@ -1104,10 +1140,14 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
     correction = payload["correction"]
     slot = int(payload["slot"])
 
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    from credit_wallet import credit_balance
+
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
     u = res.data or {}
-    if not is_admin and int(u.get("picture_credits") or 0) < 1:
-        raise Exception("You need 1 image credit.")
+    if not is_admin and credit_balance(u) < 1:
+        raise Exception(f"You need 1 credit — you have {credit_balance(u)}.")
 
     cres = a.supabase.table("characters").select("*").eq("id", char_id).eq("user_id", user_id).maybe_single().execute()
     char = cres.data if cres else None
@@ -1125,14 +1165,18 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
         "proportions, clean 3D animated style."
     )
     r = a.generate_image_xai(edit_prompt, images[slot])
-    images[slot] = a._persist_image(r["data"][0]["url"])
+    data = (r or {}).get("data") or []
+    if not data or not data[0].get("url"):
+        raise Exception("Refine returned no image. You were NOT charged.")
+    images[slot] = a._persist_image(data[0]["url"])
     primary = images[0] if slot == 0 else char.get("primary_image_url")
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - 1),
-            "images_today": int(u.get("images_today") or 0) + 1,
-        }).eq("id", user_id).execute()
+        if not a._apply_spend(
+            user_id, u, 1,
+            {"images_today": int(u.get("images_today") or 0) + 1},
+        ):
+            raise Exception("No credits remaining.")
 
     # Keep version pack in sync (active look's shots)
     versions = a._character_versions(char)
@@ -1172,11 +1216,16 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         raise Exception("Describe the accessories or outfit.")
     cost = 4
 
-    res = a.supabase.table("users").select("picture_credits,images_today").eq("id", user_id).single().execute()
+    from credit_wallet import credit_balance
+
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
     u = res.data or {}
-    if not is_admin and int(u.get("picture_credits") or 0) < cost:
+    bal = credit_balance(u)
+    if not is_admin and bal < cost:
         raise Exception(
-            f"Outfit / accessories need {cost} image credits — you have {u.get('picture_credits', 0)}."
+            f"Outfit / accessories need {cost} credits — you have {bal}."
         )
 
     cres = (
@@ -1254,10 +1303,11 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     versions = list(versions) + [new_version]
 
     if not is_admin:
-        a.supabase.table("users").update({
-            "picture_credits": max(0, int(u.get("picture_credits") or 0) - cost),
-            "images_today": int(u.get("images_today") or 0) + cost,
-        }).eq("id", user_id).execute()
+        if not a._apply_spend(
+            user_id, u, cost,
+            {"images_today": int(u.get("images_today") or 0) + cost},
+        ):
+            raise Exception("No credits remaining.")
 
     with_cols, fallback = a._character_save_payload(
         images, versions, new_vid, primary=new_front

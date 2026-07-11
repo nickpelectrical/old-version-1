@@ -59,14 +59,17 @@
       </select>
     </div>
     <div class="upload-zone" id="motion-upload-zone">
-      <input type="file" id="motion-video-input" class="motion-file-input" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm" aria-label="Choose performance video">
-      <div class="upload-zone-inner">
-        <span class="upload-zone-icon">🎬</span>
-        <p class="upload-zone-title">Click anywhere here to choose a video</p>
-        <p class="upload-zone-sub">Opens Finder — MP4, MOV, or WebM</p>
-        <p class="upload-zone-limit">Best 6–15s · max ~45s · cold start 2–8 min</p>
-        <button type="button" class="upload-pick-btn" id="motion-pick-btn">Choose video from Finder</button>
-      </div>
+      {# label+for is the most reliable native file picker (browse, not drag-drop) #}
+      <label for="motion-video-input" class="upload-zone-label" id="motion-upload-label">
+        <input type="file" id="motion-video-input" class="motion-file-input" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm" aria-label="Choose performance video">
+        <div class="upload-zone-inner">
+          <span class="upload-zone-icon">🎬</span>
+          <p class="upload-zone-title">Click anywhere here to choose a video</p>
+          <p class="upload-zone-sub">Opens Finder — MP4, MOV, or WebM</p>
+          <p class="upload-zone-limit">Best 6–15s · max ~45s · cold start 2–8 min</p>
+          <span class="upload-pick-btn" id="motion-pick-btn" role="button">Choose video from Finder</span>
+        </div>
+      </label>
     </div>
     <p class="credit-note" style="text-align:left;margin-top:.5rem">Click the box or the button — pick a file from Finder.</p>
     <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
@@ -222,19 +225,24 @@
 .motion-mode-select { max-width:320px; }
 .motion-char-assign-row { margin-bottom:.65rem; }
 .motion-char-assign-row label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.3rem; }
-.upload-zone { position:relative; display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2.2rem 1.5rem; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; margin:0; min-height:11rem; }
+.upload-zone { position:relative; display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:0; text-align:center; transition:border-color .15s, background .15s; margin:0; min-height:11rem; overflow:hidden; }
+.upload-zone-label { display:block; position:relative; cursor:pointer; padding:2.2rem 1.5rem; min-height:11rem; margin:0; width:100%; box-sizing:border-box; }
 .upload-zone.dragover { border-color:#00ff88; background:rgba(0,255,136,.06); }
 .upload-zone.analyzing { opacity:.75; }
-.upload-zone.analyzing .motion-file-input { pointer-events:none; cursor:wait; }
-.motion-file-input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; z-index:3; font-size:0; }
-.upload-zone-inner { pointer-events:none; position:relative; z-index:1; }
-.upload-pick-btn { pointer-events:auto; position:relative; z-index:4; margin-top:.75rem; padding:.55rem 1.25rem; border-radius:10px; border:1px solid rgba(0,255,136,.45); background:rgba(0,255,136,.12); color:#86efac; font-weight:700; font-size:.9rem; cursor:pointer; font-family:var(--font-main); }
-.upload-pick-btn:hover { background:rgba(0,255,136,.22); }
-.upload-pick-btn:disabled { opacity:.45; cursor:not-allowed; }
+.upload-zone.analyzing .upload-zone-label { pointer-events:none; cursor:wait; }
+/* Visually hidden but still native-activates via label — do NOT use display:none or pointer-events:none on idle */
+.motion-file-input {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+.upload-zone-inner { position:relative; z-index:1; pointer-events:none; }
+.upload-pick-btn { display:inline-block; margin-top:.75rem; padding:.55rem 1.25rem; border-radius:10px; border:1px solid rgba(0,255,136,.45); background:rgba(0,255,136,.12); color:#86efac; font-weight:700; font-size:.9rem; cursor:pointer; font-family:var(--font-main); pointer-events:none; }
+.upload-zone-label:hover .upload-pick-btn { background:rgba(0,255,136,.22); }
+.upload-zone.analyzing .upload-pick-btn { opacity:.45; }
 .upload-zone-icon { font-size:2rem; display:block; margin-bottom:.5rem; }
 .upload-zone-title { font-weight:700; font-size:1rem; margin:0 0 .35rem; }
 .upload-zone-sub { color:var(--text-muted); font-size:.88rem; margin:0 0 .5rem; }
-.upload-zone-btn { background:none; border:none; color:var(--accent-2); font-weight:700; cursor:pointer; text-decoration:underline; padding:0; font-size:inherit; font-family:inherit; pointer-events:auto; }
+.upload-zone-btn { background:none; border:none; color:var(--accent-2); font-weight:700; cursor:pointer; text-decoration:underline; padding:0; font-size:inherit; font-family:inherit; }
 .upload-zone-limit { font-family:var(--font-mono); font-size:.7rem; color:var(--text-muted); margin:0; }
 .motion-analysis-status { margin-top:1rem; padding:.85rem 1rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; font-size:.85rem; color:var(--accent-2); }
 .motion-analysis-done { font-weight:700; font-size:.95rem; margin:0 0 .35rem; }
@@ -1288,37 +1296,43 @@ window.onMotionFilePicked = onMotionFilePicked;
 function setMotionUploadBusy(busy){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
-  const btn=document.getElementById('motion-pick-btn');
+  const label=document.getElementById('motion-upload-label');
   if(zone) zone.classList.toggle('analyzing', !!busy);
   if(input) input.disabled = !!busy;
-  if(btn) btn.disabled = !!busy;
+  if(label) label.setAttribute('aria-disabled', busy ? 'true' : 'false');
 }
 
 function initMotionUpload(){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
-  const pickBtn=document.getElementById('motion-pick-btn');
-  if(!zone||!input) return;
+  if(!zone||!input){
+    console.error('[motion] upload zone or file input missing from DOM');
+    return;
+  }
   if(zone._motionUploadInit) return;
   zone._motionUploadInit = true;
 
+  // Native <label for="motion-video-input"> opens Finder; we only handle the file.
   input.addEventListener('change', ()=>{
     const f=input.files&&input.files[0];
     if(f) onMotionFilePicked(f);
   });
 
-  if(pickBtn){
-    pickBtn.addEventListener('click', (e)=>{
+  // Optional drag-drop on the zone (browse is primary)
+  ;['dragenter','dragover'].forEach(ev=>{
+    zone.addEventListener(ev, (e)=>{
       e.preventDefault();
-      e.stopPropagation();
-      if(zone.classList.contains('analyzing')) return;
-      input.click();
+      if(!zone.classList.contains('analyzing')) zone.classList.add('dragover');
     });
-  }
-
-  input.addEventListener('dragenter', ()=>{ if(!zone.classList.contains('analyzing')) zone.classList.add('dragover'); });
-  input.addEventListener('dragleave', ()=> zone.classList.remove('dragover'));
-  input.addEventListener('drop', ()=> zone.classList.remove('dragover'));
+  });
+  zone.addEventListener('dragleave', ()=> zone.classList.remove('dragover'));
+  zone.addEventListener('drop', (e)=>{
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    if(zone.classList.contains('analyzing')) return;
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f) onMotionFilePicked(f);
+  });
 }
 
 function runRetarget(){
@@ -1448,11 +1462,12 @@ async function loadGallery(){
   }catch(_){ show('gallery-empty'); }
 }
 
+// Upload wiring first — never blocked by roster/gallery fetches
 setPipeline('upload', null);
-loadChars();
 initMotionUpload();
 updateRetargetCost();
-loadGallery();
-if(LOGGED_IN) refreshCreditBadges();
+try { loadChars(); } catch (e) { console.warn('[motion] loadChars', e); }
+try { loadGallery(); } catch (e) { console.warn('[motion] loadGallery', e); }
+if(LOGGED_IN) { try { refreshCreditBadges(); } catch (e) {} }
 </script>
 {% endblock %}

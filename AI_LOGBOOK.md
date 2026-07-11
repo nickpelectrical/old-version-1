@@ -1,3 +1,11 @@
+## 2026-07-11 — Character generate + Motion upload (wallet + isolation)
+
+- **Root cause (Characters):** `character_one` / finalize / refine / restyle still checked & deducted **only** `picture_credits` after the site moved to a **unified wallet** (`picture_credits + video_credits`). UI showed the merged balance → client allowed gen → server rejected or charged wrong. Super accuracy shares `character_one` but only runs when `super_accuracy=true`; regular path never hits web search. Also hardened empty xAI responses + job finish under postgres+inline (`mark()` was a no-op so jobs could stick pending).
+- **Fix:** Unified `credit_balance` / `_apply_spend` on all character routes + handlers. Super accuracy cost forced to 1 when flag off. Character page badge + pay modal use `pkg.credits`. Roster serialize no longer dies on one bad row.
+- **Motion:** Upload zone is a real `<label for="motion-video-input">` (native Finder browse). `initMotionUpload()` runs **before** roster/gallery so a slow/failed library load can’t block picking a file.
+- **Files:** `studio_task_handlers.py`, `studio_jobs.py`, `app.py`, `templates/percfect_character.html`, `templates/percfectmotion.html`, `AI_LOGBOOK.md`
+- **Deploy:** push `origin/main` → Render.
+
 ## 2026-07-10 — Motion browse upload fix (not drag-drop)
 
 - **Grok:** User only uses Finder browse — never drag-and-drop. Live page still had `hidden` file input + small browse button + `input.click()`; unreliable for native pick.

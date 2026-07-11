@@ -3938,14 +3938,25 @@ def percfect_character():
         res = supabase.table("users").select(
             "picture_credits,video_credits,images_today,videos_today,has_purchased,is_admin"
         ).eq("id", current_user.id).single().execute()
-        user_data = res.data
+        user_data = res.data or {}
+        # Template badges: show unified wallet (one number for all studio spends)
+        bal = _user_credits(user_data)
+        user_data = dict(user_data)
+        user_data["picture_credits"] = bal
+        user_data["video_credits"] = bal
         try:
             cres = supabase.table("characters").select("*").eq(
                 "user_id", current_user.id
             ).order("created_at", desc=True).execute()
-            initial_characters = [_serialize_character(c) for c in (cres.data or [])]
+            initial_characters = []
+            for c in (cres.data or []):
+                try:
+                    initial_characters.append(_serialize_character(c))
+                except Exception as e:
+                    app.logger.warning("serialize character %s failed: %s", c.get("id"), e)
         except Exception:
             app.logger.exception("character page initial roster load failed")
+            initial_characters = []
     return render_template(
         "percfect_character.html",
         user=user_data,
@@ -3960,25 +3971,29 @@ def percfect_character():
 @app.route("/studios/percfectcharacter/generate-one", methods=["POST"])
 @login_required
 def character_generate_one():
-    """Step 1: generate a SINGLE shot for the user to approve (1 image credit).
+    """Step 1: generate a SINGLE shot for the user to approve (1 credit).
 
-    Super accuracy (?super_accuracy=1): 5 credits — web-search \"picture of {prompt}\",
+    Super accuracy (super_accuracy=1): 5 credits — web-search \"picture of {prompt}\",
     use the first still as the sole reference, rebuild the front shot.
+    Regular generate never runs web search.
     """
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
-    u = res.data
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
+    bal = _user_credits(u)
 
     super_accuracy = str(request.form.get("super_accuracy") or "").strip().lower() in (
         "1", "true", "yes", "on",
     )
     cost = SUPER_ACCURACY_COST if super_accuracy else 1
 
-    if not current_user.is_admin and u["picture_credits"] < cost:
+    if not current_user.is_admin and bal < cost:
         return jsonify({
             "error": (
-                f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} image "
-                f"credit{'s' if cost != 1 else ''} — you have {u['picture_credits']}. "
+                f"{'Super accuracy needs' if super_accuracy else 'You need'} {cost} "
+                f"credit{'s' if cost != 1 else ''} — you have {bal}. "
                 "Buy credits or redeem a coupon code."
             ),
             "needed": cost,
@@ -4016,9 +4031,9 @@ def character_finalize():
     neither call exceeds the proxy timeout."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,images_today"
+        "picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
-    u = res.data
+    u = res.data or {}
 
     primary = request.form.get("primary_image_url", "").strip()
     prompt = request.form.get("prompt", "").strip()
@@ -4029,8 +4044,12 @@ def character_finalize():
         return jsonify({"error": "Approve a shot first."}), 400
 
     extra_n = 3
-    if not current_user.is_admin and u["picture_credits"] < extra_n:
-        return jsonify({"error": f"You need {extra_n} image credits to build the full character. Buy credits or redeem a coupon code."}), 402
+    bal = _user_credits(u)
+    if not current_user.is_admin and bal < extra_n:
+        return jsonify({
+            "error": f"You need {extra_n} credits to build the full character — you have {bal}. Buy credits or redeem a coupon code.",
+            "needed": extra_n,
+        }), 402
 
     payload = {
         "primary_image_url": primary,
@@ -4049,8 +4068,10 @@ def character_refine():
     """Fix one of the 4 profile shots from a text note (e.g. 'ponytail not hair down').
     Edits just that pose; the frontend re-runs generate-spin afterward. Costs 1 image credit."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
-    u = res.data
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
 
     char_id = request.form.get("character_id", "").strip()
     correction = request.form.get("correction", "").strip()
@@ -4069,8 +4090,9 @@ def character_refine():
     if slot < 0 or slot >= len(images):
         return jsonify({"error": "Pick which photo to fix."}), 400
 
-    if not current_user.is_admin and u["picture_credits"] < 1:
-        return jsonify({"error": "You need 1 image credit. Buy credits or redeem a coupon code."}), 402
+    bal = _user_credits(u)
+    if not current_user.is_admin and bal < 1:
+        return jsonify({"error": f"You need 1 credit — you have {bal}. Buy credits or redeem a coupon code.", "needed": 1}), 402
 
     payload = {
         "char_id": char_id,
@@ -4088,8 +4110,10 @@ def character_restyle():
     new outfit, rebuild the 3 poses to match, and save it as a NEW character so the
     original is kept. Costs 1 image credit per shot that succeeds (up to 4)."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,images_today").eq("id", current_user.id).single().execute()
-    u = res.data
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
 
     char_id = request.form.get("character_id", "").strip()
     outfit = request.form.get("outfit", "").strip()
@@ -4102,9 +4126,10 @@ def character_restyle():
         return jsonify({"error": "Character not found."}), 404
 
     COST = 4
-    if not current_user.is_admin and u["picture_credits"] < COST:
+    bal = _user_credits(u)
+    if not current_user.is_admin and bal < COST:
         return jsonify({
-            "error": f"Outfit / accessories need {COST} image credits — you have {u['picture_credits']}. Buy credits or redeem a coupon code.",
+            "error": f"Outfit / accessories need {COST} credits — you have {bal}. Buy credits or redeem a coupon code.",
             "needed": COST,
         }), 402
 

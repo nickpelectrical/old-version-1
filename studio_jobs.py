@@ -256,6 +256,7 @@ class StudioJobRunner:
 
     def _start_inline(self, job_id: str, worker: Callable[[], dict]) -> None:
         app = self.app
+        use_pg = self._use_postgres()
 
         def _run() -> None:
             acquired = False
@@ -265,10 +266,18 @@ class StudioJobRunner:
                     with self._stats_lock:
                         self._waiting += 1
                         ahead = max(0, self._active + self._waiting - 1 - self.max_slots)
-                    self.mark(job_id, "queued", {
-                        "queued_at": datetime.datetime.utcnow().isoformat(),
-                        "queue_ahead": ahead,
-                    })
+                    if use_pg:
+                        try:
+                            self.supabase.table("generation_jobs").update({
+                                "status": "pending",
+                            }).eq("id", job_id).eq("status", "pending").execute()
+                        except Exception:
+                            pass
+                    else:
+                        self.mark(job_id, "queued", {
+                            "queued_at": datetime.datetime.utcnow().isoformat(),
+                            "queue_ahead": ahead,
+                        })
 
                     self._slot_sem.acquire()
                     acquired = True
@@ -277,12 +286,30 @@ class StudioJobRunner:
                         self._active += 1
                         slot = self._active - 1
                     key_token = use_key(key_for_slot(slot))
-                    self.mark(job_id, "processing", {"started_at": datetime.datetime.utcnow().isoformat()})
+                    if use_pg:
+                        try:
+                            self.supabase.table("generation_jobs").update({
+                                "status": "processing",
+                                "started_at": datetime.datetime.utcnow().isoformat(),
+                                "key_slot": slot,
+                            }).eq("id", job_id).execute()
+                        except Exception:
+                            pass
+                    else:
+                        self.mark(job_id, "processing", {
+                            "started_at": datetime.datetime.utcnow().isoformat(),
+                        })
                     result = worker()
-                    self.mark(job_id, "done", result)
+                    if use_pg:
+                        self._finish_postgres(job_id, result=result if isinstance(result, dict) else {"result": result})
+                    else:
+                        self.mark(job_id, "done", result if isinstance(result, dict) else {"result": result})
                 except Exception as exc:
                     app.logger.exception("studio job %s failed", job_id)
-                    self.mark(job_id, "failed", {"error": str(exc)[:500]})
+                    if use_pg:
+                        self._finish_postgres(job_id, error=str(exc)[:500])
+                    else:
+                        self.mark(job_id, "failed", {"error": str(exc)[:500]})
                 finally:
                     if key_token is not None:
                         reset_key(key_token)

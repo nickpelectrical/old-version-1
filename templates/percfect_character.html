@@ -12,7 +12,7 @@
 
     <div class="hero-credits">
       {% if user %}
-        <span class="credit-badge"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> image credits</span>
+        <span class="credit-badge" title="Unified wallet — images + video"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> credits</span>
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>
@@ -306,7 +306,7 @@
 .d-block{display:block;}
 </style>
 
-<script src="/static/js/studio_jobs.js?v=char-fix-5"></script>
+<script src="/static/js/studio_jobs.js?v=char-wallet-1"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
@@ -329,8 +329,7 @@ function onAuthSuccess(data){
   window.LOGGED_IN = true;
   const c = document.querySelector('.hero-credits');
   if (c) c.innerHTML = `
-    <span class="credit-badge"><span class="dot"></span><span id="img-credits">${data.picture_credits}</span> image credits</span>
-    <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">${data.video_credits}</span> video credits</span>
+    <span class="credit-badge" title="Unified wallet"><span class="dot"></span><span id="img-credits">${data.picture_credits ?? data.credits ?? 0}</span> credits</span>
     <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
     <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>`;
   loadRoster();
@@ -345,9 +344,18 @@ function err(id,msg){ const e=document.getElementById(id); if(e){ e.textContent=
 function setBtn(id,on){ const b=document.getElementById(id); if(!b) return; b.disabled=on; const t=b.querySelector('.btn-text'),s=b.querySelector('.btn-spinner'); if(t)t.style.display=on?'none':''; if(s)s.style.display=on?'':'none'; }
 function adjCredit(id,d){ const e=document.getElementById(id); if(e){ const n=parseInt(e.textContent); if(!isNaN(n)) e.textContent=Math.max(0,n+d); } }
 function getImgCredits(){ const e=document.getElementById('img-credits'); return e?(parseInt(e.textContent,10)||0):0; }
+function creditFromPayload(d){
+  if(!d) return 0;
+  if(d.credits!=null) return parseInt(d.credits,10)||0;
+  if(d.picture_credits!=null) return parseInt(d.picture_credits,10)||0;
+  return 0;
+}
 function updateCreditBadges(d){
-  if(d.picture_credits!=null){ const e=document.getElementById('img-credits'); if(e) e.textContent=d.picture_credits; }
-  if(d.video_credits!=null){ const e=document.getElementById('vid-credits'); if(e) e.textContent=d.video_credits; }
+  const bal = creditFromPayload(d);
+  const e=document.getElementById('img-credits');
+  if(e) e.textContent = bal;
+  const v=document.getElementById('vid-credits');
+  if(v) v.textContent = bal;
 }
 async function refreshCredits(){
   try{
@@ -362,7 +370,7 @@ async function pollCreditsUntil(min,tries=30){
       if(res.ok){
         const d=await res.json();
         updateCreditBadges(d);
-        if((d.picture_credits||0)>=min) return true;
+        if(creditFromPayload(d)>=min) return true;
       }
     }catch(e){}
     await new Promise(r=>setTimeout(r,2000));
@@ -380,15 +388,19 @@ function openCreditPayModal(opts){
   _creditPayCallback=opts.onPaid||null;
   const have=getImgCredits();
   document.getElementById('credit-pay-msg').textContent=
-    `You need ${needed} image credits for this step (you have ${have}). Pick a pack — your character and prompt stay right here.`;
+    `You need ${needed} credits for this step (you have ${have}). Pick a pack — your character and prompt stay right here.`;
   const picker=document.getElementById('credit-pack-picker');
-  picker.innerHTML=Object.entries(CREDIT_PACKAGES).map(([key,pkg])=>`
+  picker.innerHTML=Object.entries(CREDIT_PACKAGES).map(([key,pkg])=>{
+    const n = pkg.credits != null ? pkg.credits : (pkg.image_credits || 0);
+    const dollars = Math.round((pkg.price||0)/100);
+    return `
     <div class="col-md-4">
       <button type="button" class="btn-accent w-100 py-3" style="border-radius:12px" onclick="startEmbeddedCheckout('${key}')">
-        <div style="font-weight:700;font-size:1.1rem">$${Math.round((pkg.price||0)/100)}</div>
-        <div style="font-size:.8rem;opacity:.9">${pkg.image_credits} images · ${pkg.video_credits||0}s video</div>
+        <div style="font-weight:700;font-size:1.1rem">$${dollars}</div>
+        <div style="font-size:.8rem;opacity:.9">${n} credits</div>
       </button>
-    </div>`).join('');
+    </div>`;
+  }).join('');
   resetCreditPayModal();
   bootstrap.Modal.getOrCreateInstance(document.getElementById('creditPayModal')).show();
 }
