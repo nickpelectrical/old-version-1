@@ -58,20 +58,39 @@
         <option value="2">2 Characters (dual track)</option>
       </select>
     </div>
+
+    {# Step A: pick file (input is real + visible-flow; no invisible overlay traps) #}
     <div class="upload-zone" id="motion-upload-zone">
-      {# label+for is the most reliable native file picker (browse, not drag-drop) #}
-      <label for="motion-video-input" class="upload-zone-label" id="motion-upload-label">
-        <input type="file" id="motion-video-input" class="motion-file-input" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm" aria-label="Choose performance video">
-        <div class="upload-zone-inner">
-          <span class="upload-zone-icon">🎬</span>
-          <p class="upload-zone-title">Click anywhere here to choose a video</p>
-          <p class="upload-zone-sub">Opens Finder — MP4, MOV, or WebM</p>
-          <p class="upload-zone-limit">Best 6–15s · max ~45s · cold start 2–8 min</p>
-          <span class="upload-pick-btn" id="motion-pick-btn" role="button">Choose video from Finder</span>
+      <div class="upload-zone-inner" id="motion-upload-inner">
+        <span class="upload-zone-icon">🎬</span>
+        <p class="upload-zone-title" id="motion-file-title">1 · Choose a performance video</p>
+        <p class="upload-zone-sub" id="motion-file-sub">MP4, MOV, or WebM · best 6–15s · max ~45s / ~50MB</p>
+        <p class="upload-zone-limit" id="motion-file-name">No file selected yet</p>
+        <div class="upload-actions">
+          <label class="upload-pick-btn" id="motion-pick-btn" for="motion-video-input">📁 Choose video…</label>
+          <input type="file" id="motion-video-input" class="motion-file-input-visible" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm" aria-label="Choose performance video">
         </div>
-      </label>
+      </div>
     </div>
-    <p class="credit-note" style="text-align:left;margin-top:.5rem">Click the box or the button — pick a file from Finder.</p>
+
+    {# Step B: big go button — this is the motion action #}
+    <button type="button" class="generate-btn motion-go-btn" id="motion-extract-btn" onclick="startMotionExtract()" disabled>
+      <span class="btn-text" id="motion-extract-btn-text">▶ Extract motion</span>
+      <span class="btn-spinner" id="motion-extract-spinner" style="display:none">Working… keep this tab open</span>
+    </button>
+    <p class="credit-note" style="text-align:left;margin-top:.35rem" id="motion-go-hint">
+      Pick a video above, then hit <strong>Extract motion</strong>. Status bar + progress update while it runs.
+    </p>
+
+    {# Live extract progress (always driven by JS) #}
+    <div class="progress-wrap" id="motion-extract-wrap" style="display:none">
+      <div class="progress-top">
+        <span id="motion-extract-label">Starting…</span>
+        <span class="progress-time"><span id="motion-extract-elapsed">0</span>s</span>
+      </div>
+      <div class="progress-track"><div class="progress-bar" id="motion-extract-bar"></div></div>
+      <p class="progress-hint" id="motion-extract-hint">Char plate · BG plate · skeleton · stage map (cold start can take a few minutes)</p>
+    </div>
     <div class="motion-analysis-status" id="motion-analysis-status" style="display:none"></div>
     <div id="motion-analysis-err" class="gen-error" style="display:none"></div>
   </div>
@@ -226,26 +245,40 @@
 .motion-mode-select { max-width:320px; }
 .motion-char-assign-row { margin-bottom:.65rem; }
 .motion-char-assign-row label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.3rem; }
-.upload-zone { position:relative; display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:0; text-align:center; transition:border-color .15s, background .15s; margin:0; min-height:11rem; overflow:hidden; }
-.upload-zone-label { display:block; position:relative; cursor:pointer; padding:2.2rem 1.5rem; min-height:11rem; margin:0; width:100%; box-sizing:border-box; }
+.upload-zone { position:relative; display:block; border:2px dashed var(--border-2); border-radius:14px; background:var(--bg-3); padding:2rem 1.5rem; text-align:center; transition:border-color .15s, background .15s; margin:0 0 .85rem; min-height:9rem; }
 .upload-zone.dragover { border-color:#00ff88; background:rgba(0,255,136,.06); }
-.upload-zone.analyzing { opacity:.75; }
-.upload-zone.analyzing .upload-zone-label { pointer-events:none; cursor:wait; }
-/* Full-zone invisible file input — most reliable on Safari / Chrome / mobile */
-.motion-file-input {
-  position:absolute; inset:0; width:100%; height:100%;
-  opacity:0; cursor:pointer; z-index:5; font-size:0; margin:0; padding:0; border:0;
+.upload-zone.has-file { border-color:rgba(0,255,136,.5); background:rgba(0,255,136,.06); }
+.upload-zone.analyzing { opacity:.85; }
+.upload-zone-inner { position:relative; z-index:1; }
+.upload-actions { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; justify-content:center; margin-top:.85rem; }
+.upload-pick-btn {
+  display:inline-block; padding:.7rem 1.35rem; border-radius:12px;
+  border:1px solid rgba(0,255,136,.55); background:rgba(0,255,136,.14); color:#86efac;
+  font-weight:800; font-size:.95rem; cursor:pointer; font-family:var(--font-main);
 }
-.upload-zone-inner { position:relative; z-index:1; pointer-events:none; }
-.upload-pick-btn { display:inline-block; margin-top:.75rem; padding:.55rem 1.25rem; border-radius:10px; border:1px solid rgba(0,255,136,.45); background:rgba(0,255,136,.12); color:#86efac; font-weight:700; font-size:.9rem; cursor:pointer; font-family:var(--font-main); pointer-events:none; }
-.upload-zone-label:hover .upload-pick-btn { background:rgba(0,255,136,.22); }
-.upload-zone.analyzing .upload-pick-btn { opacity:.45; }
+.upload-pick-btn:hover { background:rgba(0,255,136,.28); }
+/* Real visible file control path — label is the click target; input stays accessible */
+.motion-file-input-visible {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0,0,0,0); border:0; opacity:0;
+}
+.motion-go-btn {
+  width:100%; margin-top:.15rem; margin-bottom:.35rem;
+  font-size:1.08rem; padding:1rem 1.25rem;
+}
+.motion-go-btn:not(:disabled) {
+  box-shadow:0 0 0 0 rgba(0,255,136,.5), 0 8px 28px rgba(0,200,83,.35);
+  animation: motionGoPulse 1.6s ease-in-out infinite;
+}
+@keyframes motionGoPulse {
+  0%,100% { box-shadow:0 0 0 0 rgba(0,255,136,.4), 0 8px 28px rgba(0,200,83,.3); }
+  50% { box-shadow:0 0 0 8px rgba(0,255,136,0), 0 10px 32px rgba(0,200,83,.4); }
+}
 .upload-zone-icon { font-size:2rem; display:block; margin-bottom:.5rem; }
-.upload-zone-title { font-weight:700; font-size:1rem; margin:0 0 .35rem; }
-.upload-zone-sub { color:var(--text-muted); font-size:.88rem; margin:0 0 .5rem; }
-.upload-zone-btn { background:none; border:none; color:var(--accent-2); font-weight:700; cursor:pointer; text-decoration:underline; padding:0; font-size:inherit; font-family:inherit; }
-.upload-zone-limit { font-family:var(--font-mono); font-size:.7rem; color:var(--text-muted); margin:0; }
-.motion-analysis-status { margin-top:1rem; padding:.85rem 1rem; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; font-size:.85rem; color:var(--accent-2); }
+.upload-zone-title { font-weight:700; font-size:1.05rem; margin:0 0 .35rem; }
+.upload-zone-sub { color:var(--text-muted); font-size:.88rem; margin:0 0 .35rem; }
+.upload-zone-limit { font-family:var(--font-mono); font-size:.78rem; color:#86efac; margin:.5rem 0 0; word-break:break-all; }
+.motion-analysis-status { margin-top:.75rem; padding:.85rem 1rem; background:var(--bg-3); border:1px solid rgba(0,255,136,.25); border-radius:10px; font-size:.88rem; color:#86efac; font-weight:600; }
 .motion-analysis-done { font-weight:700; font-size:.95rem; margin:0 0 .35rem; }
 .extract-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:1rem; margin-bottom:1.25rem; }
 .extract-card { background:var(--bg-3); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
@@ -348,24 +381,72 @@ function motionAnalyzeErr(msg){
   const e=document.getElementById('motion-analysis-err');
   if(e){ e.textContent=msg; e.style.display='block'; }
 }
-function setTrackStatus(msg){
+let pendingMotionFile = null;
+let motionExtractTimer = null;
+let motionExtractStartedAt = 0;
+
+function setTrackStatus(msg, pct){
   hide('motion-analysis-err');
   const status=document.getElementById('motion-analysis-status');
   if(status){ status.textContent=msg; status.style.display='block'; }
+  const lab=document.getElementById('motion-extract-label');
+  if(lab) lab.textContent = msg || 'Working…';
+  if(typeof pct === 'number'){
+    const bar=document.getElementById('motion-extract-bar');
+    if(bar) bar.style.width = Math.max(2, Math.min(98, pct)) + '%';
+  }
+  show('motion-extract-wrap');
 }
 function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 function setPipeline(active, doneThrough){
   const order = ['upload','char','bg','motion','stage','align','layover'];
-  const doneIdx = order.indexOf(doneThrough);
+  const doneIdx = doneThrough == null ? -1 : order.indexOf(doneThrough);
   const activeIdx = order.indexOf(active);
   document.querySelectorAll('.pipe-step').forEach(el=>{
     const s = el.getAttribute('data-step');
     const i = order.indexOf(s);
     el.classList.remove('active','done');
-    if(i >= 0 && i <= doneIdx) el.classList.add('done');
+    if(doneIdx >= 0 && i >= 0 && i <= doneIdx) el.classList.add('done');
     if(i === activeIdx) el.classList.add('active');
   });
+  // Map pipeline step → rough % for extract progress bar
+  const pctMap = { upload:8, char:28, bg:45, motion:62, stage:78, align:90, layover:100 };
+  if(active && pctMap[active] != null){
+    const bar=document.getElementById('motion-extract-bar');
+    const wrap=document.getElementById('motion-extract-wrap');
+    if(bar && wrap && wrap.style.display !== 'none'){
+      const cur = parseFloat(bar.style.width) || 0;
+      bar.style.width = Math.max(cur, pctMap[active]) + '%';
+    }
+  }
+}
+
+function startMotionExtractProgress(){
+  motionExtractStartedAt = Date.now();
+  show('motion-extract-wrap');
+  const bar=document.getElementById('motion-extract-bar');
+  if(bar) bar.style.width = '4%';
+  const el=document.getElementById('motion-extract-elapsed');
+  if(el) el.textContent = '0';
+  if(motionExtractTimer) clearInterval(motionExtractTimer);
+  motionExtractTimer = setInterval(()=>{
+    const s = Math.floor((Date.now() - motionExtractStartedAt) / 1000);
+    if(el) el.textContent = String(s);
+    // gentle creep so bar never looks frozen during long cold starts
+    if(bar){
+      const w = parseFloat(bar.style.width) || 4;
+      if(w < 88) bar.style.width = Math.min(88, w + 0.35) + '%';
+    }
+  }, 1000);
+}
+function stopMotionExtractProgress(ok){
+  if(motionExtractTimer){ clearInterval(motionExtractTimer); motionExtractTimer=null; }
+  const bar=document.getElementById('motion-extract-bar');
+  if(bar && ok) bar.style.width = '100%';
+  if(ok){
+    setTimeout(()=> hide('motion-extract-wrap'), 900);
+  }
 }
 
 function getMotionMode(){
@@ -993,6 +1074,49 @@ async function saveBackgroundFromExtract(bgVideoPath, btn){
   }
 }
 
+function updateMotionFileUI(file){
+  const zone=document.getElementById('motion-upload-zone');
+  const nameEl=document.getElementById('motion-file-name');
+  const title=document.getElementById('motion-file-title');
+  const btn=document.getElementById('motion-extract-btn');
+  const hint=document.getElementById('motion-go-hint');
+  if(file){
+    pendingMotionFile = file;
+    if(zone) zone.classList.add('has-file');
+    if(nameEl){
+      const mb = (file.size / (1024*1024)).toFixed(1);
+      nameEl.textContent = 'Selected: ' + (file.name || 'video') + ' · ' + mb + ' MB';
+    }
+    if(title) title.textContent = '1 · Video ready';
+    if(btn){
+      btn.disabled = false;
+      const t=document.getElementById('motion-extract-btn-text');
+      if(t) t.textContent = '▶ Extract motion';
+    }
+    if(hint) hint.innerHTML = 'Ready — hit <strong>Extract motion</strong> to run char · BG · skeleton · stage map.';
+    setPipeline('upload', null);
+  } else {
+    pendingMotionFile = null;
+    if(zone) zone.classList.remove('has-file');
+    if(nameEl) nameEl.textContent = 'No file selected yet';
+    if(title) title.textContent = '1 · Choose a performance video';
+    if(btn) btn.disabled = true;
+    if(hint) hint.innerHTML = 'Pick a video above, then hit <strong>Extract motion</strong>. Status bar + progress update while it runs.';
+  }
+}
+
+/** Big green button — the only way extract starts (clear CTA). */
+function startMotionExtract(){
+  if(!pendingMotionFile){
+    motionAnalyzeErr('Choose a video first (📁 Choose video…), then hit Extract motion.');
+    const pick=document.getElementById('motion-video-input');
+    if(pick) try{ pick.click(); }catch(_){}
+    return;
+  }
+  analyzeUploadedVideo(pendingMotionFile);
+}
+window.startMotionExtract = startMotionExtract;
+
 async function analyzeUploadedVideo(file){
   if(!file){ motionAnalyzeErr('No video selected.'); return; }
   // ~50MB client guard (server max ~55MB)
@@ -1007,13 +1131,15 @@ async function analyzeUploadedVideo(file){
   setPipeline('upload', null);
   const mode=getMotionMode();
   setMotionUploadBusy(true);
-  setTrackStatus('Got “'+(file.name||'video')+'” · waking tracker…');
-  setPipeline('char', 'upload');
-  console.info('[motion] file picked', file.name, file.type, file.size);
+  startMotionExtractProgress();
+  setTrackStatus('Waking motion tracker…', 6);
+  setPipeline('upload', null);
+  console.info('[motion] extract start', file.name, file.type, file.size);
 
   // Soft wake — always continues even if cold
   await wakeMotionService();
-  setTrackStatus('Uploading to motion server…');
+  setTrackStatus('Uploading “'+(file.name||'video')+'”…', 14);
+  setPipeline('char', 'upload');
 
   const formData=new FormData();
   formData.append('video', file, file.name || 'upload.mp4');
@@ -1022,7 +1148,7 @@ async function analyzeUploadedVideo(file){
 
   const postUrl = motionApi('/api/analyze-motion');
   try{
-    setTrackStatus('Starting track job on '+ (postUrl.startsWith('http') ? 'Render' : 'this server') +'…');
+    setTrackStatus('Starting extract job…', 22);
     const response=await fetch(postUrl, {
       method:'POST',
       body:formData,
@@ -1032,29 +1158,41 @@ async function analyzeUploadedVideo(file){
     try{ start=await response.json(); }
     catch(_){
       motionAnalyzeErr('Unexpected start response from tracker (HTTP '+response.status+'). Hard-refresh and retry.');
+      stopMotionExtractProgress(false);
       return;
     }
     if(!response.ok){
       const d = start && (start.detail || start.error || start.message);
       motionAnalyzeErr(typeof d==='string' ? d : ('Could not start track job (HTTP '+response.status+').'));
+      stopMotionExtractProgress(false);
       return;
     }
     if(start.status==='success' && (start.motion_data || start.character_video)){
+      setTrackStatus('Extract complete · building stage…', 85);
       await onTrackSuccess(start);
+      stopMotionExtractProgress(true);
       return;
     }
     const pollId = start.job_id;
     if(!pollId){
       motionAnalyzeErr('Tracker started but returned no job_id. Hard-refresh and try again.');
+      stopMotionExtractProgress(false);
       return;
     }
 
-    setTrackStatus('Job '+pollId.slice(0,8)+'… extract + motion (keep this tab open · cold start can take a few min)');
-    const data = await pollTrackJob(pollId, setTrackStatus);
+    setTrackStatus('Job '+pollId.slice(0,8)+'… char plate · BG · skeleton (keep tab open)', 30);
+    setPipeline('char', 'upload');
+    const data = await pollTrackJob(pollId, (msg, pct)=>{
+      setTrackStatus(msg, pct);
+    });
+    setTrackStatus('Extract done · loading stage map…', 88);
+    setPipeline('stage', 'motion');
     await onTrackSuccess(data);
+    stopMotionExtractProgress(true);
   }catch(e){
     const msg = e && e.message ? e.message : '';
     console.error('[motion] upload/track failed', e);
+    stopMotionExtractProgress(false);
     if(/failed to fetch|networkerror|load failed|abort/i.test(msg)){
       motionAnalyzeErr('Upload could not reach the motion server. Hard-refresh (Cmd+Shift+R). If on percfectai.com, try again — large videos go straight to Render.');
     } else {
@@ -1062,8 +1200,6 @@ async function analyzeUploadedVideo(file){
     }
   }finally{
     setMotionUploadBusy(false);
-    const inp=document.getElementById('motion-video-input');
-    if(inp) inp.value='';
   }
 }
 
@@ -1071,9 +1207,22 @@ async function pollTrackJob(jobId, onTick){
   const deadline = Date.now() + 12*60*1000; // 12 min
   let n = 0;
   const cred = motionFetchCred();
+  const phases = [
+    { step:'char', done:null, label:'Character plate' },
+    { step:'char', done:'upload', label:'Character plate' },
+    { step:'bg', done:'char', label:'Background plate' },
+    { step:'motion', done:'bg', label:'Skeleton track' },
+    { step:'stage', done:'motion', label:'Stage map' },
+  ];
   while(Date.now() < deadline){
     n++;
-    if(onTick) onTick(`Tracking ${jobId.slice(0,8)}… ${n*2}s · char · BG · skeleton`);
+    const phase = phases[Math.min(phases.length-1, Math.floor(n / 8))];
+    const pct = Math.min(82, 28 + n * 1.1);
+    setPipeline(phase.step, phase.done);
+    if(onTick) onTick(
+      phase.label + ' · job ' + jobId.slice(0,8) + ' · ' + (n*2) + 's (keep this tab open)',
+      pct
+    );
     let r, data;
     try{
       r = await fetch(motionApi('/api/analyze-motion/status/' + encodeURIComponent(jobId)), { credentials: cred });
@@ -1106,6 +1255,7 @@ async function onTrackSuccess(data){
   lastAnalysis=data;
   hide('motion-analysis-status');
   hide('motion-analysis-err');
+  setTrackStatus('✅ Extract complete', 100);
 
   // Normalize character_count to number for the rest of the UI
   data.character_count = Number(data.character_count) || (data.character_1_video ? 2 : 1);
@@ -1367,9 +1517,12 @@ function onMotionFilePicked(file){
     || (!file.type && file.size > 1000); // last resort: unnamed video blob
   if(!ok){
     motionAnalyzeErr('Pick a video file (MP4, MOV, or WebM). Got: '+(file.type||'unknown type')+' · '+name);
+    updateMotionFileUI(null);
     return;
   }
-  analyzeUploadedVideo(file);
+  hide('motion-analysis-err');
+  updateMotionFileUI(file);
+  // Do NOT auto-start — user hits Extract motion (clear button)
 }
 
 window.analyzeUploadedVideo = analyzeUploadedVideo;
@@ -1378,16 +1531,25 @@ window.onMotionFilePicked = onMotionFilePicked;
 function setMotionUploadBusy(busy){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
-  const label=document.getElementById('motion-upload-label');
+  const pick=document.getElementById('motion-pick-btn');
+  const go=document.getElementById('motion-extract-btn');
+  const goText=document.getElementById('motion-extract-btn-text');
+  const goSpin=document.getElementById('motion-extract-spinner');
   if(zone) zone.classList.toggle('analyzing', !!busy);
   if(input) input.disabled = !!busy;
-  if(label) label.setAttribute('aria-disabled', busy ? 'true' : 'false');
+  if(pick) pick.style.pointerEvents = busy ? 'none' : '';
+  if(go){
+    go.disabled = !!busy || !pendingMotionFile;
+    if(goText) goText.style.display = busy ? 'none' : 'inline';
+    if(goSpin) goSpin.style.display = busy ? 'inline' : 'none';
+  }
 }
 
 function initMotionUpload(){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
   const pickBtn=document.getElementById('motion-pick-btn');
+  const goBtn=document.getElementById('motion-extract-btn');
   if(!zone||!input){
     console.error('[motion] upload zone or file input missing from DOM');
     return;
@@ -1402,16 +1564,15 @@ function initMotionUpload(){
     else motionAnalyzeErr('No file selected — try Choose video again.');
   });
 
-  // Extra click path if label association fails in some browsers
-  if(pickBtn){
-    pickBtn.style.pointerEvents = 'auto';
-    pickBtn.addEventListener('click', (e)=>{
-      e.preventDefault();
-      e.stopPropagation();
-      if(zone.classList.contains('analyzing')) return;
-      input.click();
-    });
-  }
+  // Label `for=motion-video-input` opens the picker natively.
+  // Extra path: zone click (not on buttons) focuses pick when empty.
+  zone.addEventListener('click', (e)=>{
+    if(zone.classList.contains('analyzing')) return;
+    if(e.target.closest && e.target.closest('label,button,a,input,select')) return;
+    if(!pendingMotionFile){
+      try{ input.click(); }catch(_){}
+    }
+  });
 
   ;['dragenter','dragover'].forEach(ev=>{
     zone.addEventListener(ev, (e)=>{
@@ -1431,7 +1592,9 @@ function initMotionUpload(){
     else motionAnalyzeErr('Drop a video file (MP4 / MOV / WebM).');
   });
 
-  console.info('[motion] upload wired · API', motionApi('/api/analyze-motion'));
+  updateMotionFileUI(null);
+  setPipeline('upload', null);
+  console.info('[motion] upload wired · Extract button · API', motionApi('/api/analyze-motion'));
 }
 
 function runRetarget(){
