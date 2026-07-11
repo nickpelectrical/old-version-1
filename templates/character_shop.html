@@ -8,7 +8,8 @@
     <h1 class="hero-grad" style="letter-spacing:-.03em;">Character Shop</h1>
     <p class="hero-sub">
       Buy finished characters Nick has already built — multi-angle packs ready for Arena &amp; Motion.
-      Up to {{ max_listings }} slots · paid with image credits.
+      Up to {{ max_listings }} slots · <strong>{{ default_price }} credits</strong> default ·
+      previews show a <strong>PERCFECT</strong> watermark until you buy (full clean pack unlocks on purchase).
     </p>
     <div class="hero-credits">
       {% if user %}
@@ -41,13 +42,14 @@
     <article class="shop-card" data-id="{{ c.id }}">
       <div class="shop-card-img">
         {% if c.primary_image_url %}
-          <img src="{{ c.primary_image_url }}" alt="{{ c.name }}" loading="lazy"
+          <img src="{{ c.primary_image_url }}" alt="{{ c.name }} — PERCFECT preview" loading="lazy"
                onclick="openShopLightbox(this.src)" style="cursor:zoom-in" />
         {% else %}
           <div class="shop-card-ph">No image</div>
         {% endif %}
+        <span class="shop-wm-badge">PERCFECT · preview</span>
         {% if c.featured %}<span class="shop-feat">Featured</span>{% endif %}
-        {% if c.spin_video_url %}<span class="shop-spin">360°</span>{% endif %}
+        {% if c.has_spin %}<span class="shop-spin">360° unlocks</span>{% endif %}
       </div>
       <div class="shop-card-body">
         <h3 class="shop-name">{{ c.name }}</h3>
@@ -100,11 +102,27 @@
 .shop-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:1rem; }
 .shop-card { background:var(--bg-2); border:1px solid var(--border); border-radius:16px; overflow:hidden; display:flex; flex-direction:column; transition:border-color .15s, transform .15s; }
 .shop-card:hover { border-color:rgba(124,92,252,.45); transform:translateY(-2px); }
-.shop-card-img { position:relative; aspect-ratio:1; background:var(--bg-3); }
+.shop-card-img { position:relative; aspect-ratio:1; background:var(--bg-3); overflow:hidden; }
 .shop-card-img img { width:100%; height:100%; object-fit:cover; display:block; }
+.shop-card-img::after {
+  content:"PERCFECT";
+  position:absolute; inset:0;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:900; font-size:clamp(1.1rem,4vw,1.6rem); letter-spacing:.12em;
+  color:rgba(255,255,255,.22); transform:rotate(-24deg);
+  pointer-events:none; text-shadow:0 2px 12px rgba(0,0,0,.35);
+  background:repeating-linear-gradient(
+    -24deg, transparent, transparent 42px, rgba(124,92,252,.06) 42px, rgba(124,92,252,.06) 44px
+  );
+}
 .shop-card-ph { height:100%; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:.85rem; }
-.shop-feat { position:absolute; top:.45rem; left:.45rem; background:var(--accent); color:#fff; font-size:.65rem; font-weight:800; padding:.15rem .45rem; border-radius:6px; }
-.shop-spin { position:absolute; top:.45rem; right:.45rem; background:rgba(0,0,0,.65); color:var(--accent-3); font-size:.65rem; font-weight:700; padding:.15rem .4rem; border-radius:6px; }
+.shop-wm-badge {
+  position:absolute; bottom:.4rem; left:.4rem; z-index:2;
+  background:rgba(0,0,0,.72); color:#fde047; font-size:.62rem; font-weight:800;
+  letter-spacing:.04em; padding:.2rem .45rem; border-radius:6px; pointer-events:none;
+}
+.shop-feat { position:absolute; top:.45rem; left:.45rem; z-index:2; background:var(--accent); color:#fff; font-size:.65rem; font-weight:800; padding:.15rem .45rem; border-radius:6px; }
+.shop-spin { position:absolute; top:.45rem; right:.45rem; z-index:2; background:rgba(0,0,0,.65); color:var(--accent-3); font-size:.65rem; font-weight:700; padding:.15rem .4rem; border-radius:6px; }
 .shop-card-body { padding:.75rem .8rem 1rem; display:flex; flex-direction:column; gap:.3rem; flex:1; }
 .shop-name { font-size:1rem; font-weight:800; margin:0; letter-spacing:-.02em; }
 .shop-gender { font-size:.72rem; color:var(--text-muted); text-transform:capitalize; }

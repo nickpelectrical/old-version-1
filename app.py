@@ -4334,7 +4334,25 @@ def character_download(char_id):
 # ── Premade character shop (buy finished characters with credits) ──
 
 def _shop_catalog():
-    return char_shop.load_catalog(supabase, app.logger, fallback_path=_SHOP_FALLBACK)
+    catalog = char_shop.load_catalog(supabase, app.logger, fallback_path=_SHOP_FALLBACK)
+    # Backfill PERCFECT watermarks for older listings that only stored clean masters
+    try:
+        changed = False
+        for item in catalog.get("listings") or []:
+            if item.get("active") is False:
+                continue
+            if item.get("preview_image_url"):
+                continue
+            try:
+                char_shop.apply_shop_watermarks(item, supabase)
+                changed = True
+            except Exception as e:
+                app.logger.warning("shop watermark backfill failed for %s: %s", item.get("id"), e)
+        if changed:
+            char_shop.save_catalog(supabase, catalog, app.logger)
+    except Exception:
+        app.logger.exception("shop watermark backfill error")
+    return catalog
 
 
 @app.route("/studios/character-shop")
@@ -4496,6 +4514,8 @@ def character_shop_publish():
             featured=featured,
             listed_by=current_user.id,
         )
+        # Watermark previews for public shop; clean masters only on purchase
+        listing = char_shop.apply_shop_watermarks(listing, supabase)
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
@@ -4511,7 +4531,10 @@ def character_shop_publish():
         "listing": char_shop.public_listing_view(listing),
         "count": len(char_shop.active_listings(catalog)),
         "max_listings": int(catalog.get("max_listings") or char_shop.SHOP_MAX_DEFAULT),
-        "message": f"Listed “{listing.get('name')}” in the shop for {listing.get('price_credits')} credits.",
+        "message": (
+            f"Listed “{listing.get('name')}” for {listing.get('price_credits')} credits "
+            f"(PERCFECT watermark on previews until purchased)."
+        ),
     })
 
 

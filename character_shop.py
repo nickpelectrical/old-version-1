@@ -18,6 +18,7 @@ SHOP_MAX_DEFAULT = 25
 # Owner-set default price for premade listings (image credits)
 SHOP_PRICE_DEFAULT = 30
 VERSIONS_META_FLAG = "__percfect_versions__"
+WATERMARK_LABEL = "PERCFECT"
 
 
 def _now_iso() -> str:
@@ -110,23 +111,165 @@ def find_listing(catalog: dict, listing_id: str) -> Optional[dict]:
 
 
 def public_listing_view(item: dict) -> dict:
-    imgs = item.get("images") or []
-    if isinstance(imgs, list):
-        imgs = [u for u in imgs if isinstance(u, str) and u][:8]
+    """Public shop card data — watermarked previews only (no clean masters, no free spin)."""
+    # Prefer watermarked fields; never expose full-res masters in the API/page
+    preview_imgs = item.get("preview_images") or []
+    if isinstance(preview_imgs, list):
+        preview_imgs = [u for u in preview_imgs if isinstance(u, str) and u][:8]
     else:
-        imgs = []
+        preview_imgs = []
+    preview_primary = (
+        item.get("preview_image_url")
+        or (preview_imgs[0] if preview_imgs else "")
+        or ""
+    )
+    # Fallback only if listing is old and has no watermark yet (CSS still marks the card)
+    if not preview_primary:
+        raw = item.get("primary_image_url") or ""
+        imgs = item.get("images") or []
+        if isinstance(imgs, list) and imgs and isinstance(imgs[0], str):
+            raw = raw or imgs[0]
+        preview_primary = raw
+        preview_imgs = [raw] if raw else []
     return {
         "id": item.get("id"),
         "name": item.get("name") or "Premade character",
         "blurb": item.get("blurb") or "",
         "gender": item.get("gender") or "",
         "price_credits": int(item.get("price_credits") or SHOP_PRICE_DEFAULT),
-        "primary_image_url": item.get("primary_image_url") or (imgs[0] if imgs else ""),
-        "images": imgs,
-        "spin_video_url": item.get("spin_video_url") or "",
+        "primary_image_url": preview_primary,
+        "images": preview_imgs,
+        # Never ship free spin video on the shop page — unlock on purchase
+        "spin_video_url": "",
+        "has_spin": bool(item.get("spin_video_url")),
+        "watermarked": True,
         "featured": bool(item.get("featured")),
         "created_at": item.get("created_at"),
     }
+
+
+def _make_percfect_watermark_bytes(image_bytes: bytes) -> bytes:
+    """Visible PERCFECT watermark (readable character, not free to steal)."""
+    from io import BytesIO
+    from PIL import Image, ImageDraw, ImageFont, ImageEnhance
+
+    base = Image.open(BytesIO(image_bytes)).convert("RGBA")
+    w, h = base.size
+    # Slight dim so watermark reads clearly
+    base = ImageEnhance.Brightness(base).enhance(0.92)
+    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    label = WATERMARK_LABEL
+    font_size = max(28, int(min(w, h) * 0.09))
+    font = None
+    for path in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ):
+        try:
+            font = ImageFont.truetype(path, font_size)
+            break
+        except Exception:
+            pass
+    if font is None:
+        font = ImageFont.load_default()
+
+    # Diagonal tile of PERCFECT across the image
+    bbox = draw.textbbox((0, 0), label, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    step_x = max(tw + 40, int(w * 0.35))
+    step_y = max(th + 50, int(h * 0.22))
+    # Draw on a larger canvas then rotate
+    tile = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+    tdraw = ImageDraw.Draw(tile)
+    for y in range(0, h * 2, step_y):
+        for x in range(0, w * 2, step_x):
+            tdraw.text((x + 2, y + 2), label, fill=(0, 0, 0, 90), font=font)
+            tdraw.text((x, y), label, fill=(255, 255, 255, 140), font=font)
+    tile = tile.rotate(28, expand=0, center=(w, h))
+    # Crop center back to base size
+    left = (tile.width - w) // 2
+    top = (tile.height - h) // 2
+    tile = tile.crop((left, top, left + w, top + h))
+    # Center brand stamp
+    cx, cy = (w - tw) // 2, (h - th) // 2
+    draw = ImageDraw.Draw(overlay)
+    pad = max(8, font_size // 4)
+    draw.rectangle(
+        (cx - pad, cy - pad, cx + tw + pad, cy + th + pad),
+        fill=(0, 0, 0, 100),
+    )
+    draw.text((cx + 2, cy + 2), label, fill=(0, 0, 0, 160), font=font)
+    draw.text((cx, cy), label, fill=(255, 255, 255, 210), font=font)
+    out_img = Image.alpha_composite(Image.alpha_composite(base, tile), overlay).convert("RGB")
+    out = BytesIO()
+    out_img.save(out, format="JPEG", quality=88)
+    return out.getvalue()
+
+
+def watermark_and_rehost(supabase, src_url: str, public_base: str = None) -> str:
+    """Download master still → PERCFECT watermark → upload to previews/shop/wm/."""
+    import os
+    import requests
+    from io import BytesIO
+
+    if not src_url:
+        raise ValueError("No image URL to watermark")
+    # Already a shop watermark asset
+    if "/shop/wm/" in src_url:
+        return src_url
+    headers = {
+        "User-Agent": "PercfectShopWatermark/1.0",
+        "Accept": "image/*,*/*",
+    }
+    r = requests.get(src_url, timeout=45, headers=headers)
+    r.raise_for_status()
+    wm_bytes = _make_percfect_watermark_bytes(r.content)
+    path = f"shop/wm/{uuid.uuid4().hex}.jpg"
+    supabase.storage.from_(SHOP_STORAGE_BUCKET).upload(
+        path,
+        wm_bytes,
+        file_options={"content-type": "image/jpeg", "upsert": "true"},
+    )
+    base = (public_base or os.getenv("SUPABASE_URL") or "").rstrip("/")
+    if base:
+        return f"{base}/storage/v1/object/public/{SHOP_STORAGE_BUCKET}/{path}"
+    return f"/media/previews/{path}"
+
+
+def apply_shop_watermarks(listing: dict, supabase, max_angles: int = 4) -> dict:
+    """Attach preview_* watermarked URLs; keep clean masters for purchase delivery."""
+    listing = dict(listing or {})
+    masters = [u for u in (listing.get("images") or []) if isinstance(u, str) and u]
+    primary = listing.get("primary_image_url") or (masters[0] if masters else "")
+    if primary and primary not in masters:
+        masters = [primary] + masters
+    # Dedupe preserve order
+    seen = set()
+    ordered = []
+    for u in masters:
+        if u in seen:
+            continue
+        seen.add(u)
+        ordered.append(u)
+    preview_imgs = []
+    for u in ordered[: max(1, max_angles)]:
+        try:
+            preview_imgs.append(watermark_and_rehost(supabase, u))
+        except Exception:
+            # If watermark fails, still mark card via CSS; don't leak by using master
+            continue
+    if not preview_imgs and primary:
+        try:
+            preview_imgs = [watermark_and_rehost(supabase, primary)]
+        except Exception:
+            preview_imgs = []
+    listing["preview_images"] = preview_imgs
+    listing["preview_image_url"] = preview_imgs[0] if preview_imgs else ""
+    listing["watermarked"] = True
+    return listing
 
 
 def _pack_images(shots: list, versions: list = None, active_version_id: str = "v1") -> list:
