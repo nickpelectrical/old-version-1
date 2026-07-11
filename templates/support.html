@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Support · PercfectAI{% endblock %}
+{% block title %}Debug Team Support · PercfectAI{% endblock %}
 
 {% block content %}
 <div class="container py-5 support-page">
   <div class="text-center mb-4">
-    <div class="support-badge">Help center</div>
-    <h1 class="support-h1">Support</h1>
-    <p class="support-sub">Credits, characters, billing, Motion, Arena — get answers or talk to the agent.</p>
+    <div class="support-badge">Debug team</div>
+    <h1 class="support-h1">Debug Team Support</h1>
+    <p class="support-sub">
+      Live Grok debugger for site bugs + quick answers for credits, characters, Motion, Arena, and billing.
+    </p>
   </div>
 
   <div class="row g-4 justify-content-center">
@@ -43,18 +45,18 @@
       </div>
 
       <div class="support-card mt-3">
-        <h2 class="support-card-title">Email</h2>
-        <p class="support-muted">Human support for billing, locked accounts, or bugs the agent can’t fix.</p>
+        <h2 class="support-card-title">Email the team</h2>
+        <p class="support-muted">Billing, locked accounts, or anything the debugger can’t fix.</p>
         <a class="btn btn-outline-accent" href="mailto:support@percfectai.com">support@percfectai.com</a>
-        <p class="support-muted mt-2 mb-0" style="font-size:.75rem">Include your username and what page you were on.</p>
+        <p class="support-muted mt-2 mb-0" style="font-size:.75rem">Include username, page URL, and what you saw.</p>
       </div>
     </div>
 
-    {# ── Right: Grok support agent ── #}
+    {# ── Right: Debug team Grok agent (Responses API grok-4.3) ── #}
     <div class="col-lg-6">
       <div class="support-card support-agent-card">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-          <h2 class="support-card-title mb-0">Website debugger</h2>
+          <h2 class="support-card-title mb-0">Debug team agent</h2>
           {% if agent_ready %}
             <span class="agent-status on">Grok 4.3 · online</span>
           {% else %}
@@ -62,18 +64,19 @@
           {% endif %}
         </div>
         <p class="support-muted">
-          Troubleshoot site bugs, paste errors/URLs/code, or ask about Percfect credits, characters, Think smarter, Motion, Arena.
+          Website debugger for the Percfect debug team — paste errors, URLs, HTML/CSS/JS, console logs.
+          Uses web search + X search tools when needed.
         </p>
 
         <div id="agent-log" class="agent-log" aria-live="polite">
           <div class="agent-msg bot">
-            Hi — I’m the Percfect website debugger (Grok 4.3). Paste an error, URL, or describe what’s broken.
+            Debug team (Grok 4.3) online. Paste an error, URL, or describe what’s broken — diagnosis first, then numbered fixes.
           </div>
         </div>
 
         <form id="agent-form" class="agent-form" onsubmit="return sendSupportMsg(event)">
-          <textarea id="agent-input" class="form-control" rows="2" maxlength="1500"
-            placeholder="{% if agent_ready %}e.g. How do I make Version 2 of a character?{% else %}Agent key not configured yet — email support@percfectai.com{% endif %}"
+          <textarea id="agent-input" class="form-control" rows="3" maxlength="4000"
+            placeholder="{% if agent_ready %}e.g. Generate button spins forever on /studios/percfectcharacter — console shows…{% else %}Agent key not configured — set XAI_SUPPORT_API_KEY or XAI_API_KEY on Render{% endif %}"
             {% if not agent_ready %}disabled{% endif %}></textarea>
           <button type="submit" class="btn btn-accent agent-send" id="agent-send" {% if not agent_ready %}disabled{% endif %}>
             Send

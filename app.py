@@ -2132,8 +2132,9 @@ def _support_agent_key() -> str:
 
 @app.route("/support")
 @app.route("/help")
+@app.route("/debug-support")
 def support_page():
-    """Public support hub + optional Grok support agent chat."""
+    """Debug Team Support — FAQ + Grok website-debugger agent."""
     return render_template(
         "support.html",
         agent_ready=bool(_support_agent_key()),
