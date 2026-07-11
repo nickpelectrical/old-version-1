@@ -60,10 +60,14 @@
             <span class="agent-status off">Setup pending</span>
           {% endif %}
         </div>
-        <p class="support-muted">Front-of-house help — how to use credits, characters, Think smarter, Motion, Arena.</p>
+        <p class="support-muted">
+          Front-of-house help — credits, characters, Think smarter, Motion, Arena.
+          If she detects a clear site bug, she hands off to the Debug team agent automatically.
+        </p>
         <div id="user-agent-log" class="agent-log" aria-live="polite">
-          <div class="agent-msg bot">Hi! I’m Percfect User Support. Ask anything about using the site.</div>
+          <div class="agent-msg bot">Hi! I’m Percfect User Support. Ask how to use the site — if something is clearly broken, I’ll loop in Debug team.</div>
         </div>
+
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'user')">
           <textarea id="user-agent-input" class="form-control" rows="2" maxlength="4000"
             placeholder="{% if user_agent_ready %}e.g. How do credits work?{% else %}User support key not set{% endif %}"

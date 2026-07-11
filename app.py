@@ -2215,11 +2215,21 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "- Explain how to use the site in plain language\n"
             "- Help with credits, Generate, Think smarter, Version 2, Motion, Arena, shop\n"
             "- Be warm, short, and clear; no jargon unless they ask\n"
-            "- If something is broken, give simple steps (hard-refresh, check credits, retry) "
-            "and offer email support@percfectai.com\n"
+            "- For simple how-to questions: answer yourself (hard-refresh tips, credits, menus)\n"
             "- Do not invent refunds, free credits, or internal secrets\n"
             "- Use web_search / x_search only when it helps answer their product question\n\n"
-            "Format: Direct answer first, then optional short steps."
+            "ESCALATION TO DEBUG TEAM (critical):\n"
+            "If you clearly reason that this is a real development / engineering bug "
+            "(broken feature, infinite loading, 500 errors, missing UI that should exist, "
+            "API failures after normal steps, site clearly not working as designed) — NOT "
+            "just a how-to question — then you MUST escalate:\n"
+            "1) First line EXACTLY: [ESCALATE_TO_DEBUG]\n"
+            "2) Second line: one-sentence bug summary for the debug engineer\n"
+            "3) Then a short friendly message to the customer that the debug team is looking into it\n"
+            "Only escalate when you are reasonably sure it is a code/product defect, not "
+            "user confusion. How-to and billing questions never escalate.\n\n"
+            "Format (normal): Direct answer first, then optional short steps.\n"
+            "Format (bug): [ESCALATE_TO_DEBUG] then summary then customer message."
             + _support_product_facts()
         )
     custom = (
@@ -2338,48 +2348,20 @@ def _support_parse_sse_stream(resp) -> str:
     return "".join(chunks).strip()
 
 
-@app.route("/api/support/chat", methods=["POST"])
-def support_chat():
-    """Grok agents via xAI Responses API (grok-4.3).
+_ESCALATE_MARKER = "[ESCALATE_TO_DEBUG]"
 
-    Body: { message, history?, agent?: \"debug\"|\"user\" }
 
-    - agent=debug → XAI_DEBUG_SUPPORT_API_KEY (website debugger / debug team)
-    - agent=user  → XAI_USER_SUPPORT_API_KEY (front user support)
-
-    curl shape: model grok-4.3, instructions, reasoning.effort high,
-    tools web_search_preview + x_search, stream true, input message.
-    """
-    body = request.get_json(silent=True) or {}
-    role = (body.get("agent") or body.get("role") or "debug").strip().lower()
-    if role in ("front", "customer", "help"):
-        role = "user"
-    if role not in ("debug", "user"):
-        role = "debug"
-
+def _support_call_xai(role: str, message: str, history: list) -> tuple:
+    """Call xAI Responses API for role. Returns (reply_text, meta_dict) or raises ValueError."""
     key = _support_agent_key(role)
     if not key:
-        return jsonify({
-            "error": "Support agent is not configured yet. Email support@percfectai.com.",
-        }), 503
-
-    message = (body.get("message") or "").strip()
-    if not message:
-        return jsonify({"error": "Type a message first."}), 400
-    if len(message) > 4000:
-        return jsonify({"error": "Message too long (max 4000 characters)."}), 400
-
-    history = body.get("history") or []
-    if not isinstance(history, list):
-        history = []
+        raise ValueError("Support agent is not configured yet. Email support@percfectai.com.")
 
     model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
-    # User agent can stay lighter; debug uses high effort by default
     default_effort = "medium" if role == "user" else "high"
     effort = (os.getenv("XAI_SUPPORT_REASONING_EFFORT") or default_effort).strip().lower()
     if effort not in ("none", "low", "medium", "high"):
         effort = default_effort
-
     try:
         max_out = int(os.getenv("XAI_SUPPORT_MAX_OUTPUT_TOKENS") or "8192")
     except ValueError:
@@ -2389,12 +2371,11 @@ def support_chat():
     use_tools = (os.getenv("XAI_SUPPORT_TOOLS") or "1").strip().lower() not in (
         "0", "false", "no", "off",
     )
-    tools = []
-    if use_tools:
-        tools = [
-            {"type": "web_search_preview"},
-            {"type": "x_search"},
-        ]
+    tools = (
+        [{"type": "web_search_preview"}, {"type": "x_search"}]
+        if use_tools
+        else []
+    )
 
     payload = {
         "model": model,
@@ -2412,38 +2393,29 @@ def support_chat():
         "Content-Type": "application/json",
     }
     url = f"{XAI_BASE_URL}/responses"
+    meta = {"model": model, "api": "responses", "agent": role, "reasoning_effort": effort}
 
-    # Primary path: stream=true (docs curl) — accumulate SSE into one reply for the UI
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=180, stream=True)
     except requests.RequestException as e:
-        app.logger.warning("support agent request failed: %s", e)
-        return jsonify({"error": "Support agent unreachable — try email support@percfectai.com."}), 502
+        app.logger.warning("support agent %s request failed: %s", role, e)
+        raise ValueError("Support agent unreachable — try email support@percfectai.com.") from e
 
     if resp.ok:
         reply = _support_parse_sse_stream(resp)
         if reply:
-            return jsonify({
-                "reply": reply,
-                "model": model,
-                "api": "responses",
-                "agent": role,
-                "reasoning_effort": effort,
-            })
-        # Stream OK but empty parse — fall through to non-stream
-        app.logger.warning("support agent stream empty; retrying non-stream")
+            return reply, meta
+        app.logger.warning("support agent %s stream empty; retrying non-stream", role)
 
-    # Fallback: non-stream
     try:
         payload_ns = dict(payload)
         payload_ns["stream"] = False
         resp2 = requests.post(url, headers=headers, json=payload_ns, timeout=180)
     except requests.RequestException as e:
-        app.logger.warning("support agent non-stream failed: %s", e)
-        return jsonify({"error": "Support agent error — try again or email support@percfectai.com."}), 502
+        app.logger.warning("support agent %s non-stream failed: %s", role, e)
+        raise ValueError("Support agent error — try again or email support@percfectai.com.") from e
 
     if not resp2.ok:
-        # Last try: drop tools (some keys may not allow agent tools)
         if tools:
             try:
                 payload_nt = dict(payload)
@@ -2453,23 +2425,16 @@ def support_chat():
                 if resp3.ok:
                     reply = _support_parse_sse_stream(resp3)
                     if reply:
-                        return jsonify({
-                            "reply": reply,
-                            "model": model,
-                            "api": "responses",
-                            "agent": role,
-                            "tools": False,
-                        })
+                        meta["tools"] = False
+                        return reply, meta
             except requests.RequestException:
                 pass
         app.logger.warning(
-            "support agent HTTP %s / %s: %s | %s",
-            resp.status_code, resp2.status_code,
+            "support agent %s HTTP %s / %s: %s | %s",
+            role, resp.status_code, resp2.status_code,
             (resp.text or "")[:300], (resp2.text or "")[:300],
         )
-        return jsonify({
-            "error": "Support agent error — try again or email support@percfectai.com.",
-        }), 502
+        raise ValueError("Support agent error — try again or email support@percfectai.com.")
 
     try:
         data = resp2.json()
@@ -2477,15 +2442,127 @@ def support_chat():
         data = {}
     reply = _support_parse_responses_body(data)
     if not reply:
-        app.logger.warning("support agent empty parse: %s", str(data)[:400])
-        return jsonify({"error": "Empty agent reply — email support@percfectai.com."}), 502
+        app.logger.warning("support agent %s empty parse: %s", role, str(data)[:400])
+        raise ValueError("Empty agent reply — email support@percfectai.com.")
+    return reply, meta
+
+
+def _support_parse_escalate(reply: str) -> tuple:
+    """If user agent escalates, return (True, bug_summary, customer_message)."""
+    text = (reply or "").strip()
+    if not text.upper().startswith(_ESCALATE_MARKER.upper()) and _ESCALATE_MARKER not in text[:80]:
+        # also accept marker on first line after whitespace
+        lines0 = text.splitlines()
+        if not lines0 or _ESCALATE_MARKER not in lines0[0]:
+            return False, "", text
+    lines = text.splitlines()
+    # drop the marker line
+    rest = []
+    saw = False
+    for i, line in enumerate(lines):
+        if not saw and _ESCALATE_MARKER in line:
+            saw = True
+            after = line.replace(_ESCALATE_MARKER, "").strip()
+            if after:
+                rest.append(after)
+            rest.extend(lines[i + 1 :])
+            break
+    if not saw:
+        return False, "", text
+    bug_summary = (rest[0] if rest else "User reported a possible product bug.").strip()
+    customer_msg = "\n".join(rest[1:]).strip() if len(rest) > 1 else (
+        "I can see this looks like a site bug. I’m sending it to our debug team now — "
+        "you’ll get their diagnosis below. You can also email support@percfectai.com."
+    )
+    return True, bug_summary, customer_msg
+
+
+@app.route("/api/support/chat", methods=["POST"])
+def support_chat():
+    """Grok agents via xAI Responses API (grok-4.3).
+
+    Body: { message, history?, agent?: \"debug\"|\"user\" }
+
+    - agent=debug → XAI_DEBUG_SUPPORT_API_KEY (website debugger / debug team)
+    - agent=user  → XAI_USER_SUPPORT_API_KEY (front user support)
+
+    When user agent decides it is a clear development bug, it emits
+    [ESCALATE_TO_DEBUG] and the server calls the debug agent (debug key)
+    with the bug context, then returns both replies.
+    """
+    body = request.get_json(silent=True) or {}
+    role = (body.get("agent") or body.get("role") or "debug").strip().lower()
+    if role in ("front", "customer", "help"):
+        role = "user"
+    if role not in ("debug", "user"):
+        role = "debug"
+
+    message = (body.get("message") or "").strip()
+    if not message:
+        return jsonify({"error": "Type a message first."}), 400
+    if len(message) > 4000:
+        return jsonify({"error": "Message too long (max 4000 characters)."}), 400
+
+    history = body.get("history") or []
+    if not isinstance(history, list):
+        history = []
+
+    try:
+        reply, meta = _support_call_xai(role, message, history)
+    except ValueError as e:
+        code = 503 if "not configured" in str(e).lower() else 502
+        return jsonify({"error": str(e)}), code
+
+    # User support → auto-handoff to debug team when she flags a real dev bug
+    if role == "user":
+        escalate, bug_summary, customer_msg = _support_parse_escalate(reply)
+        if escalate:
+            debug_key = _support_agent_key("debug")
+            if not debug_key:
+                return jsonify({
+                    "reply": customer_msg + (
+                        "\n\n(Debug team key not configured yet — please email support@percfectai.com.)"
+                    ),
+                    "escalated": True,
+                    "agent": "user",
+                    "debug_error": "debug key missing",
+                    **{k: v for k, v in meta.items() if k != "agent"},
+                })
+            debug_input = (
+                f"ESCALATION from User Support agent.\n"
+                f"Bug summary: {bug_summary}\n\n"
+                f"Original customer message:\n{message}\n\n"
+                "Provide diagnosis in one sentence, then numbered engineering fixes "
+                "(HTML/CSS/JS/backend as relevant)."
+            )
+            try:
+                debug_reply, debug_meta = _support_call_xai("debug", debug_input, [])
+            except ValueError as e:
+                debug_reply = (
+                    f"Debug team could not be reached ({e}). "
+                    "Please email support@percfectai.com with what happened."
+                )
+                debug_meta = {}
+            combined = (
+                f"{customer_msg}\n\n"
+                f"--- Debug team ---\n"
+                f"{debug_reply}"
+            )
+            return jsonify({
+                "reply": combined,
+                "escalated": True,
+                "agent": "user",
+                "user_reply": customer_msg,
+                "debug_reply": debug_reply,
+                "bug_summary": bug_summary,
+                "model": meta.get("model"),
+                "debug_model": debug_meta.get("model"),
+                "api": "responses",
+            })
 
     return jsonify({
         "reply": reply,
-        "model": model,
-        "api": "responses",
-        "agent": role,
-        "reasoning_effort": effort,
+        **meta,
     })
 
 
