@@ -15,7 +15,7 @@
     </p>
     <div class="hero-credits">
       {% if user %}
-        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> credits</span>
+        <span class="credit-badge" title="One wallet — image + video credits combined"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ (user.picture_credits or 0) + (user.video_credits or 0) }}</span> credits</span>
         <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
         <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← PERCFECT CHARACTERS</a>
         <a href="/studios/percfectcharacter/arena" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">⚔ PERCFECT ARENA</a>
@@ -745,13 +745,14 @@ function jsonCard(title, path, desc){
 
 async function refreshCreditBadges(){
   try{
-    const resC = await fetch('/api/user-credits');
+    const resC = await fetch('/api/user-credits', { credentials: 'same-origin' });
     if(resC.ok){
       const c = await resC.json();
+      const bal = c.credits ?? c.picture_credits ?? c.video_credits;
       const ie = document.getElementById('img-credits');
       const ve = document.getElementById('vid-credits');
-      if(ie && c.picture_credits!=null) ie.textContent = c.picture_credits;
-      if(ve && c.video_credits!=null) ve.textContent = c.video_credits;
+      if(ie && bal != null) ie.textContent = bal;
+      if(ve && bal != null) ve.textContent = bal;
     }
   }catch(_){}
 }
@@ -1449,5 +1450,6 @@ loadChars();
 initMotionUpload();
 updateRetargetCost();
 loadGallery();
+if(LOGGED_IN) refreshCreditBadges();
 </script>
 {% endblock %}
