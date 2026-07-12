@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Keys: original=image only; 4 new=chat only
+
+- Image pool = XAI_API_KEYS only (no chat, no TTS, no ALL_MODELS fallback).
+- Chat = 4 dedicated keys (Vanessa/Mira/Sal/Ashley). Voice = XAI_TTS_API_KEY alone.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Hard silo: chat / voice / image keys never mix
 
 - Chat: Vanessa/Mira/Sal/Ashley own keys only (no TTS, no XAI_API_KEYS).

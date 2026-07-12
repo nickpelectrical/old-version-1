@@ -64,17 +64,13 @@ def load_xai_keys() -> List[str]:
                 if k not in keys:
                     keys.append(k)
 
-        # Explicit image/video pools only
+        # ORIGINAL image/video keys only (Nick's media pool). Never chat/voice envs.
         _add_many(os.getenv("XAI_API_KEYS") or "")
         _add_many(os.getenv("XAI_IMAGE_API_KEYS") or "")
         _add_many(os.getenv("XAI_IMAGE_VIDEO_KEY") or "")
         _add_many(os.getenv("XAI_GENERATE_API_KEY") or "")
-        # Optional "all models for media" — still image-capable, not speech
-        _add_many(os.getenv("XAI_ALL_MODELS_KEY") or "")
-        _add_many(os.getenv("XAI_FULL_API_KEY") or "")
-        # Generic XAI_API_KEY only if no pool — last resort; prefer not mixing
-        if not keys:
-            _add_many(os.getenv("XAI_API_KEY") or "")
+        # Do NOT add XAI_VANESSA_*, XAI_MIRA_*, XAI_TTS_*, Sal/Ashley chat keys.
+        # Do NOT add generic XAI_API_KEY / ALL_MODELS (those get mixed with chat).
 
         _keys_cache = keys
         return keys
