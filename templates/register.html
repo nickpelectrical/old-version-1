@@ -36,7 +36,7 @@
       <div class="field-err" id="rerr-confirm"></div>
     </div>
     <div class="mb-4">
-      <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">accounts 18 or older</span></label>
+      <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">13+ (same as Grok/xAI)</span></label>
       <input class="form-control" type="date" id="r-birthday" />
       <div class="field-err" id="rerr-birthday"></div>
     </div>
@@ -118,8 +118,8 @@
       rErr('rerr-confirm','Passwords do not match.'); rShake('r-confirm'); valid=false;
     }
     if (!dob) { rErr('rerr-birthday','Date of birth is required.'); rShake('r-birthday'); valid=false; }
-    else if ((Date.now() - new Date(dob)) / (365.25*24*3600*1000) < 18) {
-      rErr('rerr-birthday','You must be 18 or older.'); rShake('r-birthday'); valid=false;
+    else if ((Date.now() - new Date(dob)) / (365.25*24*3600*1000) < 13) {
+      rErr('rerr-birthday','You must be at least 13 (same as Grok/xAI).'); rShake('r-birthday'); valid=false;
     }
     if (!valid) return;
 

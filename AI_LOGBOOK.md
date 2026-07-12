@@ -1,3 +1,11 @@
+## 2026-07-12 · Grok · account age = xAI/Grok minimum (13), not 18+ product
+
+- **Nick:** do not run a site-wide 18+ product age; match **Grok/xAI consumer** minimum.
+- xAI consumer ToS: **at least 13** (or higher if country requires); teens need parent permission under those terms.
+-  in app.py; signup/settings/register/kodi DOB copy updated.
+- Generation remains xAI-moderated. No adult/18+ scene badges.
+- Files: app.py, base/register/settings/kodi_activate · push origin
+
 ## 2026-07-12 · Grok · scrub adult/18+ product framing site-wide
 
 - **Nick:** whole site is account age 18+ via DOB only; all gen is xAI moderated; no adult storefront.

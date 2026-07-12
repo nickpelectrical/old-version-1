@@ -537,7 +537,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
             <div class="field-err" id="err-confirm"></div>
           </div>
           <div class="mb-3">
-            <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">accounts 18 or older</span></label>
+            <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">13+ (same as Grok/xAI)</span></label>
             <input class="form-control" type="date" id="su-birthday" />
             <div class="field-err" id="err-birthday"></div>
           </div>
@@ -659,7 +659,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       fieldShake('su-birthday'); valid = false;
     } else {
       const age = (Date.now() - new Date(dob)) / (365.25 * 24 * 3600 * 1000);
-      if (age < 18) { fieldErr('err-birthday', 'You must be 18 or older.'); fieldShake('su-birthday'); valid = false; }
+      if (age < 13) { fieldErr('err-birthday', 'You must be at least 13 (same as Grok/xAI).'); fieldShake('su-birthday'); valid = false; }
     }
     if (!valid) return;
 

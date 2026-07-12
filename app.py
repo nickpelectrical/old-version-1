@@ -2248,16 +2248,31 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
 
 
 # ── Auth Routes ───────────────────────────────────────────
-def _user_is_adult(birthday: str) -> bool:
+# Account age matches xAI consumer Grok Terms: at least 13 (or higher if your country requires).
+# Teens 13–17: parent/guardian permission is required under those terms — we collect DOB only.
+# This is NOT an “18+ adult product” site rule; generation is xAI-moderated.
+MIN_ACCOUNT_AGE_YEARS = 13
+
+
+def _user_age_years(birthday: str) -> int | None:
     if not birthday:
-        return False
+        return None
     try:
         born = datetime.date.fromisoformat(str(birthday)[:10])
         today = datetime.date.today()
-        age = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
-        return age >= 18
+        return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
     except Exception:
-        return False
+        return None
+
+
+def _user_meets_min_age(birthday: str) -> bool:
+    age = _user_age_years(birthday)
+    return age is not None and age >= MIN_ACCOUNT_AGE_YEARS
+
+
+# Back-compat name used across routes (now means “meets Grok/xAI min age”, not 18+)
+def _user_is_adult(birthday: str) -> bool:
+    return _user_meets_min_age(birthday)
 
 
 def _current_user_is_adult() -> bool:
@@ -2271,15 +2286,15 @@ def _current_user_is_adult() -> bool:
     data = _sb_row(res)
     if data.get("is_adult"):
         return True
-    return _user_is_adult(data.get("birthday") or "")
+    return _user_meets_min_age(data.get("birthday") or "")
 
 
 def _adult_required_response():
-    """Return a 403 JSON response if the logged-in user is not 18+."""
+    """403 if user has no valid DOB / under xAI min age."""
     if current_user.is_admin or _current_user_is_adult():
         return None
     return jsonify({
-        "error": "You must be 18 or older. Add your date of birth in Settings.",
+        "error": f"Add your date of birth in Settings (must be {MIN_ACCOUNT_AGE_YEARS}+, same as Grok/xAI).",
         "needs_adult": True,
     }), 403
 
@@ -2290,8 +2305,8 @@ def _do_register(username, password, birthday="", ip=None, email=None):
         return None, "All fields are required."
     if not birthday:
         return None, "Date of birth is required."
-    if not _user_is_adult(birthday):
-        return None, "You must be 18 or older to register."
+    if not _user_meets_min_age(birthday):
+        return None, f"You must be at least {MIN_ACCOUNT_AGE_YEARS} to register (same as Grok/xAI)."
     if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
         return None, "Enter a valid email address."
     if len(password) < 8 or not re.search(r'[A-Z]', password) \
