@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Remove fake 240 credits pill
+
+- Mock live headers hard-coded "240 credits" (design placeholder).
+- characters/photos/videos_live: show real picture_credits when logged in.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Vanessa ONLY fix (corner + voice→chat)
 
 - Vanessa FAB → **bottom-left** (library keeps bottom-right).

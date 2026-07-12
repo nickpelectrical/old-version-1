@@ -21,8 +21,13 @@
         <a href="/buy-credits">Credits</a>
       </nav>
       <div class="header-actions">
-        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> 240 credits</a>
+        {% if user %}
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> {{ user.picture_credits|default(0) }} credits</a>
+        <a class="btn btn-ghost btn-sm" href="/dashboard">Dashboard</a>
+        {% else %}
         <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+        <a class="btn btn-primary btn-sm" href="/register">Sign up</a>
+        {% endif %}
       </div>
     </div>
   </header>
@@ -726,6 +731,9 @@
 })();
 </script>
 
+{% include 'partials/user_library_sidebar.html' %}
+<script src="{{ url_for('static', filename='js/character_profile.js') }}?v=lib-1"></script>
+<script src="{{ url_for('static', filename='js/user_library_sidebar.js') }}?v=lib-1"></script>
 {% include 'partials/vanessa_popup.html' %}
 </body>
 </html>
