@@ -2564,27 +2564,29 @@ def _support_agent_key(role: str = "debug") -> str:
             if k:
                 return k
     if role in ("vanessa", "nessa", "admin_companion", "mira"):
+        # Prefer all-models key first so Fast/Smart/fallbacks always resolve
         for env in (
+            "XAI_ALL_MODELS_KEY",
+            "XAI_FULL_API_KEY",
             "XAI_VANESSA_API_KEY",
             "XAI_MIRA_API_KEY",
             "XAI_ADMIN_COMPANION_API_KEY",
             "XAI_DEBUG_SUPPORT_API_KEY",
             "XAI_SUPPORT_API_KEY",
-            "XAI_FULL_API_KEY",
-            "XAI_ALL_MODELS_KEY",
             "XAI_API_KEY",
         ):
             k = (os.getenv(env) or "").strip()
             if k:
                 return k
-    # Admin multi-agent / Sal — prefer dedicated support keys, then full-access key
+    # Admin multi-agent / Sal — all-models key first (restricted keys miss models)
     for env in (
+        "XAI_ALL_MODELS_KEY",
+        "XAI_FULL_API_KEY",
         "XAI_DEBUG_SUPPORT_API_KEY",
         "XAI_SUPPORT_API_KEY",
         "GROK_SUPPORT_API_KEY",
         "SUPPORT_XAI_API_KEY",
-        "XAI_FULL_API_KEY",
-        "XAI_ALL_MODELS_KEY",
+        "XAI_API_KEY",
     ):
         k = (os.getenv(env) or "").strip()
         if k:
@@ -2943,6 +2945,27 @@ def _support_normalize_tier(tier) -> str:
     return "auto"
 
 
+def _support_model_fallbacks(primary: str = "") -> list:
+    """Ordered model IDs to try when a key or model id is missing/unavailable."""
+    models = []
+    for m in (
+        primary,
+        os.getenv("XAI_MODEL_SMART") or "",
+        os.getenv("XAI_SUPPORT_MODEL") or "",
+        os.getenv("XAI_MODEL_FAST") or "",
+        "grok-4.3",
+        "grok-4-1-fast",
+        "grok-4",
+        "grok-3",
+        "grok-3-mini",
+        "grok-2",
+    ):
+        m = (m or "").strip()
+        if m and m not in models:
+            models.append(m)
+    return models
+
+
 def _support_resolve_model(role: str, tier: str = "auto") -> tuple:
     """Return (model_id, tier_used, label) for agent + optional Fast/Smart switch.
 
@@ -2952,6 +2975,7 @@ def _support_resolve_model(role: str, tier: str = "auto") -> tuple:
       XAI_MODEL_SMART (default grok-4.3)
       XAI_VANESSA_MODEL_FAST / XAI_VANESSA_MODEL_SMART
       XAI_MIRA_MODEL
+    Prefer XAI_ALL_MODELS_KEY so every model id is actually available.
     """
     role_l = (role or "user").strip().lower()
     tier_u = _support_normalize_tier(tier)
@@ -3194,17 +3218,7 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
         else:
             base_instr = _support_agent_instructions("mira" if is_mira else "vanessa")
             persona_agent = "mira" if is_mira else "vanessa"
-        models = []
-        for m in (
-            payload.get("model"),
-            os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3",
-            "grok-4.3",
-            "grok-4",
-            "grok-3",
-        ):
-            m = (m or "").strip()
-            if m and m not in models:
-                models.append(m)
+        models = _support_model_fallbacks(payload.get("model") or "")
         for model in models:
             for drop_image in (False, True) if image_data_url else (False,):
                 for effort in ("medium", None):

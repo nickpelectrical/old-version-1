@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Always try all models (key + fallbacks)
+
+- Prefer **XAI_ALL_MODELS_KEY** / full key for Vanessa, Mira, Sal (restricted keys miss models).
+- Expand model fallback chain: smart/fast env + grok-4.3, 4-1-fast, 4, 3, 3-mini, 2.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Mic fix: start STT on click gesture
 
 - Bug: getUserMedia awaited before SpeechRecognition.start() → Chrome dropped user gesture → mic silent/unavailable.
