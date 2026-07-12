@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Backend: 📸1️⃣ → <IMAGE_1>
+
+- `_normalize_image_ref_tags`: 📸1️⃣/2️⃣/3️⃣, reverse order, 📸1, IMAGE1, etc. → `<IMAGE_N>`.
+- Applied on photo generate + batch before xAI call.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Click filled ref pic → drop 2 emojis into prompt
 
 - Photos: click filled 📸 slot inserts two emojis (📸 + 1️⃣/2️⃣/3️⃣) at text cursor.
