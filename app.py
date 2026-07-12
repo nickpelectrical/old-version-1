@@ -1445,6 +1445,29 @@ def _get_form_reference_images(max_n: int = None) -> list:
     return out
 
 
+def _rehost_refs_for_job(refs: list) -> list:
+    """Turn data: URIs into public HTTPS URLs before the job is queued.
+
+    Huge base64 blobs in generation_jobs payload flake workers and xAI downloads.
+    Always rehost when possible; keep original if rehost fails.
+    """
+    out = []
+    for u in refs or []:
+        if not u:
+            continue
+        try:
+            if str(u).startswith("data:"):
+                out.append(_persist_data_uri(u) or u)
+            elif str(u).startswith("http"):
+                # Already public (or our bucket) — still run through persist when ephemeral
+                out.append(_persist_image(u) if "xai-tmp" in str(u) or "imgen.x.ai" in str(u) else u)
+            else:
+                out.append(u)
+        except Exception:
+            out.append(u)
+    return out
+
+
 def _user_facing_gen_error(err: str) -> str:
     """Never leak backend vendor names to the browser."""
     low = (err or "").lower()
@@ -2115,88 +2138,99 @@ def generate_image_xai(
         )
 
     for mi, model in enumerate(models):
+        # Build one or more payload shapes. Image-edits: object form first, then
+        # image_url field (some keys/models only accept one shape).
+        attempts = []
         if urls:
+            endpoint = f"{XAI_BASE_URL}/images/edits"
             if len(urls) == 1:
-                payload = {
+                attempts.append({
                     "model": model,
                     "prompt": prompt,
                     "image": {"url": urls[0], "type": "image_url"},
-                }
+                    "aspect_ratio": aspect_ratio,
+                })
+                attempts.append({
+                    "model": model,
+                    "prompt": prompt,
+                    "image_url": urls[0],
+                    "aspect_ratio": aspect_ratio,
+                })
             else:
-                payload = {
+                attempts.append({
                     "model": model,
                     "prompt": prompt,
                     "images": [{"url": u, "type": "image_url"} for u in urls],
-                }
-            endpoint = f"{XAI_BASE_URL}/images/edits"
+                    "aspect_ratio": aspect_ratio,
+                })
+                # Fall back to first ref only if multi-image rejected
+                attempts.append({
+                    "model": model,
+                    "prompt": prompt,
+                    "image": {"url": urls[0], "type": "image_url"},
+                    "aspect_ratio": aspect_ratio,
+                })
         else:
-            payload = {
+            endpoint = f"{XAI_BASE_URL}/images/generations"
+            attempts.append({
                 "model": model,
                 "prompt": prompt,
                 "n": n,
-            }
-            endpoint = f"{XAI_BASE_URL}/images/generations"
-        payload["aspect_ratio"] = aspect_ratio
+                "aspect_ratio": aspect_ratio,
+            })
+
         # Single image ~30–60s typical; don't hang 120s+ on every fallback
         if n > 1 and not urls:
             timeout = 150
         else:
             timeout = 75 if mi == 0 else 60
 
-        try:
-            resp = requests.post(endpoint, json=payload, headers=headers, timeout=timeout)
-        except requests.Timeout:
-            last_err = f"xAI image timeout model={model}"
-            # One retry on next model only if first model timed out
+        status_code = None
+        body = ""
+        for payload in attempts:
+            resp = None
+            try:
+                resp = requests.post(
+                    endpoint, json=payload, headers=headers, timeout=timeout
+                )
+            except requests.Timeout:
+                last_err = f"xAI image timeout model={model}"
+                resp = None
+                continue
+            except requests.RequestException as e:
+                last_err = f"xAI image network error model={model}: {e}"
+                resp = None
+                continue
+
+            if resp is None:
+                continue
+            if resp.ok:
+                return resp.json()
+
+            status_code = resp.status_code
+            body = resp.text or ""
+            last_err = f"xAI image error {status_code} model={model}: {body}"
+
+            # Content filter — fail immediately (retrying shape wastes a full gen)
+            if _is_content_block(body):
+                raise Exception(last_err)
+
+            # Try next payload shape on 400/422; otherwise stop shapes for this model
+            if status_code not in (400, 422):
+                break
+
+        if last_err and status_code is None:
+            # timeouts/network — try next model
             continue
-        except requests.RequestException as e:
-            last_err = f"xAI image network error model={model}: {e}"
-            continue
-
-        if resp.ok:
-            return resp.json()
-
-        body = resp.text or ""
-        last_err = f"xAI image error {resp.status_code} model={model}: {body}"
-
-        # Content filter — fail immediately (retrying quality wastes a full gen)
-        if _is_content_block(body):
-            raise Exception(last_err)
 
         # multi-n not supported → stop model ladder, let batch handler parallel-fill
-        if not urls and n > 1 and resp.status_code in (400, 422):
-            if _is_model_unavailable(resp.status_code, body):
+        if not urls and n > 1 and status_code in (400, 422):
+            if _is_model_unavailable(status_code or 0, body):
                 continue
             raise Exception(last_err)
 
-        # Multi-ref ladder (only once, on first model) — keep it tight
-        if urls and len(urls) > 1 and resp.status_code in (400, 422) and mi == 0:
-            if len(urls) > 3:
-                payload_3 = {
-                    "model": model,
-                    "prompt": prompt,
-                    "images": [{"url": u, "type": "image_url"} for u in urls[:3]],
-                    "aspect_ratio": aspect_ratio,
-                }
-                resp3 = requests.post(endpoint, json=payload_3, headers=headers, timeout=75)
-                if resp3.ok:
-                    return resp3.json()
-            payload_fb = {
-                "model": model,
-                "prompt": prompt,
-                "image": {"url": urls[0], "type": "image_url"},
-                "aspect_ratio": aspect_ratio,
-            }
-            resp2 = requests.post(endpoint, json=payload_fb, headers=headers, timeout=75)
-            if resp2.ok:
-                return resp2.json()
-            if _is_content_block(resp2.text or ""):
-                raise Exception(
-                    f"xAI image error {resp2.status_code} model={model}: {resp2.text}"
-                )
-
         # Only fall through to next model when this key can't use *this* model id
-        if _is_model_unavailable(resp.status_code, body):
+        if _is_model_unavailable(status_code or 0, body):
             continue
         # Real API error (bad request, rate limit after, etc.) — don't stack slow retries
         raise Exception(last_err)
@@ -4652,7 +4686,7 @@ def generate_image():
 
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
     full_prompt = _normalize_image_ref_tags(_apply_style(prompt, style))
-    ref_images = _get_form_reference_images(MAX_REFERENCE_PHOTOS)
+    ref_images = _rehost_refs_for_job(_get_form_reference_images(MAX_REFERENCE_PHOTOS))
     source_image = ref_images[0] if ref_images else None
     cost = photo_generate_cost(len(ref_images))
     bal = _user_credits(user_data)
@@ -4721,8 +4755,13 @@ def generate_batch():
 
     # 📸1️⃣ → <IMAGE_1> etc. (same as single generate)
     full_prompt = _normalize_image_ref_tags(_apply_style(prompt, style))
-    ref_images = _get_form_reference_images(MAX_REFERENCE_PHOTOS)
-    source_image = ref_images[0] if ref_images else _get_form_image_url()
+    ref_images = _rehost_refs_for_job(_get_form_reference_images(MAX_REFERENCE_PHOTOS))
+    source_image = ref_images[0] if ref_images else None
+    if not source_image:
+        raw = _get_form_image_url()
+        source_image = (_rehost_refs_for_job([raw])[0] if raw else None)
+        if source_image and source_image not in ref_images:
+            ref_images = [source_image] + ref_images
     payload = {
         "full_prompt": full_prompt,
         "source_images": ref_images,

@@ -1,3 +1,65 @@
+# AI LOGBOOK — every AI logs every change here (newest at top)
+
+**If you are an AI: read the MAP below first. Then skim recent entries. Log every change you make.**
+
+---
+
+# 🗺️ THE MAP (permanent — do not delete; re-copy if thrashed)
+
+## A) Ecosystem map (what lives where)
+
+| Thing | Repo / location | Host | Deploy |
+|---|---|---|---|
+| **Studio app** (photos/videos/characters/arena/Vanessa/credits) | `~/percfectstudios` | Render | `git push origin main` (auto-deploy; restarts live ~30–60s) |
+| **Marketing homepage** | `~/percfectai-site` | Vercel | `python3 deploy.py` — **NOT** git push alone |
+| **Picture Percfect** | same Studio repo `/studios/picturepercfect` | Render | same push |
+| **Kodi / Fire Stick** | `~/percfectai-site/kodi/` | Vercel | leave unless assigned |
+| **Percfect Protect** | `~/PercfectShield` | not live | leave unless assigned |
+
+Live: percfectai.com (homepage Vercel + studio proxied to Render).
+
+## B) xAI key silos — NEVER MIX (this is why gens/voice break)
+
+| Silo | Who / job | Env var(s) on Render | Used by |
+|---|---|---|---|
+| **IMAGE / VIDEO** | original media keys only | `XAI_API_KEYS` (comma pool; also `XAI_IMAGE_API_KEYS` etc. in `xai_keys.py`) | photo/video gen, batch, Imagine |
+| **CHAT · Vanessa** | Vanessa text only | `XAI_VANESSA_API_KEY` | support chat Vanessa |
+| **CHAT · Mira** | Mira text only | `XAI_MIRA_API_KEY` | support chat Mira |
+| **CHAT · Sal** | Sal text only | `XAI_SAL_API_KEY` or `XAI_DEBUG_SUPPORT_API_KEY` | debug agent Sal |
+| **CHAT · Ashley** | Ashley text only | `XAI_ASHLEY_API_KEY` or `XAI_USER_SUPPORT_API_KEY` | user support Ashley |
+| **VOICE / TTS** | Ara / Eve speech only | `XAI_TTS_API_KEY` | `/studios/support/tts` only |
+
+Hard rules:
+1. **Never** put Vanessa/Mira/Sal/Ashley/TTS keys in `XAI_API_KEYS`.
+2. **Never** use a voice or chat key for image/video generation.
+3. **Never** use an image key for chat or TTS.
+4. Image pool round-robins in `xai_keys.py` only. Chat/TTS resolve in `app._support_agent_key` only (one person → one env).
+5. If image gen fails after key work: check Render has media keys in `XAI_API_KEYS`, not a voice key.
+
+Code anchors: `xai_keys.py` (image), `app._support_agent_key` (people + TTS), `studio_task_handlers.py` / `generate_image_xai` (explicit `api_key=` for batch).
+
+## C) Credits truth
+- 1 credit = 1 image · video is multi-credit/sec (`PERCFECT_VIDEO_CREDITS_PER_SECOND`).
+- Nothing free by default. Wallet = real `picture_credits` / `video_credits` (no fake 240).
+
+Full standing rules also in `AI_START_HERE.md`. Detail handoffs: `GROK_AGENT_REPORTS.md`, `CHARACTER_SECTION_HANDOFF.md`.
+
+---
+
+## 2026-07-12 · Grok · Photo generate hardened (refs rehost + explicit image keys)
+
+- Live smoke: text gen, batch×10, 1–3 refs with 📸 emojis all returned images (15 image keys on Render).
+- Refs: rehost data URIs → public URLs *before* job enqueue (stops huge payload flakes).
+- Single image jobs: explicit `api_key=next_key()` like batch (no ContextVar-only).
+- Edits: try object + `image_url` payload shapes; batch poll deadline 5 min.
+- Files: `app.py`, `studio_task_handlers.py`, `static/js/studio_jobs.js`
+- Deployed: Render (this push)
+
+## 2026-07-12 · Grok · MAP backed up into logbook
+
+- Put permanent ecosystem map + xAI key silo map at top of this file (backup so agents stop mixing voice keys into images).
+- Deployed: no (log only)
+
 ## 2026-07-12 · Grok · Person-named keys only — zero mix
 
 - Vanessa/Mira/Sal/Ashley/TTS each bind to ONE env. No aliases across people.

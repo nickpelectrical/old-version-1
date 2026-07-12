@@ -72,7 +72,11 @@ def handle_image(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
+    # Explicit key (same as batch) — never rely only on ContextVar in threads
+    from xai_keys import next_key
+    result = _generate_photo_xai(
+        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=next_key()
+    )
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:

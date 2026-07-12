@@ -11,11 +11,13 @@
     // Character restyle rebuilds 4 angles — needs video-length budget
     if (
       kind === 'image' ||
+      kind === 'batch' ||
       kind === 'character_one' ||
       kind === 'api_image' ||
       kind === 'picture_logo'
     ) {
-      return DEADLINE_IMAGE_MS;
+      // batch of 10 can take longer than a single image
+      return kind === 'batch' ? Math.max(DEADLINE_IMAGE_MS, 300000) : DEADLINE_IMAGE_MS;
     }
     return DEADLINE_VIDEO_MS;
   }
