@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-07-12 · Grok · Three new agent skills (keys / photos / Vanessa)
+
+- Created user + project skills:
+  - `percfect-xai-key-silos` — never mix image/chat/TTS keys
+  - `percfect-studio-photos` — real photos product path, batch, refs
+  - `percfect-vanessa-support` — Vanessa/Mira/Sal/Ashley + mic + TTS
+- Paths: `~/.grok/skills/<name>/` and `percfectstudios/.grok/skills/<name>/`
+- Updated `SKILLS_FOR_THIS_CODEBASE.txt`
+- Deployed: no (skills/docs only; not app runtime)
+
 ## 2026-07-12 · Grok · Full session handoff written
 
 - File: `SESSION_HANDOFF_2026-07-12.md` (ecosystem, key silos, photos path, Vanessa, deploy, open risks, do/don’t).
