@@ -14,7 +14,8 @@
       kind === 'batch' ||
       kind === 'character_one' ||
       kind === 'api_image' ||
-      kind === 'picture_logo'
+      kind === 'picture_logo' ||
+      kind === 'trading_card'
     ) {
       // batch of 10 can take longer than a single image
       return kind === 'batch' ? Math.max(DEADLINE_IMAGE_MS, 300000) : DEADLINE_IMAGE_MS;

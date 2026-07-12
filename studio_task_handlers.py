@@ -1796,3 +1796,117 @@ def handle_picture_logo(user_id: int, payload: dict) -> dict:
 
     return {"ok": True, "logo_url": image_url, "type": "image", "charged": 1}
 
+
+@register("trading_card")
+def handle_trading_card(user_id: int, payload: dict) -> dict:
+    """GTA-loading-screen style trading card art for one roster character.
+
+    Identity locked to source image. Percfect P+crown mark (not Rockstar R).
+    Cost: 2 credits (1 gen + 1 ref identity) unless admin.
+    """
+    from credit_wallet import credit_balance, photo_generate_cost
+    from xai_keys import next_key
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    char_id = payload.get("char_id")
+    name = (payload.get("name") or "Unknown").strip()[:80]
+    gender = (payload.get("gender") or "").strip().lower()
+    source = (payload.get("source_image") or payload.get("primary_image_url") or "").strip()
+    refs = _photo_source_images(payload)
+    if source and source not in refs:
+        refs = [source] + list(refs)
+    logo = (payload.get("logo_url") or "").strip()
+    if logo and logo not in refs:
+        refs = list(refs) + [logo]
+    refs = [u for u in refs if u][:3]
+    full_prompt = (payload.get("full_prompt") or "").strip()
+    stats = payload.get("stats") or {}
+
+    if not refs and not source:
+        raise Exception("Character needs a portrait first.")
+    if not full_prompt:
+        raise Exception("Missing card art prompt.")
+
+    cost = int(payload.get("cost") or photo_generate_cost(1))  # base + 1 identity (logo free)
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", user_id).single().execute()
+    user_data = res.data or {}
+    bal = credit_balance(user_data)
+    if not is_admin and bal < cost:
+        raise Exception(f"Trading card needs {cost} credits — you have {bal}.")
+
+    # Verify ownership when char_id present
+    if char_id is not None and str(char_id).strip() != "":
+        try:
+            cid = int(char_id)
+        except (TypeError, ValueError):
+            cid = char_id
+        cres = (
+            a.supabase.table("characters")
+            .select("id,user_id,primary_image_url,name,gender")
+            .eq("id", cid)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        row = (cres.data or [None])[0]
+        if not row:
+            raise Exception("Character not found on your roster.")
+        if not source:
+            source = (row.get("primary_image_url") or "").strip()
+            if source and source not in refs:
+                refs = [source] + refs
+        if not name or name == "Unknown":
+            name = (row.get("name") or name).strip()
+        if not gender:
+            gender = (row.get("gender") or "").strip().lower()
+
+    # Multi-ref: character first, then Percfect P👑 logo
+    result = _generate_photo_xai(
+        a,
+        full_prompt,
+        refs or [source],
+        aspect_ratio=payload.get("aspect_ratio") or "3:4",
+        api_key=next_key(),
+    )
+    data = (result or {}).get("data") or []
+    image_url = data[0].get("url") if data else None
+    if not image_url:
+        raise Exception(
+            "No card art returned (filter or API). You were NOT charged. Try again."
+        )
+    image_url = a._persist_image(image_url)
+
+    if not is_admin:
+        if not a._apply_spend(
+            user_id,
+            user_data,
+            cost,
+            {"images_today": int(user_data.get("images_today") or 0) + 1},
+        ):
+            raise Exception("No credits remaining.")
+
+    try:
+        a.supabase.table("generations").insert({
+            "user_id": user_id,
+            "type": "image",
+            "prompt": f"[trading_card] {name} · {gender or '?'} · {full_prompt[:400]}",
+            "output_url": image_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "url": image_url,
+        "type": "trading_card",
+        "char_id": char_id,
+        "name": name,
+        "gender": gender,
+        "stats": stats,
+        "charged": 0 if is_admin else cost,
+    }
+

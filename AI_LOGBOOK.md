@@ -14,8 +14,9 @@
 
 ## 2026-07-12 · Grok · Lane: Characters · GTA trading cards + gendered stats
 
-- **Product:** `/proto/cards` + `/studios/trading-cards` — roster as GTA loading-screen style cards
-- **Brand mark:** Percfect **P👑** (not Rockstar R)
+- **Product:** `/proto/cards` + `/studios/trading-cards` — roster trading cards
+- **Art style:** GTA V + concept art + high-end **3D animated** rendering (loading-screen portrait)
+- **Logo:** official mark `static/assets/brand/percfect_p_crown.jpg` as **logo** (UI corner + `<IMAGE_2>` on gen) · not Rockstar R
 - **Stats locked:**
   - Guys: **Power · Swag · Speed** (display order)
   - Girls: **Power · Style · Seduction**

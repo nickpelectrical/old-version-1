@@ -2735,18 +2735,27 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
-# Trading card art prompt — GTA loading-screen feel, NEVER Rockstar R logo
+# Trading card art — GTA V + concept art + 3D animated. Logo: percfect_p_crown.jpg (not Rockstar R)
 TRADING_CARD_STYLE = (
-    "GTA V loading-screen art style, bold black outlines, gritty stylized realism, "
-    "video game character select portrait, saturated cinematic lighting, "
-    "mature adult proportions, highly detailed, masterpiece"
+    "GTA V style concept art, high-end 3D animated rendering, "
+    "loading-screen character portrait, bold clean black outlines, "
+    "gritty stylized realism meets polished 3D animation, "
+    "vibrant saturated colors, dramatic cinematic lighting, "
+    "mature adult proportions, highly detailed, masterpiece, best quality, 8k"
 )
 TRADING_CARD_LOGO_RULE = (
-    "In the top-left corner place a small original Percfect brand mark only: "
-    "a bold capital letter P with a tiny crown above it (P with crown). "
-    "Do NOT draw Rockstar Games, the Rockstar R logo, or any Rockstar trademark."
+    "In the top-left corner of the card, place the official Percfect logo from the logo "
+    "reference image exactly: 3D white capital P with a gold crown on a yellow graffiti square. "
+    "That image is the logo. Do NOT use Rockstar Games or the Rockstar R mark."
 )
-TRADING_CARD_COST = 2  # 1 gen + 1 identity ref
+TRADING_CARD_LOGO_PATH = "static/assets/brand/percfect_p_crown.jpg"
+TRADING_CARD_COST = 2  # 1 gen + 1 identity (logo is free brand mark, not extra charge)
+
+
+def _trading_card_logo_url() -> str:
+    """Public HTTPS URL for Percfect P👑 logo (UI + Imagine multi-ref)."""
+    site = (_site_base_url() or "https://percfectai.com").rstrip("/")
+    return f"{site}/static/assets/brand/percfect_p_crown.jpg"
 
 
 def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
@@ -2767,7 +2776,7 @@ def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
     return out
 
 
-def _trading_card_prompt(name: str, gender: str, stats: dict, desc: str = "") -> str:
+def _trading_card_prompt(name: str, gender: str, stats: dict, desc: str = "", *, has_logo_ref: bool = True) -> str:
     g = (gender or "").strip().lower()
     is_f = g in ("female", "f", "woman", "girl", "she")
     sheet = "female character trading card" if is_f else "male character trading card"
@@ -2775,15 +2784,27 @@ def _trading_card_prompt(name: str, gender: str, stats: dict, desc: str = "") ->
     extra = (desc or "").strip()
     if len(extra) > 180:
         extra = extra[:180]
+    id_line = (
+        "Create a vertical trading card of the EXACT same person as <IMAGE_1> "
+        "(character reference — lock face and identity)."
+        if has_logo_ref
+        else "Create a vertical trading card of the EXACT same person in the reference photo "
+        "(lock face and identity)."
+    )
+    logo_line = (
+        TRADING_CARD_LOGO_RULE + " Place the mark from <IMAGE_2> (official Percfect logo)."
+        if has_logo_ref
+        else TRADING_CARD_LOGO_RULE
+    )
     bits = [
-        f"Create a vertical {sheet} illustration of the EXACT same person in the reference photo "
-        f"(lock face and identity).",
-        f"Name plate: {name or 'Unknown'}.",
+        id_line,
+        f"{sheet}. Name plate: {name or 'Unknown'}.",
         f"Stat bar labels: {stat_line}." if stat_line else "",
         TRADING_CARD_STYLE,
-        TRADING_CARD_LOGO_RULE,
-        "Trading card composition (about 2:3 portrait), bold name banner at bottom, "
-        "three stat readouts under the name, urban night / loading-screen vibe, "
+        logo_line,
+        "Vertical trading card composition (portrait 3:4), bold name banner at bottom, "
+        "three stat readouts under the name, GTA V loading-screen / character-select vibe, "
+        "3D animated concept-art render of the character, "
         "no real-world celebrity likeness beyond the reference identity.",
     ]
     if extra:
@@ -2862,15 +2883,19 @@ def character_trading_card():
         }), 402
 
     desc = user_facing_character_prompt(ser.get("prompt") or char.get("prompt") or "")
-    full_prompt = _trading_card_prompt(name, gender, stats, desc)
-    # Rehost if needed
-    src = (_rehost_refs_for_job([src]) or [src])[0]
+    logo = _trading_card_logo_url()
+    full_prompt = _trading_card_prompt(name, gender, stats, desc, has_logo_ref=True)
+    # Character identity first, then official P👑 logo mark
+    refs = _rehost_refs_for_job([src, logo]) or [src, logo]
+    src = refs[0] if refs else src
 
     payload = {
         "char_id": cid,
         "name": name,
         "gender": gender,
         "source_image": src,
+        "source_images": refs[:2],
+        "logo_url": logo,
         "full_prompt": full_prompt,
         "stats": stats,
         "cost": cost,
@@ -2938,12 +2963,14 @@ def character_trading_cards_generate_all():
         cid = ser.get("id") or char.get("id")
         stats = _trading_card_stats_for_gender(gender, f"{cid}|{name}")
         desc = user_facing_character_prompt(ser.get("prompt") or "")
-        full_prompt = _trading_card_prompt(name, gender, stats, desc)
+        logo = _trading_card_logo_url()
+        full_prompt = _trading_card_prompt(name, gender, stats, desc, has_logo_ref=True)
         planned.append({
             "char_id": cid,
             "name": name,
             "gender": gender,
             "source_image": src,
+            "logo_url": logo,
             "full_prompt": full_prompt,
             "stats": stats,
         })
@@ -2963,12 +2990,17 @@ def character_trading_cards_generate_all():
         planned = planned[:max_n]
 
     for p in planned:
-        src = (_rehost_refs_for_job([p["source_image"]]) or [p["source_image"]])[0]
+        refs = _rehost_refs_for_job([p["source_image"], p.get("logo_url") or _trading_card_logo_url()])
+        if not refs:
+            refs = [p["source_image"]]
+        src = refs[0]
         payload = {
             "char_id": p["char_id"],
             "name": p["name"],
             "gender": p["gender"],
             "source_image": src,
+            "source_images": refs[:2],
+            "logo_url": p.get("logo_url") or _trading_card_logo_url(),
             "full_prompt": p["full_prompt"],
             "stats": p["stats"],
             "cost": TRADING_CARD_COST,
