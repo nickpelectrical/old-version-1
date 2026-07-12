@@ -3332,6 +3332,84 @@ def _support_parse_pass_to_sal(reply: str) -> tuple:
     return True, title, brief
 
 
+@app.route("/api/support/tts", methods=["POST"])
+@app.route("/studios/support/tts", methods=["POST"])
+@app.route("/percfectstudios/support/tts", methods=["POST"])
+def support_companion_tts():
+    """Admin-only TTS for Vanessa/Mira via xAI Grok voices (Ara, Eve, …).
+
+    Body: { text, agent?: vanessa|mira, voice_id?: ara|eve|leo|rex|sal }
+    Returns raw audio/mpeg bytes (mp3).
+    """
+    if not (
+        current_user.is_authenticated
+        and getattr(current_user, "is_admin", False)
+    ):
+        return jsonify({"error": "Not found."}), 404
+
+    body = request.get_json(silent=True) or {}
+    text = (body.get("text") or "").strip()
+    if not text:
+        return jsonify({"error": "Nothing to speak."}), 400
+    if len(text) > 2000:
+        text = text[:2000]
+
+    role = (body.get("agent") or body.get("role") or "vanessa").strip().lower()
+    # Vanessa = Ara (warm Grok voice). Mira = Eve (clear co-pilot).
+    default_voice = "eve" if role in ("mira",) else "ara"
+    voice_id = (body.get("voice_id") or body.get("voice") or default_voice).strip().lower()
+    if voice_id not in ("ara", "eve", "leo", "rex", "sal"):
+        voice_id = default_voice
+
+    api_key = (
+        _support_agent_key("vanessa")
+        or _support_agent_key("mira")
+        or (os.getenv("XAI_API_KEY") or "").strip()
+    )
+    if not api_key:
+        return jsonify({"error": "TTS key not configured."}), 503
+
+    try:
+        import requests as _req
+
+        r = _req.post(
+            "https://api.x.ai/v1/tts",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "text": text,
+                "voice_id": voice_id,
+                "language": "en",
+                "output_format": {
+                    "codec": "mp3",
+                    "sample_rate": 24000,
+                    "bit_rate": 128000,
+                },
+            },
+            timeout=60,
+        )
+        if r.status_code != 200:
+            app.logger.warning(
+                "companion TTS failed %s: %s",
+                r.status_code,
+                (r.text or "")[:300],
+            )
+            return jsonify({
+                "error": f"TTS failed ({r.status_code}).",
+                "detail": (r.text or "")[:200],
+            }), 502
+        return Response(
+            r.content,
+            mimetype="audio/mpeg",
+            headers={"Cache-Control": "no-store"},
+        )
+    except Exception as e:
+        app.logger.exception("companion TTS error")
+        return jsonify({"error": str(e)[:200]}), 502
+
+
 @app.route("/api/support/chat", methods=["POST"])
 @app.route("/studios/support/chat", methods=["POST"])
 @app.route("/percfectstudios/support/chat", methods=["POST"])
@@ -4179,20 +4257,20 @@ def percfectstudios_hub_legacy():
 @app.route("/percfectstudios/photos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/photos")
 def percfect_photos():
-    """PERCFECT PHOTOS — new live page copied from mock (size option + generate)."""
-    return render_template(
-        "photos_live.html",
-        user=_studio_user_credits(),
-    )
-
-
-@app.route("/percfectstudios/photos-legacy")
-def percfect_photos_legacy():
-    """Old photos page kept for reference."""
+    """PERCFECT PHOTOS — full studio (refs, library pick, batch of 10, real credits)."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="photos",
+    )
+
+
+@app.route("/percfectstudios/photos-mock")
+def percfect_photos_mock():
+    """Broken mock shell kept only for design reference — not the product path."""
+    return render_template(
+        "photos_live.html",
+        user=_studio_user_credits(),
     )
 
 
@@ -4201,19 +4279,19 @@ def percfect_photos_legacy():
 @app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/videos")
 def percfect_videos():
-    """PERCFECT VIDEOS — new live page copied from mock."""
-    return render_template(
-        "videos_live.html",
-        user=_studio_user_credits(),
-    )
-
-
-@app.route("/percfectstudios/videos-legacy")
-def percfect_videos_legacy():
+    """PERCFECT VIDEOS — full studio (animate, extend, library)."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="videos",
+    )
+
+
+@app.route("/percfectstudios/videos-mock")
+def percfect_videos_mock():
+    return render_template(
+        "videos_live.html",
+        user=_studio_user_credits(),
     )
 
 
@@ -5850,7 +5928,12 @@ def _serialize_character(c: dict) -> dict:
 
 @app.route("/studios/percfectcharacter")
 def percfect_character():
-    """Character builder — new live page from mock. Full tools also at /studios/percfectcharacter-legacy."""
+    """Character builder — full studio (base + library 📚 bottom-right). Mock shell at /characters-mock."""
+    return percfect_character_legacy()
+
+
+@app.route("/studios/percfectcharacter-mock")
+def percfect_character_mock():
     return render_template(
         "characters_live.html",
         user=_studio_user_credits(),

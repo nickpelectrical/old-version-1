@@ -1,4 +1,4 @@
-// v10 — voice→chat hardened (Talk auto-send + speak reply + re-listen)
+// v11 — Ara/Eve TTS (xAI) + Mira mic fix
 /**
  * Admin floating companions.
  * - Vanessa: personal assistant you can talk to (STT + TTS + hands-free loop)
@@ -366,10 +366,15 @@
 
     voice = VanessaVoice.create({
       lang: "en-US",
-      rate: 1.02,
-      pitch: 1.05,
       isPaused: function () {
         return !!busy;
+      },
+      getAgent: function () {
+        return agent;
+      },
+      getVoiceId: function () {
+        // Vanessa = Ara (Grok), Mira = Eve
+        return agent === "mira" ? "eve" : "ara";
       },
       getInputText: function () {
         return (input && input.value) || "";

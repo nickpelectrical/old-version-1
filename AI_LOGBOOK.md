@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Vanessa Ara voice + Mira mic
+
+- TTS: xAI `/v1/tts` voice **ara** (Vanessa) / **eve** (Mira) via `/studios/support/tts` admin proxy — not robotic browser speechSynthesis.
+- Mic: fresh SpeechRecognition each start + getUserMedia permission; works for both Vanessa and Mira Talk mode.
+- Deployed: Render (+ Vercel script version bump if homepage)
+
 ## 2026-07-12 · Grok · Remove fake 240 credits pill
 
 - Mock live headers hard-coded "240 credits" (design placeholder).

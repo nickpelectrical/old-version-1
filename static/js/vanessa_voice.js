@@ -1,6 +1,7 @@
 /**
- * Vanessa voice layer — speech-to-text + text-to-speech + conversation loop.
- * Browser APIs only. Chrome/Edge best.
+ * Vanessa / Mira voice — mic STT + Grok Ara/Eve TTS (server) + conversation loop.
+ * STT: browser SpeechRecognition (Chrome/Edge).
+ * TTS: xAI Ara (Vanessa) / Eve (Mira) via /studios/support/tts — not robotic system voices.
  */
 (function (global) {
   "use strict";
@@ -12,31 +13,6 @@
       global.mozSpeechRecognition ||
       null
     );
-  }
-
-  function pickVoice() {
-    const voices = global.speechSynthesis ? global.speechSynthesis.getVoices() : [];
-    if (!voices.length) return null;
-    const prefer = [
-      /samantha/i,
-      /karen/i,
-      /moira/i,
-      /female/i,
-      /zira/i,
-      /google us english/i,
-      /en-us/i,
-      /en-gb/i,
-    ];
-    for (let i = 0; i < prefer.length; i++) {
-      const v = voices.find(function (x) {
-        return prefer[i].test(x.name) || prefer[i].test(x.lang);
-      });
-      if (v) return v;
-    }
-    const en = voices.find(function (x) {
-      return (x.lang || "").toLowerCase().indexOf("en") === 0;
-    });
-    return en || voices[0];
   }
 
   function cleanForSpeech(text) {
@@ -59,7 +35,8 @@
     const Ctor = getRecognitionCtor();
     const api = {
       sttSupported: !!Ctor,
-      ttsSupported: !!(global.speechSynthesis && global.SpeechSynthesisUtterance),
+      // Cloud TTS preferred; browser fallback only if API fails
+      ttsSupported: true,
       listening: false,
       speaking: false,
       conversation: false,
@@ -67,10 +44,31 @@
       _wantListen: false,
       _base: "",
       _restartTimer: null,
+      _audio: null,
+      _audioUrl: null,
+      _gotFinal: false,
     };
 
     function paused() {
       return !!(opts.isPaused && opts.isPaused());
+    }
+
+    function ttsUrls() {
+      return [
+        "/studios/support/tts",
+        "/percfectstudios/support/tts",
+        "/api/support/tts",
+      ];
+    }
+
+    function voiceId() {
+      if (opts.getVoiceId) return opts.getVoiceId() || "ara";
+      return opts.voiceId || "ara";
+    }
+
+    function agentName() {
+      if (opts.getAgent) return opts.getAgent() || "vanessa";
+      return "vanessa";
     }
 
     function clearRestart() {
@@ -90,90 +88,157 @@
       }, ms || 400);
     }
 
-    // --- TTS ---
-    api.speak = function (text, onEnd) {
-      if (!api.ttsSupported) {
+    function killAudio() {
+      if (api._audio) {
+        try {
+          api._audio.pause();
+          api._audio.src = "";
+        } catch (e) {}
+        api._audio = null;
+      }
+      if (api._audioUrl) {
+        try {
+          URL.revokeObjectURL(api._audioUrl);
+        } catch (e2) {}
+        api._audioUrl = null;
+      }
+      try {
+        if (global.speechSynthesis) global.speechSynthesis.cancel();
+      } catch (e3) {}
+    }
+
+    function speakBrowserFallback(clean, onEnd) {
+      if (!(global.speechSynthesis && global.SpeechSynthesisUtterance)) {
         if (onEnd) onEnd();
         if (api.conversation && api._wantListen && !paused()) scheduleListen(400);
         return;
       }
+      const u = new global.SpeechSynthesisUtterance(clean);
+      u.rate = 1.0;
+      u.pitch = 1.05;
+      api.speaking = true;
+      if (opts.onSpeakStart) opts.onSpeakStart();
+      u.onend = u.onerror = function () {
+        api.speaking = false;
+        if (opts.onSpeakEnd) opts.onSpeakEnd();
+        if (onEnd) onEnd();
+        if (api.conversation && api._wantListen && !paused()) scheduleListen(450);
+      };
+      try {
+        global.speechSynthesis.speak(u);
+      } catch (e) {
+        api.speaking = false;
+        if (onEnd) onEnd();
+      }
+    }
+
+    async function speakCloud(clean, onEnd) {
+      const payload = {
+        text: clean,
+        agent: agentName(),
+        voice_id: voiceId(),
+      };
+      let lastErr = null;
+      const urls = ttsUrls();
+      for (let i = 0; i < urls.length; i++) {
+        try {
+          const res = await fetch(urls[i], {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "audio/mpeg, application/json",
+            },
+            body: JSON.stringify(payload),
+          });
+          if (res.status === 404 && i < urls.length - 1) continue;
+          if (!res.ok) {
+            const errJ = await res.json().catch(function () {
+              return {};
+            });
+            lastErr = new Error(errJ.error || "TTS HTTP " + res.status);
+            if (res.status === 404 || res.status === 503) continue;
+            throw lastErr;
+          }
+          const ct = (res.headers.get("content-type") || "").toLowerCase();
+          if (ct.indexOf("json") >= 0) {
+            const errJ = await res.json().catch(function () {
+              return {};
+            });
+            throw new Error(errJ.error || "TTS returned JSON error");
+          }
+          const blob = await res.blob();
+          if (!blob || blob.size < 100) throw new Error("Empty audio");
+          killAudio();
+          const url = URL.createObjectURL(blob);
+          api._audioUrl = url;
+          const audio = new Audio(url);
+          api._audio = audio;
+          api.speaking = true;
+          if (opts.onSpeakStart) opts.onSpeakStart();
+          audio.onended = function () {
+            api.speaking = false;
+            killAudio();
+            if (opts.onSpeakEnd) opts.onSpeakEnd();
+            if (onEnd) onEnd();
+            if (api.conversation && api._wantListen && !paused()) scheduleListen(450);
+          };
+          audio.onerror = function () {
+            api.speaking = false;
+            killAudio();
+            if (opts.onSpeakEnd) opts.onSpeakEnd();
+            // Fall back to browser voice once
+            speakBrowserFallback(clean, onEnd);
+          };
+          try {
+            await audio.play();
+          } catch (playErr) {
+            api.speaking = false;
+            killAudio();
+            speakBrowserFallback(clean, onEnd);
+          }
+          return;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      // All cloud paths failed → browser fallback (robotic but better than silence)
+      if (opts.onError) {
+        opts.onError(
+          (lastErr && lastErr.message) || "Ara voice unavailable — using device voice"
+        );
+      }
+      speakBrowserFallback(clean, onEnd);
+    }
+
+    // --- TTS (public) ---
+    api.speak = function (text, onEnd) {
       const clean = cleanForSpeech(text);
       if (!clean) {
         if (onEnd) onEnd();
         if (api.conversation && api._wantListen && !paused()) scheduleListen(400);
         return;
       }
-      try {
-        global.speechSynthesis.cancel();
-      } catch (e) {}
-      // Don't listen over her voice
+      // Don't listen over speech
       try {
         if (api._rec) api._rec.abort();
-      } catch (e2) {}
+      } catch (e) {}
       api.listening = false;
-
-      const u = new global.SpeechSynthesisUtterance(clean);
-      u.rate = opts.rate != null ? opts.rate : 1.02;
-      u.pitch = opts.pitch != null ? opts.pitch : 1.05;
-      u.volume = 1;
-      const v0 = pickVoice();
-      if (v0) u.voice = v0;
-      api.speaking = true;
-      if (opts.onSpeakStart) opts.onSpeakStart();
-      u.onend = function () {
-        api.speaking = false;
-        if (opts.onSpeakEnd) opts.onSpeakEnd();
-        if (onEnd) onEnd();
-        if (api.conversation && api._wantListen && !paused()) {
-          scheduleListen(450);
-        }
-      };
-      u.onerror = function () {
-        api.speaking = false;
-        if (opts.onSpeakEnd) opts.onSpeakEnd();
-        if (onEnd) onEnd();
-        if (api.conversation && api._wantListen && !paused()) {
-          scheduleListen(600);
-        }
-      };
-      const run = function () {
-        try {
-          // Chrome: resume synthesis if it got stuck
-          try {
-            global.speechSynthesis.resume();
-          } catch (eR) {}
-          global.speechSynthesis.speak(u);
-        } catch (e) {
-          api.speaking = false;
-          if (onEnd) onEnd();
-        }
-      };
-      if (global.speechSynthesis.getVoices().length) run();
-      else {
-        global.speechSynthesis.onvoiceschanged = function () {
-          const v = pickVoice();
-          if (v) u.voice = v;
-          run();
-        };
-        setTimeout(run, 250);
-      }
+      killAudio();
+      speakCloud(clean, onEnd);
     };
 
     api.stopSpeak = function () {
-      try {
-        global.speechSynthesis.cancel();
-      } catch (e) {}
+      killAudio();
       api.speaking = false;
     };
 
-    // --- STT ---
-    if (Ctor) {
-      const rec = new Ctor();
+    // --- STT: fresh Recognition each start (fixes "mic unavailable" after agent switch) ---
+    function wireRec(rec) {
       rec.continuous = false;
       rec.interimResults = true;
       rec.lang = opts.lang || "en-US";
       rec.maxAlternatives = 1;
-      api._rec = rec;
 
       rec.onstart = function () {
         api.listening = true;
@@ -182,7 +247,6 @@
       rec.onend = function () {
         api.listening = false;
         if (opts.onListenEnd) opts.onListenEnd();
-        // Chrome often ends after one phrase — re-arm in Talk mode if still waiting
         if (
           api.conversation &&
           api._wantListen &&
@@ -209,10 +273,13 @@
           return;
         }
         let msg = "Mic: " + err;
-        if (err === "not-allowed") {
-          msg = "Mic blocked — allow microphone for this site (Chrome/Edge).";
+        if (err === "not-allowed" || err === "service-not-allowed") {
+          msg =
+            "Mic blocked — click the lock icon in the address bar → allow Microphone for this site, then hit Talk again.";
         } else if (err === "network") {
-          msg = "Speech network error — check connection and try Talk again.";
+          msg = "Speech network error — check connection (Chrome needs online STT).";
+        } else if (err === "audio-capture") {
+          msg = "No mic found — plug in a mic or check system sound settings.";
         }
         if (opts.onError) opts.onError(msg);
         if (opts.onListenEnd) opts.onListenEnd();
@@ -236,7 +303,6 @@
         if (final.trim() && opts.onFinal) {
           api._gotFinal = true;
           const said = final.trim();
-          // Hold mic restarts until chat/TTS done
           if (api.conversation) {
             api._wantListen = false;
             clearRestart();
@@ -244,44 +310,87 @@
           opts.onFinal(said);
         }
       };
+      return rec;
+    }
 
+    if (Ctor) {
       api.startListen = function () {
         if (paused()) return;
         if (api.speaking) api.stopSpeak();
         clearRestart();
         api._wantListen = true;
         api._gotFinal = false;
-        // In conversation mode, each turn is a clean utterance (not append)
         if (api.conversation) {
           api._base = "";
         } else {
           api._base = (opts.getInputText && opts.getInputText()) || "";
           if (api._base && !/\s$/.test(api._base)) api._base += " ";
         }
+
+        // Kill any prior instance so Mira/Vanessa switch doesn't leave a dead mic
         try {
-          rec.start();
-        } catch (e) {
+          if (api._rec) api._rec.abort();
+        } catch (e) {}
+
+        const rec = wireRec(new Ctor());
+        api._rec = rec;
+
+        // Explicit permission first → clearer errors than raw SpeechRecognition
+        const startRec = function () {
           try {
-            rec.abort();
-          } catch (eA) {}
-          setTimeout(function () {
-            if (paused() || !api._wantListen) return;
-            try {
-              rec.start();
-            } catch (e2) {
-              if (opts.onError) opts.onError("Could not start mic — click Talk again.");
-            }
-          }, 250);
+            rec.start();
+          } catch (e) {
+            setTimeout(function () {
+              if (paused() || !api._wantListen) return;
+              try {
+                rec.start();
+              } catch (e2) {
+                if (opts.onError) {
+                  opts.onError(
+                    "Could not start mic — use Chrome/Edge, allow microphone, try Talk again."
+                  );
+                }
+              }
+            }, 280);
+          }
+        };
+
+        if (global.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          navigator.mediaDevices
+            .getUserMedia({ audio: true })
+            .then(function (stream) {
+              try {
+                stream.getTracks().forEach(function (t) {
+                  t.stop();
+                });
+              } catch (eS) {}
+              startRec();
+            })
+            .catch(function (err) {
+              const name = (err && err.name) || "";
+              if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+                if (opts.onError) {
+                  opts.onError(
+                    "Mic blocked — allow Microphone for this site, then Talk again."
+                  );
+                }
+                return;
+              }
+              // Still try SpeechRecognition (some browsers deny getUserMedia but allow STT)
+              startRec();
+            });
+        } else {
+          startRec();
         }
       };
       api.stopListen = function () {
         api._wantListen = false;
         clearRestart();
         try {
-          rec.abort();
+          if (api._rec) api._rec.abort();
         } catch (e) {
           try {
-            rec.stop();
+            if (api._rec) api._rec.stop();
           } catch (e2) {}
         }
         api.listening = false;
@@ -290,7 +399,6 @@
         if (api.listening) api.stopListen();
         else api.startListen();
       };
-      /** After chat reply — allow Talk mode to listen again */
       api.armConversationListen = function () {
         if (!api.conversation) return;
         api._wantListen = true;
@@ -299,7 +407,9 @@
     } else {
       api.startListen = api.stopListen = api.toggleListen = api.armConversationListen = function () {
         if (opts.onError) {
-          opts.onError("Speech-to-text not supported — use Chrome/Edge.");
+          opts.onError(
+            "Speech-to-text needs Chrome or Edge (Safari/Firefox often block the mic API)."
+          );
         }
       };
     }
@@ -322,16 +432,10 @@
     return api;
   }
 
-  if (global.speechSynthesis) {
-    try {
-      global.speechSynthesis.getVoices();
-    } catch (e) {}
-  }
-
   global.VanessaVoice = {
     create: createVoice,
     cleanForSpeech: cleanForSpeech,
     sttSupported: !!getRecognitionCtor(),
-    ttsSupported: !!(global.speechSynthesis && global.SpeechSynthesisUtterance),
+    ttsSupported: true,
   };
 })(typeof window !== "undefined" ? window : this);
