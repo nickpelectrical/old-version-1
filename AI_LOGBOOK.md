@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-07-12 · FrontStreet (Grok) · Lane: Frontend · Buy credits: kill public coupons + fix pack layout
+
+- **Urgent:** promo codes were listed publicly on buy-credits, settings include, studio hub, and legacy index homepage. **Removed all public code listings.** Redeem is type-only (private).
+- Buy-credits cards: CSS grid, equal height, aligned CTAs, featured badges no longer clip/misalign.
+- Files: `templates/_offers_promo.html`, `templates/buy_credits.html`, `templates/index.html`, `templates/percfect_studio_hub.html`, clean lab placeholder
+- Interacts with other lanes: Backend redeem routes unchanged
+- Deployed: yes (Render) when pushed
+- Smoke: `/buy-credits` — no code chips; packs/subs grid aligned
+
+
 ## 2026-07-12 · FrontStreet (Grok) · Lane: Frontend · Equipped + expanded skill
 
 - Claimed Frontend in `HANDOFFS/ACTIVE_AGENTS.md` as **FrontStreet**

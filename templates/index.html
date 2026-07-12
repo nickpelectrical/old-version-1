@@ -28,23 +28,6 @@
       {% endif %}
     </div>
 
-    {# Coupon ticket — honest: code gives credits, signup alone does not #}
-    <div class="hp-coupon">
-      <div class="hp-coupon-left">
-        <div class="hp-coupon-kicker">Launch week code</div>
-        <div class="hp-coupon-code">LAUNCH</div>
-        <div class="hp-coupon-meta"><strong>16 credits</strong> · 10 images + video time · once per account</div>
-      </div>
-      <div class="hp-coupon-right">
-        {% if user %}
-          <a href="/buy-credits" class="hp-coupon-btn">Redeem on Buy Credits →</a>
-        {% else %}
-          <a href="/register" class="hp-coupon-btn">Sign up, then redeem →</a>
-        {% endif %}
-        <button type="button" class="hp-coupon-copy" id="hp-copy-launch" data-code="LAUNCH">Copy code</button>
-      </div>
-    </div>
-
     <div class="hp-dots" id="hp-dots" role="tablist" aria-label="Hero slides">
       {% for n in range(1, 6) %}
       <button type="button" class="hp-dot-btn{% if n == 1 %} is-active{% endif %}" data-i="{{ n - 1 }}" aria-label="Slide {{ n }}"></button>
@@ -87,21 +70,6 @@
       <p>Premade characters ready for your roster.</p>
     </a>
   </div>
-</section>
-
-<section class="hp-codes container">
-  <p class="hp-section-label">Promo codes</p>
-  <div class="hp-code-row">
-    <div class="hp-code-pill"><code>LAUNCH</code><span>16 credits</span></div>
-    <div class="hp-code-pill"><code>SULTANSPECIAL</code><span>35 credits</span></div>
-    <div class="hp-code-pill"><code>DEVIANTVIP</code><span>65 credits</span></div>
-    <div class="hp-code-pill"><code>MOTIONLAUNCH</code><span>60 credits</span></div>
-  </div>
-  <p class="hp-codes-note">
-    Redeem under <a href="/buy-credits">Buy Credits → Offers</a>
-    {% if not user %} after you <a href="/register">create an account</a>{% endif %}.
-    One redeem per code per account.
-  </p>
 </section>
 
 <style>
@@ -167,44 +135,6 @@
 .hp-cta-row { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 1.35rem; }
 .hp-btn { padding: .7rem 1.35rem !important; border-radius: 12px !important; font-weight: 700 !important; }
 
-.hp-coupon {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.15rem;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(124,92,252,.28), rgba(224,64,251,.12));
-  border: 1px solid rgba(196,181,253,.45);
-  box-shadow: 0 12px 40px rgba(0,0,0,.35), 0 0 40px rgba(124,92,252,.12);
-  max-width: 34rem;
-}
-.hp-coupon-kicker {
-  font-family: var(--font-mono); font-size: .62rem; letter-spacing: .12em;
-  text-transform: uppercase; color: #c4b5fd; margin-bottom: .2rem;
-}
-.hp-coupon-code {
-  font-family: var(--font-mono); font-size: 1.65rem; font-weight: 800;
-  letter-spacing: .16em; color: #fff; text-shadow: 0 0 24px rgba(167,139,250,.5);
-  line-height: 1.1;
-}
-.hp-coupon-meta { font-size: .78rem; color: rgba(255,255,255,.65); margin-top: .3rem; }
-.hp-coupon-meta strong { color: #86efac; }
-.hp-coupon-right { display: flex; flex-direction: column; gap: .4rem; align-items: stretch; min-width: 11rem; }
-.hp-coupon-btn {
-  display: inline-block; text-align: center; text-decoration: none;
-  padding: .65rem .9rem; border-radius: 10px; font-weight: 800; font-size: .82rem;
-  color: #0b0a12;
-  background: linear-gradient(135deg, #c4b5fd, #e879f9 60%, #67e8f9);
-  box-shadow: 0 6px 20px rgba(192,132,252,.3);
-}
-.hp-coupon-btn:hover { filter: brightness(1.06); color: #0b0a12; }
-.hp-coupon-copy {
-  border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25);
-  color: #e9d5ff; border-radius: 10px; padding: .45rem .75rem;
-  font-size: .75rem; font-weight: 700; cursor: pointer; font-family: var(--font-mono);
-}
-.hp-coupon-copy:hover { border-color: rgba(196,181,253,.5); }
-.hp-coupon-copy.copied { color: #86efac; border-color: rgba(52,211,153,.4); }
-
 .hp-dots {
   display: flex; gap: .4rem; margin-top: 1.35rem;
 }
@@ -215,7 +145,7 @@
 }
 .hp-dot-btn.is-active { width: 22px; background: #c4b5fd; }
 
-.hp-studios { padding: 3rem 1rem 1.5rem; }
+.hp-studios { padding: 3rem 1rem 4rem; }
 .hp-section-label {
   font-family: var(--font-mono); font-size: .7rem; font-weight: 700;
   letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
@@ -247,27 +177,6 @@
 .hp-studio p {
   margin: 0; font-size: .78rem; color: var(--text-muted); line-height: 1.4;
 }
-
-.hp-codes { padding: 1rem 1rem 4rem; }
-.hp-code-row {
-  display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem;
-}
-.hp-code-pill {
-  display: inline-flex; align-items: center; gap: .55rem;
-  padding: .45rem .75rem; border-radius: 99px;
-  border: 1px solid rgba(124,92,252,.3);
-  background: rgba(124,92,252,.08);
-  font-size: .78rem;
-}
-.hp-code-pill code {
-  font-family: var(--font-mono); font-weight: 800; letter-spacing: .06em;
-  color: #e9d5ff; font-size: .8rem;
-}
-.hp-code-pill span { color: var(--text-muted); }
-.hp-codes-note {
-  font-size: .8rem; color: var(--text-muted); margin: 0;
-}
-.hp-codes-note a { color: var(--accent-2); }
 </style>
 
 <script>
@@ -295,29 +204,6 @@
     });
   });
   start();
-
-  var copyBtn = document.getElementById('hp-copy-launch');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', function () {
-      var code = copyBtn.getAttribute('data-code') || 'LAUNCH';
-      function done() {
-        copyBtn.textContent = 'Copied ✓';
-        copyBtn.classList.add('copied');
-        setTimeout(function () {
-          copyBtn.textContent = 'Copy code';
-          copyBtn.classList.remove('copied');
-        }, 1800);
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(done).catch(function () {
-          window.prompt('Copy code:', code);
-        });
-      } else {
-        window.prompt('Copy code:', code);
-        done();
-      }
-    });
-  }
 })();
 </script>
 {% endblock %}

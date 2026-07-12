@@ -44,7 +44,28 @@ When smoke done:
 
 ## Current claims
 
-_None. Next agent: add your claim below this line._
+### DEPLOY LOCK · 2026-07-12 · Agent: FrontStreet · Target: Render
+- Nick approved: yes (urgent buy-credits / public coupons off)
+- What shipping: buy-credits layout + strip public promo codes
+- Status: LOCKED
+
+### 2026-07-12 · Agent: FrontStreet (Grok) · Lane: Frontend
+- Scope: Buy-credits layout + remove public coupon listings from site
+- Will touch: `templates/_offers_promo.html`, `buy_credits.html`, `index.html`, `percfect_studio_hub.html`
+- Branch: main
+- Deploy: LOCKED (this ship)
+- Status: IN PROGRESS → shipping
+- Does NOT touch: keys, jobs, gen handlers, credit math
+
+### 2026-07-12 · Agent: Grok · Lane: Backend
+- Scope: Backend day — equipped full skill; await Nick task for app code
+- Will touch: `app.py`, `xai_keys.py`, `studio_jobs*`, `studio_task_handlers.py`, `credit_wallet.py` (as needed); skills under `.grok/skills/percfect-backend/`
+- Branch: main
+- Deploy: NO
+- Status: IN PROGRESS
+- Equipped: expanded `percfect-backend` + key-silos + supabase/test on call
+
+---
 
 ---
 

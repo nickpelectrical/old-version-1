@@ -51,7 +51,6 @@
         <span class="nav-pill">{{ bal }} credits</span>
       {% endif %}
       <a href="/buy-credits">Credits</a>
-      <button type="button" id="shub-copy" data-code="LAUNCH">LAUNCH</button>
     </nav>
   </div>
 </div>
@@ -295,27 +294,6 @@ body {
       if (window.PercfectLibrary && typeof PercfectLibrary.open === "function") {
         e.preventDefault();
         PercfectLibrary.open();
-      }
-    });
-  }
-  var btn = document.getElementById("shub-copy");
-  if (btn) {
-    btn.addEventListener("click", function () {
-      var code = btn.getAttribute("data-code") || "LAUNCH";
-      var prev = btn.textContent;
-      function ok() {
-        btn.textContent = "Copied";
-        setTimeout(function () {
-          btn.textContent = prev;
-        }, 1400);
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(ok).catch(function () {
-          window.prompt("Copy:", code);
-        });
-      } else {
-        window.prompt("Copy:", code);
-        ok();
       }
     });
   }
