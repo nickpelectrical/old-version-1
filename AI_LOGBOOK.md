@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Backend · SHIP Generation Optimization to live
+
+- Nick: deploy
+- Commit: `414bbe8` → `origin/main` (Render)
+- Live smoke: `task-handlers` key_count **15**, `key_pool=image_video`, handlers 22; `studio_jobs.js?v=gen-opt-1` serves POLL_MS_IMAGE
+- What shipped: fail-fast image, multi-key, adaptive video poll, all xAI handlers + motion BG fill, GO scale skill+handoffs
+- Test: hard refresh Photos/Videos; one photo should feel ~10–20s not 1–3 min when queue empty
+
 ## 2026-07-12 · Grok · Lane: Backend · GO scale in skill + handoffs; motion BG fill opt
 
 - **GO scale (GO-0…GO-5)** written into skill `percfect-generation-optimization` AND `HANDOFFS/06_BACKEND.md`

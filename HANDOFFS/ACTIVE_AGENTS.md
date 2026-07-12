@@ -44,20 +44,19 @@ When smoke done:
 
 ## Current claims
 
-### 2026-07-12 · Agent: Grok · Lane: Backend · Generation Optimization
+### 2026-07-12 · Agent: Grok · Lane: Backend · Generation Optimization · SHIPPED
 - Scope: GO scale across all xAI surfaces; motion_save_background fill optimized to Photos bar
-- Will touch: `app.py`, `xai_keys.py`, `studio_task_handlers.py`, `static/js/studio_jobs.js`, HANDOFFS
+- Commit: `414bbe8` → origin/main (Render)
 - Skill: `percfect-generation-optimization`
-- GO level claimed: **GO-5** shipping
-- Handoff: GO scale in `HANDOFFS/06_BACKEND.md` + skill + `00_COORDINATION` + `04_MOTION`
-- Branch: main
-- Deploy: YES — Nick said deploy
-- Status: SHIPPING
+- GO level: **GO-5** live
+- Smoke: task-handlers key_count=15 key_pool=image_video; studio_jobs.js?v=gen-opt-1 has POLL_MS_IMAGE
+- Status: DONE
+- Deploy: shipped
 
-### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render
+### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render · Gen-opt
 - Nick approved: yes ("deploy")
-- What shipping: Generation Optimization GO-1…5 (image fail-fast, multi-key, video adaptive poll, all handlers, motion BG fill, skill + handoff scale)
-- Status: LOCKED · pushing origin/main
+- What shipping: Generation Optimization GO-1…5
+- Status: UNLOCKED · smoke: pass · notes: key_pool image_video, 22 handlers, 15 keys
 
 ### 2026-07-12 · Agent: Grok · Lane: Photos · SHIPPED
 - Scope: Three-column Photos board Nick liked (freeze thrash)
