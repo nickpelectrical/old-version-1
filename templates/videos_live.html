@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Videos · PercfectAI</title>
+  <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
+</head>
+<body class="theme-videos">
+  <div class="preview-banner">
+    <span>LIVE · videos.html</span>
+    <a href="/">All pages →</a>
+  </div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="logo" href="/">Percfect<span>AI</span></a>
+      <nav class="header-links" aria-label="Primary">
+        <a href="/percfectstudios">Studio</a>
+        <a href="/buy-credits">Credits</a>
+      </nav>
+      <div class="header-actions">
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> 240 credits</a>
+        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="studio-nav" aria-label="Studios">
+    <div class="studio-nav-inner">
+      <a href="/percfectstudios">Hub</a>
+      <a href="/percfectstudios/photos">Photos</a>
+      <a href="/percfectstudios/videos" aria-current="page">Videos</a>
+      <a href="/studios/percfectcharacter">Characters</a>
+      <a href="/studios/percfectcharacter/arena">Arena</a>
+      <a href="/studios/percfectmotion">Motion</a>
+    </div>
+  </nav>
+
+  <main class="container-wide">
+    <header class="page-head">
+      <h1>Videos</h1>
+      <p>Describe a clip, animate a still, or extend an MP4. <strong>6 credits ≈ 1 second</strong>.</p>
+    </header>
+
+    <div class="studio-layout">
+      <section class="panel stack" aria-labelledby="create-video">
+        <h2 id="create-video" class="sr-only">Create video</h2>
+
+        <div class="field">
+          <label for="video-prompt">Describe your video</label>
+          <textarea id="video-prompt" class="textarea" placeholder="Ocean waves crashing in slow motion…"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="video-length">Video length</label>
+          <select id="video-length" class="select">
+            <option>5 seconds</option>
+            <option selected>6 seconds</option>
+            <option>10 seconds</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="btn-vid">▶ Generate video <span class="cost">· ~6 credits/s</span></button>
+        </div>
+        <p class="field-hint">Generating can take ~60s. Keep this tab open.</p>
+
+        <details class="disclose" open>
+          <summary>Animate a still (optional · one start frame)</summary>
+          <div class="disclose-body stack">
+            <p class="field-hint" style="margin:0;">Video uses <strong>one</strong> reference image as the start frame — photo · character · background, or drop a file.</p>
+            <div class="dropzone">Drop still / paste URL · or pick library</div>
+            <button type="button" class="btn btn-secondary btn-sm">📚 Pick from library</button>
+          </div>
+        </details>
+
+        <details class="disclose">
+          <summary>Extend a clip</summary>
+          <div class="disclose-body stack">
+            <p class="field-hint" style="margin:0;">Library videos and character 360° spins can be the extend source. ~6 credits.</p>
+            <div class="dropzone">Bring your own .mp4 · or pick library video</div>
+            <div class="field" style="margin:0;">
+              <label for="extend-prompt">Extend prompt (optional)</label>
+              <input id="extend-prompt" class="input" placeholder="camera pulls back slowly…" />
+            </div>
+            <button type="button" class="btn btn-secondary">⤢ Extend <span class="cost">· 6 credits</span></button>
+          </div>
+        </details>
+      </section>
+
+      <section class="stack">
+        <div class="panel">
+          <h2 style="margin:0 0 0.75rem;font-size:1rem;">Result</h2>
+          <div class="media-frame wide" id="vid-frame">
+            <span class="ph">Video preview</span>
+            <span class="ph dim">~60s when generating</span>
+            <video id="vid-result" controls playsinline style="display:none;width:100%;max-height:420px;"></video>
+          </div>
+          <p id="vid-status" class="field-hint"></p>
+          <div class="action-bar">
+            <button type="button" class="btn btn-secondary btn-sm">↓ Download</button>
+            <button type="button" class="btn btn-ghost btn-sm">⤢ Extend more</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="lib-toolbar">
+            <h2 style="margin:0;font-size:1rem;">Your videos</h2>
+            <div class="row">
+              <button type="button" class="btn btn-ghost btn-sm">Select all</button>
+              <button type="button" class="btn btn-danger btn-sm">Delete</button>
+              <button type="button" class="btn btn-secondary btn-sm">↓ Download</button>
+            </div>
+          </div>
+          <div class="lib-grid">
+            <div class="lib-item empty">No videos yet — generate or animate a still.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="spacer"></div>
+  </main>
+
+<script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
+<script>
+(function(){
+  const LOGGED_IN = {{ 'true' if user else 'false' }};
+  const $ = id => document.getElementById(id);
+  function status(m, ok){ const el=$('vid-status'); if(!el)return; el.textContent=m||''; el.style.color=ok===false?'#fb7185':(ok?'#34d399':''); }
+  function secs(){
+    const s=$('video-length'); if(!s) return 6;
+    const t=s.value||''; const m=t.match(/(\d+)/); return m?parseInt(m[1],10):6;
+  }
+  $('btn-vid') && ($('btn-vid').onclick = async () => {
+    if(!LOGGED_IN){ location.href='/login?next=/percfectstudios/videos'; return; }
+    const prompt=($('video-prompt').value||'').trim();
+    if(!prompt){ status('Describe your video', false); return; }
+    const btn=$('btn-vid'); btn.disabled=true; status('Generating video…');
+    try{
+      const fd=new FormData();
+      fd.append('prompt', prompt);
+      fd.append('duration', String(secs()));
+      const res=await fetch('/percfectstudios/generate-video',{method:'POST',body:fd,credentials:'same-origin'});
+      let data;
+      if(window.PercfectStudioJobs) data=await PercfectStudioJobs.resolveGenerationResponse(res,{onProgress:(_d,l)=>status(l||'…')});
+      else { data=await res.json(); if(!res.ok) throw new Error(data.error||'fail'); }
+      const url=data.url||data.video_url||data.output_url;
+      if(!url) throw new Error(data.error||'No video');
+      const vid=$('vid-result'); vid.src=url; vid.style.display='block';
+      document.querySelectorAll('#vid-frame .ph').forEach(n=>n.style.display='none');
+      status('Done', true);
+    }catch(e){ status(e.message||'Failed', false); }
+    finally{ btn.disabled=false; }
+  });
+})();
+</script>
+</body>
+</html>

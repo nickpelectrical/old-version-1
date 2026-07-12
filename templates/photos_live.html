@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photos · PercfectAI</title>
+  <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
+</head>
+<body class="theme-photos">
+  <div class="preview-banner">
+    <span>LIVE · photos.html</span>
+    <a href="/">All pages →</a>
+  </div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="logo" href="/">Percfect<span>AI</span></a>
+      <nav class="header-links" aria-label="Primary">
+        <a href="/percfectstudios">Studio</a>
+        <a href="/buy-credits">Credits</a>
+      </nav>
+      <div class="header-actions">
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> 240 credits</a>
+        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="studio-nav" aria-label="Studios">
+    <div class="studio-nav-inner">
+      <a href="/percfectstudios">Hub</a>
+      <a href="/percfectstudios/photos" aria-current="page">Photos</a>
+      <a href="/percfectstudios/videos">Videos</a>
+      <a href="/studios/percfectcharacter">Characters</a>
+      <a href="/studios/percfectcharacter/arena">Arena</a>
+      <a href="/studios/percfectmotion">Motion</a>
+    </div>
+  </nav>
+
+  <main class="container-wide">
+    <header class="page-head">
+      <h1>Photos</h1>
+      <p>Prompt, style, image-to-image, batch of 10. Full quality via generate or unlock.</p>
+    </header>
+
+    <div class="studio-layout">
+      <!-- Primary create column -->
+      <section class="panel glow-edge stack" aria-labelledby="create-photo">
+        <div class="bar-grad" aria-hidden="true"></div>
+        <h2 id="create-photo" class="sr-only">Create image</h2>
+
+        <div class="field">
+          <label for="photo-prompt">Describe your image</label>
+          <textarea id="photo-prompt" class="textarea" rows="4" placeholder="Neon samurai in rain, cinematic lighting…"></textarea>
+        </div>
+
+        <div class="field">
+          <span class="label" id="style-label">Style</span>
+          <div class="chip-row" role="group" aria-labelledby="style-label">
+            <button type="button" class="chip is-active" aria-pressed="true">None</button>
+            <button type="button" class="chip" aria-pressed="false">GTA V</button>
+            <button type="button" class="chip" aria-pressed="false">Concept Art</button>
+            <button type="button" class="chip" aria-pressed="false">3D Animation</button>
+            <button type="button" class="chip" aria-pressed="false">Realistic</button>
+            <button type="button" class="chip" aria-pressed="false">Anime</button>
+          </div>
+        </div>
+
+
+        <div class="field">
+          <span class="label" id="size-label">Size / shape</span>
+          <div class="chip-row" role="group" aria-labelledby="size-label" id="size-chips">
+            <button type="button" class="chip is-active" data-aspect="1:1" aria-pressed="true">Square 1:1</button>
+            <button type="button" class="chip" data-aspect="9:16" aria-pressed="false">Portrait 9:16</button>
+            <button type="button" class="chip" data-aspect="3:4" aria-pressed="false">Portrait 3:4</button>
+            <button type="button" class="chip" data-aspect="16:9" aria-pressed="false">Landscape 16:9</button>
+            <button type="button" class="chip" data-aspect="4:3" aria-pressed="false">Landscape 4:3</button>
+          </div>
+          <p class="field-hint">Default square. Landscape only if you pick it.</p>
+        </div>
+
+        <div class="field">
+          <span class="label">Try one of these</span>
+          <div class="chip-row">
+            <button type="button" class="chip">Neon samurai in rain</button>
+            <button type="button" class="chip">Floating island at sunset</button>
+            <button type="button" class="chip">Robot eye, 8K photo</button>
+            <button type="button" class="chip">Underwater city</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Reference photos <span class="dim">optional · same as Characters · +1 credit each</span></span>
+          <button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-bottom:.5rem;">📚 Pick photo / character / background</button>
+          <div class="ref-slots" style="display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:2px dashed var(--border-2);border-radius:12px;overflow:hidden;background:var(--bg-3);">
+            <div class="ref-slot" style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--border);padding:.5rem;cursor:pointer;">
+              <span>1️⃣📸</span><span class="dim" style="font-size:.65rem;margin-top:.25rem;">+1 CR</span>
+            </div>
+            <div class="ref-slot" style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--border);padding:.5rem;cursor:pointer;">
+              <span>2️⃣📸</span><span class="dim" style="font-size:.65rem;margin-top:.25rem;">+1 CR</span>
+            </div>
+            <div class="ref-slot" style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:.5rem;cursor:pointer;">
+              <span>3️⃣📸</span><span class="dim" style="font-size:.65rem;margin-top:.25rem;">+1 CR</span>
+            </div>
+          </div>
+          <p class="field-hint">Drop / paste · max 3 · 1 base + 1 per ref (max 4 credits)</p>
+        </div>
+
+        <div class="row" style="margin-top:0.25rem;">
+          <button type="button" class="btn btn-primary" id="btn-gen">✦ Generate image <span class="cost" id="cost-label">· 1 credit</span></button>
+          <button type="button" class="btn btn-secondary" id="btn-batch">✦✦ Batch of 10 <span class="cost">· 10+</span></button>
+        </div>
+        <p class="field-hint">1 base + 1 per ref · batch = 10 (+ refs once). Sign up to generate.</p>
+
+        <details class="disclose">
+          <summary>Advanced options</summary>
+          <div class="disclose-body stack">
+            <label class="row" style="cursor:pointer;color:var(--text);">
+              <input type="checkbox" />
+              6-way split screen <span class="dim">(wraps prompt as multi-action grid)</span>
+            </label>
+            <div>
+              <label for="photo-url">Image URL</label>
+              <input id="photo-url" class="input" type="url" placeholder="https://…" />
+            </div>
+          </div>
+        </details>
+
+        <details class="disclose">
+          <summary>Preview unlock flow</summary>
+          <div class="disclose-body stack">
+            <p class="field-hint" style="margin:0;">Generate a blurred preview, then unlock full quality for 1 credit.</p>
+            <button type="button" class="btn btn-secondary btn-sm">✦ Generate preview (~10s)</button>
+            <button type="button" class="btn btn-primary btn-sm">🔓 Unlock full image · 1 credit</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- Result column -->
+      <section class="stack" aria-labelledby="result-photo">
+        <div class="panel">
+          <h2 id="result-photo" style="margin:0 0 0.75rem;font-size:1rem;">Result</h2>
+          <div class="media-frame wide" id="result-frame">
+            <span class="ph">Your image appears here</span>
+            <span class="ph dim">5–15 seconds when generating</span>
+            <img id="result-img" alt="" style="display:none;width:100%;height:auto;max-height:480px;object-fit:contain;" />
+          </div>
+          <p id="gen-status" class="field-hint" style="min-height:1.2em;"></p>
+          <div class="action-bar">
+            <button type="button" class="btn btn-secondary btn-sm">↓ Download</button>
+            <button type="button" class="btn btn-ghost btn-sm">✎ Edit</button>
+            <button type="button" class="btn btn-ghost btn-sm">𝕏 Post</button>
+            <a class="btn btn-ghost btn-sm" href="/percfectstudios/videos">▶ Animate</a>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="lib-toolbar">
+            <h2 style="margin:0;font-size:1rem;">Your library</h2>
+            <div class="row">
+              <button type="button" class="btn btn-ghost btn-sm">Select all</button>
+              <button type="button" class="btn btn-ghost btn-sm">Clear</button>
+              <button type="button" class="btn btn-danger btn-sm">Delete selected</button>
+              <button type="button" class="btn btn-secondary btn-sm">↓ Download selected</button>
+            </div>
+          </div>
+          <div class="lib-grid">
+            <div class="lib-item empty">No saved pictures yet — generate one or run a batch of 10.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="spacer"></div>
+  </main>
+
+<script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
+<script>
+(function(){
+  const LOGGED_IN = {{ 'true' if user else 'false' }};
+  const refs = [null,null,null];
+  let pick = 0;
+  const $ = id => document.getElementById(id);
+  function setStatus(m, ok){ const el=$('gen-status'); if(!el)return; el.textContent=m||''; el.style.color = ok===false?'#fb7185':(ok?'#34d399':''); }
+  function aspect(){ const a=document.querySelector('#size-chips .chip.is-active'); return (a&&a.dataset.aspect)||'1:1'; }
+  function style(){ const a=document.querySelector('#style-chips .chip.is-active'); const s=a&&(a.dataset.style||a.textContent.trim()); return (!s||s==='None')?'':s; }
+  function prompt(){ let p=($('photo-prompt').value||'').trim(); const six=document.querySelector('input[type=checkbox]'); if(p&&six&&six.checked)p='Create a multi-action, six-way split screen depicting '+p; return p; }
+  function cost(){ const n=1+refs.filter(Boolean).length; const el=$('cost-label'); if(el)el.textContent='· '+n+' credit'+(n===1?'':'s'); }
+  function auth(){ if(LOGGED_IN)return true; location.href='/login?next=/percfectstudios/photos'; return false; }
+  // style chips group
+  const styleRow = document.querySelectorAll('.chip-row')[0];
+  if(styleRow){ styleRow.id='style-chips'; styleRow.querySelectorAll('.chip').forEach(c=>{ if(!c.dataset.style)c.dataset.style=c.textContent.trim(); }); }
+  document.querySelectorAll('.chip-row').forEach(row=>{
+    row.addEventListener('click', e=>{
+      const b=e.target.closest('.chip'); if(!b||!row.contains(b)||b.dataset.pill) return;
+      if(row.id!=='style-chips' && row.id!=='size-chips' && !b.dataset.aspect && !b.dataset.style) return;
+      if(b.dataset.aspect || row.id==='size-chips' || b.dataset.style || row.id==='style-chips'){
+        if(b.dataset.aspect || row.id==='size-chips'){
+          if(!b.dataset.aspect && !row.id) return;
+        }
+      }
+      if(b.dataset.aspect || (row.id==='size-chips' && b.dataset.aspect!==undefined) || b.dataset.style || row.id==='style-chips'){
+        if(b.dataset.aspect || row.querySelector('[data-aspect]')){
+          if(!b.dataset.aspect && !row.querySelector('[data-aspect]')) {}
+        }
+      }
+      // only exclusive groups
+      if(row.id==='style-chips' || row.id==='size-chips' || b.dataset.aspect || b.dataset.style){
+        if(row.id==='style-chips' || b.dataset.style){
+          row.querySelectorAll('.chip').forEach(c=>{c.classList.remove('is-active');c.setAttribute('aria-pressed','false');});
+          b.classList.add('is-active'); b.setAttribute('aria-pressed','true');
+        }
+        if(row.id==='size-chips' || b.dataset.aspect){
+          row.querySelectorAll('.chip').forEach(c=>{c.classList.remove('is-active');c.setAttribute('aria-pressed','false');});
+          b.classList.add('is-active'); b.setAttribute('aria-pressed','true');
+        }
+      }
+    });
+  });
+  // pills
+  document.querySelectorAll('.chip').forEach(c=>{
+    if(c.closest('#size-chips')||c.closest('#style-chips')||c.dataset.aspect) return;
+    if(c.textContent.includes('samurai')||c.textContent.includes('island')||c.textContent.includes('Robot')||c.textContent.includes('Underwater')){
+      c.addEventListener('click', ()=>{ $('photo-prompt').value = c.textContent.trim()+(c.textContent.includes('samurai')?', cinematic':''); });
+    }
+  });
+  // simpler pill wiring
+  const tryRow = Array.from(document.querySelectorAll('.field')).find(f=>f.textContent.includes('Try one of these'));
+  if(tryRow) tryRow.querySelectorAll('.chip').forEach(c=> c.addEventListener('click', ()=>{
+    const map = {
+      'Neon samurai in rain':'Neon samurai in rain, cinematic',
+      'Floating island at sunset':'Floating island at sunset, fantasy art',
+      'Robot eye, 8K photo':'Close-up of a robot eye, 8K photorealistic',
+      'Underwater city':'Underwater city, bioluminescent glow'
+    };
+    $('photo-prompt').value = map[c.textContent.trim()]||c.textContent.trim();
+  }));
+
+  const slots = document.querySelectorAll('.ref-slot');
+  let fileInput = document.getElementById('ref-file');
+  if(!fileInput){ fileInput=document.createElement('input'); fileInput.type='file'; fileInput.accept='image/*'; fileInput.hidden=true; fileInput.id='ref-file'; document.body.appendChild(fileInput); }
+  slots.forEach((slot,i)=>{
+    slot.addEventListener('click', ()=>{ pick=i; fileInput.click(); });
+  });
+  fileInput.addEventListener('change', ()=>{
+    const f=fileInput.files&&fileInput.files[0]; fileInput.value='';
+    if(!f) return; refs[pick]=f; cost();
+    const slot=slots[pick]; if(!slot)return;
+    slot.innerHTML='';
+    const img=document.createElement('img'); img.src=URL.createObjectURL(f); img.style.cssText='width:100%;height:100%;object-fit:cover;';
+    slot.appendChild(img);
+  });
+
+  function fd(p){
+    const form=new FormData(); form.append('prompt',p); form.append('aspect_ratio',aspect());
+    const st=style(); if(st) form.append('style',st);
+    refs.forEach((f,i)=>{ if(f) form.append('image_file_'+i,f,f.name||('r'+i+'.jpg')); });
+    if(refs[0]) form.append('image_file',refs[0],refs[0].name||'r.jpg');
+    return form;
+  }
+  function show(url){
+    const img=$('result-img'); const frame=$('result-frame');
+    if(img){ img.src=url; img.style.display='block'; }
+    if(frame) frame.querySelectorAll('.ph').forEach(n=>n.style.display='none');
+    const dl=document.querySelector('.action-bar a, .action-bar button');
+  }
+  async function gen(batch){
+    if(!auth()) return;
+    const p=prompt(); if(!p){ setStatus('Describe your image', false); return; }
+    const btn=batch?$('btn-batch'):$('btn-gen'); if(btn) btn.disabled=true;
+    setStatus(batch?'Batch…':'Generating…');
+    try{
+      const res=await fetch(batch?'/percfectstudios/generate-batch':'/percfectstudios/generate-image',{method:'POST',body:fd(p),credentials:'same-origin'});
+      let data;
+      if(window.PercfectStudioJobs) data=await PercfectStudioJobs.resolveGenerationResponse(res,{onProgress:(_d,l)=>setStatus(l||'…')});
+      else { data=await res.json(); if(!res.ok) throw new Error(data.error||'fail'); }
+      const url=data.url||(data.urls&&data.urls[0]);
+      if(!url) throw new Error(data.error||'No image');
+      show(url); setStatus('Done · '+aspect(), true);
+    }catch(e){ setStatus(e.message||'Failed', false); }
+    finally{ if(btn) btn.disabled=false; }
+  }
+  if($('btn-gen')) $('btn-gen').onclick=()=>gen(false);
+  if($('btn-batch')) $('btn-batch').onclick=()=>gen(true);
+  cost();
+})();
+</script>
+</body>
+</html>

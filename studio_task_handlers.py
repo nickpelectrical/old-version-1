@@ -51,12 +51,13 @@ def _photo_source_images(payload: dict) -> list:
     return source_images[:max_n]
 
 
-def _generate_photo_xai(a, full_prompt: str, refs: list):
+def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "1:1"):
+    ar = aspect_ratio or "1:1"
     if not refs:
-        return a.generate_image_xai(full_prompt, None)
+        return a.generate_image_xai(full_prompt, None, aspect_ratio=ar)
     if len(refs) == 1:
-        return a.generate_image_xai(full_prompt, refs[0])
-    return a.generate_image_xai(full_prompt, image_urls=refs)
+        return a.generate_image_xai(full_prompt, refs[0], aspect_ratio=ar)
+    return a.generate_image_xai(full_prompt, image_urls=refs, aspect_ratio=ar)
 
 
 @register("image")
@@ -65,11 +66,12 @@ def handle_image(user_id: int, payload: dict) -> dict:
     full_prompt = payload["full_prompt"]
     refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
+    aspect_ratio = payload.get("aspect_ratio") or "1:1"
 
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = _generate_photo_xai(a, full_prompt, refs)
+    result = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
@@ -107,13 +109,14 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     full_prompt = payload["full_prompt"]
     refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
+    aspect_ratio = payload.get("aspect_ratio") or "1:1"
 
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     def _one(_i):
         try:
-            r = _generate_photo_xai(a, full_prompt, refs)
+            r = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
             data = (r or {}).get("data") or []
             u = data[0].get("url") if data else None
             return a._persist_image(u) if u else None

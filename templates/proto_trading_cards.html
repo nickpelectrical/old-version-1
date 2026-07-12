@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>PercfectAI · Trading Cards · Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0c10;
+      --ink: #f2efe8;
+      --muted: rgba(242, 239, 232, 0.68);
+      --dim: rgba(242, 239, 232, 0.42);
+      --gold: #d4a84b;
+      --line: rgba(255, 255, 255, 0.1);
+      --font-card: "Bebas Neue", Impact, sans-serif;
+      --font-body: "DM Sans", system-ui, sans-serif;
+      --font-mono: "Share Tech Mono", ui-monospace, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      touch-action: pan-y;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+
+    .page {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(212, 168, 75, 0.12), transparent 50%),
+        radial-gradient(ellipse 50% 40% at 100% 100%, rgba(80, 40, 120, 0.15), transparent 45%),
+        var(--bg);
+    }
+
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1.15rem clamp(1.2rem, 4vw, 2.5rem);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      font-family: var(--font-card);
+      font-size: 1.7rem;
+      letter-spacing: 0.06em;
+    }
+    .brand span { color: var(--gold); }
+    .pill {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 0.32rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 168, 75, 0.4);
+      color: var(--gold);
+      background: rgba(212, 168, 75, 0.1);
+    }
+    .top-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+    .top-meta a {
+      font-size: 0.8rem;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      padding: 0.4rem 0.8rem;
+      border-radius: 999px;
+    }
+    .top-meta a:hover { color: var(--ink); }
+
+    .hero-copy {
+      text-align: center;
+      padding: 1.75rem clamp(1.2rem, 4vw, 2rem) 0.75rem;
+      max-width: 40rem;
+      margin: 0 auto;
+    }
+    .hero-copy h1 {
+      font-family: var(--font-card);
+      font-size: clamp(2.2rem, 5.5vw, 3.2rem);
+      letter-spacing: 0.04em;
+      line-height: 1;
+      margin-bottom: 0.55rem;
+    }
+    .hero-copy p {
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    .hero-copy strong { color: var(--gold); font-weight: 600; }
+    .how {
+      margin-top: 0.85rem;
+      font-size: 0.78rem;
+      color: var(--dim);
+      letter-spacing: 0.02em;
+    }
+
+    .deck {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 2rem 1.5rem;
+      padding: 1.75rem clamp(1.2rem, 4vw, 2.5rem) 3rem;
+      max-width: 1200px;
+      margin: 0 auto;
+      perspective: 1200px;
+    }
+
+    /* ── Card unit ── */
+    .card-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .card-stage {
+      width: min(100%, 260px);
+      aspect-ratio: 2.5 / 3.5;
+      perspective: 1000px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .card {
+      --foil: #d4a84b;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.08s linear;
+      cursor: grab;
+      touch-action: none;
+    }
+    .card.is-dragging { cursor: grabbing; transition: none; }
+    .card.is-snap {
+      transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .card[data-rarity="common"] { --foil: #9ca3af; }
+    .card[data-rarity="rare"] { --foil: #60a5fa; }
+    .card[data-rarity="epic"] { --foil: #c084fc; }
+    .card[data-rarity="legend"] { --foil: #d4a84b; }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: #0e1016;
+      border: 2px solid color-mix(in srgb, var(--foil) 55%, #333);
+      box-shadow:
+        0 18px 36px rgba(0, 0, 0, 0.5),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+    .face::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      background: linear-gradient(
+        125deg,
+        transparent 30%,
+        color-mix(in srgb, var(--foil) 20%, transparent) 48%,
+        transparent 62%
+      );
+      opacity: 0.5;
+      mix-blend-mode: screen;
+    }
+
+    .face-front { transform: rotateY(0deg); }
+    .face-back { transform: rotateY(180deg); }
+
+    .card-head {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.4rem 0.5rem;
+      background: linear-gradient(180deg, #1a1c24, #12141a);
+      border-bottom: 1px solid color-mix(in srgb, var(--foil) 35%, transparent);
+    }
+    .card-set {
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--foil);
+    }
+    .card-no {
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      color: var(--dim);
+    }
+
+    .card-art {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: linear-gradient(180deg, #1c2030, #0a0c12);
+    }
+    .card-art .placeholder {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-card);
+      font-size: 3.2rem;
+      color: rgba(255, 255, 255, 0.08);
+    }
+    .rarity-tag {
+      position: absolute;
+      top: 0.4rem;
+      right: 0.4rem;
+      z-index: 3;
+      font-size: 0.52rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.38rem;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid color-mix(in srgb, var(--foil) 60%, transparent);
+      color: var(--foil);
+    }
+
+    .card-name {
+      position: relative;
+      z-index: 2;
+      font-family: var(--font-card);
+      font-size: 1.45rem;
+      letter-spacing: 0.04em;
+      text-align: center;
+      padding: 0.4rem 0.45rem;
+      background: linear-gradient(180deg, #1e1a14, #14120e);
+      border-top: 1px solid color-mix(in srgb, var(--foil) 40%, transparent);
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    .card-stats {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: rgba(0, 0, 0, 0.4);
+    }
+    .stat {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.32rem 0.5rem;
+      background: #12141a;
+      font-size: 0.7rem;
+    }
+    .stat .k {
+      font-size: 0.58rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+    .stat .v {
+      font-family: var(--font-card);
+      font-size: 1.1rem;
+    }
+    .stat .v.hot { color: var(--gold); }
+
+    .card-sig-mini {
+      position: relative;
+      z-index: 2;
+      padding: 0.3rem 0.45rem 0.4rem;
+      background: #0a0c10;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .sig-label {
+      font-size: 0.48rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--dim);
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      margin-bottom: 0.15rem;
+    }
+    .sig-label::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 6px #34d399;
+    }
+    .sig-hash {
+      font-family: var(--font-mono);
+      font-size: 0.48rem;
+      color: #86efac;
+      line-height: 1.3;
+      word-break: break-all;
+    }
+
+    /* ── Back face ── */
+    .back-body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 0.65rem 0.7rem 0.55rem;
+      gap: 0.55rem;
+      background:
+        radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--foil) 12%, transparent), transparent 55%),
+        #0e1016;
+      overflow: auto;
+    }
+    .back-title {
+      font-family: var(--font-card);
+      font-size: 1.15rem;
+      letter-spacing: 0.04em;
+      text-align: center;
+      color: var(--foil);
+      border-bottom: 1px solid color-mix(in srgb, var(--foil) 30%, transparent);
+      padding-bottom: 0.35rem;
+    }
+    .back-desc {
+      font-size: 0.72rem;
+      line-height: 1.45;
+      color: var(--muted);
+      flex: 0 0 auto;
+    }
+    .abilities-label {
+      font-size: 0.55rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin-top: 0.15rem;
+    }
+    .ability {
+      border: 1px solid color-mix(in srgb, var(--foil) 25%, transparent);
+      border-radius: 8px;
+      padding: 0.4rem 0.45rem;
+      background: rgba(0, 0, 0, 0.35);
+    }
+    .ability .an {
+      font-family: var(--font-card);
+      font-size: 0.95rem;
+      letter-spacing: 0.03em;
+      color: var(--ink);
+      margin-bottom: 0.1rem;
+    }
+    .ability .ad {
+      font-size: 0.65rem;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+    .ability.tbd .an { color: var(--dim); }
+    .ability.tbd .ad { font-style: italic; color: var(--dim); }
+
+    .back-sig {
+      margin-top: auto;
+      padding-top: 0.35rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-family: var(--font-mono);
+      font-size: 0.48rem;
+      color: var(--dim);
+      line-height: 1.35;
+    }
+
+    .card-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+    .flip-btn {
+      min-width: 88px;
+      min-height: 40px;
+      padding: 0.45rem 1.1rem;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 168, 75, 0.45);
+      background: rgba(212, 168, 75, 0.12);
+      color: var(--gold);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .flip-btn:hover {
+      background: rgba(212, 168, 75, 0.22);
+    }
+    .flip-btn:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+    .face-hint {
+      font-size: 0.65rem;
+      color: var(--dim);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      min-width: 3.5rem;
+      text-align: center;
+    }
+
+    .legend {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 0 1.25rem 2rem;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--dim);
+      line-height: 1.5;
+    }
+    .foot {
+      text-align: center;
+      padding: 1rem 1.25rem 2rem;
+      font-size: 0.7rem;
+      color: var(--dim);
+      border-top: 1px solid var(--line);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <div class="brand">PERCFECT <span>CARDS</span></div>
+      <div class="top-meta">
+        <span class="pill">New prototype</span>
+        <a href="/">Home</a>
+        <a href="/studios/percfectcharacter">Characters</a>
+      </div>
+    </header>
+
+    <div class="hero-copy">
+      <h1>TRADING CARDS</h1>
+      <p>
+        Drag a card with your <strong>mouse</strong> to spin it in 3D and see the back —
+        or hit <strong>BACK</strong> / <strong>FRONT</strong> to flip.
+        Back shows the <strong>description</strong> and <strong>3 special abilities</strong> (TBD).
+      </p>
+      <p class="how">Premade board characters will come with their card · digitally signed later</p>
+    </div>
+
+    <div class="deck" id="deck" aria-label="Trading card deck"></div>
+
+    <p class="legend">
+      Prototype only. Ability names/effects not locked yet. Flip = horizontal 3D rotateY.
+      Drag anywhere on the card to turn it; button snaps front/back.
+    </p>
+    <footer class="foot">Brand-new page · templates/proto_trading_cards.html · no live data</footer>
+  </div>
+
+  <script>
+  (function () {
+    const DECK = [
+      {
+        id: "PC-001",
+        name: "AURORA VEX",
+        rarity: "legend",
+        monogram: "AV",
+        stats: { PWR: 94, SPD: 88, DEF: 71, CHA: 96 },
+        description:
+          "A storm-born showman who turns every arena into a light show. Premade board character — card ships with the roster unit.",
+        abilities: [
+          { name: "Special I", text: "Ability TBD — not assigned yet." },
+          { name: "Special II", text: "Ability TBD — not assigned yet." },
+          { name: "Special III", text: "Ability TBD — not assigned yet." },
+        ],
+      },
+      {
+        id: "PC-014",
+        name: "IRON KITE",
+        rarity: "epic",
+        monogram: "IK",
+        stats: { PWR: 82, SPD: 91, DEF: 68, CHA: 74 },
+        description:
+          "Aerial striker. Fast entries, sharp exits. Card is bound to the premade character pack.",
+        abilities: [
+          { name: "Special I", text: "Ability TBD — not assigned yet." },
+          { name: "Special II", text: "Ability TBD — not assigned yet." },
+          { name: "Special III", text: "Ability TBD — not assigned yet." },
+        ],
+      },
+      {
+        id: "PC-027",
+        name: "SABLE CROWN",
+        rarity: "rare",
+        monogram: "SC",
+        stats: { PWR: 76, SPD: 70, DEF: 89, CHA: 80 },
+        description:
+          "Wall of the board. Holds the line while others play. Description and kit will expand with collectibles.",
+        abilities: [
+          { name: "Special I", text: "Ability TBD — not assigned yet." },
+          { name: "Special II", text: "Ability TBD — not assigned yet." },
+          { name: "Special III", text: "Ability TBD — not assigned yet." },
+        ],
+      },
+      {
+        id: "PC-041",
+        name: "NEON DRAKE",
+        rarity: "common",
+        monogram: "ND",
+        stats: { PWR: 64, SPD: 77, DEF: 60, CHA: 72 },
+        description:
+          "Street-glow rookie. Entry-level premade — still carries a signed card when collectibles go live.",
+        abilities: [
+          { name: "Special I", text: "Ability TBD — not assigned yet." },
+          { name: "Special II", text: "Ability TBD — not assigned yet." },
+          { name: "Special III", text: "Ability TBD — not assigned yet." },
+        ],
+      },
+    ];
+
+    async function seal(card) {
+      const payload = [card.id, card.name, card.rarity, card.stats.PWR, card.stats.SPD, card.stats.DEF, card.stats.CHA, "percfect-cards-v1"].join("|");
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+      const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+      return {
+        fp: hex.slice(0, 16).toUpperCase().match(/.{1,4}/g).join(":"),
+        full: hex,
+      };
+    }
+
+    function statsHtml(stats) {
+      return ["PWR", "SPD", "DEF", "CHA"].map(k => {
+        const hot = stats[k] >= 90 ? " hot" : "";
+        return '<div class="stat"><span class="k">' + k + '</span><span class="v' + hot + '">' + stats[k] + "</span></div>";
+      }).join("");
+    }
+
+    function abilitiesHtml(list) {
+      return (list || []).slice(0, 3).map(a => {
+        const tbd = /TBD|not assigned/i.test(a.text || "");
+        return (
+          '<div class="ability' + (tbd ? " tbd" : "") + '">' +
+            '<div class="an">' + (a.name || "Special") + "</div>" +
+            '<div class="ad">' + (a.text || "Ability TBD — not assigned yet.") + "</div>" +
+          "</div>"
+        );
+      }).join("");
+    }
+
+    function normalizeY(y) {
+      // keep rotation readable; snap helpers use 0 or 180
+      let r = y % 360;
+      if (r < 0) r += 360;
+      return r;
+    }
+
+    function isBackFacing(y) {
+      const r = normalizeY(y);
+      return r > 90 && r < 270;
+    }
+
+    function applyTransform(card, y, x) {
+      card.style.transform =
+        "rotateY(" + y + "deg) rotateX(" + (x || 0) + "deg)";
+      card.dataset.rotY = String(y);
+      card.dataset.rotX = String(x || 0);
+    }
+
+    function wireCard(unit, card, flipBtn, faceHint) {
+      let rotY = 0;
+      let rotX = 0;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let baseY = 0;
+      let baseX = 0;
+
+      function updateHint() {
+        const back = isBackFacing(rotY);
+        faceHint.textContent = back ? "Back" : "Front";
+        flipBtn.textContent = back ? "FRONT" : "BACK";
+        flipBtn.setAttribute("aria-pressed", back ? "true" : "false");
+      }
+
+      function snapToFace(wantBack) {
+        card.classList.add("is-snap");
+        rotY = wantBack ? 180 : 0;
+        rotX = 0;
+        applyTransform(card, rotY, rotX);
+        updateHint();
+        window.setTimeout(() => card.classList.remove("is-snap"), 560);
+      }
+
+      flipBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        snapToFace(!isBackFacing(rotY));
+      });
+
+      function onPointerDown(e) {
+        if (e.button != null && e.button !== 0) return;
+        dragging = true;
+        card.classList.add("is-dragging");
+        card.classList.remove("is-snap");
+        startX = e.clientX;
+        startY = e.clientY;
+        baseY = rotY;
+        baseX = rotX;
+        card.setPointerCapture?.(e.pointerId);
+      }
+
+      function onPointerMove(e) {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        // Horizontal drag → flip around Y (see the back)
+        rotY = baseY + dx * 0.55;
+        // Light vertical tilt for 3D product feel
+        rotX = Math.max(-18, Math.min(18, baseX - dy * 0.15));
+        applyTransform(card, rotY, rotX);
+        updateHint();
+      }
+
+      function onPointerUp(e) {
+        if (!dragging) return;
+        dragging = false;
+        card.classList.remove("is-dragging");
+        try { card.releasePointerCapture?.(e.pointerId); } catch (_) {}
+        // Snap to nearest face so description is readable
+        const back = isBackFacing(rotY);
+        snapToFace(back);
+      }
+
+      card.addEventListener("pointerdown", onPointerDown);
+      card.addEventListener("pointermove", onPointerMove);
+      card.addEventListener("pointerup", onPointerUp);
+      card.addEventListener("pointercancel", onPointerUp);
+
+      applyTransform(card, 0, 0);
+      updateHint();
+    }
+
+    async function buildCard(data) {
+      const sig = await seal(data);
+      const unit = document.createElement("div");
+      unit.className = "card-unit";
+
+      const stage = document.createElement("div");
+      stage.className = "card-stage";
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.dataset.rarity = data.rarity;
+      card.setAttribute("role", "img");
+      card.setAttribute("aria-label", data.name + " trading card — drag to flip");
+      card.tabIndex = 0;
+
+      card.innerHTML =
+        // FRONT
+        '<div class="face face-front">' +
+          '<div class="card-head"><span class="card-set">Percfect · Series 1</span><span class="card-no">#' + data.id + "</span></div>" +
+          '<div class="card-art"><div class="placeholder">' + data.monogram + '</div><span class="rarity-tag">' + data.rarity + "</span></div>" +
+          '<div class="card-name">' + data.name + "</div>" +
+          '<div class="card-stats">' + statsHtml(data.stats) + "</div>" +
+          '<div class="card-sig-mini"><div class="sig-label">Signed</div><div class="sig-hash">' + sig.fp + "</div></div>" +
+        "</div>" +
+        // BACK — description + 3 special abilities
+        '<div class="face face-back">' +
+          '<div class="card-head"><span class="card-set">Card back</span><span class="card-no">#' + data.id + "</span></div>" +
+          '<div class="back-body">' +
+            '<div class="back-title">' + data.name + "</div>" +
+            '<p class="back-desc">' + (data.description || "") + "</p>" +
+            '<div class="abilities-label">3 special abilities</div>' +
+            abilitiesHtml(data.abilities) +
+            '<div class="back-sig">Digitally signed · ' + sig.fp + "<br/>NICK · PERCFECT MASTER KEY · proto seal</div>" +
+          "</div>" +
+        "</div>";
+
+      stage.appendChild(card);
+
+      const controls = document.createElement("div");
+      controls.className = "card-controls";
+      const faceHint = document.createElement("span");
+      faceHint.className = "face-hint";
+      faceHint.textContent = "Front";
+      const flipBtn = document.createElement("button");
+      flipBtn.type = "button";
+      flipBtn.className = "flip-btn";
+      flipBtn.textContent = "BACK";
+      flipBtn.setAttribute("aria-label", "Flip card to back or front");
+      controls.appendChild(faceHint);
+      controls.appendChild(flipBtn);
+
+      unit.appendChild(stage);
+      unit.appendChild(controls);
+
+      wireCard(unit, card, flipBtn, faceHint);
+      return unit;
+    }
+
+    async function boot() {
+      const deck = document.getElementById("deck");
+      for (const c of DECK) {
+        deck.appendChild(await buildCard(c));
+      }
+    }
+    boot();
+  })();
+  </script>
+</body>
+</html>

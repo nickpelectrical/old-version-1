@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Characters · PercfectAI</title>
+  <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
+</head>
+<body class="theme-chars">
+  <div class="preview-banner">
+    <span>LIVE · characters.html</span>
+    <a href="/">All pages →</a>
+  </div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="logo" href="/">Percfect<span>AI</span></a>
+      <nav class="header-links" aria-label="Primary">
+        <a href="/percfectstudios">Studio</a>
+        <a href="/about">How it works</a>
+        <a href="/buy-credits">Credits</a>
+      </nav>
+      <div class="header-actions">
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> 240 credits</a>
+        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="studio-nav" aria-label="Studios">
+    <div class="studio-nav-inner">
+      <a href="/percfectstudios">Hub</a>
+      <a href="/percfectstudios/photos">Photos</a>
+      <a href="/percfectstudios/videos">Videos</a>
+      <a href="/studios/percfectcharacter" aria-current="page">Characters</a>
+      <a href="/studios/percfectcharacter/arena">Arena</a>
+      <a href="/studios/percfectmotion">Motion</a>
+    </div>
+  </nav>
+
+  <main class="container-wide">
+    <header class="char-hero help-box">
+      <button type="button" class="help-btn" aria-label="Help" aria-expanded="false" data-help="hero">?</button>
+      <div class="help-pop" id="help-hero" role="tooltip">
+        <strong>How this works</strong>
+        <p>1) Add up to 3 reference photos and/or write a look prompt.</p>
+        <p>2) Generate, then build 4 angles + 360°.</p>
+        <p>3) Name &amp; sex are optional and never go into the AI prompt.</p>
+      </div>
+      <h1 class="char-hero-title">Build your <span class="hero-grad">perfect character</span></h1>
+    </header>
+
+    <div class="studio-layout wide-main">
+      <!-- Make the look -->
+      <section class="panel glow-edge stack help-box" aria-labelledby="builder">
+        <div class="bar-grad" aria-hidden="true"></div>
+        <button type="button" class="help-btn" aria-label="Help: make the look" aria-expanded="false" data-help="make">?</button>
+        <div class="help-pop" id="help-make" role="tooltip">
+          <strong>Make the look</strong>
+          <p>No name needed here. Refs + prompt only.</p>
+          <p>Credits show on the Generate button before you pay.</p>
+        </div>
+        <h2 id="builder" class="sr-only">Build</h2>
+
+        <div class="field help-box" style="margin:0;">
+          <button type="button" class="help-btn" style="top:0;" aria-label="Help: description" aria-expanded="false" data-help="prompt">?</button>
+          <div class="help-pop" id="help-prompt" role="tooltip">
+            <strong>Description</strong>
+            <p>What they look like — face, outfit, vibe.</p>
+            <p>Paste or drop a photo / image URL → fills 📸1, then 📸2, then 📸3. Tap a filled box to enlarge.</p>
+            <p>Credits: 1 base + 1 per photo (max 4).</p>
+          </div>
+          <label for="char-prompt">Description</label>
+          <textarea id="char-prompt" class="textarea" rows="4" placeholder="paste / drop reference…"></textarea>
+        </div>
+
+        <section class="ref-block help-box" aria-label="Reference photos">
+          <button type="button" class="help-btn" aria-label="Help: references" aria-expanded="false" data-help="refs">?</button>
+          <div class="help-pop" id="help-refs" role="tooltip">
+            <strong>📸1 · 📸2 · 📸3</strong>
+            <p>Drop or tap a box. Paste into Description also assigns the next free slot.</p>
+            <p>+1 credit per photo on Generate.</p>
+          </div>
+          <span class="ref-meta" id="ref-meta" style="position:absolute;left:0.85rem;top:0.65rem;font-size:0.68rem;">0/3</span>
+
+          <div class="ref-slots" id="ref-slots">
+            <div class="ref-slot" data-i="0" role="button" tabindex="0" aria-label="Reference photo 1">
+              <span class="ref-empty">
+                <span class="ref-plus">+</span>
+                <span class="ref-num">📸1</span>
+              </span>
+              <button type="button" class="ref-clear" aria-label="Remove photo 1">×</button>
+            </div>
+            <div class="ref-slot" data-i="1" role="button" tabindex="0" aria-label="Reference photo 2">
+              <span class="ref-empty">
+                <span class="ref-plus">+</span>
+                <span class="ref-num">📸2</span>
+              </span>
+              <button type="button" class="ref-clear" aria-label="Remove photo 2">×</button>
+            </div>
+            <div class="ref-slot" data-i="2" role="button" tabindex="0" aria-label="Reference photo 3">
+              <span class="ref-empty">
+                <span class="ref-plus">+</span>
+                <span class="ref-num">📸3</span>
+              </span>
+              <button type="button" class="ref-clear" aria-label="Remove photo 3">×</button>
+            </div>
+          </div>
+          <input type="file" id="ref-file" accept="image/*" hidden />
+        </section>
+
+        <aside class="accuracy-box compact help-box" aria-labelledby="accuracy-title">
+          <button type="button" class="help-btn" aria-label="Help: Accuracy" aria-expanded="false" data-help="accuracy">?</button>
+          <div class="help-pop" id="help-accuracy" role="tooltip">
+            <strong>Accuracy (5 credits)</strong>
+            <p>Closer match when AI misses a specific face. Spot-on boost for real characters.</p>
+          </div>
+          <h4 id="accuracy-title">Accuracy</h4>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-accuracy">
+            <span class="cost-paren">(5 credits)</span>
+          </button>
+        </aside>
+
+        <div class="gen-bar">
+          <button type="button" class="btn btn-primary" id="btn-generate">
+            Generate <span class="cost-paren" id="gen-cost">(1 credit)</span>
+          </button>
+          <span class="sr-only" id="cost-breakdown" aria-live="polite">text only</span>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-block" id="btn-build-full">
+          4 angles + 360°
+        </button>
+
+        <details class="disclose more-tools help-box">
+          <button type="button" class="help-btn" aria-label="Help: fix angle" aria-expanded="false" data-help="fix">?</button>
+          <div class="help-pop" id="help-fix" role="tooltip">
+            <strong>Fix one angle</strong>
+            <p>Re-render a single view (front / sides / back) without rebuilding the whole pack. (1 credit)</p>
+          </div>
+          <summary>Fix one angle <span class="cost-paren">(1)</span></summary>
+          <div class="disclose-body stack">
+            <label for="fix-angle">Angle</label>
+            <select id="fix-angle" class="select">
+              <option>Front</option>
+              <option>Side L</option>
+              <option>Side R</option>
+              <option>Back</option>
+            </select>
+            <label for="fix-desc">Change</label>
+            <input id="fix-desc" class="input" placeholder="softer smile…" />
+            <button type="button" class="btn btn-secondary">Fix <span class="cost-paren">(1 credit)</span></button>
+          </div>
+        </details>
+      </section>
+
+      <!-- Result -->
+      <section class="panel stack help-box" aria-labelledby="roster">
+        <button type="button" class="help-btn" aria-label="Help: your character" aria-expanded="false" data-help="result">?</button>
+        <div class="help-pop" id="help-result" role="tooltip">
+          <strong>Your character</strong>
+          <p>Preview angles and 360° here. Tap images to enlarge.</p>
+          <p>Name them below only if you want — optional.</p>
+        </div>
+        <div class="panel-head" style="justify-content:space-between;width:100%;">
+          <h2 id="roster">Result</h2>
+          <button type="button" class="btn btn-ghost btn-sm" aria-label="Regenerate">↻</button>
+        </div>
+
+        <div class="help-box">
+          <button type="button" class="help-btn" style="top:0;" aria-label="Help: versions" aria-expanded="false" data-help="versions">?</button>
+          <div class="help-pop" id="help-versions" role="tooltip">
+            <strong>Versions</strong>
+            <p>V1 stays original. New looks = V2, V3 on the same card. “Separate card” makes a new roster entry with its own 360°.</p>
+          </div>
+          <div class="version-tabs" role="tablist" style="padding-right:1.75rem;">
+            <button type="button" aria-selected="true">V1</button>
+            <button type="button" aria-selected="false">+ Look</button>
+          </div>
+        </div>
+
+        <div class="angle-grid">
+          <div class="angle-cell">Front</div>
+          <div class="angle-cell">Side L</div>
+          <div class="angle-cell">Side R</div>
+          <div class="angle-cell">Back</div>
+        </div>
+
+        <div class="media-frame" style="aspect-ratio:16/9;">
+          <span>360°</span>
+        </div>
+
+        <div class="row">
+          <button type="button" class="btn btn-secondary btn-sm">↓ Pack</button>
+          <button type="button" class="btn btn-ghost btn-sm">↻ 360° <span class="cost-paren">(1)</span></button>
+          <a class="btn btn-primary btn-sm" href="/studios/percfectcharacter/arena">Arena →</a>
+        </div>
+
+        <section class="identity-block help-box" aria-labelledby="identity-title">
+          <button type="button" class="help-btn" aria-label="Help: name" aria-expanded="false" data-help="identity">?</button>
+          <div class="help-pop" id="help-identity" role="tooltip">
+            <strong>Name them (optional)</strong>
+            <p>For your roster, Arena, and Shop only.</p>
+            <p><strong>Never</strong> sent in the generate prompt. Skip entirely if you want.</p>
+            <p>Other = alien, AI, creature, etc.</p>
+          </div>
+          <h3 class="box-title sr-only" id="identity-title">Name</h3>
+
+          <div class="field" style="margin:0;">
+            <label for="char-name">Name</label>
+            <input id="char-name" class="input" placeholder="" autocomplete="off" />
+          </div>
+
+          <div class="field" style="margin:0;">
+            <span class="label" id="sex-label">Sex</span>
+            <div class="seg seg-3" role="group" aria-labelledby="sex-label">
+              <button type="button" class="sex-btn" data-sex="male" aria-pressed="false">Male</button>
+              <button type="button" class="sex-btn" data-sex="female" aria-pressed="false">Female</button>
+              <button type="button" class="sex-btn" data-sex="other" aria-pressed="false">Other</button>
+            </div>
+          </div>
+
+          <div class="field" style="margin:0;">
+            <label for="char-notes">Notes</label>
+            <textarea id="char-notes" class="textarea" rows="2" placeholder=""></textarea>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-sm">Save</button>
+        </section>
+
+        <details class="disclose more-tools help-box">
+          <button type="button" class="help-btn" aria-label="Help: more" aria-expanded="false" data-help="more">?</button>
+          <div class="help-pop" id="help-more" role="tooltip">
+            <strong>More tools</strong>
+            <p>New version (10): new look, same card.</p>
+            <p>Separate card (30): clone + own 360°.</p>
+            <p>Shop list: admin only.</p>
+          </div>
+          <summary>More</summary>
+          <div class="disclose-body stack">
+            <button type="button" class="btn btn-secondary btn-sm">✨ New version <span class="cost-paren">(10)</span></button>
+            <button type="button" class="btn btn-secondary btn-sm">🃏 Separate card <span class="cost-paren">(30)</span></button>
+            <button type="button" class="btn btn-ghost btn-sm">🛒 List in shop</button>
+          </div>
+        </details>
+
+        <button type="button" class="btn btn-ghost btn-sm">＋ Another</button>
+      </section>
+    </div>
+    <div class="spacer"></div>
+  </main>
+
+  <!-- Optional tiny cart — premade is mainly for Arena -->
+  <div class="shop-cart">
+    <a class="shop-cart-btn" href="/studios/character-shop" title="Premade characters">
+      <span class="cart-ico" aria-hidden="true">🛒</span>
+    </a>
+  </div>
+
+  <!-- Enlarge any image -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Enlarged photo" hidden>
+    <div class="lightbox-inner">
+      <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">×</button>
+      <img id="lightbox-img" src="" alt="Enlarged reference" />
+      <p class="lightbox-cap" id="lightbox-cap"></p>
+      <div class="lightbox-actions" id="lightbox-actions"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const MARKERS = ['📸1', '📸2', '📸3'];
+      const slots = [null, null, null];
+      let pending = 0;
+      let lbSlot = null;
+      const file = document.getElementById('ref-file');
+      const meta = document.getElementById('ref-meta');
+      const genCost = document.getElementById('gen-cost');
+      const costBreakdown = document.getElementById('cost-breakdown');
+      const ta = document.getElementById('char-prompt');
+      const tiles = [...document.querySelectorAll('.ref-slot')];
+      const lb = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lightbox-img');
+      const lbCap = document.getElementById('lightbox-cap');
+      const lbActions = document.getElementById('lightbox-actions');
+
+      function firstEmpty() {
+        for (let i = 0; i < 3; i++) if (!slots[i]) return i;
+        return -1;
+      }
+      function count() { return slots.filter(Boolean).length; }
+      function cost() {
+        const n = count();
+        return n === 0 ? 1 : 1 + n;
+      }
+      function creditLabel(c) {
+        return '(' + c + ' credit' + (c === 1 ? '' : 's') + ')';
+      }
+      function paint() {
+        tiles.forEach((tile, i) => {
+          let img = tile.querySelector('img');
+          if (slots[i]) {
+            tile.classList.add('filled');
+            tile.classList.remove('paste-flash');
+            if (!img) {
+              img = document.createElement('img');
+              img.alt = MARKERS[i] + ' reference';
+              tile.insertBefore(img, tile.querySelector('.ref-clear'));
+            }
+            img.src = slots[i];
+          } else {
+            tile.classList.remove('filled');
+            if (img) img.remove();
+          }
+        });
+        const n = count();
+        const c = cost();
+        const paren = creditLabel(c);
+        if (genCost) genCost.textContent = paren;
+        if (costBreakdown) {
+          costBreakdown.textContent = n === 0
+            ? 'text only'
+            : n + ' ref' + (n === 1 ? '' : 's') + ' · ' + paren;
+        }
+        if (meta) meta.textContent = n + '/3';
+      }
+
+      function openLightbox(src, opts) {
+        opts = opts || {};
+        if (!src) return;
+        lbSlot = opts.slot != null ? opts.slot : null;
+        lbImg.src = src;
+        lbCap.textContent = opts.caption || '';
+        lbActions.innerHTML = '';
+        if (lbSlot != null) {
+          const replaceBtn = document.createElement('button');
+          replaceBtn.type = 'button';
+          replaceBtn.className = 'btn btn-secondary btn-sm';
+          replaceBtn.textContent = 'Replace ' + MARKERS[lbSlot];
+          replaceBtn.addEventListener('click', () => {
+            pending = lbSlot;
+            closeLightbox();
+            file.click();
+          });
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'btn btn-ghost btn-sm';
+          removeBtn.textContent = 'Remove';
+          removeBtn.addEventListener('click', () => {
+            const i = lbSlot;
+            slots[i] = null;
+            removeMarkerFromPrompt(i);
+            paint();
+            closeLightbox();
+          });
+          lbActions.appendChild(replaceBtn);
+          lbActions.appendChild(removeBtn);
+        }
+        lb.hidden = false;
+        lb.classList.add('is-open');
+        document.body.style.overflow = 'hidden';
+        document.getElementById('lightbox-close').focus();
+      }
+
+      function closeLightbox() {
+        lb.classList.remove('is-open');
+        lb.hidden = true;
+        lbImg.src = '';
+        lbSlot = null;
+        document.body.style.overflow = '';
+      }
+
+      document.getElementById('lightbox-close').addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeLightbox();
+      });
+      lb.addEventListener('click', (e) => {
+        if (e.target === lb) closeLightbox();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && lb.classList.contains('is-open')) closeLightbox();
+      });
+
+      // Any .zoomable or media preview with an img — click to enlarge
+      document.addEventListener('click', (e) => {
+        const t = e.target;
+        if (t.closest('.lightbox') || t.closest('.ref-slot') || t.closest('.ref-clear')) return;
+        if (t.matches('img.zoomable, .media-frame img, .angle-cell img, .lib-item img')) {
+          if (t.src) openLightbox(t.src, { caption: t.alt || 'Preview' });
+        }
+      });
+
+      function flashSlot(i) {
+        const tile = tiles[i];
+        if (!tile) return;
+        tile.classList.add('paste-flash');
+        setTimeout(() => tile.classList.remove('paste-flash'), 650);
+      }
+
+      /** Insert 📸N at cursor (or append). */
+      function insertMarker(slot) {
+        const mark = MARKERS[slot];
+        const start = ta.selectionStart ?? ta.value.length;
+        const end = ta.selectionEnd ?? start;
+        const before = ta.value.slice(0, start);
+        const after = ta.value.slice(end);
+        const needsSpaceBefore = before.length && !/\s$/.test(before);
+        const needsSpaceAfter = after.length && !/^\s/.test(after);
+        const chunk =
+          (needsSpaceBefore ? ' ' : '') + mark + (needsSpaceAfter ? ' ' : '');
+        ta.value = before + chunk + after;
+        const pos = before.length + chunk.length;
+        ta.focus();
+        ta.setSelectionRange(pos, pos);
+      }
+
+      function removeMarkerFromPrompt(slot) {
+        const mark = MARKERS[slot];
+        let v = ta.value;
+        while (v.includes(mark)) {
+          const i = v.indexOf(mark);
+          const before = v.slice(0, i).replace(/\s+$/, '');
+          const after = v.slice(i + mark.length).replace(/^\s+/, '');
+          v = before + (before && after ? ' ' : '') + after;
+        }
+        ta.value = v;
+      }
+
+      function setSlot(i, dataUrl, opts) {
+        opts = opts || {};
+        if (i < 0 || i > 2) return -1;
+        const wasEmpty = !slots[i];
+        slots[i] = dataUrl;
+        paint();
+        flashSlot(i);
+        // When auto-assigned from paste, drop a 📸N chip into the prompt
+        if (opts.insertMarker && wasEmpty) {
+          // only insert if this marker isn't already in the prompt
+          if (!ta.value.includes(MARKERS[i])) insertMarker(i);
+        } else if (opts.insertMarker && !wasEmpty) {
+          // replaced same slot — ensure marker exists once
+          if (!ta.value.includes(MARKERS[i])) insertMarker(i);
+        }
+        return i;
+      }
+
+      function looksLikeImageUrl(t) {
+        t = (t || '').trim();
+        if (!/^https?:\/\//i.test(t)) return false;
+        if (/\s/.test(t)) return false;
+        if (/\.(png|jpe?g|gif|webp|heic|bmp)(\?|#|$)/i.test(t)) return true;
+        if (/cdn\.|imgur|i\.|media\.|cloudinary|supabase|x\.ai|grok|twimg/i.test(t)) return true;
+        return t.length < 500 && /^https?:\/\/\S+$/i.test(t);
+      }
+
+      function loadFile(f, preferred) {
+        if (!f || !f.type.startsWith('image/')) return;
+        const r = new FileReader();
+        r.onload = () => {
+          let slot = preferred != null ? preferred : firstEmpty();
+          if (preferred != null) {
+            // click-to-replace keeps that box; drop packs left if earlier empty
+            if (!slots[preferred]) {
+              const fe = firstEmpty();
+              slot = fe >= 0 ? fe : preferred;
+            } else {
+              slot = preferred; // replace
+            }
+          } else {
+            slot = firstEmpty();
+          }
+          if (slot < 0) {
+            meta.textContent = 'Max 3 reference photos — clear one first';
+            return;
+          }
+          setSlot(slot, r.result, { insertMarker: true });
+        };
+        r.readAsDataURL(f);
+      }
+
+      // Paste into description → photo/URL → slot + 📸N marker
+      ta.addEventListener('paste', function (e) {
+        const cd = e.clipboardData;
+        if (!cd) return;
+
+        if (cd.items) {
+          for (let i = 0; i < cd.items.length; i++) {
+            if (cd.items[i].kind !== 'file') continue;
+            const f = cd.items[i].getAsFile();
+            if (f && f.type.startsWith('image/')) {
+              e.preventDefault();
+              loadFile(f, null);
+              return;
+            }
+          }
+        }
+        if (cd.files && cd.files.length) {
+          for (let i = 0; i < cd.files.length; i++) {
+            if (cd.files[i].type.startsWith('image/')) {
+              e.preventDefault();
+              loadFile(cd.files[i], null);
+              return;
+            }
+          }
+        }
+
+        const text = (cd.getData && cd.getData('text')) || '';
+        if (looksLikeImageUrl(text)) {
+          e.preventDefault();
+          const slot = firstEmpty();
+          if (slot < 0) {
+            meta.textContent = 'Max 3 reference photos — clear one first';
+            return;
+          }
+          setSlot(slot, text.trim(), { insertMarker: true });
+        }
+      }, true);
+
+      tiles.forEach((tile) => {
+        function openPicker() {
+          pending = +tile.dataset.i;
+          file.click();
+        }
+        tile.addEventListener('click', (e) => {
+          if (e.target.closest('.ref-clear')) return;
+          const i = +tile.dataset.i;
+          // Filled → enlarge; empty → pick photo
+          if (slots[i]) {
+            openLightbox(slots[i], {
+              slot: i,
+              caption: MARKERS[i] + ' · tap outside or × to close',
+            });
+          } else {
+            openPicker();
+          }
+        });
+        tile.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            const i = +tile.dataset.i;
+            if (slots[i]) {
+              openLightbox(slots[i], { slot: i, caption: MARKERS[i] });
+            } else {
+              openPicker();
+            }
+          }
+        });
+        tile.querySelector('.ref-clear').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const i = +tile.dataset.i;
+          slots[i] = null;
+          removeMarkerFromPrompt(i);
+          paint();
+        });
+        tile.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          tile.classList.add('drag-over');
+        });
+        tile.addEventListener('dragleave', () => tile.classList.remove('drag-over'));
+        tile.addEventListener('drop', (e) => {
+          e.preventDefault();
+          tile.classList.remove('drag-over');
+          const f = e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) loadFile(f, +tile.dataset.i);
+        });
+        // Paste URL/file while a slot is focused
+        tile.addEventListener('paste', (e) => {
+          const cd = e.clipboardData;
+          if (!cd) return;
+          if (cd.items) {
+            for (let i = 0; i < cd.items.length; i++) {
+              if (cd.items[i].kind !== 'file') continue;
+              const f = cd.items[i].getAsFile();
+              if (f && f.type.startsWith('image/')) {
+                e.preventDefault();
+                loadFile(f, +tile.dataset.i);
+                return;
+              }
+            }
+          }
+          const text = (cd.getData && cd.getData('text')) || '';
+          if (looksLikeImageUrl(text)) {
+            e.preventDefault();
+            setSlot(+tile.dataset.i, text.trim(), { insertMarker: true });
+          }
+        });
+      });
+
+      file.addEventListener('change', () => {
+        const f = file.files && file.files[0];
+        file.value = '';
+        if (!f) return;
+        loadFile(f, pending);
+      });
+
+      // Optional sex tags — roster only, not prompt
+      document.querySelectorAll('.sex-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const on = btn.getAttribute('aria-pressed') === 'true';
+          document.querySelectorAll('.sex-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+          btn.setAttribute('aria-pressed', on ? 'false' : 'true');
+        });
+      });
+
+      // Corner ? help — one open at a time
+      function closeAllHelp() {
+        document.querySelectorAll('.help-pop.is-open').forEach((p) => p.classList.remove('is-open'));
+        document.querySelectorAll('.help-btn[aria-expanded="true"]').forEach((b) => {
+          b.setAttribute('aria-expanded', 'false');
+        });
+      }
+      document.querySelectorAll('.help-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const pop = document.getElementById('help-' + btn.dataset.help);
+          if (!pop) return;
+          const willOpen = !pop.classList.contains('is-open');
+          closeAllHelp();
+          if (willOpen) {
+            pop.classList.add('is-open');
+            btn.setAttribute('aria-expanded', 'true');
+          }
+        });
+      });
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('.help-btn') || e.target.closest('.help-pop')) return;
+        closeAllHelp();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAllHelp();
+      });
+
+      paint();
+    })();
+  </script>
+
+<script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
+<script>
+(function(){
+  const LOGGED_IN = {{ 'true' if user else 'false' }};
+  const refs = [null,null,null];
+  let pick = 0;
+  const $ = id => document.getElementById(id);
+  const file = $('ref-file');
+  const meta = $('ref-meta');
+  function count(){ return refs.filter(Boolean).length; }
+  function upd(){
+    if(meta) meta.textContent = count()+'/3';
+    const g = $('gen-cost'); if(g) g.textContent = '('+(1+count())+' credit'+(1+count()===1?'':'s')+')';
+  }
+  document.querySelectorAll('.ref-slot').forEach(slot=>{
+    const i = parseInt(slot.dataset.i,10)||0;
+    slot.addEventListener('click', e=>{
+      if(e.target.closest('.ref-clear')) return;
+      pick=i; file && file.click();
+    });
+    const clr = slot.querySelector('.ref-clear');
+    if(clr) clr.addEventListener('click', e=>{
+      e.stopPropagation(); refs[i]=null;
+      slot.classList.remove('has-img');
+      const empty = slot.querySelector('.ref-empty'); if(empty) empty.style.display='';
+      const img=slot.querySelector('img'); if(img) img.remove();
+      upd();
+    });
+  });
+  if(file) file.addEventListener('change', ()=>{
+    const f=file.files&&file.files[0]; file.value='';
+    if(!f) return; refs[pick]=f;
+    const slot=document.querySelector('.ref-slot[data-i="'+pick+'"]');
+    if(slot){
+      slot.classList.add('has-img');
+      const empty=slot.querySelector('.ref-empty'); if(empty) empty.style.display='none';
+      let img=slot.querySelector('img');
+      if(!img){ img=document.createElement('img'); img.style.cssText='width:100%;height:100%;object-fit:cover;position:absolute;inset:0;'; slot.appendChild(img); }
+      img.src=URL.createObjectURL(f);
+    }
+    upd();
+  });
+  async function generate(superAcc){
+    if(!LOGGED_IN){ location.href='/login?next=/studios/percfectcharacter'; return; }
+    const prompt=($('char-prompt').value||'').trim();
+    if(!prompt && !count()){ alert('Add a description or a reference photo.'); return; }
+    const btn=superAcc?$('btn-accuracy'):$('btn-generate');
+    if(btn) btn.disabled=true;
+    try{
+      const fd=new FormData();
+      // Backend expects `description` (not prompt)
+      if(prompt) fd.append('description', prompt);
+      if(superAcc) fd.append('super_accuracy','1');
+      refs.forEach((f,i)=>{ if(f) fd.append('image_file_'+i, f, f.name||('r'+i+'.jpg')); });
+      if(refs[0]) fd.append('image_file', refs[0], refs[0].name||'r.jpg');
+      const res=await fetch('/studios/percfectcharacter/generate-one',{method:'POST',body:fd,credentials:'same-origin'});
+      let data;
+      if(window.PercfectStudioJobs) data=await PercfectStudioJobs.resolveGenerationResponse(res);
+      else { data=await res.json(); if(!res.ok) throw new Error(data.error||'fail'); }
+      // Prefer redirect to full character studio with result, or show alert
+      if(data.url || data.character || data.ok){
+        // stay on mock page but open legacy full tools for pack/360
+        if(data.url){
+          let box=document.querySelector('#roster')||document.querySelector('[aria-labelledby="roster"]');
+          // simple: navigate to full character page after first gen so pack tools work
+          location.href='/studios/percfectcharacter';
+          return;
+        }
+        location.href='/studios/percfectcharacter';
+      } else throw new Error(data.error||'Generate failed');
+    }catch(e){ alert(e.message||'Failed'); }
+    finally{ if(btn) btn.disabled=false; }
+  }
+  if($('btn-generate')) $('btn-generate').onclick=()=>generate(false);
+  if($('btn-accuracy')) $('btn-accuracy').onclick=()=>generate(true);
+  if($('btn-build-full')) $('btn-build-full').onclick=()=>{ location.href='/studios/percfectcharacter'; };
+  // help toggles
+  document.querySelectorAll('[data-help]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const id='help-'+btn.getAttribute('data-help');
+      const pop=document.getElementById(id);
+      if(!pop) return;
+      const open=pop.style.display==='block';
+      document.querySelectorAll('.help-pop').forEach(p=>p.style.display='none');
+      pop.style.display=open?'none':'block';
+      btn.setAttribute('aria-expanded', open?'false':'true');
+    });
+  });
+  upd();
+})();
+</script>
+</body>
+</html>

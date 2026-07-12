@@ -2026,10 +2026,12 @@ def generate_image_xai(
 
     image_url: single source (Character / Studio default).
     image_urls: multi-ref edit (Grok supports @Image N; API often 3, try up to 7).
-    When multiple refs are used, aspect_ratio defaults to 1:1.
+    aspect_ratio defaults to 1:1 (square) so gens do not surprise-landscape.
     """
     from xai_keys import xai_headers
     headers = xai_headers()
+    # Always pin a size — xAI "auto" was flipping many photos to landscape
+    aspect_ratio = (aspect_ratio or "1:1").strip() or "1:1"
     urls = []
     if image_urls:
         urls = [u for u in image_urls if u][:MAX_REFERENCE_PHOTOS]
@@ -2050,8 +2052,6 @@ def generate_image_xai(
                 "prompt": prompt,
                 "images": [{"url": u, "type": "image_url"} for u in urls],
             }
-            if not aspect_ratio:
-                aspect_ratio = "1:1"
         endpoint = f"{XAI_BASE_URL}/images/edits"
     else:
         payload = {
@@ -2060,8 +2060,7 @@ def generate_image_xai(
             "n": n,
         }
         endpoint = f"{XAI_BASE_URL}/images/generations"
-    if aspect_ratio:
-        payload["aspect_ratio"] = aspect_ratio
+    payload["aspect_ratio"] = aspect_ratio
     resp = requests.post(endpoint, json=payload, headers=headers, timeout=120)
     if not resp.ok:
         # Fallback ladder: first 3 refs, then single primary
@@ -2531,7 +2530,20 @@ if os.environ.get("ENABLE_KEEPALIVE", "1") == "1":
 # ── Main Pages ────────────────────────────────────────────
 @app.route("/")
 def index():
+    """Homepage — mock landing layout (new file). Old: index.html via /home-legacy."""
+    return render_template("landing_live.html", user=_studio_user_credits() if current_user.is_authenticated else None)
+
+
+@app.route("/home-legacy")
+def home_legacy():
     return render_template("index.html")
+
+
+@app.route("/proto/cards")
+@app.route("/prototype/cards")
+def proto_trading_cards():
+    """Brand-new trading-card prototype (baseball cards, drag/flip, back = desc + 3 abilities)."""
+    return render_template("proto_trading_cards.html")
 
 
 def _support_agent_key(role: str = "debug") -> str:
@@ -3555,7 +3567,12 @@ def _studio_user_credits():
 
 @app.route("/percfectstudios")
 def percfectstudios():
-    """Hub: Photos · Videos · Characters · Arena · Motion."""
+    """Hub: Photos · Videos · Characters · Arena · Motion — mock hub live."""
+    return render_template("hub_live.html", user=_studio_user_credits())
+
+
+@app.route("/percfectstudios/hub-legacy")
+def percfectstudios_hub_legacy():
     return render_template("percfect_studio_hub.html", user=_studio_user_credits())
 
 
@@ -3564,7 +3581,16 @@ def percfectstudios():
 @app.route("/percfectstudios/photos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/photos")
 def percfect_photos():
-    """PERCFECT PHOTOS — image generation only."""
+    """PERCFECT PHOTOS — new live page copied from mock (size option + generate)."""
+    return render_template(
+        "photos_live.html",
+        user=_studio_user_credits(),
+    )
+
+
+@app.route("/percfectstudios/photos-legacy")
+def percfect_photos_legacy():
+    """Old photos page kept for reference."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
@@ -3577,7 +3603,15 @@ def percfect_photos():
 @app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/videos")
 def percfect_videos():
-    """PERCFECT VIDEOS — video generation + extend only."""
+    """PERCFECT VIDEOS — new live page copied from mock."""
+    return render_template(
+        "videos_live.html",
+        user=_studio_user_credits(),
+    )
+
+
+@app.route("/percfectstudios/videos-legacy")
+def percfect_videos_legacy():
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
@@ -3774,6 +3808,24 @@ def _friendly_image_error(e) -> str:
     return "The image couldn't be generated. You were NOT charged a credit. Please try again."
 
 
+# Photos size → xAI aspect_ratio. Default square so landscape is opt-in.
+PHOTO_ASPECT_RATIOS = {
+    "1:1": "1:1",
+    "square": "1:1",
+    "9:16": "9:16",
+    "portrait": "9:16",
+    "16:9": "16:9",
+    "landscape": "16:9",
+    "3:4": "3:4",
+    "4:3": "4:3",
+}
+
+
+def _photo_aspect_ratio_from_request() -> str:
+    raw = (request.form.get("aspect_ratio") or request.form.get("size") or "1:1").strip()
+    return PHOTO_ASPECT_RATIOS.get(raw) or PHOTO_ASPECT_RATIOS.get(raw.lower()) or "1:1"
+
+
 @app.route("/percfectstudios/generate-image", methods=["POST"])
 @login_required
 def generate_image():
@@ -3803,6 +3855,7 @@ def generate_image():
         "source_images": ref_images,
         "cost": cost,
         "is_admin": current_user.is_admin,
+        "aspect_ratio": _photo_aspect_ratio_from_request(),
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "image", payload)))
 
@@ -3862,6 +3915,7 @@ def generate_batch():
         "source_image": source_image,
         "batch_n": BATCH_N,
         "is_admin": current_user.is_admin,
+        "aspect_ratio": _photo_aspect_ratio_from_request(),
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "batch", payload)))
 
@@ -5187,6 +5241,15 @@ def _serialize_character(c: dict) -> dict:
 
 @app.route("/studios/percfectcharacter")
 def percfect_character():
+    """Character builder — new live page from mock. Full tools also at /studios/percfectcharacter-legacy."""
+    return render_template(
+        "characters_live.html",
+        user=_studio_user_credits(),
+    )
+
+
+@app.route("/studios/percfectcharacter-legacy")
+def percfect_character_legacy():
     user_data = None
     initial_characters = []
     if current_user.is_authenticated:
