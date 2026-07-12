@@ -2022,13 +2022,16 @@ def generate_image_xai(
     aspect_ratio: str = None,
     image_urls: list = None,
 ) -> dict:
-    """Generate or edit via grok-imagine-image.
+    """Generate or edit via Grok Imagine image models.
+
+    Tries multiple model ids (some API keys only unlock *some* models):
+      grok-imagine-image, grok-imagine-image-quality (+ env XAI_IMAGE_MODEL).
 
     image_url: single source (Character / Studio default).
     image_urls: multi-ref edit (Grok supports @Image N; API often 3, try up to 7).
     aspect_ratio defaults to 1:1 (square) so gens do not surprise-landscape.
     """
-    from xai_keys import xai_headers
+    from xai_keys import xai_headers, image_model_ids
     headers = xai_headers()
     # Always pin a size — xAI "auto" was flipping many photos to landscape
     aspect_ratio = (aspect_ratio or "1:1").strip() or "1:1"
@@ -2038,56 +2041,71 @@ def generate_image_xai(
     elif image_url:
         urls = [image_url]
 
-    if urls:
-        if len(urls) == 1:
-            payload = {
-                "model": "grok-imagine-image",
-                "prompt": prompt,
-                "image": {"url": urls[0], "type": "image_url"},
-            }
+    models = image_model_ids()
+    last_err = None
+
+    for model in models:
+        if urls:
+            if len(urls) == 1:
+                payload = {
+                    "model": model,
+                    "prompt": prompt,
+                    "image": {"url": urls[0], "type": "image_url"},
+                }
+            else:
+                payload = {
+                    "model": model,
+                    "prompt": prompt,
+                    "images": [{"url": u, "type": "image_url"} for u in urls],
+                }
+            endpoint = f"{XAI_BASE_URL}/images/edits"
         else:
-            # Multi-image edit — images array; prompt should address @Image 1…N
             payload = {
-                "model": "grok-imagine-image",
+                "model": model,
                 "prompt": prompt,
-                "images": [{"url": u, "type": "image_url"} for u in urls],
+                "n": n,
             }
-        endpoint = f"{XAI_BASE_URL}/images/edits"
-    else:
-        payload = {
-            "model": "grok-imagine-image",
-            "prompt": prompt,
-            "n": n,
-        }
-        endpoint = f"{XAI_BASE_URL}/images/generations"
-    payload["aspect_ratio"] = aspect_ratio
-    resp = requests.post(endpoint, json=payload, headers=headers, timeout=120)
-    if not resp.ok:
-        # Fallback ladder: first 3 refs, then single primary
+            endpoint = f"{XAI_BASE_URL}/images/generations"
+        payload["aspect_ratio"] = aspect_ratio
+        resp = requests.post(endpoint, json=payload, headers=headers, timeout=120)
+        if resp.ok:
+            return resp.json()
+
+        # Multi-ref ladder on this model, then try next model id
         if urls and len(urls) > 1 and resp.status_code in (400, 422):
             if len(urls) > 3:
                 payload_3 = {
-                    "model": "grok-imagine-image",
+                    "model": model,
                     "prompt": prompt,
                     "images": [{"url": u, "type": "image_url"} for u in urls[:3]],
+                    "aspect_ratio": aspect_ratio,
                 }
-                if aspect_ratio:
-                    payload_3["aspect_ratio"] = aspect_ratio
                 resp3 = requests.post(endpoint, json=payload_3, headers=headers, timeout=120)
                 if resp3.ok:
                     return resp3.json()
             payload_fb = {
-                "model": "grok-imagine-image",
+                "model": model,
                 "prompt": prompt,
                 "image": {"url": urls[0], "type": "image_url"},
+                "aspect_ratio": aspect_ratio,
             }
-            if aspect_ratio:
-                payload_fb["aspect_ratio"] = aspect_ratio
             resp2 = requests.post(endpoint, json=payload_fb, headers=headers, timeout=120)
             if resp2.ok:
                 return resp2.json()
-        raise Exception(f"xAI image error {resp.status_code}: {resp.text}")
-    return resp.json()
+
+        last_err = f"xAI image error {resp.status_code} model={model}: {resp.text}"
+        # Model not available on this key → try next model id
+        if resp.status_code in (400, 404, 422) and (
+            "model" in (resp.text or "").lower()
+            or "not found" in (resp.text or "").lower()
+            or "does not exist" in (resp.text or "").lower()
+            or "access" in (resp.text or "").lower()
+        ):
+            continue
+        # Other hard errors still try next model once; then raise
+        continue
+
+    raise Exception(last_err or "xAI image generation failed (no model worked).")
 
 
 def generate_image_fal(prompt: str, num_images: int = 10) -> list:
@@ -2140,25 +2158,40 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
 
 def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
     import time
-    from xai_keys import xai_headers
+    from xai_keys import xai_headers, video_model_ids
     headers = xai_headers()
-    payload = {
-        "model": "grok-imagine-video",
-        "prompt": prompt,
-        "duration": duration,
-        "resolution": "480p",
-    }
+    safe_image = None
     if image_url:
         # xAI must HTTP-fetch this; relative /media and expired temp links fail (pack 360)
-        safe = _public_image_url_for_xai(image_url)
-        payload["image"] = {"url": safe}
+        safe_image = _public_image_url_for_xai(image_url)
 
-    # Submit job
-    resp = requests.post(f"{XAI_BASE_URL}/videos/generations", json=payload, headers=headers, timeout=30)
-    if not resp.ok:
-        raise Exception(f"xAI video error {resp.status_code}: {resp.text}")
+    last_submit_err = None
+    job = None
+    for model in video_model_ids():
+        payload = {
+            "model": model,
+            "prompt": prompt,
+            "duration": duration,
+            "resolution": "480p",
+        }
+        if safe_image:
+            payload["image"] = {"url": safe_image}
+        resp = requests.post(
+            f"{XAI_BASE_URL}/videos/generations",
+            json=payload,
+            headers=headers,
+            timeout=30,
+        )
+        if resp.ok:
+            job = resp.json()
+            break
+        last_submit_err = f"xAI video error {resp.status_code} model={model}: {resp.text}"
+        # Try next model id if this key doesn't have that model
+        continue
 
-    job = resp.json()
+    if job is None:
+        raise Exception(last_submit_err or "xAI video generation failed (no model worked).")
+
     job_id = job.get("request_id") or job.get("id")
     if not job_id:
         # Synchronous response with URL already
@@ -2211,22 +2244,33 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
 
     Schema confirmed against POST /videos/extensions:
         {"model": "grok-imagine-video", "prompt": ..., "video": {"url": ...}, "duration": N}
-    Polls the same way as generate_video_xai.
+    Polls the same way as generate_video_xai. Tries video model id fallbacks.
     """
     import time
-    from xai_keys import xai_headers
+    from xai_keys import xai_headers, video_model_ids
     headers = xai_headers()
-    payload = {
-        "model": "grok-imagine-video",
-        "prompt": prompt,
-        "video": {"url": video_url},
-        "duration": duration,
-    }
-    resp = requests.post(f"{XAI_BASE_URL}/videos/extensions", json=payload, headers=headers, timeout=30)
-    if not resp.ok:
-        raise Exception(f"xAI extend error {resp.status_code}: {resp.text}")
+    last_err = None
+    job = None
+    for model in video_model_ids():
+        payload = {
+            "model": model,
+            "prompt": prompt,
+            "video": {"url": video_url},
+            "duration": duration,
+        }
+        resp = requests.post(
+            f"{XAI_BASE_URL}/videos/extensions",
+            json=payload,
+            headers=headers,
+            timeout=30,
+        )
+        if resp.ok:
+            job = resp.json()
+            break
+        last_err = f"xAI extend error {resp.status_code} model={model}: {resp.text}"
+    if job is None:
+        raise Exception(last_err or "xAI extend failed (no model worked).")
 
-    job = resp.json()
     job_id = job.get("request_id") or job.get("id")
     if not job_id:
         return job  # already-complete synchronous response

@@ -1,3 +1,11 @@
+## 2026-07-12 · Grok · Image/video gen: all-models key + model fallbacks
+
+- **Issue:** generate APIs only worked on *some* keys/models (restricted keys).
+- `xai_keys.load_xai_keys`: prefer `XAI_ALL_MODELS_KEY` / `XAI_FULL_API_KEY` first.
+- Image: try `grok-imagine-image` then `grok-imagine-image-quality` (+ env).
+- Video/extend: try configured video model list.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Always try all models (key + fallbacks)
 
 - Prefer **XAI_ALL_MODELS_KEY** / full key for Vanessa, Mira, Sal (restricted keys miss models).

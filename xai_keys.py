@@ -1,4 +1,8 @@
-"""xAI API key pool — one key per concurrent generation slot."""
+"""xAI API key pool — one key per concurrent generation slot.
+
+Prefer keys that unlock image+video (and chat) models. Restricted keys only
+have *some* models, which made generate-image / generate-video flaky.
+"""
 
 from __future__ import annotations
 
@@ -13,19 +17,44 @@ _keys_lock = threading.Lock()
 
 
 def load_xai_keys() -> List[str]:
+    """Load generation keys. Full/all-models keys first, then the multi-key pool."""
     global _keys_cache
     with _keys_lock:
         if _keys_cache is not None:
             return _keys_cache
         keys: List[str] = []
+
+        def _add(k: str) -> None:
+            k = (k or "").strip()
+            if k and k not in keys:
+                keys.append(k)
+
+        # Full access first — image + video + chat models
+        for env in (
+            "XAI_ALL_MODELS_KEY",
+            "XAI_FULL_API_KEY",
+            "XAI_IMAGE_VIDEO_KEY",
+            "XAI_GENERATE_API_KEY",
+        ):
+            _add(os.getenv(env) or "")
+
         multi = (os.getenv("XAI_API_KEYS") or "").strip()
         if multi:
-            keys = [k.strip() for k in multi.split(",") if k.strip()]
-        single = (os.getenv("XAI_API_KEY") or "").strip()
-        if single and single not in keys:
-            keys.insert(0, single)
+            for part in multi.split(","):
+                _add(part)
+
+        _add(os.getenv("XAI_API_KEY") or "")
+
         _keys_cache = keys
         return keys
+
+
+def reload_xai_keys() -> List[str]:
+    """Clear cache (tests / after env change)."""
+    global _keys_cache
+    with _keys_lock:
+        _keys_cache = None
+    return load_xai_keys()
 
 
 def max_concurrent_jobs() -> int:
@@ -47,7 +76,9 @@ def key_for_slot(slot: int) -> str:
     if not keys:
         fallback = (os.getenv("XAI_API_KEY") or "").strip()
         if not fallback:
-            raise RuntimeError("No XAI API keys configured (set XAI_API_KEY or XAI_API_KEYS).")
+            raise RuntimeError(
+                "No XAI API keys configured (set XAI_ALL_MODELS_KEY, XAI_API_KEY, or XAI_API_KEYS)."
+            )
         return fallback
     return keys[slot % len(keys)]
 
@@ -78,3 +109,29 @@ def xai_headers() -> dict:
         "Authorization": f"Bearer {get_api_key()}",
         "Content-Type": "application/json",
     }
+
+
+def image_model_ids() -> List[str]:
+    """Image gen/edit model ids to try (first that the key accepts wins)."""
+    models: List[str] = []
+    for m in (
+        (os.getenv("XAI_IMAGE_MODEL") or "").strip(),
+        (os.getenv("XAI_IMAGE_MODEL_QUALITY") or "").strip(),
+        "grok-imagine-image",
+        "grok-imagine-image-quality",
+    ):
+        if m and m not in models:
+            models.append(m)
+    return models
+
+
+def video_model_ids() -> List[str]:
+    """Video gen/extend model ids to try."""
+    models: List[str] = []
+    for m in (
+        (os.getenv("XAI_VIDEO_MODEL") or "").strip(),
+        "grok-imagine-video",
+    ):
+        if m and m not in models:
+            models.append(m)
+    return models
