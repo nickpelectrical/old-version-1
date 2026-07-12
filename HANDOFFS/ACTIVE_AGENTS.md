@@ -31,7 +31,7 @@ Template claims — copy under “Current claims”.
 ### DEPLOY LOCK · YYYY-MM-DD HH:MM · Agent: <name> · Target: Render|Vercel
 - Nick approved: yes
 - What shipping: <lanes/commits>
-- Status: LOCKED
+- Status: UNLOCKED · smoke: pass · notes: sub/emb/pack POST 401 (auth), not 404
 ```
 
 When smoke done:
@@ -82,8 +82,8 @@ When smoke done:
 ### 2026-07-12 · Agent: Grok · Lane: Backend
 - Scope: Fix buy-credits — subscribe 404 rewrite, coupons seed, checkout harden, layout
 - Branch: main
-- Deploy: LOCKED shipping
-- Status: IN PROGRESS
+- Deploy: shipped
+- Status: DONE
 
 ---
 
