@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · Vanessa Fast/Smart switch + Mira; Ashley/Sal support-only
+
+- Floating admin: Vanessa (Fast|Smart model switch) + Mira (strong co-pilot).
+- Ashley + Sal remain on Support page only (not in floating chrome).
+- model_tier on support chat for vanessa; env XAI_MODEL_FAST / XAI_MODEL_SMART.
+- Deployed: shipping
+
 ## 2026-07-12 · Grok · Vanessa API reliability (why wall)
 
 - Root cause: Vanessa used a different model/payload than working Ashley; often failed → generic "hit a wall".

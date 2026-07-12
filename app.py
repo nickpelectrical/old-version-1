@@ -2563,9 +2563,10 @@ def _support_agent_key(role: str = "debug") -> str:
             k = (os.getenv(env) or "").strip()
             if k:
                 return k
-    if role in ("vanessa", "nessa", "admin_companion"):
+    if role in ("vanessa", "nessa", "admin_companion", "mira"):
         for env in (
             "XAI_VANESSA_API_KEY",
+            "XAI_MIRA_API_KEY",
             "XAI_ADMIN_COMPANION_API_KEY",
             "XAI_DEBUG_SUPPORT_API_KEY",
             "XAI_SUPPORT_API_KEY",
@@ -2780,6 +2781,32 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "Brief for Sal…\n"
             + _support_product_facts()
         )
+
+    if role in ("mira",):
+        custom = (os.getenv("XAI_MIRA_INSTRUCTIONS") or "").strip()
+        if custom:
+            return custom
+        return (
+            "Your name is Mira. You are Nick's second admin-only co-pilot on percfectai.com — "
+            "professional, sharp, product-focused. Customers never see you.\n"
+            "You sit next to Vanessa: she can be playful; you stay clear and operational.\n\n"
+            "Your job:\n"
+            "- Help Nick think through UI/product changes in plain English\n"
+            "- Know Percfect: dual host (Vercel marketing vs Render Studio), credits (1 image, ~6/s video, "
+            "signup 0 credits), Hub/Photos/Videos/Characters/Arena/Motion 4.5, Ashley→Sal, Vanessa→Sal\n"
+            "- When he wants code changed, brief Sal with [PASS_TO_SAL] + title + precise engineering brief\n"
+            "- Differentiate intent for Sal: page/route, keep vs change, acceptance checks\n"
+            "- Do not write full patches; Sal owns BUILD_TASK coding\n"
+            "- Never invent free credits or secrets\n\n"
+            "When handing to Sal:\n"
+            "1) First line EXACTLY: [PASS_TO_SAL]\n"
+            "2) Second line: short task title\n"
+            "3) Engineering brief: goal, files/routes, steps, done-when\n"
+            "If only chatting/planning with no code ask: do not emit [PASS_TO_SAL].\n"
+            "If he points at UI problems on the current page (context attached), treat as change requests.\n"
+            + _support_product_facts()
+        )
+
     custom = (
         os.getenv("XAI_ADMIN_MULTIAGENT_INSTRUCTIONS")
         or os.getenv("XAI_SUPPORT_INSTRUCTIONS")
@@ -2899,7 +2926,74 @@ _PASS_TO_SAL_MARKER = "[PASS_TO_SAL]"
 
 
 
-def _support_call_xai(role: str, message: str, history: list, image_data_url: str = None) -> tuple:
+
+def _support_normalize_tier(tier) -> str:
+    """fast (cheap) | smart (strong) | auto."""
+    x = (tier or "auto").strip().lower()
+    if x in ("fast", "cheap", "economy", "low", "lite"):
+        return "fast"
+    if x in ("smart", "strong", "quality", "pro", "high", "best"):
+        return "smart"
+    return "auto"
+
+
+def _support_resolve_model(role: str, tier: str = "auto") -> tuple:
+    """Return (model_id, tier_used, label) for agent + optional Fast/Smart switch.
+
+    Only Vanessa uses the user switch. Mira defaults smart. Ashley/Sal unchanged.
+    Env overrides:
+      XAI_MODEL_FAST (default grok-4-1-fast)
+      XAI_MODEL_SMART (default grok-4.3)
+      XAI_VANESSA_MODEL_FAST / XAI_VANESSA_MODEL_SMART
+      XAI_MIRA_MODEL
+    """
+    role_l = (role or "user").strip().lower()
+    tier_u = _support_normalize_tier(tier)
+    fast = (
+        os.getenv("XAI_VANESSA_MODEL_FAST")
+        or os.getenv("XAI_MODEL_FAST")
+        or "grok-4-1-fast"
+    ).strip()
+    smart = (
+        os.getenv("XAI_VANESSA_MODEL_SMART")
+        or os.getenv("XAI_MODEL_SMART")
+        or os.getenv("XAI_SUPPORT_MODEL")
+        or "grok-4.3"
+    ).strip()
+
+    if role_l in ("vanessa", "nessa", "admin_companion"):
+        if tier_u == "smart":
+            return smart, "smart", "Smart"
+        if tier_u == "fast":
+            return fast, "fast", "Fast"
+        # auto → cheap for talk/relay
+        m = (os.getenv("XAI_VANESSA_MODEL") or "").strip()
+        if m:
+            return m, "auto", "Auto"
+        return fast, "fast", "Fast"
+
+    if role_l in ("mira",):
+        m = (
+            os.getenv("XAI_MIRA_MODEL")
+            or os.getenv("XAI_MODEL_SMART")
+            or smart
+        ).strip()
+        return m, "smart", "Smart"
+
+    if role_l in ("debug", "admin", "architect", "multi", "sal"):
+        m = (
+            os.getenv("XAI_ADMIN_MULTIAGENT_MODEL")
+            or os.getenv("XAI_DEBUG_SUPPORT_MODEL")
+            or "grok-4.20-multi-agent-0309"
+        ).strip()
+        return m, "auto", "Auto"
+
+    # Ashley
+    m = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
+    return m, "auto", "Auto"
+
+
+def _support_call_xai(role: str, message: str, history: list, image_data_url: str = None, model_tier: str = "auto") -> tuple:
     """Call xAI Responses API for role. Returns (reply_text, meta_dict) or raises ValueError."""
     key = _support_agent_key(role)
     if not key:
@@ -2907,21 +3001,18 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
 
     role_l = (role or "user").strip().lower()
     is_vanessa = role_l in ("vanessa", "nessa", "admin_companion")
+    is_mira = role_l in ("mira",)
+    is_companion = is_vanessa or is_mira
     is_admin_agent = role_l in ("debug", "admin", "architect", "multi")
 
-    # Vanessa — same proven Responses shape as Ashley (grok-4.3), admin-only persona
-    if is_vanessa:
-        model = (
-            os.getenv("XAI_VANESSA_MODEL")
-            or os.getenv("XAI_SUPPORT_MODEL")
-            or "grok-4.3"
-        ).strip()
+    # Vanessa / Mira — admin companions (Ashley-shaped Responses call)
+    if is_companion:
+        model, tier_used, tier_label = _support_resolve_model(role_l, model_tier)
         try:
             max_out = int(os.getenv("XAI_VANESSA_MAX_OUTPUT_TOKENS") or "8192")
         except ValueError:
             max_out = 8192
         max_out = max(256, min(max_out, 128000))
-        # Tools OFF by default — tools+vision caused many "wall" failures; enable with XAI_VANESSA_TOOLS=1
         use_tools = (os.getenv("XAI_VANESSA_TOOLS") or "0").strip().lower() in (
             "1", "true", "yes", "on",
         )
@@ -2933,10 +3024,15 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
         effort = (os.getenv("XAI_VANESSA_REASONING_EFFORT") or "medium").strip().lower()
         if effort not in ("none", "low", "medium", "high"):
             effort = "medium"
-        # Text-only input first path; image only if present (may fallback later)
+        # Fast tier: lighter reasoning
+        if tier_used == "fast":
+            effort = (os.getenv("XAI_VANESSA_FAST_REASONING_EFFORT") or "low").strip().lower()
+            if effort not in ("none", "low", "medium", "high"):
+                effort = "low"
+        persona = "mira" if is_mira else "vanessa"
         payload = {
             "model": model,
-            "instructions": _support_agent_instructions("vanessa"),
+            "instructions": _support_agent_instructions(persona),
             "max_output_tokens": max_out,
             "reasoning": {"effort": effort},
             "stream": True,
@@ -2947,11 +3043,12 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
         meta = {
             "model": model,
             "api": "responses",
-            "agent": "vanessa",
+            "agent": persona,
+            "model_tier": tier_used,
+            "model_tier_label": tier_label,
             "reasoning_effort": effort,
             "has_image": bool(image_data_url),
         }
-    # Admin multi-agent model Sal (must use support/debug key — image keys lack access)
     elif is_admin_agent:
         model = (
             os.getenv("XAI_ADMIN_MULTIAGENT_MODEL")
@@ -3083,8 +3180,8 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             return got
 
     # Vanessa / vision: more aggressive fallbacks (model + no image + no reasoning)
-    if is_vanessa:
-        base_instr = _support_agent_instructions("vanessa")
+    if is_companion:
+        base_instr = _support_agent_instructions("mira" if is_mira else "vanessa")
         models = []
         for m in (
             payload.get("model"),
@@ -3115,7 +3212,7 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
                     m2 = {
                         "model": model,
                         "api": "responses",
-                        "agent": "vanessa",
+                        "agent": "mira" if is_mira else "vanessa",
                         "reasoning_effort": effort or "none",
                         "has_image": bool(image_data_url) and not drop_image,
                         "fallback": True,
@@ -3129,9 +3226,9 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
         pass
 
     raise ValueError(
-        "Vanessa/support agent error — model or key may be wrong. "
-        "Try again, or set XAI_VANESSA_MODEL=grok-4.3 on Render."
-        if is_vanessa
+        "Admin companion error — model or key may be wrong. "
+        "Try Fast tier, or set XAI_MODEL_FAST / XAI_MODEL_SMART on Render."
+        if is_companion
         else "Support agent error — try again or email support@percfectai.com."
     )
 
@@ -3240,11 +3337,11 @@ def support_chat():
         role = "user"
     if role in ("nessa", "admin_companion"):
         role = "vanessa"
-    if role not in ("debug", "user", "vanessa"):
+    if role not in ("debug", "user", "vanessa", "mira"):
         role = "user"
 
-    # Sal + Vanessa are admin-only (UI hidden; enforce on API too)
-    if role in ("debug", "vanessa"):
+    # Sal + Vanessa + Mira are admin-only
+    if role in ("debug", "vanessa", "mira"):
         if not (
             current_user.is_authenticated
             and getattr(current_user, "is_admin", False)
@@ -3262,6 +3359,7 @@ def support_chat():
     history = body.get("history") or []
     if not isinstance(history, list):
         history = []
+    model_tier = _support_normalize_tier(body.get("model_tier") or body.get("tier") or "auto")
 
     # Optional page snapshot (Vanessa admin) — data URL jpeg/png
     image_data_url = None
@@ -3272,7 +3370,7 @@ def support_chat():
         or ""
     )
     if raw_img:
-        if role not in ("vanessa", "debug"):
+        if role not in ("vanessa", "mira", "debug"):
             return jsonify({"error": "Screenshots are only for admin agents."}), 403
         if not (
             current_user.is_authenticated
@@ -3303,7 +3401,13 @@ def support_chat():
             sal_message = message
 
     try:
-        reply, meta = _support_call_xai(role, sal_message if role == "debug" else message, history, image_data_url=image_data_url if role in ("vanessa", "debug") else None)
+        reply, meta = _support_call_xai(
+            role,
+            sal_message if role == "debug" else message,
+            history,
+            image_data_url=image_data_url if role in ("vanessa", "mira", "debug") else None,
+            model_tier=model_tier if role in ("vanessa", "mira") else "auto",
+        )
     except ValueError as e:
         code = 503 if "not configured" in str(e).lower() else 502
         return jsonify({"error": str(e)}), code
@@ -3448,7 +3552,7 @@ def support_chat():
             })
 
     # Vanessa → Sal: admin companion briefs Sal for coding
-    if role == "vanessa":
+    if role in ("vanessa", "mira"):
         pass_to, title, brief = _support_parse_pass_to_sal(reply)
         if pass_to:
             sal_input = (
@@ -3494,7 +3598,7 @@ def support_chat():
                     build_task = bb.queue_fixer_task(
                         sal_reply,
                         title=(title or "Vanessa → Sal")[:160],
-                        source="Vanessa → Sal",
+                        source=("Mira → Sal" if role == "mira" else "Vanessa → Sal"),
                         bug_summary=title,
                         customer_message=message,
                         created_by=uid,
@@ -3506,7 +3610,7 @@ def support_chat():
             try:
                 import support_escalations as se
                 se.record_escalation(
-                    customer_message=f"[admin via Vanessa] {message}",
+                    customer_message=f"[admin via {'Mira' if role == 'mira' else 'Vanessa'}] {message}",
                     bug_summary=title or "Vanessa brief",
                     ashley_customer_msg=admin_reply[:500],
                     sal_reply=sal_reply or "",
@@ -3524,8 +3628,8 @@ def support_chat():
                 note = "\n\n— Handed to Sal (see his panel / inbox) —"
             return jsonify({
                 "reply": (admin_reply or reply) + note,
-                "agent": "vanessa",
-                "agent_name": "Vanessa",
+                "agent": role,
+                "agent_name": ("Mira" if role == "mira" else "Vanessa"),
                 "passed_to_sal": True,
                 "sal_reply": sal_reply,
                 "bug_summary": title,
@@ -3538,8 +3642,8 @@ def support_chat():
             })
         return jsonify({
             "reply": reply,
-            "agent": "vanessa",
-            "agent_name": "Vanessa",
+            "agent": role,
+            "agent_name": ("Mira" if role == "mira" else "Vanessa"),
             "passed_to_sal": False,
             **{k: v for k, v in meta.items() if k != "agent"},
         })
@@ -3567,7 +3671,8 @@ def support_chat():
         "reply": reply,
         "agent_name": (
             "Sal" if role == "debug"
-            else ("Vanessa" if role == "vanessa" else "Ashley")
+            else ("Mira" if role == "mira"
+                  else ("Vanessa" if role == "vanessa" else "Ashley"))
         ),
         **meta,
     }
@@ -3792,6 +3897,7 @@ def inject_share_context():
         "is_admin": is_admin,
         "show_vanessa": is_admin,
         "vanessa_agent_ready": bool(is_admin and _support_agent_key("vanessa")),
+        "mira_agent_ready": bool(is_admin and _support_agent_key("mira")),
     }
 
 

@@ -88,6 +88,80 @@
   font-size: 0.68rem;
   color: var(--v-muted);
 }
+
+.vanessa-agent-tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem 0.25rem;
+  border-bottom: 1px solid rgba(244, 114, 182, 0.15);
+}
+.v-tab {
+  flex: 1;
+  border: 1px solid rgba(244, 114, 182, 0.25);
+  background: transparent;
+  color: var(--v-muted);
+  border-radius: 99px;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v-tab.active {
+  background: rgba(244, 114, 182, 0.2);
+  color: #fff;
+  border-color: rgba(244, 114, 182, 0.5);
+}
+.v-tab[data-agent="mira"].active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.vanessa-tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+}
+.vanessa-tier-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--v-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.vanessa-tier-switch {
+  display: flex;
+  gap: 0.25rem;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 99px;
+  padding: 0.15rem;
+  border: 1px solid rgba(244, 114, 182, 0.2);
+}
+.v-tier {
+  border: none;
+  background: transparent;
+  color: var(--v-muted);
+  border-radius: 99px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v-tier.active {
+  background: linear-gradient(135deg, #f472b6, #a855f7);
+  color: #fff;
+}
+.vanessa-tier-note {
+  margin: 0;
+  padding: 0 0.75rem 0.35rem;
+  font-size: 0.68rem;
+  color: var(--v-muted);
+}
+.vanessa-tier-row[hidden],
+.vanessa-tier-note[hidden] {
+  display: none !important;
+}
 #vanessa-close {
   border: none;
   background: transparent;
