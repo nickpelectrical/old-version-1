@@ -34,17 +34,42 @@ def _app():
 
 # ── Studio ────────────────────────────────────────────────────
 
+def _photo_source_images(payload: dict) -> list:
+    """Normalize 0–N reference images for Percfect Pictures generate/batch."""
+    source_image = payload.get("source_image")
+    source_images = payload.get("source_images") or []
+    if isinstance(source_images, str):
+        source_images = [source_images]
+    source_images = [u for u in source_images if u]
+    if not source_images and source_image:
+        source_images = [source_image]
+    try:
+        from credit_wallet import MAX_REFERENCE_PHOTOS
+        max_n = int(MAX_REFERENCE_PHOTOS)
+    except Exception:
+        max_n = 3
+    return source_images[:max_n]
+
+
+def _generate_photo_xai(a, full_prompt: str, refs: list):
+    if not refs:
+        return a.generate_image_xai(full_prompt, None)
+    if len(refs) == 1:
+        return a.generate_image_xai(full_prompt, refs[0])
+    return a.generate_image_xai(full_prompt, image_urls=refs)
+
+
 @register("image")
 def handle_image(user_id: int, payload: dict) -> dict:
     a = _app()
     full_prompt = payload["full_prompt"]
-    source_image = payload.get("source_image")
+    refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
 
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.generate_image_xai(full_prompt, source_image)
+    result = _generate_photo_xai(a, full_prompt, refs)
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
@@ -55,8 +80,13 @@ def handle_image(user_id: int, payload: dict) -> dict:
 
     image_url = a._persist_image(image_url)
 
+    try:
+        from credit_wallet import photo_generate_cost
+        cost = int(payload.get("cost") or photo_generate_cost(len(refs)))
+    except Exception:
+        cost = 1
     if not is_admin:
-        if not a._apply_spend(user_id, user_data, 1, {"images_today": int(user_data.get("images_today") or 0) + 1}):
+        if not a._apply_spend(user_id, user_data, cost, {"images_today": int(user_data.get("images_today") or 0) + 1}):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
     a.supabase.table("generations").insert({
@@ -67,7 +97,7 @@ def handle_image(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    return {"url": image_url, "type": "image", "charged": 1}
+    return {"url": image_url, "type": "image", "charged": cost}
 
 
 @register("batch")
@@ -75,7 +105,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     a = _app()
     batch_n = int(payload.get("batch_n") or 10)
     full_prompt = payload["full_prompt"]
-    source_image = payload.get("source_image")
+    refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
 
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
@@ -83,7 +113,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
 
     def _one(_i):
         try:
-            r = a.generate_image_xai(full_prompt, source_image)
+            r = _generate_photo_xai(a, full_prompt, refs)
             data = (r or {}).get("data") or []
             u = data[0].get("url") if data else None
             return a._persist_image(u) if u else None
@@ -783,13 +813,18 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
 
 @register("spin")
 def handle_spin(user_id: int, payload: dict) -> dict:
+    import os
+
     from credit_wallet import credit_balance
 
     a = _app()
     char_id = payload["char_id"]
     is_admin = bool(payload.get("is_admin"))
-    duration = int(payload.get("duration") or 6)
-    cost = int(payload.get("cost") or a.video_cost(duration))
+    pack_included = bool(payload.get("pack_included"))
+    # Pack path already gated credits on the frontend (4+360) — skip second debit
+    free_spin = is_admin or pack_included
+    duration = int(payload.get("duration") or getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)
+    cost = 0 if free_spin else int(payload.get("cost") or a.video_cost(duration))
 
     cres = (
         a.supabase.table("characters")
@@ -805,24 +840,96 @@ def handle_spin(user_id: int, payload: dict) -> dict:
     image_url = char.get("primary_image_url")
     if not image_url:
         raise Exception("This character has no image.")
+    # Critical for pack flow: angles may leave relative /media or temp URLs
+    if hasattr(a, "_public_image_url_for_xai"):
+        image_url = a._public_image_url_for_xai(image_url)
+    elif hasattr(a, "_persist_image"):
+        image_url = a._persist_image(image_url)
 
     res = a.supabase.table("users").select(
         "picture_credits,video_credits,videos_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     bal = credit_balance(user_data)
-    if not is_admin and bal < cost:
+    if not free_spin and bal < cost:
         raise Exception(f"360 spin needs {cost} credits — you have {bal}.")
 
-    result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, image_url, duration)
-    video_url = (result.get("video") or {}).get("url") \
-        or result.get("url") \
-        or (result.get("data") or [{}])[0].get("url")
-    if not video_url:
-        raise Exception("Spin video failed. You were NOT charged.")
-    video_url = a._persist_video(video_url)
+    def _diy_spin_from_angles() -> str:
+        """Local turntable from 4 ortho shots — works when xAI video is moderated."""
+        imgs = char.get("images") or []
+        if not isinstance(imgs, list):
+            imgs = []
+        urls = [u for u in imgs if isinstance(u, str) and u][:4]
+        if len(urls) < 4 and image_url:
+            # single primary only — still try 4 copies (flat spin) is worse; need 4
+            pass
+        if len(urls) < 4:
+            raise Exception("Need 4 angle shots for local 360 fallback.")
+        from percfect_spin_renderer import render_character_spin
+        mp4 = render_character_spin(urls, duration_sec=min(6.0, float(duration or 6)))
+        if not mp4:
+            raise Exception("Local spin renderer returned empty video.")
+        return a._persist_video_bytes(mp4, content_type="video/mp4")
 
-    if not is_admin:
+    video_url = None
+    xai_err = None
+    prefer_diy = (os.environ.get("CHARACTER_SPIN_DIY") or "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    if prefer_diy:
+        try:
+            video_url = _diy_spin_from_angles()
+        except Exception as e:
+            xai_err = f"DIY spin failed: {e}"
+
+    if not video_url:
+        result = None
+        try:
+            result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, image_url, duration)
+        except Exception as e1:
+            # Softer wording retry — xAI often content-moderates the first spin
+            soft = (
+                "Slow product turntable of the same stylized game character figure, "
+                "white studio backdrop, smooth 360 degree spin, character select UI style, "
+                "keep outfit and face identical to reference, no text."
+            )
+            try:
+                result = a.generate_video_xai(soft, image_url, duration)
+            except Exception as e2:
+                xai_err = str(e2) or str(e1)
+                result = None
+
+        if result:
+            video_url = (result.get("video") or {}).get("url") \
+                or result.get("url") \
+                or (result.get("data") or [{}])[0].get("url")
+            if not video_url:
+                out = result.get("output") or result.get("result") or {}
+                if isinstance(out, dict):
+                    video_url = (out.get("video") or {}).get("url") or out.get("url")
+                if isinstance(out, list) and out:
+                    video_url = (out[0] or {}).get("url") if isinstance(out[0], dict) else None
+            if video_url:
+                video_url = a._persist_video(video_url)
+
+    # After xAI moderation / failure, fall back to local 4-angle turntable
+    if not video_url:
+        try:
+            video_url = _diy_spin_from_angles()
+        except Exception as e:
+            msg = xai_err or str(e)
+            if msg and ("moderation" in msg.lower() or "rejected" in msg.lower()):
+                raise Exception(
+                    "360° was blocked by the video filter and local fallback also failed "
+                    f"({e}). Your 4 angles are saved — Retry 360 from the roster. "
+                    "You were NOT charged for the spin."
+                ) from e
+            raise Exception(
+                f"360° spin failed: {msg}. Angles are saved — retry from roster. "
+                "You were NOT charged for the spin."
+            ) from e
+
+    if not free_spin and cost > 0:
         if not a._apply_spend(
             user_id, user_data, cost,
             {"videos_today": int(user_data.get("videos_today") or 0) + 1},
@@ -832,6 +939,7 @@ def handle_spin(user_id: int, payload: dict) -> dict:
     try:
         a.supabase.table("characters").update({
             "spin_video_url": video_url,
+            "primary_image_url": image_url or char.get("primary_image_url"),
             "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         }).eq("id", char_id).execute()
     except Exception:
@@ -839,13 +947,22 @@ def handle_spin(user_id: int, payload: dict) -> dict:
             "spin_video_url": video_url,
         }).eq("id", char_id).execute()
 
-    a.supabase.table("generations").insert({
-        "user_id": user_id, "type": "video",
-        "prompt": a.CHARACTER_SPIN_PROMPT, "output_url": video_url,
-        "created_at": datetime.datetime.utcnow().isoformat(),
-    }).execute()
+    try:
+        a.supabase.table("generations").insert({
+            "user_id": user_id, "type": "video",
+            "prompt": a.CHARACTER_SPIN_PROMPT, "output_url": video_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
 
-    return {"url": video_url, "type": "video", "charged": cost}
+    return {
+        "url": video_url,
+        "spin_video_url": video_url,
+        "type": "video",
+        "charged": cost,
+        "download_url": f"/studios/percfectcharacter/download/{char_id}",
+    }
 
 @register("fight")
 def handle_fight(user_id: int, payload: dict) -> dict:
@@ -958,7 +1075,7 @@ def handle_api_image(user_id: int, payload: dict) -> dict:
 def handle_character_one(user_id: int, payload: dict) -> dict:
     """Regular generate-one OR Super accuracy web-seed rebuild (5 credits).
 
-    Regular cost: 1 credit text-only, or 2 credits × each reference photo (max 7).
+    Regular cost: 1 credit text-only, or 2 credits × each reference photo (max 3).
     Multi-ref uses @Image N addressing (Grok Imagine multi-reference rules).
     """
     from credit_wallet import (
@@ -1081,9 +1198,17 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         ):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
+    # Front-end keeps user_description for roster/profile; full prompt is for xAI only
+    user_desc = (description or "").strip()[:280]
     out = {
         "url": url,
         "prompt": prompt,
+        "user_description": user_desc,
+        "display_prompt": (
+            a.user_facing_character_prompt(prompt)
+            if hasattr(a, "user_facing_character_prompt")
+            else user_desc
+        ) or user_desc,
         "type": "image",
         "charged": cost,
         "super_accuracy": super_accuracy,
@@ -1155,10 +1280,17 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
             raise Exception("No credits remaining after build. Contact support if charged incorrectly.")
 
     motion_profile = a.build_motion_profile(primary)
+    # Store only user-facing description — never the full secret-sauce engine prompt
+    save_prompt = ""
+    if hasattr(a, "user_facing_character_prompt"):
+        save_prompt = a.user_facing_character_prompt(prompt) or ""
+    if not save_prompt:
+        # Client may send the raw user box separately
+        save_prompt = (payload.get("user_description") or payload.get("description") or "").strip()[:280]
     insert_row = {
         "user_id": user_id, "name": name, "gender": gender,
         "images": images, "primary_image_url": primary,
-        "spin_video_url": None, "prompt": prompt, "source_mode": source_mode,
+        "spin_video_url": None, "prompt": save_prompt, "source_mode": source_mode,
     }
     try:
         row = a.supabase.table("characters").insert({

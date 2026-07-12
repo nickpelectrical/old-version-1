@@ -1,3 +1,12 @@
+## 2026-07-11 — Photos multi-ref (3) + Video single start frame LIVE
+
+- **Percfect Pictures:** max **3** reference photos (same UX as Characters) — 📸1–3 slots, library pick, paste/drop, cost label live
+- **Cost:** 1 base + 1 per ref (max 4). `photo_generate_cost` / `character_generate_cost` aligned; `MAX_REFERENCE_PHOTOS = 3`
+- **Video:** still **one** start frame only (API); no multi-ref UI/cost
+- **Backend:** generate-image/batch accept `source_images` + multi file/url fields; handlers use multi-ref xAI
+- Files: `credit_wallet.py`, `app.py`, `studio_task_handlers.py`, `templates/percfectstudios.html`, `templates/percfect_character.html`
+- **Deployed:** yes (Render via git push)
+
 ## 2026-07-11 — Master skeletal overlay (retarget v2)
 
 - **`motion_retarget.py` rewrite (percfect_overlay_v2):**
@@ -23,6 +32,16 @@
 - **Wake no longer blocks:** `/api/motion-health` uses 4s timeout; cold start returns 200 `waking` and pings analyzer in background.
 - **Client:** always POST large videos to Render (not Vercel); soft wake ≤5s then upload anyway; full-zone file input; accept empty MIME + .mov; size guard; clearer status/errors.
 - Files: `app.py` (motion_health), `templates/percfectmotion.html`
+
+## 2026-07-11 — Ashley + Sal + Grok Build bridge
+
+- **Ashley** = customer-facing support (`agent=user`, `XAI_USER_SUPPORT_API_KEY`).
+- **Sal** = admin-only backend architect (`agent=debug`, multi-agent key).
+- Pipeline: customer → Ashley → `[ESCALATE_TO_DEBUG]` → Sal diagnosis + `### BUILD_TASK` →
+  auto-queue `build_tasks` → `scripts/grok_build_bridge_worker.py --loop` (optional `GROK_BUILD_AUTORUN=1`).
+- Env: `SUPPORT_AUTO_QUEUE_BUILD=1` (default), `ADMIN_AUTO_QUEUE_BUILD=1` (default),
+  `SUPPORT_SHOW_ENGINEERING_TO_CUSTOMER=0` (customers only hear Ashley + soft ticket ref).
+- UI: `/studios/support` labels Ashley / Sal; Sal panel shows queue.
 
 ## 2026-07-11 — Support agent uses xAI /v1/responses (grok-4.3)
 

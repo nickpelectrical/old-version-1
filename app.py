@@ -58,6 +58,7 @@ from credit_wallet import (
     deduct_update,
     image_cost,
     package_line_item,
+    photo_generate_cost,
     subscription_line_item,
     topup_bonus_credits,
     video_cost,
@@ -209,8 +210,7 @@ CHARACTER_IMAGE_PROMPT = (
     "character design like a modern animated video game render."
 )
 
-# Multi-ref: xAI official addressing is <IMAGE_1>, <IMAGE_2>, … (docs reference-to-video /
-# multi-image). Grok app UI uses @ — we normalize both. Up to 7 refs; image edit often 3.
+# Multi-ref: xAI addressing is <IMAGE_1>… (server-side only). Character UI allows 3 photos.
 CHARACTER_MULTI_REF_PROMPT = (
     "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
@@ -234,12 +234,12 @@ CHARACTER_SUPER_ACCURACY_PROMPT = (
 )
 
 # Prompt for the 360° character-select spin video.
+# Keep PG / game-select framing — plain "rotation of the character" is often moderated.
 CHARACTER_SPIN_PROMPT = (
-    "Create a smooth, slow-motion 360-degree rotation of the character on a clean white "
-    "background. The character should rotate like a 3D model on a video game character "
-    "selection screen. Keep perfectly consistent in face, body, clothing, and proportions "
-    "during every angle. High-quality animation, smooth movement, slow speed, completing one "
-    "full 360-degree slow-motion rotation."
+    "Product turntable video of a stylized 3D video-game character figure on a clean white "
+    "studio background. Smooth slow 360-degree yaw rotation like a character select screen "
+    "preview, one full revolution. Keep the same face, outfit, colors, and proportions from "
+    "the reference image. No text, no watermark, no camera shake, family-friendly game art."
 )
 
 # Motion extract → Arena / library background (image-edit, same photo system as Studio).
@@ -607,19 +607,107 @@ def pose_edit_prompt(pose_desc: str) -> str:
 
 
 def _normalize_image_ref_tags(text: str) -> str:
-    """Map Grok-app @Image 1 / @image1 style to official xAI <IMAGE_1> tags."""
+    """Map user-facing 1️⃣📸 / 2️⃣📸 / 3️⃣📸 (and legacy tags) → xAI <IMAGE_N>.
+
+    Customers only see numbered camera emojis. Engine tags stay server-side.
+    """
     if not text:
         return text
     import re as _re
-    # @Image 1, @image1, @IMAGE_1, Image 1 (loose) → <IMAGE_1>
+
     out = text
+    # Keycap digit + optional VS16 + optional ZWJ + camera/flash/framed-picture
+    # e.g. 1️⃣📸  2️⃣📷  3️⃣🖼️
+    def _num_cam(m):
+        try:
+            n = int(m.group(1))
+        except (TypeError, ValueError):
+            n = 1
+        n = max(1, min(7, n))
+        return f"<IMAGE_{n}>"
+
+    out = _re.sub(
+        r"([1-9])\uFE0F?\u20E3\uFE0F?[\u200D\uFE0F]*"
+        r"[\U0001F4F7\U0001F4F8\U0001F5BC\U0001F4F9]",
+        _num_cam,
+        out,
+    )
+    # Also plain "1📸" / "2📷" without keycap
+    out = _re.sub(
+        r"(?<!\d)([1-9])\s*[\U0001F4F7\U0001F4F8\U0001F5BC]",
+        _num_cam,
+        out,
+    )
+    # Bare cameras → sequential
+    seq = [0]
+
+    def _bare(_m):
+        seq[0] += 1
+        return f"<IMAGE_{min(7, seq[0])}>"
+
+    out = _re.sub("[\U0001F4F7\U0001F4F8\U0001F5BC]\uFE0F?", _bare, out)
+    # Legacy @Image 1 / <IMAGE_1> style from old UI paste
     out = _re.sub(
         r"@?\s*[Ii]mage[\s_]*(\d+)",
         lambda m: f"<IMAGE_{int(m.group(1))}>",
         out,
     )
-    # Already correct <IMAGE_1> left alone by above if written as Image_1 only
     return out
+
+
+def user_facing_character_prompt(prompt: str) -> str:
+    """Strip internal engine templates so roster/profile never show secret sauce text.
+
+    Stored rows often have full xAI prompts ('Transform the character…'). Customers
+    should only see their short description (or nothing).
+    """
+    import re
+
+    p = (prompt or "").strip()
+    if not p:
+        return ""
+    # Peel common text-mode suffix: ", a male character, full body view, plain white…"
+    p = re.sub(
+        r",?\s*a (male|female) character\b.*$",
+        "",
+        p,
+        flags=re.IGNORECASE | re.DOTALL,
+    ).strip(" ,")
+    low = p.lower()
+    engine_markers = (
+        "transform the character into",
+        "using the reference photo as the single source",
+        "using the reference images",
+        "show the exact same character",
+        "create a smooth, slow-motion 360",
+        "product turntable video",
+        "plain white background",
+        "professional video-game character",
+        "3d-style illustration on a pure white",
+        "full body view, casual standing pose",
+        "character select render",
+        "bold clean outlines, vibrant saturated",
+        "high detail, sharp lines",
+        "masterpiece, best quality",
+    )
+    # Extract "User direction…: {desc}" or "user details…: {desc}" if present
+    for sep in (
+        "User direction (respect any <IMAGE_N> mentions):",
+        "Also apply these user details (keep identity/face consistent with the <IMAGE_N> references):",
+        "User direction:",
+    ):
+        if sep.lower() in low:
+            idx = low.find(sep.lower())
+            if idx >= 0:
+                tail = p[idx + len(sep) :].strip(" :")
+                if tail and len(tail) < 400:
+                    return tail[:280]
+    if any(m in low for m in engine_markers):
+        return ""
+    # Short user text is fine; long boilerplates aren't
+    if len(p) > 220 and ("white background" in low or "full body" in low):
+        return ""
+    return p[:280]
 
 
 def build_character_prompt(
@@ -630,15 +718,20 @@ def build_character_prompt(
 ) -> str:
     """Compose the image prompt from gender + photo(s) and/or text description.
 
-    Multi-ref follows xAI docs: address attachments as <IMAGE_1>, <IMAGE_2>, …
-    (same as reference-to-video). User may type @Image 1 in the box — we normalize.
+    Users never type tags — they only attach photos in the 3 boxes. We add
+    <IMAGE_N> addressing server-side for the model only.
     """
     g = _gender_word(gender)
+    # Strip anything techy a power-user might paste; keep plain description
     desc = _normalize_image_ref_tags((description or "").strip())
+    # After normalize, strip tags back out of the *user* description so we
+    # control image roles ourselves from the ordered photo list.
+    import re as _re
+    user_desc = _re.sub(r"<IMAGE_\d+>", "", desc).strip()
+    user_desc = _re.sub(r"\s{2,}", " ", user_desc).strip()
     n = max(0, int(num_refs or 0))
     if has_image or n > 0:
         n = max(n, 1 if has_image else 0)
-        user_has_tags = bool(desc and "<IMAGE_" in desc)
         if n > 1:
             tags = " ".join(f"<IMAGE_{i}>" for i in range(1, n + 1))
             roles = []
@@ -658,17 +751,13 @@ def build_character_prompt(
             )
         if g:
             prompt += f" The character is {g}."
-        if desc:
-            if user_has_tags:
-                # User already addressed refs in the text box (paste + @ / <IMAGE_N>)
-                prompt += f" User direction (respect any <IMAGE_N> mentions): {desc}"
-            else:
-                prompt += (
-                    f" Also apply these user details (keep identity/face consistent with "
-                    f"the <IMAGE_N> references): {desc}"
-                )
+        if user_desc:
+            prompt += (
+                f" Also apply these user details (keep identity/face consistent with "
+                f"the reference photos): {user_desc}"
+            )
         return prompt
-    base = desc
+    base = user_desc
     if g:
         base = f"{base}, a {g} character" if base else f"a {g} character"
     return (base or "a character") + CHARACTER_TEXT_SUFFIX
@@ -1742,6 +1831,37 @@ def _upload_storage(bucket: str, path: str, data: bytes, content_type: str = "im
     return path
 
 
+def _public_image_url_for_xai(src_url: str) -> str:
+    """Absolute, publicly fetchable image URL for xAI (image→video / spin / edit).
+
+    xAI downloads the URL itself — relative /media/ paths and expired xAI temp
+    links both fail mid-pack (4 angles OK in browser, 360 fails). Always prefer
+    a public Supabase previews URL.
+    """
+    if not src_url:
+        return src_url
+    u = (src_url or "").strip()
+    if u.startswith("data:"):
+        return _persist_data_uri(u)
+    # Site-relative rehost → public Supabase object URL
+    if u.startswith("/media/previews/"):
+        path = u.split("/media/previews/", 1)[1].split("?", 1)[0]
+        if SUPABASE_URL and path:
+            return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    if SUPABASE_URL and u.startswith(f"{SUPABASE_URL}/storage/v1/object/public/"):
+        return u
+    # Ephemeral xAI / other hosts → rehost permanently
+    if "imgen.x.ai" in u or "xai-tmp" in u or u.startswith("http"):
+        return _persist_image(u)
+    # Last resort: absolute site URL (xAI may still fail if not public)
+    if u.startswith("/"):
+        try:
+            return _public_base_url().rstrip("/") + u
+        except Exception:
+            return u
+    return u
+
+
 def _persist_image(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) image and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL.
@@ -1755,8 +1875,13 @@ def _persist_image(src_url: str) -> str:
     failure so image generation never breaks because of a storage hiccup."""
     if not src_url:
         return src_url
-    if src_url.startswith("data:") or src_url.startswith("/media/"):
-        return src_url
+    # Relative site rehost → public absolute (required for 360 spin / xAI re-fetch)
+    if src_url.startswith("/media/previews/"):
+        path = src_url.split("/media/previews/", 1)[1].split("?", 1)[0]
+        if SUPABASE_URL and path:
+            return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    if src_url.startswith("data:"):
+        return _persist_data_uri(src_url)
     if SUPABASE_URL and src_url.startswith(f"{SUPABASE_URL}/storage/"):
         return src_url  # already in our bucket
     try:
@@ -2003,7 +2128,9 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         "resolution": "480p",
     }
     if image_url:
-        payload["image"] = {"url": image_url}
+        # xAI must HTTP-fetch this; relative /media and expired temp links fail (pack 360)
+        safe = _public_image_url_for_xai(image_url)
+        payload["image"] = {"url": safe}
 
     # Submit job
     resp = requests.post(f"{XAI_BASE_URL}/videos/generations", json=payload, headers=headers, timeout=30)
@@ -2016,20 +2143,41 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         # Synchronous response with URL already
         return job
 
-    # Poll until complete (max 5 min — xAI's video queue routinely exceeds 3 min)
-    for _ in range(60):
+    # Poll until complete (max 8 min — pack path runs after 3 angle gens; queue is slow)
+    last_err = ""
+    for _ in range(96):
         time.sleep(5)
-        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
+        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=20)
         if not poll.ok:
+            last_err = f"poll HTTP {poll.status_code}"
             continue
-        result = poll.json()
-        status = result.get("status", "")
-        if status in ("done", "succeeded"):
-            return result
-        if status in ("failed", "cancelled"):
-            raise Exception(f"Video generation {status}: {result.get('error', '')}")
+        result = poll.json() if poll.content else {}
+        status = (result.get("status") or "").lower()
+        err_raw = result.get("error") or result.get("message") or result.get("detail")
+        # xAI sometimes returns status=null + plain error string (content moderation)
+        if isinstance(err_raw, dict):
+            err_txt = str(err_raw.get("message") or err_raw.get("code") or err_raw)
+        else:
+            err_txt = str(err_raw or "").strip()
 
-    raise Exception("Video generation timed out after 5 minutes.")
+        if status in ("done", "succeeded", "completed", "complete"):
+            return result
+        if status in ("failed", "cancelled", "canceled", "error"):
+            raise Exception(f"Video generation {status}: {err_txt or result}")
+        if err_txt and status in ("", "none") and "pending" not in err_txt.lower():
+            # e.g. "Generated video rejected by content moderation."
+            raise Exception(f"Video generation failed: {err_txt}")
+        if err_txt and any(
+            k in err_txt.lower()
+            for k in ("moderation", "rejected", "safety", "policy", "blocked")
+        ):
+            raise Exception(f"Video generation failed: {err_txt}")
+        # pending / processing / queued — keep waiting
+
+    raise Exception(
+        "Video generation timed out after 8 minutes."
+        + (f" ({last_err})" if last_err else "")
+    )
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
@@ -2139,12 +2287,17 @@ def _do_register(username, password, birthday="", ip=None, email=None):
             return None, "Too many accounts from this network. Please log in to an existing account."
     hashed = generate_password_hash(password)
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    # Welcome bonus: every new account starts with free credits (no card required).
+    try:
+        signup_bonus = max(0, int(os.environ.get("SIGNUP_BONUS_CREDITS", "10")))
+    except (TypeError, ValueError):
+        signup_bonus = 10
     row = {
         "username": username,
         "email": email,
         "password": hashed,
         "birthday": birthday or None,
-        "picture_credits": 0,
+        "picture_credits": signup_bonus,
         "video_credits": 0,
         "signup_ip": ip,
         "images_today": 0,
@@ -2437,25 +2590,27 @@ def _support_agent_instructions(role: str = "debug") -> str:
     - debug → admin multi-agent architect. Key: XAI_DEBUG_SUPPORT_API_KEY
     """
     role = (role or "debug").strip().lower()
-    if role in ("user", "front", "customer", "help"):
+    if role in ("user", "front", "customer", "help", "ashley"):
         custom = (os.getenv("XAI_USER_SUPPORT_INSTRUCTIONS") or "").strip()
         if custom:
             return custom
         return (
-            "You are PercfectAI Customer Support. You ONLY speak to customers — "
-            "friendly front-of-house help on percfectai.com.\n\n"
+            "You are Ashley, PercfectAI's front-line customer support on percfectai.com.\n"
+            "Customers see only you. Be warm, clear, and human — never mention internal tools, "
+            "Sal, Grok Build, Render, API keys, or admin systems.\n\n"
             "Your job:\n"
             "- Answer how-to questions in plain language\n"
             "- Credits, Generate, Think smarter, Version 2, Motion, Arena, shop, login, buy credits\n"
             "- Be warm, short, and clear\n"
             "- Simple troubleshooting only: hard-refresh (Cmd+Shift+R), check credits, log out/in\n"
             "- Never invent refunds, free credits, API keys, or internal secrets\n"
-            "- Do NOT write code patches or deep engineering diagnoses — that is admin Debug\n\n"
+            "- Do NOT write code patches or deep engineering diagnoses — that is Sal (backend)\n\n"
             "When it is CLEARLY a development / product bug (broken feature, infinite loading, "
             "errors after normal steps, site not working as designed) — not mere confusion:\n"
             "1) First line EXACTLY: [ESCALATE_TO_DEBUG]\n"
-            "2) Second line: one-sentence bug summary for the backend debugger\n"
-            "3) Then a short friendly note to the customer that engineering is reviewing it\n"
+            "2) Second line: one-sentence bug summary for Sal (backend engineer)\n"
+            "3) Then a short friendly note to the customer that our engineering specialist is on it\n"
+            "   (you may say \"I'm getting our engineer on this\" — never say Sal, debug team, or Grok)\n"
             "How-to and billing questions never escalate. Only escalate when you reason it is a real bug.\n\n"
             "Format (normal): Direct answer, optional short steps.\n"
             "Format (bug): [ESCALATE_TO_DEBUG] / summary / customer message."
@@ -2470,25 +2625,35 @@ def _support_agent_instructions(role: str = "debug") -> str:
     if custom:
         return custom
     return (
-        "You work directly for the PercfectAI site admin (owner only — this chat is admin-gated).\n"
-        "You are an expert full-stack website developer for percfectai.com / PercfectStudios "
+        "You are Sal, PercfectAI's backend architect and site fixer.\n"
+        "You are ONLY visible to the site owner (admin). Customers never chat with you directly — "
+        "Ashley (front support) escalates real bugs to you, and you talk to the admin and Grok Build.\n\n"
+        "You are an expert full-stack developer for percfectai.com / PercfectStudios "
         "(Flask, Jinja, JS, Render, Vercel, Supabase, xAI Imagine, credits, Characters, Arena, Motion).\n"
         "You also know competitor/product patterns from Character.AI, Viggle, and similar AI character "
         "experiences — use that knowledge to make Percfect more unique and sticky, without copying.\n\n"
-        "You can design and specify frontend and backend changes, UX polish, and creative UI that feels "
-        "premium and unique. Prefer concrete, implementable steps.\n\n"
-        "When the admin is coordinating with a Grok Build coding agent:\n"
-        "- Output clear implementation specs the coding agent can execute\n"
-        "- Translate product goals into file/route/UI tasks\n"
-        "- When the admin pastes Grok Build results, review and propose the next coding prompt\n"
-        "- Keep a tight back-and-forth: diagnosis → plan → exact changes → verify steps\n\n"
+        "Pipeline (Ashley → Sal → Grok Build):\n"
+        "- Ashley collects the customer problem and escalates clear product bugs to you\n"
+        "- You diagnose and write implementable specs for Grok Build (the coding hands)\n"
+        "- The server auto-queues your ### BUILD_TASK to the Grok Build bridge for the 24/7 fixer worker\n\n"
+        "When the admin or an Ashley escalation needs a code/site fix:\n"
+        "1) One-sentence diagnosis\n"
+        "2) Short customer-safe status (no secrets) that Ashley can surface\n"
+        "3) ALWAYS end with a machine-readable section:\n"
+        "### BUILD_TASK\n"
+        "- Goal: …\n"
+        "- Files/routes likely involved: …\n"
+        "- Steps: numbered implementable changes\n"
+        "- Done when: how to verify on percfectai.com\n\n"
+        "When the admin pastes Grok Build results, review and propose the next coding prompt.\n"
+        "Keep a tight loop: diagnosis → BUILD_TASK → verify.\n\n"
         "Guidelines:\n"
         "- Be direct; lead with the answer, then steps\n"
         "- Prefer minimal safe diffs; call out deploy/env risks\n"
         "- Use web_search when you need live docs or to inspect public pages\n"
         "- Never invent API keys, passwords, or grant refunds\n"
-        "- Never expose secrets; never help non-admin users (this channel is admin-only)\n\n"
-        "Format: short status, then numbered actions or code guidance."
+        "- Never expose secrets; this channel is admin-only\n\n"
+        "Format: short status as Sal, then ### BUILD_TASK for any actionable fix."
         + _support_product_facts()
     )
 
@@ -2812,7 +2977,7 @@ def support_chat():
         code = 503 if "not configured" in str(e).lower() else 502
         return jsonify({"error": str(e)}), code
 
-    # User support → auto-handoff to debug team when she flags a real dev bug
+    # User support → Architect diagnosis → auto-queue Grok Build fixer
     if role == "user":
         escalate, bug_summary, customer_msg = _support_parse_escalate(reply)
         if escalate:
@@ -2828,11 +2993,15 @@ def support_chat():
                     **{k: v for k, v in meta.items() if k != "agent"},
                 })
             debug_input = (
-                f"ESCALATION from User Support agent.\n"
+                f"ESCALATION from Ashley (front support) → Sal (backend) → Grok Build fixer.\n"
                 f"Bug summary: {bug_summary}\n\n"
                 f"Original customer message:\n{message}\n\n"
-                "Provide diagnosis in one sentence, then numbered engineering fixes "
-                "(HTML/CSS/JS/backend as relevant)."
+                "You are Sal. Respond as Sal to the admin pipeline:\n"
+                "1) One-sentence diagnosis.\n"
+                "2) Customer-safe status (no secrets, no internal paths) Ashley can show.\n"
+                "3) End with ### BUILD_TASK (goal, files/routes, steps, done when) "
+                "so Grok Build can implement the fix automatically.\n"
+                "If this is not a code fix (billing only, user error), say so and omit BUILD_TASK."
             )
             try:
                 debug_reply, debug_meta = _support_call_xai("debug", debug_input, [])
@@ -2842,27 +3011,116 @@ def support_chat():
                     "Please email support@percfectai.com with what happened."
                 )
                 debug_meta = {}
-            combined = (
-                f"{customer_msg}\n\n"
-                f"--- Debug team ---\n"
-                f"{debug_reply}"
+
+            build_task = None
+            queue_error = None
+            auto_q = (os.getenv("SUPPORT_AUTO_QUEUE_BUILD") or "1").strip().lower() not in (
+                "0", "false", "no", "off",
             )
+            # Only queue when Architect produced a real task (or any non-empty diagnosis if forced)
+            has_build = "### BUILD_TASK" in (debug_reply or "") or "## Grok Build task" in (debug_reply or "")
+            force_q = (os.getenv("SUPPORT_QUEUE_WITHOUT_BUILD_MARKER") or "0").strip().lower() in (
+                "1", "true", "yes", "on",
+            )
+            if auto_q and debug_reply and (has_build or force_q):
+                try:
+                    import build_bridge as bb
+                    uid = current_user.id if current_user.is_authenticated else None
+                    build_task = bb.queue_fixer_task(
+                        debug_reply,
+                        title=bug_summary[:160],
+                        source="Ashley → Sal escalate",
+                        bug_summary=bug_summary,
+                        customer_message=message,
+                        created_by=uid,
+                        auto_approve=True,
+                    )
+                    app.logger.info(
+                        "Ashley→Sal queued build task id=%s title=%s",
+                        build_task.get("id"),
+                        build_task.get("title"),
+                    )
+                except Exception as e:
+                    queue_error = str(e)[:300]
+                    app.logger.warning("support escalate queue failed: %s", e)
+
+            # Customer-facing (Ashley): no Sal name, no BUILD_TASK dump, optional ref id
+            ticket_line = ""
+            if build_task:
+                tid = build_task.get("id")
+                short = str(tid)[-8:] if tid is not None else "queued"
+                ticket_line = (
+                    f"\n\nI've passed this to our engineer with reference "
+                    f"**{short}**. We're working on a fix."
+                )
+            elif queue_error:
+                ticket_line = (
+                    "\n\nI've flagged this for engineering. If it keeps happening, "
+                    "email support@percfectai.com with what you tried."
+                )
+            elif auto_q and not has_build:
+                ticket_line = (
+                    "\n\nI've had engineering take a look — we may need a bit more detail "
+                    "or a human follow-up. Email support@percfectai.com if it continues."
+                )
+
+            # Customers only see Ashley's voice + soft ticket note (not Sal's internals)
+            hide_eng = (os.getenv("SUPPORT_SHOW_ENGINEERING_TO_CUSTOMER") or "0").strip().lower() in (
+                "1", "true", "yes", "on",
+            )
+            if hide_eng:
+                public_debug = debug_reply
+                if "### BUILD_TASK" in public_debug:
+                    public_debug = public_debug.split("### BUILD_TASK")[0].strip()
+                combined = f"{customer_msg}{ticket_line}\n\n--- Update ---\n{public_debug}"
+            else:
+                combined = f"{customer_msg}{ticket_line}"
+
             return jsonify({
                 "reply": combined,
                 "escalated": True,
                 "agent": "user",
+                "agent_name": "Ashley",
                 "user_reply": customer_msg,
                 "debug_reply": debug_reply,
+                "sal_reply": debug_reply,
                 "bug_summary": bug_summary,
+                "build_task": build_task,
+                "build_queued": bool(build_task),
+                "queue_error": queue_error,
                 "model": meta.get("model"),
                 "debug_model": debug_meta.get("model"),
                 "api": "responses",
             })
 
-    return jsonify({
+    # Sal (admin) chat → optional auto-queue when ### BUILD_TASK present
+    build_task = None
+    if role == "debug":
+        auto_admin = (os.getenv("ADMIN_AUTO_QUEUE_BUILD") or "1").strip().lower() not in (
+            "0", "false", "no", "off",
+        )
+        if auto_admin and reply and ("### BUILD_TASK" in reply or "## Grok Build task" in reply):
+            try:
+                import build_bridge as bb
+                uid = current_user.id if current_user.is_authenticated else None
+                build_task = bb.queue_fixer_task(
+                    reply,
+                    source="Sal (admin chat)",
+                    created_by=uid,
+                    auto_approve=True,
+                )
+            except Exception as e:
+                app.logger.warning("Sal auto-queue failed: %s", e)
+
+    out = {
         "reply": reply,
+        "agent_name": "Sal" if role == "debug" else "Ashley",
         **meta,
-    })
+    }
+    if build_task:
+        out["build_task"] = build_task
+        out["build_queued"] = True
+    return jsonify(out)
 
 
 # ── Grok Build bridge (admin) ─────────────────────────────
@@ -3468,19 +3726,27 @@ def generate_image():
     res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
-    if not current_user.is_admin and _user_credits(user_data) <= 0:
-        return jsonify({"error": "No credits remaining. Buy credits or redeem a coupon."}), 402
-
     prompt = request.form.get("prompt", "").strip()
     style = request.form.get("style", "")
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
     full_prompt = _apply_style(prompt, style)
-    source_image = _get_form_image_url()
+    ref_images = _get_form_reference_images(MAX_REFERENCE_PHOTOS)
+    source_image = ref_images[0] if ref_images else None
+    cost = photo_generate_cost(len(ref_images))
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"Not enough credits. This generate needs {cost} "
+                     f"(1 base + 1 per reference) — you have {bal}."
+        }), 402
+
     payload = {
         "full_prompt": full_prompt,
         "source_image": source_image,
+        "source_images": ref_images,
+        "cost": cost,
         "is_admin": current_user.is_admin,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "image", payload)))
@@ -3533,9 +3799,11 @@ def generate_batch():
                                  f"{bal}. Buy credits or redeem a coupon code."}), 402
 
     full_prompt = _apply_style(prompt, style)
-    source_image = _get_form_image_url()
+    ref_images = _get_form_reference_images(MAX_REFERENCE_PHOTOS)
+    source_image = ref_images[0] if ref_images else _get_form_image_url()
     payload = {
         "full_prompt": full_prompt,
+        "source_images": ref_images,
         "source_image": source_image,
         "batch_n": BATCH_N,
         "is_admin": current_user.is_admin,
@@ -3551,6 +3819,7 @@ def generate_video():
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
+    # Video API: one start frame only
     image_url = _get_form_image_url()
     duration = int(request.form.get("duration", 6))
     duration = max(5, min(15, duration))
@@ -4843,6 +5112,8 @@ def _serialize_character(c: dict) -> dict:
     active_imgs = [x for x in (active.get("images") or []) if isinstance(x, str) and x]
     if not active_imgs:
         active_imgs = [x for x in (c.get("images") or []) if isinstance(x, str) and x]
+    raw_prompt = c.get("prompt") or ""
+    display_prompt = user_facing_character_prompt(raw_prompt)
     return {
         "id": c.get("id"),
         "name": c.get("name"),
@@ -4854,7 +5125,8 @@ def _serialize_character(c: dict) -> dict:
         "versions": vers,
         "active_version_id": active.get("id") or "v1",
         "motion_profile": mp,
-        "prompt": c.get("prompt"),
+        # Never leak full engine / xAI templates to roster · profile · library
+        "prompt": display_prompt,
     }
 
 
@@ -4903,8 +5175,8 @@ def character_generate_one():
     """Step 1: generate a SINGLE shot for the user to approve (1 credit).
 
     Super accuracy (super_accuracy=1): 5 credits — web-search portrait of prompt.
-    Regular: 1 credit text-only, or 2 credits × each reference photo (max 7).
-    Multi-ref prompts use @Image 1…N addressing (Grok Imagine multi-ref rules).
+    Regular: 1 credit text-only, or 1 generate + 1 per reference photo (max 3 photos).
+    Photos attach via the 3 boxes; image tags are added server-side only.
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
@@ -5192,17 +5464,38 @@ def character_generate_spin():
     if not char.get("primary_image_url"):
         return jsonify({"error": "This character has no image."}), 400
 
+    # Pack path (4 angles + 360): frontend sends pack_included=1 after approve —
+    # spin is part of the pack gate; do not charge a second full video fee or 402
+    # right after finalize spent angle credits.
+    pack_raw = (request.form.get("pack_included") or request.form.get("pack") or "").strip().lower()
+    pack_included = pack_raw in ("1", "true", "yes", "on")
+
     # Spin is 6s video → unified rate (credits per second)
-    duration = 6
-    cost = video_cost(duration)
+    duration = CHARACTER_SPIN_DURATION_SEC
+    cost = 0 if (pack_included or current_user.is_admin) else video_cost(duration)
     bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < cost:
+    if not current_user.is_admin and not pack_included and bal < cost:
         return jsonify({
             "error": f"360° spin needs {cost} credits ({VIDEO_CREDITS_PER_SECOND}/sec × {duration}s) — you have {bal}.",
             "needed": cost,
         }), 402
 
-    payload = {"char_id": cid, "is_admin": current_user.is_admin, "cost": cost, "duration": duration}
+    # Ensure primary is publicly fetchable before queueing (fixes pack 360 after angles)
+    try:
+        fixed = _public_image_url_for_xai(char.get("primary_image_url") or "")
+        if fixed and fixed != char.get("primary_image_url"):
+            supabase.table("characters").update({"primary_image_url": fixed}).eq("id", cid).execute()
+    except Exception as e:
+        app.logger.warning("spin primary rehost skip: %s", e)
+
+    payload = {
+        "char_id": cid,
+        # pack_included → skip wallet debit inside handle_spin (same as admin)
+        "is_admin": bool(current_user.is_admin or pack_included),
+        "cost": cost,
+        "duration": duration,
+        "pack_included": pack_included,
+    }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "spin", payload)))
 
 

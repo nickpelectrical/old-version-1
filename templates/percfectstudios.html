@@ -41,7 +41,7 @@
         <a href="/percfectstudios/photos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT PHOTOS</a>
         {% endif %}
       {% else %}
-        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Sign up, then buy credits or redeem a coupon</span>
+        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Sign up free · 10 credits · no card needed</span>
       {% endif %}
     </div>
   </div>
@@ -95,30 +95,33 @@
         </div>
 
         <div class="mb-3">
-          <label class="form-label">Reference photo <span class="form-hint">optional — image-to-image</span></label>
+          <label class="form-label">Reference photos <span class="form-hint">optional · same as Characters · +1 credit each</span></label>
           <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioPhotoPicker()">
             📚 Pick photo / character / background from library
           </button>
-          <div id="img-drop-zone" data-lib-drop="image" onclick="document.getElementById('img-file-input').click()">
-            <span id="img-drop-label">Drop / click / paste · or pick from Library above</span>
-            <img id="img-drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
+          <div class="ref-box ref-box-3" id="img-ref-slots" data-lib-drop="image">
+            <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)"></div>
+            <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)"></div>
+            <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)"></div>
           </div>
-          <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="handleImgFileSelect(this)" />
-          <input class="form-control mt-2" id="img-image-url" type="url" placeholder="…or paste an image URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
-          <p class="form-hint" style="margin-top:.35rem">Yes — library <strong>photos</strong>, <strong>characters</strong>, and <strong>backgrounds</strong> all work as image prompt references.</p>
+          <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
+          <p class="form-hint" style="margin-top:.35rem">Drop / paste into the prompt or boxes · 📸1–📸3 · max 3 · library photos, characters, backgrounds</p>
         </div>
+        <!-- legacy hidden hooks for paste helpers -->
+        <div id="img-drop-zone" style="display:none" aria-hidden="true"></div>
+        <input type="hidden" id="img-image-url" value="" />
 
         <label class="six-toggle"><input type="checkbox" id="img-sixway" /> <span>🔲 6-way split screen</span><span class="six-hint">wraps as "multi-action, six-way split screen depicting …"</span></label>
 
         <button class="generate-btn" id="img-btn" onclick="generateImage()">
-          <span id="img-btn-text">✦ Generate image</span>
+          <span id="img-btn-text">✦ Generate image <span id="img-cost-label">(1 credit)</span></span>
           <span id="img-btn-spinner" style="display:none">Generating…</span>
         </button>
         <button class="generate-btn generate-btn-batch" id="batch-btn" onclick="generateBatch()">
           <span id="batch-btn-text">✦✦ Generate 10 (batch)</span>
           <span id="batch-btn-spinner" style="display:none">Generating 10…</span>
         </button>
-        <p class="credit-note">1 credit each · batch = 10 credits (you're only charged for images that succeed) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
+        <p class="credit-note">1 base + 1 per ref (max 3 → 4) · batch = 10 credits (+ refs once) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
 
         <div id="batch-toast" class="batch-toast" style="display:none"></div>
         <div id="batch-error" class="gen-error" style="display:none"></div>
@@ -161,7 +164,7 @@
         </div>
 
         <div class="mb-3">
-          <label class="form-label">Animate an image <span class="form-hint">optional — photo · character · background</span></label>
+          <label class="form-label">Animate an image <span class="form-hint">optional — one start frame only</span></label>
           <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioVideoImagePicker()">
             📚 Pick from library (photos · characters · backgrounds)
           </button>
@@ -171,7 +174,7 @@
           </div>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="handleFileSelect(this)" />
           <input class="form-control mt-2" id="vid-image-url" type="url" placeholder="…or paste an image URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
-          <p class="credit-note" style="text-align:left;margin-top:.35rem">Not only drag-and-drop — use the library button for any still in your account.</p>
+          <p class="credit-note" style="text-align:left;margin-top:.35rem">Video uses <strong>one</strong> reference image as the start frame.</p>
         </div>
 
         <div class="mb-3">
@@ -189,7 +192,7 @@
           <span id="vid-btn-text">▶ Generate video</span>
           <span id="vid-btn-spinner" style="display:none">Generating… (~60s)</span>
         </button>
-        <p class="credit-note"><span id="vid-cost">5</span> credits (1 per second) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
+        <p class="credit-note"><span id="vid-cost">5</span> credits (per second) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
 
         <!-- Video progress bar — visible between button and output -->
         <div id="vid-progress-wrap" style="display:none;margin:1rem 0;padding:1rem 1.25rem;background:var(--bg-3);border:1px solid var(--border);border-radius:14px;">
@@ -386,7 +389,37 @@
   margin-bottom:.9rem;
 }
 
-/* Drop zone */
+/* Multi-ref grids — same pattern as Characters */
+.ref-box {
+  display:grid; gap:0; border:2px dashed var(--border-2); border-radius:12px;
+  background:var(--bg-3); overflow:hidden;
+}
+.ref-box-3 { grid-template-columns:repeat(3,1fr); }
+.ref-cell {
+  position:relative; aspect-ratio:1; min-height:0; cursor:pointer;
+  border-right:1px solid var(--border); outline:none; transition:background .15s;
+}
+.ref-box-3 .ref-cell:nth-child(3n) { border-right:none; }
+.ref-cell:hover, .ref-cell:focus-visible { background:rgba(124,92,252,.08); }
+.ref-cell.drag-over, .ref-cell.paste-flash {
+  background:rgba(0,255,136,.1); box-shadow:inset 0 0 0 2px rgba(0,255,136,.55);
+}
+.ref-cell.filled { background:transparent; }
+.ref-cell-inner {
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; text-align:center; padding:.35rem; gap:.1rem;
+}
+.ref-cell-inner img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.ref-cell-mark { font-size:clamp(.85rem,2.8vw,1.2rem); line-height:1.1; user-select:none; z-index:1; }
+.ref-cell-cr { font-size:.52rem; font-weight:700; font-family:var(--font-mono); color:var(--text-muted); z-index:1; }
+.ref-cell-x {
+  position:absolute; top:4px; right:4px; z-index:3; width:22px; height:22px; border:none;
+  border-radius:50%; background:rgba(0,0,0,.65); color:#fff; font-size:14px; line-height:1;
+  cursor:pointer; display:none; align-items:center; justify-content:center;
+}
+.ref-cell.filled .ref-cell-x { display:flex; }
+
+/* Drop zone (extend still uses single zone) */
 #drop-zone,#img-drop-zone {
   border:2px dashed var(--border-2);border-radius:12px;
   padding:1.25rem;text-align:center;cursor:pointer;
@@ -544,6 +577,151 @@ function hasVideoReference() {
   return !!(prev && prev.style.display !== 'none' && prev.src);
 }
 
+/* ── Percfect Pictures: 3 refs (same as Characters) ── */
+const PHOTO_MAX_REFS = 3;
+const PHOTO_MARKERS = ['1️⃣📸', '2️⃣📸', '3️⃣📸'];
+const photoRefs = [null, null, null]; // {kind:'file'|'url', file?, url?, preview}
+let photoPendingSlot = 0;
+
+function photoRefCount() { return photoRefs.filter(Boolean).length; }
+function photoCost() {
+  const n = photoRefCount();
+  return n <= 0 ? 1 : 1 + n;
+}
+function photoFirstEmpty() {
+  for (let i = 0; i < PHOTO_MAX_REFS; i++) if (!photoRefs[i]) return i;
+  return -1;
+}
+function photoUpdateCostUI() {
+  const c = photoCost();
+  const el = document.getElementById('img-cost-label');
+  if (el) el.textContent = '(' + c + ' credit' + (c === 1 ? '' : 's') + ')';
+}
+function photoPaintSlots() {
+  for (let i = 0; i < PHOTO_MAX_REFS; i++) {
+    const cell = document.getElementById('img-ref-' + i);
+    if (!cell) continue;
+    const r = photoRefs[i];
+    const mark = PHOTO_MARKERS[i];
+    if (!r) {
+      cell.classList.remove('filled');
+      cell.innerHTML = '<div class="ref-cell-inner"><div class="ref-cell-mark">' + mark + '</div><div class="ref-cell-cr">+1 CR</div></div>';
+    } else {
+      cell.classList.add('filled');
+      cell.innerHTML =
+        '<div class="ref-cell-inner">' +
+        '<img src="' + String(r.preview).replace(/"/g, '&quot;') + '" alt="Ref ' + (i + 1) + '">' +
+        '<div class="ref-cell-mark">' + mark + '</div>' +
+        '<button type="button" class="ref-cell-x" aria-label="Remove" onclick="event.stopPropagation();photoRemoveRef(' + i + ')">×</button>' +
+        '</div>';
+    }
+  }
+  photoUpdateCostUI();
+}
+function photoRemoveRef(i) {
+  photoRefs[i] = null;
+  photoPaintSlots();
+}
+function photoPlaceRef(ref, preferred) {
+  let slot = preferred;
+  if (slot == null || slot < 0) slot = photoFirstEmpty();
+  else if (!photoRefs[slot]) {
+    const fe = photoFirstEmpty();
+    if (fe >= 0 && fe < slot) slot = fe;
+  }
+  if (slot < 0) { showError('img', 'Max 3 reference photos.'); return -1; }
+  photoRefs[slot] = ref;
+  photoPaintSlots();
+  return slot;
+}
+function photoPickSlot(i) {
+  photoPendingSlot = i;
+  const inp = document.getElementById('img-file-input');
+  if (inp) { inp.value = ''; inp.click(); }
+}
+function photoHandleFile(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f || !f.type.startsWith('image/')) return;
+  const r = new FileReader();
+  r.onload = (e) => {
+    photoPlaceRef({ kind: 'file', file: f, preview: e.target.result }, photoPendingSlot);
+  };
+  r.readAsDataURL(f);
+}
+function photoAddUrl(url, preferred) {
+  if (!url) return;
+  photoPlaceRef({ kind: 'url', url, preview: url }, preferred != null ? preferred : null);
+}
+function appendStudioRefs(fd, refs) {
+  let fi = 0, ui = 0;
+  (refs || []).forEach((r) => {
+    if (!r) return;
+    if (r.kind === 'file' && r.file) {
+      fd.append('image_file_' + fi, r.file);
+      fi++;
+    } else if (r.url) {
+      fd.append('image_url_' + ui, r.url);
+      ui++;
+    } else if (r.preview && String(r.preview).startsWith('http')) {
+      fd.append('image_url_' + ui, r.preview);
+      ui++;
+    }
+  });
+}
+
+// Wire photo ref drop/paste on slots + prompt
+(function initPhotoRefs() {
+  if (!document.getElementById('img-ref-slots')) return;
+  photoPaintSlots();
+  for (let i = 0; i < PHOTO_MAX_REFS; i++) {
+    const cell = document.getElementById('img-ref-' + i);
+    if (!cell) continue;
+    cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('drag-over'); });
+    cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
+    cell.addEventListener('drop', (e) => {
+      e.preventDefault();
+      cell.classList.remove('drag-over');
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f && f.type.startsWith('image/')) {
+        photoPendingSlot = i;
+        const r = new FileReader();
+        r.onload = (ev) => photoPlaceRef({ kind: 'file', file: f, preview: ev.target.result }, i);
+        r.readAsDataURL(f);
+      }
+    });
+  }
+  const ta = document.getElementById('img-prompt');
+  if (ta) {
+    ta.addEventListener('paste', (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      if (cd.items) {
+        for (let j = 0; j < cd.items.length; j++) {
+          if (cd.items[j].kind !== 'file') continue;
+          const f = cd.items[j].getAsFile();
+          if (f && f.type.startsWith('image/')) {
+            e.preventDefault();
+            const r = new FileReader();
+            r.onload = (ev) => photoPlaceRef({ kind: 'file', file: f, preview: ev.target.result }, null);
+            r.readAsDataURL(f);
+            return;
+          }
+        }
+      }
+      const text = (cd.getData && cd.getData('text')) || '';
+      const t = text.trim();
+      if (/^https?:\/\//i.test(t) && !/\s/.test(t) && (
+        /\.(png|jpe?g|gif|webp)(\?|#|$)/i.test(t) ||
+        /cdn\.|imgur|supabase|twimg|media\./i.test(t) || t.length < 500
+      )) {
+        e.preventDefault();
+        photoAddUrl(t, null);
+      }
+    }, true);
+  }
+})();
+
 function ensureAnimatePrompt() {
   const ta = document.getElementById('vid-prompt');
   if (ta && !ta.value.trim() && hasVideoReference()) ta.value = ANIMATE_DEFAULT_PROMPT;
@@ -631,9 +809,7 @@ async function _generateImage() {
   fd.append('prompt', prompt);
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
-  const imgUrl = document.getElementById('img-image-url').value.trim();
-  if (imgUrl) fd.append('image_url', imgUrl);
-  if (window._droppedImgFile) fd.append('image_file', window._droppedImgFile);
+  appendStudioRefs(fd, photoRefs);
   try {
     const res = await fetch('/percfectstudios/generate-image', {method:'POST', body:fd});
     let data;
@@ -656,7 +832,7 @@ async function _generateImage() {
     document.getElementById('img-download').dataset.url = data.url;
     document.getElementById('img-actions').style.display = 'flex';
     const el = document.getElementById('img-credits');
-    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || 1));
+    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || photoCost()));
     loadGallery();
   } catch(e) { showError('img','Network error — please try again.'); }
   finally { setLoading('img', false); }
@@ -754,26 +930,18 @@ async function downloadSelectedLibrary() {
 function loadImageAsReference(url) {
   if (!url) return;
   if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'videos') {
-    // On videos page, load as animate start frame
+    // On videos page, load as animate start frame (one only)
     sendToVideo(url);
     return;
   }
-  const urlField = document.getElementById('img-image-url');
-  if (!urlField) {
+  if (!document.getElementById('img-ref-slots')) {
     try { sessionStorage.setItem('percfect_photo_ref', url); } catch (_e) {}
     window.location.href = '/percfectstudios/photos';
     return;
   }
-  urlField.value = url;
-  window._droppedImgFile = null;
-  const prev = document.getElementById('img-drop-preview');
-  const zone = document.getElementById('img-drop-zone');
-  const label = document.getElementById('img-drop-label');
-  if (prev) { prev.src = url; prev.style.display = 'block'; }
-  if (zone) zone.classList.add('has-image');
-  if (label) label.style.display = 'none';
-  document.getElementById('img-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  document.getElementById('img-prompt').focus();
+  photoAddUrl(url, null);
+  document.getElementById('img-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('img-prompt')?.focus();
 }
 
 function sendToVideo(url) {
@@ -973,9 +1141,7 @@ async function _generateBatch() {
   fd.append('prompt', prompt);
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
-  const imgUrl = document.getElementById('img-image-url').value.trim();
-  if (imgUrl) fd.append('image_url', imgUrl);
-  if (window._droppedImgFile) fd.append('image_file', window._droppedImgFile);
+  appendStudioRefs(fd, photoRefs);
   try {
     const res = await fetch('/percfectstudios/generate-batch', {method:'POST', body:fd});
     let data;
@@ -1009,7 +1175,7 @@ async function _generateVideo() {
   const fd = new FormData();
   fd.append('prompt', prompt);
   fd.append('duration', _duration || 5);
-  const imgUrl = document.getElementById('vid-image-url').value.trim();
+  const imgUrl = document.getElementById('vid-image-url')?.value?.trim();
   if (imgUrl) fd.append('image_url', imgUrl);
   if (window._droppedImageFile) fd.append('image_file', window._droppedImageFile);
   try {
@@ -1183,18 +1349,12 @@ function setupDropZone(zoneId, previewId, labelId, urlInputId, fileVarSetter) {
 function handleFileSelect(input) {
   if (input.files[0]) loadDroppedFile(input.files[0], 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', f => window._droppedImageFile = f);
 }
-/** Photo panel reference — character / photo / background from Library */
+/** Photo panel refs — character / photo / background into 📸1–📸3 slots */
 window.applyLibraryImage = async function(p){
   if(!p) return;
   const url = p.url || p.thumb || p.primary_image_url || '';
   if(!url) throw new Error('No image on that library item');
-  window._droppedImgFile = null;
   loadImageAsReference(url);
-  const label = document.getElementById('img-drop-label');
-  if(label){
-    label.style.display = 'block';
-    label.textContent = '✓ Ref: ' + (p.name || p.kind || 'Library');
-  }
 };
 
 function openStudioPhotoPicker(){
@@ -1202,13 +1362,16 @@ function openStudioPhotoPicker(){
     if(typeof PercfectLibrary !== 'undefined' && PercfectLibrary.open) PercfectLibrary.open();
     return;
   }
+  const room = Math.max(1, PHOTO_MAX_REFS - photoRefCount());
   PercfectLibrary.openPhotoPicker({
-    title: 'Pick image reference for prompt',
-    max: 1,
+    title: 'Pick reference photos (max 3 · same as Characters)',
+    max: room,
     open: true,
-    onDone: async (ids, items) => {
-      const item = items && items[0];
-      if(item) await applyLibraryImage(item);
+    onDone: async (_ids, items) => {
+      for (const item of (items || [])) {
+        if (photoFirstEmpty() < 0) break;
+        await applyLibraryImage(item);
+      }
     },
   });
 }
@@ -1295,38 +1458,45 @@ window.applyLibraryVideo = window.applyLibraryExtend;
 window.applyLibraryBackground = window.applyLibraryImage;
 window.applyLibraryCharacterRef = window.applyLibraryImage;
 
-function handleImgFileSelect(input) {
-  if (input.files[0]) loadDroppedFile(input.files[0], 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', f => window._droppedImgFile = f);
-}
 function loadDroppedFile(file, zoneId, previewId, labelId, urlInputId, fileVarSetter) {
+  // Photos: multi-slot refs (not the legacy single drop zone)
+  if (zoneId === 'img-drop-zone' || zoneId === 'img-ref-slots') {
+    const r = new FileReader();
+    r.onload = (e) => photoPlaceRef({ kind: 'file', file, preview: e.target.result }, null);
+    r.readAsDataURL(file);
+    return;
+  }
   const reader = new FileReader();
   reader.onload = e => {
     const zone = document.getElementById(zoneId);
     const preview = document.getElementById(previewId);
     const label = document.getElementById(labelId);
-    preview.src = e.target.result;
-    preview.style.display = 'block';
-    label.textContent = file.name;
-    zone.classList.add('has-image');
-    fileVarSetter(file);
+    if (preview) { preview.src = e.target.result; preview.style.display = 'block'; }
+    if (label) label.textContent = file.name;
+    if (zone) zone.classList.add('has-image');
+    if (fileVarSetter) fileVarSetter(file);
     const urlEl = document.getElementById(urlInputId);
     if (urlEl) urlEl.value = '';
     if (zoneId === 'drop-zone') ensureAnimatePrompt();
   };
   reader.readAsDataURL(file);
 }
+// Video: single start-frame drop only
 setupDropZone('drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', f => window._droppedImageFile = f);
-setupDropZone('img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', f => window._droppedImgFile = f);
 
 function loadImageUrlRef(url, zoneId, previewId, labelId, urlInputId, fileVarSetter) {
   if (!url) return;
+  if (zoneId === 'img-drop-zone' || zoneId === 'img-ref-slots' || urlInputId === 'img-image-url') {
+    photoAddUrl(url, null);
+    return;
+  }
   const preview = document.getElementById(previewId);
   const zone = document.getElementById(zoneId);
   const label = document.getElementById(labelId);
   if (preview) { preview.src = url; preview.style.display = 'block'; }
   if (label) { label.textContent = 'Image URL'; label.style.display = ''; }
   if (zone) zone.classList.add('has-image');
-  fileVarSetter(null);
+  if (fileVarSetter) fileVarSetter(null);
   const urlEl = document.getElementById(urlInputId);
   if (urlEl) urlEl.value = url;
   if (urlInputId === 'vid-image-url') ensureAnimatePrompt();
@@ -1335,17 +1505,30 @@ function loadImageUrlRef(url, zoneId, previewId, labelId, urlInputId, fileVarSet
 /* extend BYO wired via PercfectExtendByo above */
 
 if (window.PercfectPasteDrop) {
+  // Photos: paste/drop into ref slots (max 3)
   PercfectPasteDrop.bind({
-    zone: 'img-drop-zone', accept: 'image', urlInputId: 'img-image-url',
-    onFile: f => loadDroppedFile(f, 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', x => window._droppedImgFile = x),
-    onUrl: u => loadImageUrlRef(u, 'img-drop-zone', 'img-drop-preview', 'img-drop-label', 'img-image-url', x => window._droppedImgFile = x),
+    zone: 'img-ref-slots', accept: 'image',
+    onFile: f => loadDroppedFile(f, 'img-ref-slots', null, null, null, null),
+    onUrl: u => photoAddUrl(u, null),
   });
+  // Video: one start frame only
   PercfectPasteDrop.bind({
     zone: 'drop-zone', accept: 'image', urlInputId: 'vid-image-url',
     onFile: f => loadDroppedFile(f, 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', x => window._droppedImageFile = x),
     onUrl: u => loadImageUrlRef(u, 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', x => window._droppedImageFile = x),
   });
 }
+
+// Photos handoff (edit / library → photos page)
+(function applyPhotoRefHandoff() {
+  if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE !== 'photos') return;
+  let src = null;
+  try { src = sessionStorage.getItem('percfect_photo_ref'); } catch (_e) {}
+  if (!src) return;
+  try { sessionStorage.removeItem('percfect_photo_ref'); } catch (_e) {}
+  photoAddUrl(src, null);
+  document.getElementById('img-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+})();
 
 /* ── Saved library ─────────────────────────────── */
 async function loadGallery() {
@@ -1364,20 +1547,29 @@ async function loadGallery() {
 }
 loadGallery();
 
-/* Princess → Studio handoff (URL param or sessionStorage) */
+/* Princess / external → Studio handoff (URL param or sessionStorage) */
 (function() {
   const params = new URLSearchParams(window.location.search);
   const ref = params.get('image_url') || sessionStorage.getItem('studio_ref_image');
   if (!ref) return;
   sessionStorage.removeItem('studio_ref_image');
-  document.getElementById('vid-image-url').value = ref;
+  if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'photos' && document.getElementById('img-ref-slots')) {
+    photoAddUrl(ref, null);
+    setTimeout(() => document.getElementById('img-panel')?.scrollIntoView({ behavior: 'smooth' }), 300);
+    return;
+  }
+  // Videos: single start frame only
+  const urlEl = document.getElementById('vid-image-url');
+  if (!urlEl) return;
+  urlEl.value = ref;
   const prev = document.getElementById('drop-preview');
   if (prev) { prev.src = ref; prev.style.display = 'block'; }
-  document.getElementById('drop-zone').classList.add('has-image');
-  document.getElementById('drop-label').style.display = 'none';
-  if (!document.getElementById('vid-prompt').value)
-    document.getElementById('vid-prompt').value = 'The princess comes to life, gentle magical movement, cinematic';
-  setTimeout(() => document.getElementById('vid-panel').scrollIntoView({ behavior: 'smooth' }), 300);
+  document.getElementById('drop-zone')?.classList.add('has-image');
+  const lab = document.getElementById('drop-label');
+  if (lab) lab.style.display = 'none';
+  const vp = document.getElementById('vid-prompt');
+  if (vp && !vp.value) vp.value = 'The princess comes to life, gentle magical movement, cinematic';
+  setTimeout(() => document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth' }), 300);
 })();
 
 // ── Free preview generator ───────────────────────────────

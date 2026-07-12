@@ -1,25 +1,23 @@
 {% extends "base.html" %}
-{% block title %}PERCFECT CHARACTERS{% endblock %}
+{% block title %}Character{% endblock %}
 
 {% block content %}
 
-<!-- ── Hero ─────────────────────────────────────────────── -->
-<div class="studio-hero char-hero">
+<!-- Slim top: title + credits only (big marketing lives at bottom) -->
+<div class="char-top">
   <div class="container">
-    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT CHARACTERS · Build · Approve · Spin · Battle</div>
-    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT CHARACTERS</h1>
-    <p class="hero-sub">Drop a photo and/or write a prompt — both together if you want. Approve the shot, and we build the other 3 angles plus a 360° spin for PERCFECT ARENA. Or <a href="/studios/character-shop" style="color:var(--accent-2)">buy premade characters</a>.</p>
-
-    <div class="hero-credits">
-      {% if user %}
-        <span class="credit-badge" title="One wallet for images + video"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> credits</span>
-        <span id="vid-credits" style="display:none" aria-hidden="true">{{ user.picture_credits }}</span>
-        <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
-        <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>
-        <a href="/percfectstudios" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">All studios</a>
-      {% else %}
-        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Buy credits or redeem a coupon code to create</span>
-      {% endif %}
+    <div class="char-top-row">
+      <h1 class="char-page-title hero-grad">Character</h1>
+      <div class="hero-credits char-top-credits">
+        {% if user %}
+          <span class="credit-badge" title="One wallet for images + video"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> credits</span>
+          <span id="vid-credits" style="display:none" aria-hidden="true">{{ user.picture_credits }}</span>
+          <a href="/buy-credits" class="btn-accent" style="padding:.4rem 1rem;font-size:.8rem;">+ Buy</a>
+          <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.4rem 1rem;font-size:.8rem;">Coupon</a>
+        {% else %}
+          <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Credits needed to create</span>
+        {% endif %}
+      </div>
     </div>
   </div>
 </div>
@@ -27,84 +25,84 @@
 <!-- ── Builder ───────────────────────────────────────────── -->
 <div class="container">
   <div class="builder-wrap">
-    <div class="studio-panel">
-      <div class="panel-label">🎭&nbsp; PERCFECT CHARACTERS</div>
-
-      <!-- Gender -->
-      <label class="form-label">Is your character male or female?</label>
-      <div class="mode-toggle" style="margin-bottom:1.25rem">
-        <button class="mode-btn" id="gender-male" onclick="setGender('male')">♂ Male</button>
-        <button class="mode-btn" id="gender-female" onclick="setGender('female')">♀ Female</button>
-      </div>
-
-      <!-- Reference photos (0–7) + prompt — multi-ref uses @Image 1…N (Grok rules) -->
+    <div class="studio-panel char-builder-panel">
+      <!-- Three equal boxes: emoji + tiny +1 CR + ? only -->
       <div class="mode-pane" id="upload-pane">
-        <label class="form-label">Reference photos <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(optional · up to 7 · 2 credits each)</span></label>
-        <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openCharacterPhotoPicker()">
-          📚 Add from library
-        </button>
-        <div class="drop-zone lib-drop-zone" id="drop" data-lib-drop="character-ref" onclick="document.getElementById('file').click()">
-          <span id="drop-label">Paste a photo in the <strong>prompt box</strong> (Cmd/Ctrl+V) → thumbnail + <code>&lt;IMAGE_1&gt;</code> appear · max 7</span>
-          <div id="ref-thumbs" class="ref-thumbs" style="display:none"></div>
+        <div class="ref-box" id="ref-slots" data-lib-drop="character-ref">
+          <div class="ref-cell" data-slot="0" id="ref-slot-0" tabindex="0" role="button" aria-label="Photo 1"
+            onclick="pickRefSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickRefSlot(0);}">
+            <div class="ref-cell-inner" id="ref-slot-body-0"></div>
+          </div>
+          <div class="ref-cell" data-slot="1" id="ref-slot-1" tabindex="0" role="button" aria-label="Photo 2"
+            onclick="pickRefSlot(1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickRefSlot(1);}">
+            <div class="ref-cell-inner" id="ref-slot-body-1"></div>
+          </div>
+          <div class="ref-cell" data-slot="2" id="ref-slot-2" tabindex="0" role="button" aria-label="Photo 3"
+            onclick="pickRefSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickRefSlot(2);}">
+            <div class="ref-cell-inner" id="ref-slot-body-2"></div>
+          </div>
         </div>
-        <input type="file" id="file" accept="image/*" multiple style="display:none" onchange="handleFile(this)" />
-        <div class="ref-url-row">
-          <input class="form-control mt-2" id="char-image-url" type="url" placeholder="…or paste an image URL and Add" style="font-size:.8rem;padding:.45rem .75rem;" />
-          <button type="button" class="btn-outline-accent btn-sm" id="ref-url-add" onclick="addRefFromUrlField()" style="margin-top:.5rem">+ Add URL</button>
-        </div>
-        <p class="credit-note" style="text-align:left;margin-top:.35rem">
-          <strong>xAI rule:</strong> paste photos into the <strong>prompt box</strong> (or here).
-          Each paste inserts <code>&lt;IMAGE_1&gt;</code>, <code>&lt;IMAGE_2&gt;</code>… (same as Grok’s @ refs).
-          <strong>&lt;IMAGE_1&gt;</strong> = face · later = angles / outfit. Text only = 1 credit · each photo = <strong>2 credits</strong>.
-        </p>
-        <p class="credit-note" id="ref-cost-line" style="text-align:left;margin-top:.15rem;color:#86efac">Cost: 1 credit (text only)</p>
+        <input type="file" id="file" accept="image/*" style="display:none" onchange="handleFile(this)" />
+        <div id="drop" class="lib-drop-zone" style="display:none" aria-hidden="true"></div>
       </div>
 
-      <div class="mode-pane" id="describe-pane">
-        <label class="form-label">Prompt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(paste photos here — inserts &lt;IMAGE_N&gt;)</span></label>
-        <textarea class="form-control" id="desc" rows="4" placeholder="Paste a photo (Cmd/Ctrl+V) — inserts <IMAGE_1>. Example: face from <IMAGE_1>, outfit from <IMAGE_2>, red cape and boots"></textarea>
-        <p class="credit-note" style="text-align:left;margin-top:.35rem">
-          Type <code>@</code> or <code>&lt;IMAGE_1&gt;</code> to name which photo is face vs outfit (xAI multi-ref).
-          Paste another photo → <code>&lt;IMAGE_2&gt;</code> appears at the cursor.
-        </p>
+      <!-- Description + M/F on the side (compact) -->
+      <div class="mode-pane char-prompt-section" id="describe-pane">
+        <div class="char-prompt-row">
+          <div class="char-prompt-main">
+            <div class="char-prompt-frame">
+              <button type="button" class="char-q" data-tip="desc-what" title="Info" aria-label="About description" onclick="toggleCharTip(event,'desc-what')">?</button>
+              <button type="button" class="char-q char-q-br" data-tip="desc-cost" title="Info" aria-label="About cost" onclick="toggleCharTip(event,'desc-cost')">?</button>
+              <div class="char-tip" id="tip-desc-what">Write what they look like. Optional if you add photos. Paste a photo or image link — it goes into a box, not the text.</div>
+              <div class="char-tip char-tip-br" id="tip-desc-cost">Description only = 1 credit. Each photo adds +1 credit.</div>
+              <label class="char-prompt-label" for="desc">Description</label>
+              <textarea class="form-control char-prompt" id="desc" rows="4" placeholder="" autocomplete="off"></textarea>
+            </div>
+          </div>
+          <div class="char-mf" role="group" aria-label="Gender">
+            <button type="button" class="char-mf-btn" id="gender-male" onclick="setGender('male')">M</button>
+            <button type="button" class="char-mf-btn" id="gender-female" onclick="setGender('female')">F</button>
+          </div>
+        </div>
       </div>
 
       <button class="generate-btn" id="gen-btn" onclick="generateOne()" style="margin-top:.35rem">
-        <span class="btn-text" id="gen-btn-label">✦ Generate · 1 credit</span>
+        <span class="btn-text" id="gen-btn-label">Generate · 1 credit</span>
         <span class="btn-spinner" style="display:none">Generating…</span>
       </button>
-      {# Quiet secondary option — NOT a giant yellow CTA #}
       <p class="think-smarter-row" id="super-accuracy-main">
         <button type="button" class="think-smarter-link" id="super-accuracy-main-btn" onclick="superAccuracyRegen()">
           Think smarter · 5 credits
         </button>
-        <span class="think-smarter-hint">more accuracy if normal generate misses</span>
       </p>
       <div id="gen-err" class="gen-error" style="display:none"></div>
 
       <!-- Step 2: review the single shot -->
       <div id="review-section" style="display:none">
         <div class="output-area" id="one-out" style="margin-top:1rem">
-          <div class="loading-overlay" id="one-loading"><div class="spinner"></div><p>Generating your character…<br><small>5–15 seconds</small></p></div>
+          <div class="loading-overlay" id="one-loading"><div class="spinner"></div><p>Generating…<br><small>5–15 seconds</small></p></div>
           <img id="one-img" src="" alt="" onclick="if(this.src)openLightbox(this.src)" style="cursor:zoom-in" />
         </div>
 
-        <div id="review-prompt-wrap" class="mt-3" style="display:none">
-          <label class="form-label">Tweak prompt &amp; regenerate <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-muted)">(keeps your photo if you dropped one)</span></label>
-          <textarea class="form-control" id="review-prompt" rows="3" placeholder="Adjust description / outfit notes…"></textarea>
+        <div id="review-prompt-wrap" class="char-prompt-section mt-3" style="display:none">
+          <div class="char-prompt-frame">
+            <label class="char-prompt-label" for="review-prompt">Description</label>
+            <textarea class="form-control char-prompt" id="review-prompt" rows="4" placeholder="" autocomplete="off"></textarea>
+          </div>
         </div>
 
-        <label class="form-label mt-3">Name your character</label>
-        <input class="form-control" id="char-name" placeholder="" maxlength="80" />
+        <div class="char-prompt-section mt-3">
+          <label class="form-label" for="char-name">Name</label>
+          <input class="form-control char-prompt-input" id="char-name" placeholder="Name" maxlength="80" autocomplete="off" />
+        </div>
 
         <div class="review-row">
-          <button class="btn-accent" style="flex:1" onclick="approveOne()">✓ Build complete character profile (4 angles + 360°)</button>
+          <button class="btn-accent" style="flex:1" onclick="approveOne()">✓ Build pack (4 angles + 360°)</button>
           <button class="btn-outline-accent" onclick="regenFront()">↻ Regenerate</button>
         </div>
-        <p class="credit-note">{{ pack_cost|default(50) }} image credits · full profile pack · regenerations 1 credit each</p>
+        <p class="credit-note">{{ pack_cost|default(50) }} credits · pack · regen 1 each</p>
 
         <p class="think-smarter-row" id="super-accuracy-box" style="margin-top:.75rem">
-          Not happy?
           <button type="button" class="think-smarter-link" id="super-accuracy-btn" onclick="superAccuracyRegen()">
             Think smarter · 5 credits
           </button>
@@ -135,33 +133,36 @@
           <div style="display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap">
             <a id="char-pack-dl" href="#" class="btn-accent" style="display:none">↓ Download pack (4 angles + 360°)</a>
             <button class="btn-outline-accent" onclick="showRefine()">✕ Fix one angle</button>
-            <button class="btn-outline-accent" onclick="showEditPrompt()">✏️ Edit prompt &amp; redo</button>
+            <button class="btn-outline-accent" onclick="showEditPrompt()">✏️ Edit description</button>
           </div>
         </div>
         <div id="approval-row" class="mt-3" style="display:none;text-align:center">
           <button class="btn-accent" onclick="runCharacterSpin(false)">↻ Retry 360° spin (1 credit)</button>
         </div>
 
-        <!-- Not approved → edit the prompt and regenerate from scratch -->
-        <div id="editprompt-section" style="display:none" class="mt-3">
-          <label class="form-label">Edit your prompt and regenerate</label>
-          <textarea class="form-control" id="editprompt-text" rows="3" placeholder=""></textarea>
+        <!-- Edit description + regenerate -->
+        <div id="editprompt-section" style="display:none" class="char-prompt-section mt-3">
+          <div class="char-prompt-frame">
+            <label class="char-prompt-label" for="editprompt-text">Description</label>
+            <textarea class="form-control char-prompt" id="editprompt-text" rows="4" placeholder="" autocomplete="off"></textarea>
+          </div>
           <div class="review-row">
-            <button class="btn-accent" style="flex:1" onclick="redoFromPrompt()">↻ Regenerate from this prompt (1 image credit)</button>
+            <button class="btn-accent" style="flex:1" onclick="redoFromPrompt()">↻ Regenerate · 1 credit</button>
             <button class="btn-outline-accent" onclick="hide('editprompt-section')">Cancel</button>
           </div>
           <div id="editprompt-err" class="gen-error" style="display:none"></div>
         </div>
 
-        <!-- Refine -->
+        <!-- Refine one angle -->
         <div id="refine-section" style="display:none" class="mt-3">
-          <p class="section-label">What's wrong with one of the photos?</p>
-          <label class="form-label">Pick which photo to fix</label>
+          <label class="form-label">Which photo</label>
           <div class="shots-grid" id="refine-picker"></div>
-          <label class="form-label mt-2">Describe the change</label>
-          <input class="form-control" id="refine-text" placeholder="" />
+          <div class="char-prompt-section mt-2">
+            <label class="form-label" for="refine-text">Description</label>
+            <input class="form-control char-prompt-input" id="refine-text" placeholder="what to change…" autocomplete="off" />
+          </div>
           <div class="review-row">
-            <button class="btn-accent" style="flex:1" onclick="applyRefine()">Apply fix &amp; re-render 360° (1 credit + 1 credit)</button>
+            <button class="btn-accent" style="flex:1" onclick="applyRefine()">Apply + re-spin · 2 credits</button>
             <button class="btn-outline-accent" onclick="hide('refine-section')">Cancel</button>
           </div>
           <div id="refine-err" class="gen-error" style="display:none"></div>
@@ -175,7 +176,7 @@
   </div>
 </div>
 
-<!-- ── Roster ────────────────────────────────────────────── -->
+<!-- ── Roster (this is the part that already looks good) ── -->
 <div class="container mt-5 mb-4">
   <div class="roster-head">
     <p class="section-label" style="margin:0">Your characters</p>
@@ -186,21 +187,44 @@
   <div class="roster-grid" id="roster-grid"></div>
 </div>
 
+<!-- ── Marketing / hero at the bottom ───────────────────── -->
+<div class="studio-hero char-hero char-hero-bottom">
+  <div class="container">
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT CHARACTERS · Build · Approve · Spin · Battle</div>
+    <h2 class="hero-grad char-hero-bottom-title">PERCFECT CHARACTERS</h2>
+    <p class="hero-sub">Drop a photo and/or write a prompt — both together if you want. Approve the shot, and we build the other 3 angles plus a 360° spin for PERCFECT ARENA. Or <a href="/studios/character-shop" style="color:var(--accent-2)">buy premade characters</a>.</p>
+  </div>
+</div>
+
 {% include 'partials/credit_pay_modal.html' %}
 
 {% endblock %}
 
 {% block scripts %}
 <style>
-.char-hero { padding:3rem 1rem 1.75rem; position:relative; text-align:center; }
+.char-top { padding:1.25rem 0 .75rem; }
+.char-top-row {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:1rem; flex-wrap:wrap;
+}
+.char-page-title {
+  font-size:clamp(1.85rem,5vw,2.5rem); font-weight:900;
+  letter-spacing:-.04em; line-height:1.1; margin:0;
+}
+.char-top-credits { justify-content:flex-end; }
+.char-hero { padding:2.5rem 1rem 2.75rem; position:relative; text-align:center; }
+.char-hero-bottom {
+  margin-top:1rem;
+  border-top:1px solid var(--border);
+}
 .char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,rgba(124,92,252,.14) 0%,transparent 65%); pointer-events:none; }
 .hero-badge { display:inline-flex; align-items:center; gap:.4rem; background:rgba(124,92,252,.1); border:1px solid rgba(124,92,252,.25); border-radius:99px; padding:.3rem 1rem; margin-bottom:1.25rem; font-family:var(--font-mono); font-size:.72rem; color:var(--accent-3); letter-spacing:.06em; }
 .badge-dot { width:6px; height:6px; border-radius:50%; background:var(--accent-2); display:inline-block; }
 .badge-dot.pulse { animation:pulse 2s ease-in-out infinite; }
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
-.char-hero h1 { font-size:clamp(2.2rem,6vw,3.6rem); font-weight:900; letter-spacing:-.05em; line-height:1.05; margin-bottom:1rem; }
+.char-hero-bottom-title { font-size:clamp(1.6rem,4vw,2.4rem); font-weight:900; letter-spacing:-.04em; line-height:1.1; margin:0 0 1rem; }
 .hero-grad { background:linear-gradient(135deg,#fff 0%,var(--accent-3) 40%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
-.hero-sub { color:var(--text-muted); font-size:1rem; max-width:580px; margin:0 auto 1.75rem; }
+.hero-sub { color:var(--text-muted); font-size:1rem; max-width:580px; margin:0 auto; }
 .hero-credits { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:.6rem; }
 .free-badge { border-color:rgba(124,92,252,.4)!important; color:var(--accent-2)!important; }
 .section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); }
@@ -245,6 +269,124 @@
 .credit-note { font-size:.75rem; color:var(--text-muted); text-align:center; margin-bottom:1rem; }
 .form-hint { font-size:.72rem; color:var(--text-muted); font-weight:400; }
 
+/* Description + M/F side column */
+.char-prompt-section { margin-bottom:1rem; }
+.char-prompt-row {
+  display:flex;
+  align-items:stretch;
+  gap:.55rem;
+}
+.char-prompt-main { flex:1; min-width:0; }
+.char-prompt-frame {
+  position:relative;
+  border-radius:14px;
+  border:1px solid var(--border);
+  background:var(--bg-3);
+  padding:.55rem .75rem .55rem;
+  min-height:100%;
+}
+.char-prompt-label {
+  display:block;
+  font-size:.78rem;
+  font-weight:600;
+  color:var(--text-muted);
+  margin:0 1.4rem .35rem 0;
+  letter-spacing:0;
+  text-transform:none;
+}
+.char-prompt,
+.char-prompt-input {
+  width:100%;
+  border-radius:10px !important;
+  border:none !important;
+  background:transparent !important;
+  color:var(--text) !important;
+  font-size:1rem !important;
+  line-height:1.45 !important;
+  padding:.35rem .15rem .5rem !important;
+  resize:vertical;
+  min-height:5.5rem;
+  box-shadow:none !important;
+}
+.char-prompt-input { resize:none; min-height:2.75rem; }
+.char-prompt:focus,
+.char-prompt-input:focus {
+  outline:none !important;
+  box-shadow:none !important;
+}
+.char-prompt-frame:focus-within {
+  border-color:rgba(124,92,252,.55);
+  box-shadow:0 0 0 3px rgba(124,92,252,.15);
+}
+/* Corner ? tips on prompt frame */
+.char-q {
+  position:absolute;
+  top:.4rem; right:.4rem;
+  z-index:3;
+  width:18px; height:18px;
+  border-radius:50%;
+  border:1px solid var(--border-2);
+  background:var(--bg-2);
+  color:var(--text-muted);
+  font-size:.65rem;
+  font-weight:700;
+  line-height:1;
+  padding:0;
+  cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+}
+.char-q-br { top:auto; bottom:.4rem; right:.4rem; }
+.char-q:hover, .char-q.open { color:var(--accent-3); border-color:var(--accent); }
+.char-tip {
+  display:none;
+  position:absolute;
+  top:1.7rem; right:.35rem;
+  z-index:5;
+  max-width:min(240px, 70vw);
+  padding:.45rem .55rem;
+  border-radius:8px;
+  background:rgba(12,12,20,.96);
+  border:1px solid var(--border-2);
+  color:var(--text);
+  font-size:.7rem;
+  line-height:1.35;
+  box-shadow:0 8px 24px rgba(0,0,0,.4);
+  text-align:left;
+}
+.char-tip-br { top:auto; bottom:1.7rem; }
+.char-tip.show { display:block; }
+/* Compact M / F next to description */
+.char-mf {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  width:2.4rem;
+  flex-shrink:0;
+}
+.char-mf-btn {
+  flex:1;
+  min-height:0;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--bg-3);
+  color:var(--text-muted);
+  font-weight:800;
+  font-size:.85rem;
+  font-family:var(--font-main);
+  cursor:pointer;
+  padding:0;
+  transition:background .15s, color .15s, border-color .15s;
+}
+.char-mf-btn.active {
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#fff;
+}
+.char-mf-btn:hover:not(.active) {
+  border-color:var(--accent);
+  color:var(--accent-3);
+}
+
 .output-area { background:var(--bg-3); border:1px solid var(--border); border-radius:var(--radius-lg); min-height:300px; display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
 .output-area img { max-width:100%; max-height:460px; width:100%; border-radius:var(--radius); object-fit:contain; }
 .spin-out video { width:100%; max-height:420px; border-radius:var(--radius); object-fit:contain; }
@@ -284,27 +426,120 @@
 .rbtn.locked { opacity:.55; }
 .rbtn.danger:hover { border-color:var(--danger); color:var(--danger); }
 .d-block{display:block;}
-.ref-thumbs { display:flex; flex-wrap:wrap; gap:.45rem; justify-content:center; margin-top:.65rem; }
-.ref-thumb {
-  position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden;
-  border:2px solid rgba(0,255,136,.45); background:#0a0a12;
+/* One drop box → three equal squares */
+.ref-box {
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:0;
+  border:2px dashed var(--border-2);
+  border-radius:12px;
+  background:var(--bg-3);
+  overflow:hidden;
 }
-.ref-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
-.ref-thumb .ref-tag {
-  position:absolute; left:3px; bottom:3px; font-size:.58rem; font-weight:800;
-  background:rgba(0,0,0,.75); color:#86efac; padding:1px 4px; border-radius:4px;
+.ref-cell {
+  position:relative;
+  aspect-ratio:1;
+  min-height:0;
+  cursor:pointer;
+  border-right:1px solid var(--border);
+  outline:none;
+  transition:background .15s;
+}
+.ref-cell:last-child { border-right:none; }
+.ref-cell:hover, .ref-cell:focus-visible {
+  background:rgba(124,92,252,.08);
+}
+.ref-cell.drag-over, .ref-cell.paste-flash {
+  background:rgba(0,255,136,.1);
+  box-shadow:inset 0 0 0 2px rgba(0,255,136,.55);
+}
+.ref-cell.filled { background:transparent; }
+.ref-cell-inner {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  text-align:center; padding:.5rem;
+  gap:.15rem;
+}
+.ref-cell-inner img {
+  position:absolute; inset:0;
+  width:100%; height:100%; object-fit:cover; display:block;
+}
+.ref-cell-mark {
+  font-size:clamp(1.35rem, 4.5vw, 1.75rem);
+  line-height:1.15;
+  user-select:none;
+}
+.ref-cell-cr {
+  font-size:.58rem;
+  font-weight:700;
   font-family:var(--font-mono);
+  letter-spacing:.02em;
+  color:var(--text-muted);
+  margin-top:.2rem;
+  user-select:none;
 }
-.ref-thumb .ref-x {
-  position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%;
-  background:rgba(248,113,113,.9); color:#fff; font-size:.7rem; font-weight:900; cursor:pointer; line-height:1;
+.ref-cell-q {
+  position:absolute;
+  top:.28rem; right:.28rem;
+  z-index:4;
+  width:16px; height:16px;
+  border-radius:50%;
+  border:1px solid var(--border-2);
+  background:rgba(20,20,30,.85);
+  color:var(--text-muted);
+  font-size:.58rem;
+  font-weight:700;
+  line-height:1;
+  padding:0;
+  cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
 }
-.ref-url-row { display:flex; flex-direction:column; gap:0; }
-#drop.paste-flash, .paste-flash {
-  border-color: #00ff88 !important;
-  box-shadow: 0 0 0 3px rgba(0,255,136,.35);
-  transition: box-shadow .15s, border-color .15s;
+.ref-cell-q:hover, .ref-cell-q.open { color:var(--accent-3); border-color:var(--accent); }
+.ref-cell-tip {
+  display:none;
+  position:absolute;
+  top:1.35rem; right:.2rem;
+  z-index:6;
+  width:min(150px, 42vw);
+  padding:.4rem .45rem;
+  border-radius:8px;
+  background:rgba(12,12,20,.96);
+  border:1px solid var(--border-2);
+  color:var(--text);
+  font-size:.65rem;
+  line-height:1.3;
+  text-align:left;
+  box-shadow:0 8px 20px rgba(0,0,0,.4);
 }
+.ref-cell-tip.show { display:block; }
+.ref-cell.filled .ref-cell-mark {
+  position:absolute; top:.3rem; left:.3rem; z-index:2;
+  font-size:.85rem;
+  background:rgba(0,0,0,.72);
+  border-radius:8px;
+  padding:.1rem .28rem;
+  line-height:1.1;
+}
+.ref-cell.filled .ref-cell-cr { display:none; }
+.ref-cell-x {
+  position:absolute; top:.3rem; right:.3rem; z-index:3;
+  width:22px; height:22px; border:none; border-radius:50%;
+  background:rgba(0,0,0,.7); color:#fff; font-size:.85rem; cursor:pointer;
+  line-height:1; display:flex; align-items:center; justify-content:center;
+}
+.ref-cell-x:hover { background:rgba(248,113,113,.95); }
+.ref-cell-cta {
+  position:absolute; left:0; right:0; bottom:0; z-index:2;
+  padding:.35rem .25rem;
+  background:linear-gradient(transparent, rgba(0,0,0,.85));
+  font-size:.62rem; font-weight:600; color:#f4f4ff; text-align:center;
+}
+#desc.desc-flash {
+  box-shadow: 0 0 0 2px rgba(134,239,172,.5);
+  transition: box-shadow .15s;
+}
+/* Keep three equal photo squares on all widths */
 </style>
 
 <script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
@@ -316,30 +551,78 @@ const PACK_COST = {{ pack_cost|default(50) }};
 const REGEN_COST = 1;
 const SUPER_ACCURACY_COST = 5;
 const REF_CREDIT_EACH = 2;
-const MAX_REFS = 7;
+const MAX_REFS = 3;
 const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
 const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
 /** refs: [{kind:'file'|'url', file?:File, url?:string, preview:string}] */
-const state = { gender:null, mode:'describe', refs:[], file:null, imageUrl:null, candidate:null, prompt:null, busy:false };
-function hasPhoto(){ return (state.refs && state.refs.length > 0) || !!(state.file || state.imageUrl); }
-function refCount(){ return (state.refs && state.refs.length) || 0; }
+const state = {
+  gender:null, mode:'describe',
+  refs:[null, null, null],
+  file:null, imageUrl:null, candidate:null, prompt:null, busy:false,
+  pendingSlot: null,
+};
+function refSlots(){ return state.refs || [null, null, null]; }
+function compactRefList(){ return refSlots().filter(Boolean); }
+function hasPhoto(){ return compactRefList().length > 0 || !!(state.file || state.imageUrl); }
+function refCount(){ return compactRefList().length; }
+function firstEmptySlot(){
+  const r = refSlots();
+  for(let i=0;i<MAX_REFS;i++) if(!r[i]) return i;
+  return -1;
+}
 function genCost(){
+  // Text only: 1 · with photos: 1 generate + 1 per photo (2 / 3 / 4)
   const n = refCount();
-  return n <= 0 ? 1 : (REF_CREDIT_EACH * n);
+  if(n <= 0) return 1;
+  return 1 + n;
 }
 function sourceMode(){ return hasPhoto() ? 'upload' : 'describe'; }
 function descText(){ return (document.getElementById('desc')?.value || '').trim(); }
-function updateGenCostUI(){
-  const n = refCount();
-  const cost = genCost();
-  const line = document.getElementById('ref-cost-line');
-  const lab = document.getElementById('gen-btn-label');
-  if(line){
-    if(n <= 0) line.textContent = 'Cost: 1 credit (text only)';
-    else line.textContent = 'Cost: ' + cost + ' credits (' + n + ' photo' + (n===1?'':'s') + ' × ' + REF_CREDIT_EACH + ') · @Image 1…' + n;
-  }
-  if(lab) lab.textContent = '✦ Generate · ' + cost + ' credit' + (cost===1?'':'s');
+/** User-facing markers: 1️⃣📸 2️⃣📸 3️⃣📸 — remapped to packed image order for the API. */
+const REF_PIC_MARKERS = ['1️⃣📸', '2️⃣📸', '3️⃣📸'];
+function refPicMarker(slot){
+  return REF_PIC_MARKERS[Math.max(0, Math.min(MAX_REFS - 1, slot|0))] || '1️⃣📸';
 }
+function descriptionForApi(raw){
+  // Plain user text only — never send @Image / IMAGE_ tags to the model path as user copy
+  let out = (raw || '').trim();
+  out = out.replace(/<\/?IMAGE_\d+>/gi, '');
+  out = out.replace(/@\s*[Ii]mage[\s_]*\d+/gi, '');
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+function updateGenCostUI(){
+  const cost = genCost();
+  const lab = document.getElementById('gen-btn-label');
+  if(lab) lab.textContent = 'Generate · ' + cost + ' credit' + (cost===1?'':'s');
+}
+function toggleCharTip(e, id){
+  if(e){ e.preventDefault(); e.stopPropagation(); }
+  const tip = document.getElementById('tip-' + id);
+  const btn = e && e.currentTarget;
+  const open = tip && tip.classList.contains('show');
+  document.querySelectorAll('.char-tip, .ref-cell-tip').forEach(t => t.classList.remove('show'));
+  document.querySelectorAll('.char-q, .ref-cell-q').forEach(b => b.classList.remove('open'));
+  if(!open && tip){
+    tip.classList.add('show');
+    if(btn) btn.classList.add('open');
+  }
+}
+function toggleRefTip(e, slot){
+  if(e){ e.preventDefault(); e.stopPropagation(); }
+  const tip = document.getElementById('ref-tip-' + slot);
+  const btn = e && e.currentTarget;
+  const open = tip && tip.classList.contains('show');
+  document.querySelectorAll('.char-tip, .ref-cell-tip').forEach(t => t.classList.remove('show'));
+  document.querySelectorAll('.char-q, .ref-cell-q').forEach(b => b.classList.remove('open'));
+  if(!open && tip){
+    tip.classList.add('show');
+    if(btn) btn.classList.add('open');
+  }
+}
+document.addEventListener('click', () => {
+  document.querySelectorAll('.char-tip, .ref-cell-tip').forEach(t => t.classList.remove('show'));
+  document.querySelectorAll('.char-q, .ref-cell-q').forEach(b => b.classList.remove('open'));
+});
 let finTimer = null;
 let _creditPayCallback = null;
 let _embeddedCheckout = null;
@@ -452,87 +735,118 @@ async function startEmbeddedCheckout(packageKey){
 document.getElementById('creditPayModal')?.addEventListener('hidden.bs.modal',resetCreditPayModal);
 
 /* ── Gender ── */
-function setGender(g){ state.gender=g; document.getElementById('gender-male').classList.toggle('active',g==='male'); document.getElementById('gender-female').classList.toggle('active',g==='female'); }
+function setGender(g){
+  state.gender=g;
+  document.getElementById('gender-male')?.classList.toggle('active', g==='male');
+  document.getElementById('gender-female')?.classList.toggle('active', g==='female');
+}
 /** @deprecated mode toggle removed — photo + prompt always available together */
 function setMode(m){ state.mode = m === 'upload' ? 'upload' : 'describe'; }
 
-/* ── Multi reference photos (0–7) · 2 credits each · @Image 1…N ── */
-function renderRefThumbs(){
-  const box = document.getElementById('ref-thumbs');
-  const drop = document.getElementById('drop');
-  const label = document.getElementById('drop-label');
-  if(!box) return;
-  const refs = state.refs || [];
-  if(!refs.length){
-    box.style.display = 'none';
-    box.innerHTML = '';
-    if(label) label.textContent = 'Paste a photo in the prompt box (Cmd/Ctrl+V) → shows here as <IMAGE_1> · max ' + MAX_REFS;
-    drop?.classList.remove('has-image');
-    state.file = null; state.imageUrl = null; state.mode = 'describe';
-    updateGenCostUI();
-    return;
+/* ── 3 reference slots · photo 1 main, 2–3 extras ── */
+function ensureRefSlots(){
+  if(!Array.isArray(state.refs) || state.refs.length !== MAX_REFS){
+    const prev = compactRefList();
+    state.refs = [null, null, null];
+    prev.slice(0, MAX_REFS).forEach((r, i) => { state.refs[i] = r; });
   }
-  // Same strip as if you dropped the photo here
-  box.style.display = 'flex';
-  box.innerHTML = refs.map((r,i) => (
-    '<div class="ref-thumb" data-i="'+i+'">' +
-      '<img src="'+escapeHtmlSa(r.preview)+'" alt="IMAGE_'+(i+1)+'">' +
-      '<span class="ref-tag">&lt;IMAGE_'+(i+1)+'&gt;</span>' +
-      '<button type="button" class="ref-x" aria-label="Remove" onclick="removeRef('+i+')">×</button>' +
-    '</div>'
-  )).join('');
-  if(label) label.textContent = refs.length + ' / ' + MAX_REFS + ' in reference strip · same as drop';
-  drop?.classList.add('has-image');
-  // Legacy single-field mirrors first ref (other code paths)
-  const first = refs[0];
-  state.file = first.kind === 'file' ? first.file : null;
-  state.imageUrl = first.kind === 'url' ? first.url : (first.preview && first.preview.startsWith('http') ? first.preview : null);
-  state.mode = 'upload';
+  return state.refs;
+}
+/**
+ * Place a ref into the first free slot.
+ * Dropping on 2️⃣ or 3️⃣ when 1️⃣ is empty always fills 1️⃣ first (same for gaps).
+ */
+function placeRef(ref, preferredSlot){
+  ensureRefSlots();
+  // Click/replace on a filled box → replace that box
+  if(preferredSlot != null && preferredSlot >= 0 && preferredSlot < MAX_REFS && state.refs[preferredSlot]){
+    state.refs[preferredSlot] = ref;
+    return preferredSlot;
+  }
+  const empty = firstEmptySlot();
+  if(empty < 0){
+    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos.');
+    return -1;
+  }
+  // Drop on empty 2 or 3 while 1 is empty → fill first free slot (left to right)
+  const slot = empty;
+  state.refs[slot] = ref;
+  return slot;
+}
+function renderRefThumbs(){
+  ensureRefSlots();
+  for(let i=0;i<MAX_REFS;i++){
+    const body = document.getElementById('ref-slot-body-' + i);
+    const card = document.getElementById('ref-slot-' + i);
+    if(!body) continue;
+    const mark = refPicMarker(i); // 1️⃣📸 2️⃣📸 3️⃣📸
+    const r = state.refs[i];
+    const q =
+      '<button type="button" class="ref-cell-q" aria-label="Why +1 credit" onclick="toggleRefTip(event,'+i+')">?</button>' +
+      '<div class="ref-cell-tip" id="ref-tip-'+i+'">+1 CR per photo. Helps match face / look. Click box to add or paste a link.</div>';
+    if(!r){
+      card?.classList.remove('filled');
+      body.innerHTML =
+        q +
+        '<div class="ref-cell-mark">'+mark+'</div>' +
+        '<div class="ref-cell-cr">+1 CR</div>';
+      continue;
+    }
+    card?.classList.add('filled');
+    body.innerHTML =
+      q +
+      '<img src="'+escapeHtmlSa(r.preview)+'" alt="Photo '+(i+1)+'">' +
+      '<div class="ref-cell-mark">'+mark+'</div>' +
+      '<button type="button" class="ref-cell-x" aria-label="Remove" onclick="event.stopPropagation();removeRef('+i+')">×</button>';
+  }
+  const list = compactRefList();
+  if(!list.length){
+    state.file = null; state.imageUrl = null; state.mode = 'describe';
+  } else {
+    const first = list[0];
+    state.file = first.kind === 'file' ? first.file : null;
+    state.imageUrl = first.kind === 'url' ? first.url
+      : (first.preview && first.preview.startsWith('http') ? first.preview : null);
+    state.mode = 'upload';
+  }
   updateGenCostUI();
-  // Keep the strip visible when a paste lands
-  try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_e) {}
 }
 function removeRef(i){
-  state.refs.splice(i, 1);
+  ensureRefSlots();
+  if(i < 0 || i >= MAX_REFS) return;
+  state.refs[i] = null;
+  // Keep slot numbers stable so 1️⃣📸… mentions still match the right photo
   renderRefThumbs();
 }
 function clearPhoto(){
-  state.refs = [];
+  state.refs = [null, null, null];
+  state.pendingSlot = null;
   renderRefThumbs();
-  const urlEl=document.getElementById('char-image-url'); if(urlEl) urlEl.value='';
   const fileEl=document.getElementById('file'); if(fileEl) fileEl.value='';
 }
 function canAddRef(){
   if(refCount() >= MAX_REFS){
-    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos (2 credits each).');
+    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos (+1 credit each).');
     return false;
   }
   return true;
 }
-function handleFile(input){
-  if(!input.files) return;
-  Array.from(input.files).forEach(f => loadFile(f));
-  input.value = '';
+function pickRefSlot(slot){
+  ensureRefSlots();
+  // Click the box to add or replace a photo — nothing goes into the prompt
+  state.pendingSlot = slot;
+  const fileEl = document.getElementById('file');
+  if(fileEl){ fileEl.value = ''; fileEl.click(); }
 }
-/** Insert xAI tag <IMAGE_N> at cursor in prompt (or append). Official docs use this form. */
-function insertImageTagAtCursor(n, elId){
-  const el = document.getElementById(elId || 'desc');
-  if(!el) return;
-  const tag = '<IMAGE_' + n + '>';
-  const start = el.selectionStart != null ? el.selectionStart : el.value.length;
-  const end = el.selectionEnd != null ? el.selectionEnd : start;
-  const before = el.value.slice(0, start);
-  const after = el.value.slice(end);
-  // Space padding so tags don't glue to words
-  const needLead = before.length && !/\s$/.test(before);
-  const needTrail = after.length && !/^\s/.test(after);
-  const piece = (needLead ? ' ' : '') + tag + (needTrail ? ' ' : '');
-  el.value = before + piece + after;
-  const pos = (before + piece).length;
-  try {
-    el.focus();
-    el.setSelectionRange(pos, pos);
-  } catch (_e) {}
+function handleFile(input){
+  if(!input.files || !input.files.length) return;
+  const preferred = state.pendingSlot;
+  state.pendingSlot = null;
+  // One file per picker click; if multi somehow, fill sequentially
+  Array.from(input.files).forEach((f, idx) => {
+    loadFile(f, { preferredSlot: idx === 0 ? preferred : null });
+  });
+  input.value = '';
 }
 
 function isImageFile(file){
@@ -540,7 +854,6 @@ function isImageFile(file){
   const t = (file.type || '').toLowerCase();
   if(t.startsWith('image/')) return true;
   if(/\.(png|jpe?g|gif|webp|heic|heif|bmp)$/i.test(file.name || '')) return true;
-  // Clipboard pastes often have empty type + name like "image.png" or blank
   if(!t && file.size > 32) return true;
   return false;
 }
@@ -548,7 +861,6 @@ function loadFile(file, opts){
   opts = opts || {};
   if(!isImageFile(file)) return;
   if(!canAddRef()) return;
-  // Normalize clipboard blobs so FileReader always has something to read
   let f = file;
   if(!f.type || f.type === 'application/octet-stream'){
     try {
@@ -557,51 +869,37 @@ function loadFile(file, opts){
       });
     } catch (_e) { f = file; }
   }
+  const preferred = (opts.preferredSlot != null) ? opts.preferredSlot : state.pendingSlot;
   const r = new FileReader();
   r.onload = e => {
-    state.refs.push({ kind:'file', file: f, preview: e.target.result });
+    const slot = placeRef({ kind:'file', file: f, preview: e.target.result }, preferred);
+    if(slot < 0) return;
     renderRefThumbs();
-    const n = refCount();
-    // xAI: put <IMAGE_N> into the prompt at the caret
-    if(opts.insertTag !== false){
-      insertImageTagAtCursor(n, opts.textareaId || 'desc');
-    }
+    flashRefSlot(slot);
     updateGenCostUI();
-    // Flash drop zone so both "things" are obvious: thumb + tag
-    const zone = document.getElementById('drop');
-    if(zone){
-      zone.classList.add('paste-flash');
-      setTimeout(() => zone.classList.remove('paste-flash'), 600);
-    }
-    const line = document.getElementById('ref-cost-line');
-    if(line){
-      line.textContent =
-        '✓ <IMAGE_' + n + '> in prompt + thumbnail · ' +
-        genCost() + ' credits (' + n + ' photo' + (n===1?'':'s') + ' × 2)';
-    }
   };
-  r.onerror = () => loudErr('gen-err', 'Could not read pasted photo — try again or drop the file.');
+  r.onerror = () => loudErr('gen-err', 'Could not read photo — try again or drop the file.');
   r.readAsDataURL(f);
 }
 function loadImageUrl(url, opts){
   opts = opts || {};
   if(!url) return;
   if(!canAddRef()) return;
-  if(state.refs.some(x => x.url === url || x.preview === url)) return;
-  state.refs.push({ kind:'url', url, preview: url });
+  ensureRefSlots();
+  if(state.refs.some(x => x && (x.url === url || x.preview === url))) return;
+  const preferred = (opts.preferredSlot != null) ? opts.preferredSlot : state.pendingSlot;
+  const slot = placeRef({ kind:'url', url, preview: url }, preferred);
+  if(slot < 0) return;
   renderRefThumbs();
-  const n = refCount();
-  if(opts.insertTag !== false){
-    insertImageTagAtCursor(n, opts.textareaId || 'desc');
-  }
+  flashRefSlot(slot);
 }
-function addRefFromUrlField(){
-  const el = document.getElementById('char-image-url');
-  const url = (el && el.value || '').trim();
-  if(!url){ loudErr('gen-err','Paste an image URL first.'); return; }
-  loadImageUrl(url);
-  if(el) el.value = '';
+function flashRefSlot(slot){
+  const el = document.getElementById('ref-slot-' + slot);
+  if(!el) return;
+  el.classList.add('paste-flash');
+  setTimeout(() => el.classList.remove('paste-flash'), 600);
 }
+/* URL paste has no field — paste into Description or a photo box → loadImageUrl */
 
 /** Library photo / background / character still → character refs. */
 window.applyLibraryCharacterRef = async function(p){
@@ -635,46 +933,58 @@ function openCharacterPhotoPicker(){
 }
 
 (function(){
-  const z=document.getElementById('drop');
-  if(!z) return;
-  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('drag-over');});
-  z.addEventListener('dragleave',()=>z.classList.remove('drag-over'));
-  z.addEventListener('drop',e=>{
-    e.preventDefault(); z.classList.remove('drag-over');
-    const files = e.dataTransfer && e.dataTransfer.files;
-    if(files && files.length){
-      Array.from(files).forEach(f => { if(f.type.startsWith('image/')) loadFile(f); });
-    }
-  });
-  // Paste = same as drop into reference strip + <IMAGE_N> in prompt
-  function pastePhotoAsRef(f, textareaId){
-    loadFile(f, { insertTag: true, textareaId: textareaId || 'desc' });
+  // Per-slot drag & drop
+  for(let i=0;i<MAX_REFS;i++){
+    const z = document.getElementById('ref-slot-' + i);
+    if(!z) continue;
+    z.addEventListener('dragover', e => {
+      e.preventDefault();
+      z.classList.add('drag-over');
+    });
+    z.addEventListener('dragleave', () => z.classList.remove('drag-over'));
+    z.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      z.classList.remove('drag-over');
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if(files && files.length){
+        // First file aims at this slot (auto-packs to Photo 1 if earlier empty)
+        loadFile(files[0], { preferredSlot: i });
+        // Extra files fill subsequent empties
+        Array.from(files).slice(1).forEach(f => {
+          if(isImageFile(f)) loadFile(f, { preferredSlot: null });
+        });
+      }
+    });
+  }
+  function pastePhotoAsRef(f){
+    loadFile(f, { preferredSlot: null });
   }
   if(window.PercfectPasteDrop){
     PercfectPasteDrop.bind({
-      zone: 'drop',
+      zone: 'ref-slots',
       accept: 'image',
-      urlInputId: 'char-image-url',
-      focusIds: ['desc', 'review-prompt', 'char-image-url', 'gen-btn', 'upload-pane', 'describe-pane'],
-      onFile: function(f){
-        const ta = (document.activeElement && document.activeElement.id === 'review-prompt')
-          ? 'review-prompt' : 'desc';
-        pastePhotoAsRef(f, ta);
-      },
-      onUrl: function(u){
-        loadImageUrl(u, { insertTag: true });
-      },
+      focusIds: ['desc', 'review-prompt', 'gen-btn', 'upload-pane', 'describe-pane', 'ref-slots'],
+      onFile: function(f){ pastePhotoAsRef(f); },
+      onUrl: function(u){ loadImageUrl(u); },
     });
   }
-  // Direct paste on the prompt textarea → same path as dropping on the strip
-  ['desc', 'review-prompt'].forEach(function(tid){
-    const ta = document.getElementById(tid);
+  // Paste photo file OR image URL → photo boxes (no URL field, no tags in text)
+  function looksLikeImageUrl(t){
+    t = (t || '').trim();
+    if(!/^https?:\/\//i.test(t)) return false;
+    if(/\s/.test(t)) return false;
+    if(/\.(png|jpe?g|gif|webp|heic|bmp)(\?|#|$)/i.test(t)) return true;
+    if(/cdn\.|imgur|i\.|media\.|cloudinary|supabase|x\.ai|grok/i.test(t)) return true;
+    return t.length < 500 && /^https?:\/\/\S+$/i.test(t);
+  }
+  ['desc', 'review-prompt', 'editprompt-text', 'ref-slots'].forEach(function(tid){
+    const ta = tid === 'ref-slots' ? document.getElementById(tid) : document.getElementById(tid);
     if(!ta || ta._imgPaste) return;
     ta._imgPaste = true;
     ta.addEventListener('paste', function(e){
       const cd = e.clipboardData;
       if(!cd) return;
-      // Prefer file items (screenshots / photos)
       const items = cd.items;
       if(items){
         for(let i = 0; i < items.length; i++){
@@ -683,7 +993,7 @@ function openCharacterPhotoPicker(){
           if(f && isImageFile(f)){
             e.preventDefault();
             e.stopPropagation();
-            pastePhotoAsRef(f, tid);
+            pastePhotoAsRef(f);
             return;
           }
         }
@@ -693,18 +1003,32 @@ function openCharacterPhotoPicker(){
           if(isImageFile(cd.files[i])){
             e.preventDefault();
             e.stopPropagation();
-            pastePhotoAsRef(cd.files[i], tid);
+            pastePhotoAsRef(cd.files[i]);
             return;
           }
         }
       }
+      const text = (cd.getData && cd.getData('text')) || '';
+      if(looksLikeImageUrl(text)){
+        e.preventDefault();
+        e.stopPropagation();
+        loadImageUrl(text.trim());
+      }
     }, true);
   });
   if(window.PercfectLibrary && typeof PercfectLibrary.registerDropZone === 'function'){
-    PercfectLibrary.registerDropZone(z, {
-      accept: ['character', 'image', 'photo', 'background'],
-      onDrop: async (p) => { await applyLibraryCharacterRef(p); },
-    });
+    for(let i=0;i<MAX_REFS;i++){
+      const slotEl = document.getElementById('ref-slot-' + i);
+      if(!slotEl) continue;
+      PercfectLibrary.registerDropZone(slotEl, {
+        accept: ['character', 'image', 'photo', 'background'],
+        onDrop: async (p) => {
+          state.pendingSlot = i;
+          await applyLibraryCharacterRef(p);
+          state.pendingSlot = null;
+        },
+      });
+    }
   }
   updateGenCostUI();
 })();
@@ -771,13 +1095,19 @@ async function _generateOne(opts){
     fd.append('super_accuracy', '1');
     fd.append('description', d);
   } else {
-    // Multi-ref: image_file_0… + image_url_0… for @Image 1…N
-    (state.refs || []).forEach((r, i) => {
-      if(r.kind === 'file' && r.file) fd.append('image_file_' + i, r.file);
-      else if(r.url) fd.append('image_url_' + i, r.url);
-      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_' + i, r.preview);
-    });
-    if(d) fd.append('description', d);
+    // Multi-ref: dense list for the API; 1️⃣📸… remapped for backend
+    ensureRefSlots();
+    let packIdx = 0;
+    for(let s = 0; s < MAX_REFS; s++){
+      const r = state.refs[s];
+      if(!r) continue;
+      if(r.kind === 'file' && r.file) fd.append('image_file_' + packIdx, r.file);
+      else if(r.url) fd.append('image_url_' + packIdx, r.url);
+      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_' + packIdx, r.preview);
+      packIdx += 1;
+    }
+    const apiDesc = descriptionForApi(d);
+    if(apiDesc) fd.append('description', apiDesc);
   }
   state.mode = superAccuracy ? 'upload' : sourceMode();
   hide('gen-err'); hide('review-err'); hide('final-section');
@@ -815,11 +1145,16 @@ async function _generateOne(opts){
       if(!state.candidate) hide('review-section');
       return;
     }
-    state.candidate=data.url; state.prompt=data.prompt;
+    state.candidate=data.url;
+    // Keep user-facing text only (never store full engine prompt on the character)
+    state.prompt = (data.user_description || data.display_prompt || '').trim()
+      || (document.getElementById('desc') && document.getElementById('desc').value.trim())
+      || '';
+    state.enginePrompt = data.prompt || '';
     img.src=data.url; img.style.display='block';
     if(data.seed_image_url || data.reference_image_url){
       // Think smarter: replace refs with web seed
-      state.refs = [];
+      state.refs = [null, null, null];
       loadImageUrl(data.seed_image_url || data.reference_image_url);
     }
     const rpw=document.getElementById('review-prompt-wrap');
@@ -940,8 +1275,9 @@ async function runCharacterSpin(packIncluded){
       show('approval-row');
       return;
     }
-    if(d2 && d2.url){
-      if(v){ v.src=d2.url; v.style.display='block'; v.play().catch(()=>{}); }
+    const spinUrl = d2 && (d2.url || d2.spin_video_url);
+    if(spinUrl){
+      if(v){ v.src=spinUrl; v.style.display='block'; v.play().catch(()=>{}); }
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
       if(d2.charged){
         adjCredit('img-credits',-d2.charged);
@@ -952,17 +1288,23 @@ async function runCharacterSpin(packIncluded){
       } else if(!packIncluded) {
         adjCredit('img-credits',-REGEN_COST);
       }
+      // Keep local roster in sync so hover 360 works immediately
+      if(state.savedId && CharProfile.charById){
+        const ch = CharProfile.charById(state.savedId) || { id: state.savedId };
+        ch.spin_video_url = spinUrl;
+        if(d2.images&&d2.images.length) ch.images = d2.images;
+        CharProfile._storeChar(ch);
+      }
       await refreshCredits();
       await loadRoster();
       const dlUrl=d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId);
       showCharacterPack(dlUrl);
-      if(packIncluded && state.savedId && CharProfile.chars[state.savedId]){
-        CharProfile.chars[state.savedId].spin_video_url=d2.url;
-        if(d2.images&&d2.images.length) CharProfile.chars[state.savedId].images=d2.images;
+      if(packIncluded && state.savedId){
+        if(CharProfile.chars[state.savedId]) CharProfile.chars[state.savedId].spin_video_url=spinUrl;
         CharProfile.open(state.savedId,{celebrate:true,downloadUrl:dlUrl,packCharged:d2.charged||PACK_COST});
       }
     } else {
-      loudErr('fin-err',(d2.error||'The 360° spin failed — your 4 angles are saved. Retry below or from your roster.'));
+      loudErr('fin-err',(d2 && d2.error)||'The 360° spin failed — your 4 angles are saved. Retry below or from your roster.');
       show('approval-row');
     }
   }catch(e){
@@ -1150,6 +1492,7 @@ async function loadRoster(){
 
 window.PERCFECT_IS_ADMIN = {{ 'true' if is_admin else 'false' }};
 CharProfile.init({ onReload: loadRoster, showDelete: true, isAdmin: !!window.PERCFECT_IS_ADMIN });
+renderRefThumbs();
 if (LOGGED_IN && INITIAL_CHARACTERS.length) renderRoster(INITIAL_CHARACTERS, canDownload);
 loadRoster();
 </script>
