@@ -49,18 +49,20 @@
 <div class="container mb-4">
   <p class="section-label">Stage <span class="section-step-hint">your characters · on your location</span></p>
   <div class="arena-stage live-stage" id="arena-stage" aria-label="Live arena stage">
-    <div class="arena-stage-bg ken-burns" id="arena-stage-bg" data-key="arena"></div>
+    <div class="arena-stage-bg ken-burns" id="arena-stage-bg" data-key="green_stage"></div>
     <div class="arena-stage-vignette" aria-hidden="true"></div>
     <canvas class="arena-dust" id="arena-dust" aria-hidden="true"></canvas>
     <div class="arena-crowd-pulse" aria-hidden="true"></div>
     <div class="arena-stage-top">
-      <span class="arena-stage-loc" id="arena-stage-loc">🏛 Roman Colosseum</span>
+      <span class="arena-stage-loc" id="arena-stage-loc">🟩 3D Green Stage</span>
       <span class="arena-stage-status" id="arena-stage-status">Waiting for fighters…</span>
       <span class="arena-stage-action" id="arena-stage-action">Pick a scene</span>
     </div>
     <div class="arena-floor" aria-hidden="true"></div>
+    <div class="arena-stage-flash" id="arena-stage-flash" aria-hidden="true"></div>
+    <div class="arena-stage-vs" id="arena-stage-vs" aria-hidden="true">VS</div>
     <div class="arena-stage-fighters" id="arena-stage-fighters"></div>
-    <p class="arena-stage-hint" id="arena-stage-hint">Open Library → drop 2–3 fighters on stage. They warm up live. Tap a location — background swaps instantly.</p>
+    <p class="arena-stage-hint" id="arena-stage-hint">Starts on the <strong>3D green stage</strong>. Drop <strong>Player 1</strong> &amp; <strong>Player 2</strong>. Tap a location when you want a real backdrop.</p>
   </div>
 </div>
 
@@ -160,13 +162,13 @@
 
   <div class="loc-grid" id="loc-grid" role="listbox" aria-label="Arena locations">
     {% for b in backgrounds %}
-    <button type="button" class="loc-tile{% if b.key == 'arena' %} selected{% endif %}"
+    <button type="button" class="loc-tile{% if b.key == 'green_stage' %} selected{% endif %}"
       data-key="{{ b.key }}"
       data-label="{{ b.label }}"
       {% if b.image_url %}data-img="{{ b.image_url }}"{% endif %}
       onclick="pickLocation('{{ b.key }}')"
       role="option"
-      aria-selected="{{ 'true' if b.key == 'arena' else 'false' }}">
+      aria-selected="{{ 'true' if b.key == 'green_stage' else 'false' }}">
       <span class="loc-tile-swatch loc-swatch-{{ b.key }}"{% if b.image_url %} style="background-image:url('{{ b.image_url }}')"{% endif %}></span>
       <span class="loc-tile-label">{{ b.label }}</span>
     </button>
@@ -183,7 +185,7 @@
   </div>
   <div id="bg-preset-wrap" class="bg-input" style="display:block">
     <select id="bg-preset" class="form-control" onchange="onPresetSelectChange()">
-      {% for b in backgrounds %}<option value="{{ b.key }}"{% if b.key == 'arena' %} selected{% endif %}>{{ b.label }}</option>{% endfor %}
+      {% for b in backgrounds %}<option value="{{ b.key }}"{% if b.key == 'green_stage' %} selected{% endif %}>{{ b.label }}</option>{% endfor %}
     </select>
   </div>
   <div id="bg-text-wrap" class="bg-input" style="display:none">
@@ -396,7 +398,7 @@
 
 /* ── Live stage — fighters warm up, location moves ── */
 .arena-stage {
-  position:relative; border-radius:18px; overflow:hidden; min-height:360px;
+  position:relative; border-radius:18px; overflow:hidden; min-height:min(52vh, 520px);
   border:1px solid var(--border-2); background:#120e0a;
   box-shadow:0 16px 48px rgba(0,0,0,.45), inset 0 0 0 1px rgba(232,165,75,.12);
 }
@@ -454,26 +456,108 @@
 }
 @keyframes statusBlink { 0%,100%{ opacity:1 } 50%{ opacity:.65 } }
 .arena-stage-action { background:rgba(0,0,0,.45); color:#fff; border:1px solid rgba(255,255,255,.12); max-width:40%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Giant Player 1 / Player 2 — interactive + animated */
 .arena-stage-fighters {
-  position:relative; z-index:4; display:flex; align-items:flex-end; justify-content:center;
-  gap:clamp(.35rem, 3vw, 2.5rem); min-height:260px; padding:0 1rem 1.5rem; pointer-events:none;
+  position:relative; z-index:4; display:flex; align-items:flex-end; justify-content:space-between;
+  gap:clamp(.25rem, 2vw, 1rem); min-height:min(42vh, 380px); padding:0 .5rem 1.25rem;
+  pointer-events:auto;
+}
+.arena-stage-vs {
+  position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); z-index:6;
+  font-family:var(--font-mono); font-weight:900; font-size:clamp(1.6rem, 5vw, 2.75rem);
+  letter-spacing:.08em; color:#fff; text-shadow:0 0 24px rgba(232,165,75,.8), 0 4px 12px #000;
+  opacity:0; pointer-events:none; transition:opacity .35s;
+  user-select:none;
+}
+.arena-stage.has-p1.has-p2 .arena-stage-vs { opacity:1; animation: vsPulse 1.2s ease-in-out infinite; }
+.arena-stage.ready-fight .arena-stage-vs {
+  animation: vsSlam 0.9s ease-in-out infinite;
+  color:#fecaca; text-shadow:0 0 30px rgba(248,113,113,.95), 0 4px 12px #000;
+}
+@keyframes vsPulse {
+  0%,100% { transform:translate(-50%,-50%) scale(1); filter:brightness(1); }
+  50% { transform:translate(-50%,-50%) scale(1.1); filter:brightness(1.3); }
+}
+@keyframes vsSlam {
+  0%,100% { transform:translate(-50%,-50%) scale(1) rotate(-2deg); }
+  40% { transform:translate(-50%,-50%) scale(1.18) rotate(2deg); }
+  70% { transform:translate(-50%,-50%) scale(0.96) rotate(-1deg); }
+}
+.arena-stage-flash {
+  position:absolute; inset:0; z-index:7; pointer-events:none; opacity:0;
+  background:radial-gradient(circle at 50% 55%, rgba(255,240,200,.55), transparent 55%);
+}
+.arena-stage-flash.go { animation: stageFlash .45s ease-out forwards; }
+@keyframes stageFlash {
+  0% { opacity:0; }
+  20% { opacity:1; }
+  100% { opacity:0; }
 }
 .arena-stage-fighter {
-  position:relative; flex:0 1 150px; max-width:170px; width:30%;
+  position:relative; flex:1 1 42%; max-width:46%; min-width:0;
   display:flex; flex-direction:column; align-items:center;
-  filter:drop-shadow(0 14px 22px rgba(0,0,0,.6));
+  filter:drop-shadow(0 18px 28px rgba(0,0,0,.65));
   transform-origin: 50% 100%;
   will-change: transform;
+  cursor:pointer;
+  outline:none;
+  border:none; background:transparent; padding:0; color:inherit;
+  transition: filter .2s, transform .2s;
 }
-/* Face each other when 2+ — left looks right, right looks left */
+.arena-stage-fighter:hover { filter:drop-shadow(0 22px 36px rgba(232,165,75,.45)) brightness(1.08); }
+.arena-stage-fighter:focus-visible { outline:2px solid var(--accent); outline-offset:6px; border-radius:12px; }
+.arena-stage-fighter.taunt .sf-body { animation: tauntPop .55s cubic-bezier(.2,1.4,.3,1) both !important; }
+@keyframes tauntPop {
+  0% { transform: scale(1) translateY(0); }
+  40% { transform: scale(1.12) translateY(-18px) rotate(3deg); }
+  100% { transform: scale(1) translateY(0); }
+}
+.arena-stage-fighter.empty {
+  animation: emptyPulse 2s ease-in-out infinite;
+}
+@keyframes emptyPulse {
+  0%,100% { opacity:.85; }
+  50% { opacity:1; filter:drop-shadow(0 0 20px rgba(232,165,75,.35)); }
+}
+.arena-stage-fighter.empty .sf-ghost {
+  animation: ghostDash 1.5s ease-in-out infinite;
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.arena-stage-fighter.empty:hover .sf-ghost {
+  border-color: var(--accent); background:rgba(232,165,75,.12); transform: scale(1.04);
+}
+@keyframes ghostDash {
+  0%,100% { border-color: rgba(255,255,255,.28); }
+  50% { border-color: rgba(232,165,75,.55); }
+}
+/* Press toward each other when both ready */
+.arena-stage.has-p1.has-p2 .arena-stage-fighter.p1.alive {
+  animation: approachLeft 2.4s ease-in-out infinite alternate;
+}
+.arena-stage.has-p1.has-p2 .arena-stage-fighter.p2.alive {
+  animation: approachRight 2.4s ease-in-out infinite alternate;
+}
+@keyframes approachLeft {
+  from { transform: translateX(0); }
+  to { transform: translateX(8%); }
+}
+@keyframes approachRight {
+  from { transform: scaleX(-1) translateX(0); }
+  to { transform: scaleX(-1) translateX(8%); }
+}
+.arena-stage-fighter.player-slot {
+  flex:1 1 42%; max-width:46%;
+}
+.arena-stage-fighter.mid { flex:0 1 22%; max-width:26%; z-index:3; }
+/* Face each other — P1 left, P2 right (mirrored) */
 .arena-stage-fighter.side-left { transform: scaleX(1); }
 .arena-stage-fighter.side-right { transform: scaleX(-1); }
 .arena-stage-fighter.side-right .sf-name,
-.arena-stage-fighter.side-right .sf-num { transform: scaleX(-1); }
+.arena-stage-fighter.side-right .sf-player,
+.arena-stage-fighter.side-right .sf-tag { transform: scaleX(-1); }
 .arena-stage-fighter .sf-body {
   display:block; width:100%; transform-origin:50% 100%;
 }
-/* Fight-ready idle: weight shift + breath + slight bounce */
 .arena-stage-fighter.alive .sf-body {
   animation: fightReady 1.15s ease-in-out infinite;
 }
@@ -485,52 +569,73 @@
 }
 @keyframes fightReady {
   0%,100% { transform: translateY(0) rotate(-1.2deg) scale(1); }
-  40% { transform: translateY(-7px) rotate(1.5deg) scale(1.02); }
-  70% { transform: translateY(-3px) rotate(-0.5deg) scale(1.01); }
+  40% { transform: translateY(-10px) rotate(1.5deg) scale(1.03); }
+  70% { transform: translateY(-4px) rotate(-0.5deg) scale(1.015); }
 }
 @keyframes fightReadyAlt {
   0%,100% { transform: translateY(0) rotate(1deg) scale(1); }
-  45% { transform: translateY(-8px) rotate(-1.8deg) scale(1.025); }
-  75% { transform: translateY(-2px) rotate(0.8deg) scale(1.01); }
+  45% { transform: translateY(-11px) rotate(-1.8deg) scale(1.03); }
+  75% { transform: translateY(-3px) rotate(0.8deg) scale(1.015); }
 }
-/* Enter from sides like walking into the ring */
-.arena-stage-fighter.enter-left { animation: walkInLeft .7s cubic-bezier(.2,.8,.2,1) both; }
-.arena-stage-fighter.enter-right { animation: walkInRight .7s cubic-bezier(.2,.8,.2,1) both; }
+.arena-stage-fighter.enter-left { animation: walkInLeft .75s cubic-bezier(.2,.8,.2,1) both; }
+.arena-stage-fighter.enter-right { animation: walkInRight .75s cubic-bezier(.2,.8,.2,1) both; }
 .arena-stage-fighter.enter-mid { animation: walkInMid .55s ease both; }
 @keyframes walkInLeft {
-  from { opacity:0; transform: translateX(-80px) scaleX(1); }
+  from { opacity:0; transform: translateX(-120px) scaleX(1); }
   to { opacity:1; transform: translateX(0) scaleX(1); }
 }
 @keyframes walkInRight {
-  from { opacity:0; transform: translateX(80px) scaleX(-1); }
+  from { opacity:0; transform: translateX(120px) scaleX(-1); }
   to { opacity:1; transform: translateX(0) scaleX(-1); }
 }
 @keyframes walkInMid {
-  from { opacity:0; transform: translateY(40px) scale(.9); }
+  from { opacity:0; transform: translateY(50px) scale(.85); }
   to { opacity:1; transform: translateY(0) scale(1); }
 }
 .arena-stage-fighter img {
-  width:100%; height:auto; max-height:230px; object-fit:contain; object-position:bottom center;
-  border-radius:8px; background:transparent; display:block;
+  width:100%; height:auto; max-height:min(46vh, 400px); object-fit:contain; object-position:bottom center;
+  border-radius:6px; background:transparent; display:block;
+}
+.arena-stage-fighter.empty .sf-ghost {
+  width:100%; max-height:min(40vh, 320px); aspect-ratio:3/4; max-width:220px; margin:0 auto;
+  border:2px dashed rgba(255,255,255,.28); border-radius:14px;
+  background:rgba(0,0,0,.25);
+  display:flex; align-items:center; justify-content:center;
+  font-size:clamp(2.5rem, 8vw, 4rem); font-weight:900; color:rgba(255,255,255,.2);
+  font-family:var(--font-mono);
 }
 .arena-stage-fighter .sf-shadow {
-  width:55%; height:10px; margin-top:-6px; border-radius:50%;
+  width:60%; height:12px; margin-top:-8px; border-radius:50%;
   background:radial-gradient(ellipse, rgba(0,0,0,.55), transparent 70%);
   animation: shadowPulse 1.15s ease-in-out infinite;
 }
 .arena-stage-fighter.side-right .sf-shadow { animation-duration:1.05s; }
 @keyframes shadowPulse {
   0%,100% { transform: scaleX(1); opacity:.7; }
-  40% { transform: scaleX(.85); opacity:.45; }
+  40% { transform: scaleX(.82); opacity:.4; }
 }
+/* Giant PLAYER 1 / PLAYER 2 tags */
+.arena-stage-fighter .sf-player {
+  font-family:var(--font-mono); font-weight:900; font-size:clamp(1.05rem, 3.2vw, 1.75rem);
+  letter-spacing:.14em; line-height:1; margin-bottom:.35rem;
+  text-shadow:0 2px 12px #000, 0 0 28px currentColor;
+}
+.arena-stage-fighter.p1 .sf-player { color:#38bdf8; }
+.arena-stage-fighter.p2 .sf-player { color:#f43f5e; }
+.arena-stage-fighter.p3 .sf-player { color:#fbbf24; }
 .arena-stage-fighter .sf-name {
-  margin-top:.3rem; font-size:.72rem; font-weight:700; color:#fff;
-  text-shadow:0 1px 4px #000; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  margin-top:.35rem; font-size:clamp(.85rem, 2.2vw, 1.1rem); font-weight:800; color:#fff;
+  text-shadow:0 2px 8px #000; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  text-align:center;
 }
-.arena-stage-fighter .sf-num {
-  position:absolute; top:.15rem; left:.15rem; z-index:2; background:var(--accent); color:#1a1008;
-  font-size:.65rem; font-weight:800; padding:.1rem .4rem; border-radius:6px;
+.arena-stage-fighter .sf-tag {
+  position:absolute; top:.35rem; left:.35rem; z-index:2;
+  font-family:var(--font-mono); font-size:clamp(.7rem, 1.8vw, .85rem); font-weight:900;
+  letter-spacing:.06em; padding:.2rem .55rem; border-radius:8px; color:#0a0a0a;
 }
+.arena-stage-fighter.p1 .sf-tag { background:linear-gradient(135deg,#38bdf8,#0ea5e9); }
+.arena-stage-fighter.p2 .sf-tag { background:linear-gradient(135deg,#fb7185,#e11d48); }
+.arena-stage-fighter.p3 .sf-tag { background:linear-gradient(135deg,#fbbf24,#d97706); }
 .arena-stage-hint {
   position:relative; z-index:4; margin:0; padding:0 1rem 1rem; text-align:center;
   font-size:.8rem; color:rgba(255,246,234,.75); text-shadow:0 1px 3px #000;
@@ -548,11 +653,31 @@
 .loc-tile {
   display:flex; flex-direction:column; gap:.35rem; padding:0; border:2px solid var(--border);
   border-radius:12px; overflow:hidden; background:var(--bg-3); cursor:pointer; text-align:left;
-  transition:border-color .15s, transform .12s, box-shadow .15s; color:var(--text);
+  transition:border-color .18s, transform .18s, box-shadow .18s; color:var(--text);
 }
-.loc-tile:hover { border-color:var(--accent); transform:translateY(-1px); }
+.loc-tile:hover { border-color:var(--accent); transform:translateY(-3px) scale(1.03); box-shadow:0 8px 20px rgba(0,0,0,.35); }
+.loc-tile:active { transform:translateY(0) scale(.98); }
 .loc-tile.selected {
-  border-color:var(--accent); box-shadow:0 0 0 2px rgba(232,165,75,.35);
+  border-color:var(--accent); box-shadow:0 0 0 2px rgba(232,165,75,.45), 0 0 24px rgba(232,165,75,.2);
+  animation: locPop .4s ease;
+}
+@keyframes locPop {
+  0% { transform: scale(.94); }
+  50% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.loc-tile .loc-tile-swatch { transition: transform .5s ease; }
+.loc-tile:hover .loc-tile-swatch { transform: scale(1.08); }
+.action-chip {
+  transition: transform .15s, border-color .15s, background .15s, box-shadow .15s !important;
+}
+.action-chip:hover { transform: translateY(-2px) scale(1.04); }
+.action-chip:active { transform: scale(.96); }
+.action-chip.selected { animation: chipSlam .35s ease; }
+@keyframes chipSlam {
+  0% { transform: scale(.9); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
 }
 .loc-tile-swatch {
   display:block; aspect-ratio:16/10; width:100%; background-size:cover; background-position:center;
@@ -568,7 +693,19 @@
   background-blend-mode: normal;
 }
 .loc-swatch-studio, .arena-stage-bg[data-key="studio"] { background: radial-gradient(ellipse at 50% 30%, #3a3a48, #121218 70%); }
-.loc-swatch-green_stage, .arena-stage-bg[data-key="green_stage"] { background: repeating-linear-gradient(0deg,#0a3,#0a3 2px,#063 2px,#063 24px), repeating-linear-gradient(90deg,#0a3,#0a3 2px,#063 2px,#063 24px); }
+/* Default 3D green coordinate stage — chroma grid until user picks a location */
+.loc-swatch-green_stage, .arena-stage-bg[data-key="green_stage"] {
+  background-color: #0a3d14;
+  background-image:
+    linear-gradient(rgba(0,255,100,.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,100,.12) 1px, transparent 1px),
+    linear-gradient(rgba(0,255,80,.35) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(0,255,80,.35) 2px, transparent 2px),
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(0,40,10,.9), transparent 55%),
+    linear-gradient(180deg, #062a10 0%, #0a4a18 45%, #083d14 100%);
+  background-size: 24px 24px, 24px 24px, 96px 96px, 96px 96px, 100% 100%, 100% 100%;
+  background-position: center bottom;
+}
 .loc-swatch-throne, .arena-stage-bg[data-key="throne"] { background: linear-gradient(180deg,#4a3060,#1a1028 50%,#2a1a10); }
 .loc-swatch-neon, .arena-stage-bg[data-key="neon"] { background: linear-gradient(135deg,#120828,#1a0a30 40%,#0a1828), radial-gradient(circle at 20% 80%,#f0f,#0ff 40%,transparent 50%); background-blend-mode:screen; }
 .loc-swatch-forest, .arena-stage-bg[data-key="forest"] { background: linear-gradient(180deg,#1a4020,#0a180c 60%,#142010); }
@@ -901,60 +1038,111 @@ function refreshSelection(){
   updateCost();
 }
 
-/** Put fighters on stage — walk in, face each other, fight-ready idle. */
+function stageFlash(){
+  const el = document.getElementById('arena-stage-flash');
+  if(!el) return;
+  el.classList.remove('go');
+  void el.offsetWidth;
+  el.classList.add('go');
+}
+
+/** Click P1/P2 empty → library; filled → taunt bounce */
+function onStagePlayerClick(slotIndex){
+  if(selected[slotIndex] == null){
+    try{ openArenaCharacterPicker(); }catch(_e){}
+    return;
+  }
+  const host = document.getElementById('arena-stage-fighters');
+  const el = host && host.querySelectorAll('.arena-stage-fighter')[slotIndex === 2 ? 1 : (slotIndex === 1 && selected.length >= 3 ? 2 : slotIndex)];
+  // simpler: find by data-slot
+  const btn = document.querySelector('.arena-stage-fighter[data-slot="'+slotIndex+'"]');
+  if(btn){
+    btn.classList.remove('taunt');
+    void btn.offsetWidth;
+    btn.classList.add('taunt');
+    setTimeout(()=>btn.classList.remove('taunt'), 600);
+  }
+  stageFlash();
+}
+
+/** Giant interactive PLAYER 1 / PLAYER 2 face-off */
 function paintStageFighters(){
   const host = document.getElementById('arena-stage-fighters');
   const stage = document.getElementById('arena-stage');
   const status = document.getElementById('arena-stage-status');
+  const vs = document.getElementById('arena-stage-vs');
   if(!host) return;
-  if(!selected.length){
-    host.innerHTML = '';
-    if(stage){ stage.classList.remove('has-fighters','ready-fight'); }
-    if(status) status.textContent = 'Waiting for fighters…';
-    return;
-  }
-  if(stage){
-    stage.classList.add('has-fighters');
-    stage.classList.toggle('ready-fight', selected.length >= 2 && !!selectedAction);
-  }
-  const n = selected.length;
-  host.innerHTML = selected.map((id, idx) => {
+
+  function fighterHtml(slot, id, slotIndex){
+    const empty = id == null || id === '';
+    const enter = empty ? '' : (slot.enter || '');
+    if(empty){
+      return `<button type="button" class="arena-stage-fighter empty player-slot ${slot.cls} ${slot.side}" data-player="${slot.short}" data-slot="${slotIndex}"
+        onclick="onStagePlayerClick(${slotIndex})" aria-label="Pick ${slot.label}">
+        <div class="sf-player">${slot.label}</div>
+        <div class="sf-body"><div class="sf-ghost">?</div></div>
+        <span class="sf-shadow" aria-hidden="true"></span>
+        <span class="sf-name">TAP TO PICK</span>
+      </button>`;
+    }
     const c = chars.find(x => String(x.id)===String(id));
     const vid = selectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
     const look = versionLook(c||{}, vid);
     const img = look.primary_image_url || (c && c.primary_image_url) || '';
     const name = c && c.name ? c.name : ('#'+id);
-    let side = 'mid';
-    let enter = 'enter-mid';
-    if(n === 1){ side = 'side-left'; enter = 'enter-left'; }
-    else if(n === 2){
-      side = idx === 0 ? 'side-left' : 'side-right';
-      enter = idx === 0 ? 'enter-left' : 'enter-right';
-    } else {
-      if(idx === 0){ side = 'side-left'; enter = 'enter-left'; }
-      else if(idx === n-1){ side = 'side-right'; enter = 'enter-right'; }
-      else { side = 'mid'; enter = 'enter-mid'; }
-    }
-    return `<div class="arena-stage-fighter alive ${side} ${enter}" data-id="${escapeHtml(String(id))}" style="animation-delay:${idx*0.12}s">
-      <span class="sf-num">#${idx+1}</span>
+    return `<button type="button" class="arena-stage-fighter alive player-slot ${slot.cls} ${slot.side} ${enter}" data-id="${escapeHtml(String(id))}" data-player="${slot.short}" data-slot="${slotIndex}"
+      onclick="onStagePlayerClick(${slotIndex})" aria-label="${slot.label}: ${escapeHtml(name)}">
+      <div class="sf-player">${slot.label}</div>
+      <span class="sf-tag">${slot.short}</span>
       <span class="sf-body">
-        ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(name)}" draggable="false">` : `<div style="width:100%;height:180px;background:rgba(0,0,0,.35);border-radius:10px"></div>`}
+        ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(name)}" draggable="false">` : `<div class="sf-ghost">?</div>`}
       </span>
       <span class="sf-shadow" aria-hidden="true"></span>
       <span class="sf-name">${escapeHtml(name)}</span>
-    </div>`;
-  }).join('');
-  // After walk-in, keep only idle loop (drop enter class so scaleX isn't stuck)
+    </button>`;
+  }
+
+  const p1 = selected[0] || null;
+  const p2 = selected[1] || null;
+  const p3 = selected[2] || null;
+  const n = selected.length;
+
+  if(stage){
+    stage.classList.toggle('has-fighters', n > 0);
+    stage.classList.toggle('has-p1', !!p1);
+    stage.classList.toggle('has-p2', !!p2);
+    stage.classList.toggle('duo', n === 2);
+    stage.classList.toggle('trio', n >= 3);
+    stage.classList.toggle('ready-fight', n >= 2 && !!selectedAction);
+  }
+  if(vs){
+    vs.style.display = (p1 || p2) ? '' : 'none';
+    vs.textContent = n >= 2 ? 'VS' : (p1 ? 'P1' : '…');
+  }
+
+  if(n >= 3){
+    host.innerHTML =
+      fighterHtml({ label:'PLAYER 1', short:'P1', cls:'p1', side:'side-left', enter:'enter-left' }, p1, 0) +
+      fighterHtml({ label:'PLAYER 3', short:'P3', cls:'p3 mid', side:'mid', enter:'enter-mid' }, p3, 2) +
+      fighterHtml({ label:'PLAYER 2', short:'P2', cls:'p2', side:'side-right', enter:'enter-right' }, p2, 1);
+  } else {
+    host.innerHTML =
+      fighterHtml({ label:'PLAYER 1', short:'P1', cls:'p1', side:'side-left', enter: p1 ? 'enter-left' : '' }, p1, 0) +
+      fighterHtml({ label:'PLAYER 2', short:'P2', cls:'p2', side:'side-right', enter: p2 ? 'enter-right' : '' }, p2, 1);
+  }
+
   setTimeout(()=>{
     host.querySelectorAll('.arena-stage-fighter').forEach(el=>{
       el.classList.remove('enter-left','enter-right','enter-mid');
     });
-  }, 750);
+  }, 800);
+
   if(status){
-    if(n < 2) status.textContent = 'Warming up · need one more…';
-    else if(!selectedAction) status.textContent = 'Face-off · pick a scene';
-    else if(adultSurcharge(selectedAction)) status.textContent = '18+ · ready to go';
-    else status.textContent = 'Live · ready to fight';
+    if(n === 0) status.textContent = 'TAP PLAYER 1 OR 2 · pick fighters';
+    else if(n === 1) status.textContent = 'PLAYER 1 IN · tap Player 2 slot';
+    else if(!selectedAction) status.textContent = 'PLAYER 1  VS  PLAYER 2 · pick a scene';
+    else if(adultSurcharge(selectedAction)) status.textContent = '18+ · FIGHT READY';
+    else status.textContent = 'LIVE · FIGHT READY';
   }
   startArenaDust();
 }
@@ -966,9 +1154,10 @@ function adultSurcharge(key){
   return 0;
 }
 
+const DEFAULT_STAGE_KEY = 'green_stage'; // 3D green screen until user picks a location
 function currentPresetKey(){
   const sel = document.getElementById('bg-preset');
-  return (sel && sel.value) || 'arena';
+  return (sel && sel.value) || DEFAULT_STAGE_KEY;
 }
 
 function cssUrl(u){
@@ -993,8 +1182,12 @@ function applyLocationToStage(key, {fromUploadUrl}={}){
   if(meta.image){
     bgEl.style.backgroundImage = cssUrl(meta.image);
   }
-  // else pure CSS gradient via data-key selectors
-  if(locEl) locEl.textContent = (key === 'arena' ? '🏛 ' : '📍 ') + label;
+  // else pure CSS / static image via data-key
+  if(locEl){
+    if(key === 'green_stage') locEl.textContent = '🟩 3D Green Stage';
+    else if(key === 'arena') locEl.textContent = '🏛 ' + label;
+    else locEl.textContent = '📍 ' + label;
+  }
 }
 
 function paintStage(){
@@ -1007,8 +1200,8 @@ function paintStage(){
       applyLocationToStage('upload', {fromUploadUrl: url});
     }
   } else if(bgMode === 'preset' || bgMode === 'none'){
-    // none still shows a default colosseum so stage never looks empty purple
-    const key = bgMode === 'none' ? 'arena' : currentPresetKey();
+    // Default / None = 3D green coordinate stage until user picks a location
+    const key = bgMode === 'none' ? DEFAULT_STAGE_KEY : currentPresetKey();
     applyLocationToStage(key);
   } else if(bgMode === 'text'){
     const t = (document.getElementById('bg-text')?.value || '').trim();
@@ -1103,6 +1296,7 @@ function pickLocation(key){
   });
   setBgMode('preset');
   paintStage();
+  stageFlash();
   try {
     document.getElementById('arena-stage')?.scrollIntoView({behavior:'smooth', block:'nearest'});
   } catch(_e){}
@@ -1122,12 +1316,19 @@ function selectAction(key){
   document.querySelectorAll('.action-chip').forEach(c=>c.classList.remove('selected'));
   const chip=document.getElementById('action-'+key);
   if(chip) chip.classList.add('selected');
-  const bg=chip&&chip.dataset.bg;
-  if(bg){
-    pickLocation(bg);
-  } else {
-    paintStage();
-  }
+  // Stay on 3D green stage until user explicitly picks a Location tile
+  // (scene chips used to auto-jump bg — that stole the green screen default)
+  paintStage();
+  // Impact when a scene locks in
+  if(selected.length >= 2) stageFlash();
+  document.querySelectorAll('.arena-stage-fighter.alive').forEach((el,i)=>{
+    setTimeout(()=>{
+      el.classList.remove('taunt');
+      void el.offsetWidth;
+      el.classList.add('taunt');
+      setTimeout(()=>el.classList.remove('taunt'), 600);
+    }, i * 80);
+  });
   if(key==='custom'){
     const ta=document.getElementById('custom-action-text');
     if(ta){ try{ ta.focus({preventScroll:true}); }catch(_e){ try{ ta.focus(); }catch(__e){} } }
@@ -1450,9 +1651,16 @@ function extendArenaVideo(){
 }
 
 loadChars();
-// Boot live stage (Colosseum default + dust)
+// Boot live stage on 3D green screen until user picks a location
 try {
   bgMode = 'preset';
+  const sel = document.getElementById('bg-preset');
+  if(sel) sel.value = DEFAULT_STAGE_KEY;
+  document.querySelectorAll('.loc-tile').forEach(t=>{
+    const on = t.dataset.key === DEFAULT_STAGE_KEY;
+    t.classList.toggle('selected', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
   paintStage();
   startArenaDust();
 } catch(_e) {}

@@ -1,3 +1,11 @@
+## 2026-07-12 — Arena default = 3D green stage
+
+- Stage boots on **Green Coordinate Stage** (`green_stage`) with real grid CSS + static image when present
+- Stays green until user taps a Location tile / upload / library / street view
+- Scene chips no longer auto-swap background (user picks location)
+- Giant interactive P1/P2 stage retained
+- Files: `templates/percfect_arena.html` · Deployed: yes
+
 ## 2026-07-12 — Arena live stage + 18+ pricing + location preview
 
 **Product**
