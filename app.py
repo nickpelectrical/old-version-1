@@ -2689,9 +2689,9 @@ def proto_trading_cards():
 def _support_agent_key(role: str = "debug") -> str:
     """Grok key for support agents.
 
-    role=debug   → admin multi-agent / Sal (XAI_DEBUG_SUPPORT_API_KEY, then full key)
-    role=user    → front-facing Ashley (XAI_USER_SUPPORT_API_KEY)
-    role=vanessa → admin-only companion (XAI_VANESSA_API_KEY, then debug/full keys)
+    Vanessa/Mira/Sal + TTS must NOT always pin the same first key (that stacks
+    speech chat + Ara TTS + image gen on one key and kills rate limits).
+    We round-robin the shared studio pool when present.
     """
     role = (role or "debug").strip().lower()
     if role in ("user", "front", "customer", "help", "ashley"):
@@ -2703,41 +2703,37 @@ def _support_agent_key(role: str = "debug") -> str:
             k = (os.getenv(env) or "").strip()
             if k:
                 return k
-    if role in ("vanessa", "nessa", "admin_companion", "mira"):
-        # Prefer all-models key first so Fast/Smart/fallbacks always resolve
-        for env in (
-            "XAI_ALL_MODELS_KEY",
-            "XAI_FULL_API_KEY",
-            "XAI_VANESSA_API_KEY",
-            "XAI_MIRA_API_KEY",
-            "XAI_ADMIN_COMPANION_API_KEY",
-            "XAI_DEBUG_SUPPORT_API_KEY",
-            "XAI_SUPPORT_API_KEY",
-            "XAI_API_KEY",
-        ):
-            k = (os.getenv(env) or "").strip()
-            if k:
-                return k
-    # Admin multi-agent / Sal — all-models key first (restricted keys miss models)
+        # Ashley can fall through to pool RR
+    # Companions + Sal + shared pool: rotate across XAI_API_KEYS
+    if role in (
+        "vanessa", "nessa", "admin_companion", "mira",
+        "debug", "admin", "architect", "multi", "sal", "tts",
+    ) or role in ("user", "front", "customer", "help", "ashley"):
+        try:
+            from xai_keys import next_key, load_xai_keys
+            if load_xai_keys():
+                return next_key()
+        except Exception:
+            pass
+    # Dedicated env fallbacks (only if pool empty)
     for env in (
-        "XAI_ALL_MODELS_KEY",
-        "XAI_FULL_API_KEY",
+        "XAI_VANESSA_API_KEY",
+        "XAI_MIRA_API_KEY",
+        "XAI_ADMIN_COMPANION_API_KEY",
         "XAI_DEBUG_SUPPORT_API_KEY",
         "XAI_SUPPORT_API_KEY",
+        "XAI_ALL_MODELS_KEY",
+        "XAI_FULL_API_KEY",
         "GROK_SUPPORT_API_KEY",
         "SUPPORT_XAI_API_KEY",
         "XAI_API_KEY",
     ):
         k = (os.getenv(env) or "").strip()
+        # Only take first segment if comma-list (avoid using multi as one key string)
+        if k and "," in k:
+            k = k.split(",")[0].strip()
         if k:
             return k
-    try:
-        from xai_keys import load_xai_keys
-        keys = load_xai_keys()
-        if keys:
-            return keys[0]
-    except Exception:
-        pass
     return (os.getenv("XAI_API_KEY") or "").strip()
 
 
@@ -3515,11 +3511,8 @@ def support_companion_tts():
     if voice_id not in ("ara", "eve", "leo", "rex", "sal"):
         voice_id = default_voice
 
-    api_key = (
-        _support_agent_key("vanessa")
-        or _support_agent_key("mira")
-        or (os.getenv("XAI_API_KEY") or "").strip()
-    )
+    # Rotate TTS across the pool — do not pin speech + image on one key
+    api_key = _support_agent_key("tts") or (os.getenv("XAI_API_KEY") or "").strip()
     if not api_key:
         return jsonify({"error": "TTS key not configured."}), 503
 

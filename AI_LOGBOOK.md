@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · Rotate keys for speech too (not only image)
+
+- Vanessa/Mira chat + Ara TTS were pinning one env key → speech + image stacked.
+- `_support_agent_key` / TTS now `next_key()` across `XAI_API_KEYS` pool.
+- Image batch already multi-key parallel.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Batch uses all API keys in parallel (explicit keys)
 
 - Problem: multi-key pool still felt slow — batch used one key / ContextVar unsafe in threads.
