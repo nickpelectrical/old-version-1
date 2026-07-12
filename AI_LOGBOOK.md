@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-07-12 · Grok · Full session handoff written
+
+- File: `SESSION_HANDOFF_2026-07-12.md` (ecosystem, key silos, photos path, Vanessa, deploy, open risks, do/don’t).
+- Deployed: no (docs only)
+
 ## 2026-07-12 · Grok (pairing / backup session) · Live photo gen verified + small route aliases
 
 - **Paired with other Grok agent** (session on `~/percfectstudios`): did **not** undo key silos.
