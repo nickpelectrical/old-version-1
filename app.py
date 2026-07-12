@@ -2981,10 +2981,13 @@ def _support_resolve_model(role: str, tier: str = "auto") -> tuple:
         return m, "smart", "Smart"
 
     if role_l in ("debug", "admin", "architect", "multi", "sal"):
+        # Default same reliable chat model as Ashley; multi-agent only if explicitly configured
         m = (
             os.getenv("XAI_ADMIN_MULTIAGENT_MODEL")
             or os.getenv("XAI_DEBUG_SUPPORT_MODEL")
-            or "grok-4.20-multi-agent-0309"
+            or os.getenv("XAI_MODEL_SMART")
+            or os.getenv("XAI_SUPPORT_MODEL")
+            or "grok-4.3"
         ).strip()
         return m, "auto", "Auto"
 
@@ -3050,31 +3053,26 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             "has_image": bool(image_data_url),
         }
     elif is_admin_agent:
-        model = (
-            os.getenv("XAI_ADMIN_MULTIAGENT_MODEL")
-            or os.getenv("XAI_DEBUG_SUPPORT_MODEL")
-            or "grok-4.20-multi-agent-0309"
-        ).strip()
+        # Sal — same Responses shape that works for Ashley; multi-agent only via env
+        model, tier_used, tier_label = _support_resolve_model("debug", model_tier)
         try:
-            max_out = int(os.getenv("XAI_ADMIN_MULTIAGENT_MAX_OUTPUT") or "32000")
+            max_out = int(os.getenv("XAI_ADMIN_MULTIAGENT_MAX_OUTPUT") or os.getenv("XAI_SUPPORT_MAX_OUTPUT_TOKENS") or "8192")
         except ValueError:
-            max_out = 32000
-        max_out = max(512, min(max_out, 200000))
-        try:
-            temperature = float(os.getenv("XAI_ADMIN_MULTIAGENT_TEMPERATURE") or "1.0")
-        except ValueError:
-            temperature = 1.0
-        temperature = max(0.0, min(temperature, 2.0))
-        use_tools = (os.getenv("XAI_ADMIN_MULTIAGENT_TOOLS") or "1").strip().lower() not in (
-            "0", "false", "no", "off",
+            max_out = 8192
+        max_out = max(256, min(max_out, 32000))
+        # Tools OFF by default (same lesson as Vanessa); enable with XAI_ADMIN_MULTIAGENT_TOOLS=1
+        use_tools = (os.getenv("XAI_ADMIN_MULTIAGENT_TOOLS") or "0").strip().lower() in (
+            "1", "true", "yes", "on",
         )
-        # xAI responses API: web_search (not web_search_preview)
         tools = [{"type": "web_search"}] if use_tools else []
+        effort = (os.getenv("XAI_DEBUG_REASONING_EFFORT") or "medium").strip().lower()
+        if effort not in ("none", "low", "medium", "high"):
+            effort = "medium"
         payload = {
             "model": model,
             "instructions": _support_agent_instructions("debug"),
             "max_output_tokens": max_out,
-            "temperature": temperature,
+            "reasoning": {"effort": effort},
             "stream": True,
             "input": _support_build_input(history, message, image_data_url=image_data_url),
         }
@@ -3084,9 +3082,12 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             "model": model,
             "api": "responses",
             "agent": "debug",
-            "multi_agent": True,
-            "temperature": temperature,
+            "model_tier": tier_used,
+            "model_tier_label": tier_label,
+            "reasoning_effort": effort,
+            "has_image": bool(image_data_url),
         }
+
     else:
         model = (os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3").strip()
         default_effort = "medium"
@@ -3180,8 +3181,13 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             return got
 
     # Vanessa / vision: more aggressive fallbacks (model + no image + no reasoning)
-    if is_companion:
-        base_instr = _support_agent_instructions("mira" if is_mira else "vanessa")
+    if is_companion or is_admin_agent:
+        if is_admin_agent:
+            base_instr = _support_agent_instructions("debug")
+            persona_agent = "debug"
+        else:
+            base_instr = _support_agent_instructions("mira" if is_mira else "vanessa")
+            persona_agent = "mira" if is_mira else "vanessa"
         models = []
         for m in (
             payload.get("model"),
@@ -3226,10 +3232,17 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
         pass
 
     raise ValueError(
-        "Admin companion error — model or key may be wrong. "
-        "Try Fast tier, or set XAI_MODEL_FAST / XAI_MODEL_SMART on Render."
-        if is_companion
-        else "Support agent error — try again or email support@percfectai.com."
+        (
+            "Sal/debug agent error — model or key may be wrong. "
+            "Set XAI_DEBUG_SUPPORT_MODEL=grok-4.3 (or XAI_SUPPORT_MODEL) on Render."
+            if is_admin_agent
+            else (
+                "Admin companion error — model or key may be wrong. "
+                "Try Fast tier, or set XAI_MODEL_FAST / XAI_MODEL_SMART on Render."
+                if is_companion
+                else "Support agent error — try again or email support@percfectai.com."
+            )
+        )
     )
 
 
@@ -3409,6 +3422,19 @@ def support_chat():
         )
     except ValueError as e:
         code = 503 if "not configured" in str(e).lower() else 502
+        try:
+            import agent_reports as ar
+            if role in ("debug", "vanessa", "mira"):
+                ar.add_report(
+                    kind="failure",
+                    agent=role,
+                    summary=str(e)[:400],
+                    detail="support_chat agent call failed",
+                    message=message,
+                    ok=False,
+                )
+        except Exception:
+            pass
         return jsonify({"error": str(e)}), code
 
     # User support → Architect diagnosis → auto-queue Grok Build fixer
@@ -3625,6 +3651,24 @@ def support_chat():
                 note = f"\n\n— Handed to Sal · queued fixer id {build_task.get('id')} —"
             elif sal_reply:
                 note = "\n\n— Handed to Sal (see his panel / inbox) —"
+            try:
+                import agent_reports as ar
+                ar.add_report(
+                    kind="pass_to_sal",
+                    agent=role,
+                    summary=(title or "Pass to Sal")[:400],
+                    detail=(brief or "")[:2000],
+                    message=message,
+                    model=(meta or {}).get("model", ""),
+                    ok=True,
+                    extra={
+                        "build_queued": bool(build_task),
+                        "build_task_id": (build_task or {}).get("id") if isinstance(build_task, dict) else None,
+                        "queue_error": queue_error,
+                    },
+                )
+            except Exception:
+                pass
             return jsonify({
                 "reply": (admin_reply or reply) + note,
                 "agent": role,
@@ -3686,6 +3730,31 @@ def support_chat():
 @app.route("/api/support/escalations", methods=["GET"])
 @app.route("/studios/support/escalations", methods=["GET"])
 @app.route("/percfectstudios/support/escalations", methods=["GET"])
+
+@app.route("/studios/admin/agent-reports", methods=["GET"])
+@app.route("/percfectstudios/admin/agent-reports", methods=["GET"])
+def admin_agent_reports():
+    """Admin-only: recent Vanessa/Mira/Sal failures & handoffs (for Nick / Grok)."""
+    if not (
+        current_user.is_authenticated
+        and getattr(current_user, "is_admin", False)
+    ):
+        return jsonify({"error": "Not found."}), 404
+    try:
+        limit = int(request.args.get("limit") or 20)
+    except ValueError:
+        limit = 20
+    kind = (request.args.get("kind") or "").strip() or None
+    try:
+        import agent_reports as ar
+        rows = ar.list_reports(limit=limit, kind=kind)
+        grok_text = ar.format_for_grok(limit=limit)
+    except Exception as e:
+        app.logger.warning("agent reports list failed: %s", e)
+        return jsonify({"error": "Could not load reports.", "reports": []}), 500
+    return jsonify({"reports": rows, "count": len(rows), "grok_text": grok_text})
+
+
 def support_escalations_list():
     """Admin-only: recent Ashley → Sal escalations (inbox)."""
     if not (

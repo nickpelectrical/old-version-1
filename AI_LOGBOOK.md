@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Sal reliability + reports for Grok Build
+
+- Sal default model → grok-4.3 (not multi-agent unless env); tools off by default; fallbacks.
+- Agent failures/handoffs → `agent_reports` + **GROK_AGENT_REPORTS.md** for Grok Build to read.
+- Deployed: shipping
+
 ## 2026-07-12 · Grok · Vanessa/Mira invisible + dead API for non-admins
 
 - support_chat vanessa/mira/debug: non-admin → 404 Not found (no agent names).

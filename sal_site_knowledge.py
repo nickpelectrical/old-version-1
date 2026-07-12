@@ -45,7 +45,7 @@ def _list_tree(rel: str, max_names: int = 40) -> str:
     return f"{rel}/ → " + ", ".join(names)
 
 
-def build_sal_knowledge_pack(max_total: int = 28000) -> str:
+def build_sal_knowledge_pack(max_total: int = 14000) -> str:
     """Fresh pack from local files (mtime-cached briefly)."""
     global _CACHE, _CACHE_MTIME
     try:
@@ -60,8 +60,8 @@ def build_sal_knowledge_pack(max_total: int = 28000) -> str:
     except Exception:
         mtime = 0.0
 
-    start_here = _read_text(_ROOT / "AI_START_HERE.md", 8000)
-    logbook = _read_text(_ROOT / "AI_LOGBOOK.md", 6000)
+    start_here = _read_text(_ROOT / "AI_START_HERE.md", 5000)
+    logbook = _read_text(_ROOT / "AI_LOGBOOK.md", 3500)
 
     parts = [
         "=== SAL LOCAL SITE KNOWLEDGE (from Nick's machine / repo files) ===",

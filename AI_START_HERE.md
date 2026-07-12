@@ -35,3 +35,6 @@ Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused brok
 - Full feature plan: `/Users/nickperc/.claude/plans/serene-foraging-wirth.md`
 - Character section deep-dive: `/Users/nickperc/CHARACTER_SECTION_HANDOFF.md`
 - Change history: `AI_LOGBOOK.md` (right next to this file)
+
+## AGENT REPORTS (for Grok Build)
+When Vanessa/Mira/Sal fail or hand off: see `GROK_AGENT_REPORTS.md` in this repo.
