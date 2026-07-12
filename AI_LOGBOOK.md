@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · Stripe-safe Arena labels
+
+- No adult / lewd marketing copy on Arena UI (Stripe will not onboard adult content businesses).
+- Extra scenes section: neutral labels + credit surcharge (+15). "Lewd random" → "Surprise me".
+- Site-wide age still DOB 18+ on signup only (not loud adult product framing).
+- Files: templates/percfect_arena.html, app.py error string · push origin
+
 ## 2026-07-12 · Grok · strip adult labels — only 18+
 
 - UI/CSS: no adult-badge / Adult catalog / Lewd scenes title

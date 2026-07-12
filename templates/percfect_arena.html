@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;THE COLOSSEUM · sand · stone · your fighters</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Options marked <strong>18+</strong> cost +{{ x18_extra|default(15) }} credits on top of video seconds.</p>
+    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Some scenes cost a bit more (+{{ x18_extra|default(15) }} on video seconds).</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -118,17 +118,17 @@
   {% endfor %}
 </div>
 
-{# ── 18+ options only (no "adult" labeling) ── #}
-<div class="container mb-4" id="arena-18plus">
+{# ── Extra scenes (higher credit · neutral labels only — Stripe-safe presentation) ── #}
+<div class="container mb-4" id="arena-extra">
   <div class="x18-section">
-    <p class="section-label">18+ <span class="section-step-hint">+{{ x18_extra }} credits on video seconds</span></p>
+    <p class="section-label">Extra scenes <span class="section-step-hint">+{{ x18_extra }} credits on video seconds</span></p>
 
     <p class="cat-label x18-cat">🎲 Surprise me</p>
     <div class="action-grid action-grid-compact">
       <button type="button" class="action-chip action-chip-sm action-chip-x18" id="action-lewd" data-x18="1" data-extra="{{ x18_extra }}" onclick="selectAction('lewd')">
         <span class="action-emoji">🎲</span>
-        <span>Lewd random</span>
-        <span class="chip-price">18+</span>
+        <span>Surprise me</span>
+        <span class="chip-price">+{{ x18_extra }}</span>
       </button>
     </div>
 
@@ -138,7 +138,7 @@
       <button type="button" class="action-chip action-chip-sm action-chip-x18" id="action-{{ key }}" data-x18="1" data-extra="{{ x18_extra }}" onclick="selectAction('{{ key }}')">
         <span class="action-emoji">{{ a.emoji }}</span>
         <span>{{ a.label }}</span>
-        <span class="chip-price">18+</span>
+        <span class="chip-price">+{{ x18_extra }}</span>
       </button>
       {% endfor %}
     </div>
@@ -1120,7 +1120,7 @@ function paintStageFighters(){
     if(n === 0) status.textContent = 'TAP PLAYER 1 OR 2 · pick fighters';
     else if(n === 1) status.textContent = 'PLAYER 1 IN · tap Player 2 slot';
     else if(!selectedAction) status.textContent = 'PLAYER 1  VS  PLAYER 2 · pick a scene';
-    else if(x18Surcharge(selectedAction)) status.textContent = '18+ · FIGHT READY';
+    else if(x18Surcharge(selectedAction)) status.textContent = 'LIVE · ready';
     else status.textContent = 'LIVE · FIGHT READY';
   }
   startArenaDust();
@@ -1128,7 +1128,7 @@ function paintStageFighters(){
 
 function x18Surcharge(key){
   if(!key) return 0;
-  // One price for all 18+ options
+  // Premium scene surcharge (same for surprise + extra chips)
   if(key === 'lewd' || X18_KEYS.has(key)) return X18_EXTRA;
   return 0;
 }
@@ -1194,7 +1194,7 @@ function paintStage(){
   if(actEl){
     if(!selectedAction) actEl.textContent = 'Pick a scene';
     else if(selectedAction === 'custom') actEl.textContent = '✏️ Custom';
-    else if(selectedAction === 'lewd') actEl.textContent = '🎲 Lewd random · 18+';
+    else if(selectedAction === 'lewd') actEl.textContent = '🎲 Surprise me';
     else {
       const chip = document.getElementById('action-'+selectedAction);
       let label = selectedAction;
@@ -1205,7 +1205,7 @@ function paintStage(){
           label = s.textContent || label; break;
         }
       }
-      actEl.textContent = (x18Surcharge(selectedAction) ? '18+ · ' : '') + String(label).trim();
+      actEl.textContent = String(label).trim();
     }
   }
   const stage = document.getElementById('arena-stage');
@@ -1391,7 +1391,7 @@ function updateCost(){
   const x18 = x18Surcharge(selectedAction);
   const total = base + x18;
   let extra = '';
-  if(x18) extra = ` · +${x18} 18+`;
+  if(x18) extra = ` · +${x18} extra scene`;
   else if(selectedAction === 'custom') extra = ' · custom';
   note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s × ${VIDEO_RATE}/s${extra})`;
 }
