@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · legal footer + About/Terms/Privacy/Disclaimer
+
+- Footer site-wide (base.html): About, Terms, Privacy, Disclaimer, Support, Email + short AI/moderation note.
+- New pages:     → 
+- Covers: xAI moderated content, Grok/xAI min age (13+), credits, liability, privacy, contact.
+- Files: base.html, legal.html, app.py · push origin
+
 ## 2026-07-12 · Grok · account age = xAI/Grok minimum (13), not 18+ product
 
 - **Nick:** do not run a site-wide 18+ product age; match **Grok/xAI consumer** minimum.

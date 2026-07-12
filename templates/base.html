@@ -323,8 +323,17 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 .btn-close { filter: invert(1) opacity(0.5); }
 
 /* ── Footer ─────────────────────────────────────────── */
-.footer { border-top: 1px solid var(--border); margin-top: auto; padding: 1.5rem 0; }
-.footer .text-muted { color: var(--text-muted) !important; font-size: 0.8rem; }
+.footer { border-top: 1px solid var(--border); margin-top: auto; padding: 1.25rem 0 1.5rem; }
+.footer .text-muted { color: var(--text-muted) !important; font-size: 0.75rem; }
+.footer-inner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem 1rem; }
+.footer-links { display:flex; flex-wrap:wrap; gap:.35rem .85rem; align-items:center; justify-content:flex-end; }
+.footer-links a { color: var(--text-muted) !important; text-decoration:none; font-size:0.72rem; font-weight:500; }
+.footer-links a:hover { color: var(--accent-3) !important; }
+.footer-note { font-size:0.68rem; color:var(--text-muted); opacity:.85; max-width:36rem; line-height:1.4; margin:0; text-align:left; }
+@media (max-width: 640px) {
+  .footer-inner { flex-direction:column; align-items:flex-start; }
+  .footer-links { justify-content:flex-start; }
+}
 .pw-rule{font-size:.7rem;padding:.2rem .6rem;border-radius:99px;border:1px solid var(--border-2);background:var(--bg-3);color:var(--text-muted);transition:all .2s;font-family:var(--font-mono)}
 .field-err{display:none;color:var(--danger);font-size:0.78rem;margin-top:0.3rem;}
 @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
@@ -473,13 +482,20 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 {% block content %}{% endblock %}
 
 {% block footer %}
-<footer class="footer mt-auto py-4">
-  <div class="container text-center">
-    <span class="text-muted">© 2026 PercfectAI</span>
-    <span class="text-muted mx-2">·</span>
-    <a href="/studios/support" class="text-muted" style="text-decoration:none;font-size:0.8rem">Support</a>
-    <span class="text-muted mx-2">·</span>
-    <a href="mailto:support@percfectai.com" class="text-muted" style="text-decoration:none;font-size:0.8rem">Email</a>
+<footer class="footer mt-auto">
+  <div class="container footer-inner">
+    <div>
+      <div class="text-muted">© 2026 PercfectAI</div>
+      <p class="footer-note">AI images &amp; video are generated via xAI and are content-moderated. Not legal, medical, or financial advice. Output is not guaranteed.</p>
+    </div>
+    <nav class="footer-links" aria-label="Legal">
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/disclaimer">Disclaimer</a>
+      <a href="/studios/support">Support</a>
+      <a href="mailto:support@percfectai.com">Email</a>
+    </nav>
   </div>
 </footer>
 {% endblock %}

@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }} · PercfectAI{% endblock %}
+
+{% block content %}
+<style>
+.legal-wrap { max-width: 720px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.legal-wrap h1 { font-size: clamp(1.6rem, 4vw, 2.1rem); font-weight: 900; letter-spacing: -.03em; margin: 0 0 .75rem; }
+.legal-wrap .legal-updated { font-size: .78rem; color: var(--text-muted); margin-bottom: 1.75rem; }
+.legal-wrap h2 { font-size: 1.05rem; font-weight: 800; margin: 1.75rem 0 .55rem; letter-spacing: -.02em; }
+.legal-wrap p, .legal-wrap li { color: var(--text-muted); font-size: .92rem; line-height: 1.65; }
+.legal-wrap ul { padding-left: 1.2rem; margin: .4rem 0 1rem; }
+.legal-wrap a { color: var(--accent-2); }
+.legal-nav { display:flex; flex-wrap:wrap; gap:.5rem .85rem; margin-bottom: 1.5rem; font-size: .8rem; }
+.legal-nav a { color: var(--text-muted); text-decoration: none; font-weight: 600; }
+.legal-nav a.is-active { color: var(--accent-3); }
+</style>
+
+<div class="legal-wrap">
+  <nav class="legal-nav" aria-label="Legal pages">
+    <a href="/about" class="{% if page == 'about' %}is-active{% endif %}">About</a>
+    <a href="/terms" class="{% if page == 'terms' %}is-active{% endif %}">Terms</a>
+    <a href="/privacy" class="{% if page == 'privacy' %}is-active{% endif %}">Privacy</a>
+    <a href="/disclaimer" class="{% if page == 'disclaimer' %}is-active{% endif %}">Disclaimer</a>
+  </nav>
+
+  {% if page == 'about' %}
+  <h1>About PercfectAI</h1>
+  <p class="legal-updated">Last updated: July 12, 2026</p>
+  <p>PercfectAI is a creative studio for AI-assisted images, video, characters, and related tools on <strong>percfectai.com</strong>.</p>
+  <p>Image and video generation is powered by <strong>xAI</strong> (Grok Imagine and related APIs). All generation is subject to <strong>xAI content moderation</strong>. We do not run an unmoderated content pipeline.</p>
+  <p>Account registration requires a date of birth meeting the <strong>same minimum age as Grok / xAI consumer services</strong> (currently 13+, or higher if your country requires it). Teens may need a parent or guardian’s permission under xAI’s terms.</p>
+  <p>Questions: <a href="mailto:support@percfectai.com">support@percfectai.com</a> · <a href="/studios/support">Support</a></p>
+
+  {% elif page == 'terms' %}
+  <h1>Terms of Use</h1>
+  <p class="legal-updated">Last updated: July 12, 2026</p>
+  <p>By using PercfectAI (the “Service”) you agree to these Terms. If you do not agree, do not use the Service.</p>
+
+  <h2>1. The Service</h2>
+  <p>PercfectAI provides AI-assisted creative tools (images, video, characters, and related features). Features may change, pause, or end at any time.</p>
+
+  <h2>2. Account &amp; age</h2>
+  <ul>
+    <li>You must provide accurate registration information, including date of birth.</li>
+    <li>You must meet the minimum age required to use <strong>Grok / xAI consumer services</strong> (currently at least <strong>13</strong>, or the higher age required in your country). If you are under the age of majority, you must have parent/guardian permission where required by those terms and by law.</li>
+    <li>You are responsible for keeping your account secure.</li>
+  </ul>
+
+  <h2>3. AI generation &amp; moderation</h2>
+  <ul>
+    <li>Outputs are produced by third-party AI systems (including <strong>xAI</strong>) and are <strong>content-moderated</strong> by those systems and our configuration of them.</li>
+    <li>We do not guarantee any particular output. Requests may be refused, filtered, or fail without refund of compute when providers block or error.</li>
+    <li>You must not use the Service to break the law, violate others’ rights, or violate xAI’s acceptable use rules.</li>
+  </ul>
+
+  <h2>4. Credits &amp; payments</h2>
+  <ul>
+    <li>Credits are a license to use Service features, not cash, property, or a bank balance.</li>
+    <li>Packs and subscriptions are billed through our payment processor (e.g. Stripe). Prices and credit amounts may change.</li>
+    <li>Unless required by law or stated at purchase, credits and fees are generally non-refundable once delivered or consumed.</li>
+    <li>Chargebacks or payment fraud may result in account suspension.</li>
+  </ul>
+
+  <h2>5. Your content &amp; license</h2>
+  <p>You retain rights you already have in prompts and materials you upload. You grant us a limited license to process them to run the Service (generate, store, display, moderate, and improve reliability). You must have rights to any material you upload.</p>
+
+  <h2>6. Intellectual property</h2>
+  <p>The Service software, branding, and site design are owned by PercfectAI or its licensors. AI output ownership may be limited by third-party provider terms; check xAI’s terms for their rules on model output.</p>
+
+  <h2>7. Disclaimers</h2>
+  <p>THE SERVICE IS PROVIDED “AS IS.” WE DISCLAIM WARRANTIES TO THE MAXIMUM EXTENT PERMITTED BY LAW, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. AI OUTPUT MAY BE INCORRECT, OFFENSIVE, OR UNSUITABLE.</p>
+
+  <h2>8. Limitation of liability</h2>
+  <p>TO THE MAXIMUM EXTENT PERMITTED BY LAW, PERCFECTAI AND ITS OPERATORS ARE NOT LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR LOST PROFITS, CREDITS, DATA, OR GOODWILL. OUR TOTAL LIABILITY FOR ANY CLAIM IS LIMITED TO THE AMOUNT YOU PAID US IN THE 3 MONTHS BEFORE THE CLAIM (OR $50 IF GREATER AND REQUIRED AS A MINIMUM BY LAW).</p>
+
+  <h2>9. Termination</h2>
+  <p>We may suspend or terminate accounts that violate these Terms, abuse the Service, or create legal or payment risk. You may stop using the Service at any time.</p>
+
+  <h2>10. Contact</h2>
+  <p><a href="mailto:support@percfectai.com">support@percfectai.com</a></p>
+
+  {% elif page == 'privacy' %}
+  <h1>Privacy Policy</h1>
+  <p class="legal-updated">Last updated: July 12, 2026</p>
+  <p>This describes how PercfectAI handles information when you use percfectai.com and related studio tools.</p>
+
+  <h2>1. What we collect</h2>
+  <ul>
+    <li><strong>Account data:</strong> email, username, password hash, date of birth, optional profile fields.</li>
+    <li><strong>Usage data:</strong> generations, credits, feature use, basic logs (IP, device/browser signals) for security and abuse prevention.</li>
+    <li><strong>Payment data:</strong> handled by our payment processor (e.g. Stripe). We do not store full card numbers on our servers.</li>
+    <li><strong>Content you submit:</strong> prompts, uploads, and library items needed to run generation.</li>
+  </ul>
+
+  <h2>2. How we use it</h2>
+  <ul>
+    <li>Provide and secure the Service</li>
+    <li>Process payments and credits</li>
+    <li>Send service messages (and rare product notices if you opt in where required)</li>
+    <li>Prevent fraud, spam, and abuse</li>
+    <li>Comply with law</li>
+  </ul>
+
+  <h2>3. AI providers</h2>
+  <p>Prompts and media may be sent to <strong>xAI</strong> and other infrastructure providers solely to generate and deliver results. Their processing is also governed by their terms and privacy policies. Outputs are subject to provider moderation.</p>
+
+  <h2>4. Sharing</h2>
+  <p>We do not sell your personal information. We share data with processors who help run the Service (hosting, database, payments, AI APIs) under agreements appropriate to that role, or when required by law.</p>
+
+  <h2>5. Retention</h2>
+  <p>We keep account and generation records as long as needed to operate the Service, resolve disputes, and meet legal obligations. You may request account closure via support.</p>
+
+  <h2>6. Security</h2>
+  <p>We use reasonable technical and organizational measures. No method of transmission or storage is 100% secure.</p>
+
+  <h2>7. Children</h2>
+  <p>The Service is not for children under the minimum age required by <strong>Grok / xAI consumer terms</strong> (currently 13, or higher in some countries). We do not knowingly collect data from children below that threshold.</p>
+
+  <h2>8. Contact</h2>
+  <p>Privacy questions: <a href="mailto:support@percfectai.com">support@percfectai.com</a></p>
+
+  {% else %}
+  {# disclaimer #}
+  <h1>Disclaimer</h1>
+  <p class="legal-updated">Last updated: July 12, 2026</p>
+
+  <h2>AI-generated content</h2>
+  <p>All images, video, and related outputs on PercfectAI are produced by artificial intelligence systems (including <strong>xAI / Grok Imagine</strong>). Content is <strong>moderated by those systems</strong>. Results may be incomplete, incorrect, filtered, delayed, or unavailable.</p>
+
+  <h2>No professional advice</h2>
+  <p>Nothing on the Service is legal, medical, financial, or other professional advice. Do not rely on outputs as fact without independent verification.</p>
+
+  <h2>Your responsibility</h2>
+  <ul>
+    <li>You are responsible for how you use outputs and for complying with applicable law and third-party terms (including xAI).</li>
+    <li>You must not upload content you do not have rights to use.</li>
+    <li>You must not attempt to circumvent safety or moderation systems.</li>
+  </ul>
+
+  <h2>Credits &amp; availability</h2>
+  <p>Credits may be consumed when a job is accepted by the pipeline even if a provider later filters or fails a request, except where we expressly reverse a charge. The Service may be interrupted for maintenance or provider outages.</p>
+
+  <h2>Age</h2>
+  <p>Registration requires a date of birth meeting the <strong>same minimum age as Grok / xAI consumer services</strong> (currently 13+, subject to your country’s rules). This is an account eligibility rule aligned with our AI provider — not a separate “adult content store” product category.</p>
+
+  <h2>Limitation</h2>
+  <p>To the fullest extent permitted by law, PercfectAI is not liable for damages arising from use of AI outputs, inability to generate content, or third-party provider decisions (including moderation blocks).</p>
+
+  <p>See also our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

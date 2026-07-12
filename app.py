@@ -2369,6 +2369,24 @@ def _get_client_ip():
     return ip.split(",")[0].strip() if ip else None
 
 
+@app.route("/about")
+@app.route("/terms")
+@app.route("/privacy")
+@app.route("/disclaimer")
+def legal_pages():
+    """Public legal / about pages (footer links)."""
+    page = (request.path or "/about").strip("/").split("/")[0] or "about"
+    if page not in ("about", "terms", "privacy", "disclaimer"):
+        page = "about"
+    titles = {
+        "about": "About",
+        "terms": "Terms of Use",
+        "privacy": "Privacy Policy",
+        "disclaimer": "Disclaimer",
+    }
+    return render_template("legal.html", page=page, page_title=titles[page], user=None)
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
