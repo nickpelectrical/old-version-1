@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Photos · Finished notices + page gallery broken
+
+- **Bugs:** No finished notice after gen/batch; images didn’t show on Photos page (only 📚 sometimes); batch felt stuck / partial.
+- **Root cause:** `GET /percfectstudios/library` was **404** — page gallery hit a missing route. Also single-result `img.onload` race; no live progress; batch had no on-page grid.
+- **Fix:** library + delete-generation routes; **✓ Finished** toasts; progress in overlay; paint single + batch grid on page; my-library fallback; harder batch retries; studio_jobs cache-bust `photos-finish-1`.
+- Files: `app.py`, `templates/percfectstudios.html`, `static/js/studio_jobs.js`, `studio_task_handlers.py`
+- Deployed: yes (`c2410ac` + follow-up)
+
 ## 2026-07-12 · Grok · Lane: Backend · SHIP buy-credits Stripe + Subscribe rewrite
 
 - Subscribe was 404 on percfectai.com: missing Vercel rewrites for `/create-subscription-checkout` + embedded checkout (route already on Render).
