@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;THE COLOSSEUM · sand · stone · your fighters</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Combat defaults to the <strong>Roman Colosseum</strong>. 18+ catalog costs more.</p>
+    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Options marked <strong>18+</strong> cost +{{ adult_extra|default(15) }} credits on top of video seconds.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -118,40 +118,39 @@
   {% endfor %}
 </div>
 
-{# ── 18+ PRODUCT SECTION — coded adult scenes + Lewd random (higher credits) ── #}
-<div class="container mb-4" id="arena-adult">
+{# ── 18+ options (same +N on video seconds) ── #}
+<div class="container mb-4" id="arena-18plus">
   <div class="adult-section">
     <div class="adult-section-head">
       <div>
-        <p class="adult-badge">18+ · Adult catalog</p>
-        <h2 class="adult-title">Lewd scenes</h2>
+        <p class="adult-badge">18+</p>
+        <h2 class="adult-title">18+ options</h2>
         <p class="adult-sub">
-          Special interactions. <strong>+{{ adult_extra }} credits</strong> on top of video seconds
-          (same for every 18+ chip, including Lewd random).
+          Same extras as regular scenes — labeled <strong>18+</strong> ·
+          <strong>+{{ adult_extra }} credits</strong> on top of video seconds.
         </p>
       </div>
     </div>
 
-    <p class="cat-label adult-cat">🎲 Surprise me · +{{ adult_extra }}</p>
+    <p class="cat-label adult-cat">🎲 Surprise me</p>
     <div class="action-grid action-grid-compact">
       <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" data-adult="1" data-extra="{{ adult_extra }}" onclick="selectAction('lewd')">
         <span class="action-emoji">🎲</span>
         <span>Lewd random</span>
-        <span class="chip-price">+{{ adult_extra }}</span>
+        <span class="chip-price">18+</span>
       </button>
     </div>
 
-    <p class="cat-label adult-cat">Catalog · +{{ adult_extra }} each</p>
+    <p class="cat-label adult-cat">More</p>
     <div class="action-grid action-grid-compact">
       {% for key, a in other_actions.items() %}
       <button type="button" class="action-chip action-chip-sm action-chip-adult" id="action-{{ key }}" data-adult="1" data-extra="{{ adult_extra }}" onclick="selectAction('{{ key }}')">
         <span class="action-emoji">{{ a.emoji }}</span>
         <span>{{ a.label }}</span>
-        <span class="chip-price">+{{ adult_extra }}</span>
+        <span class="chip-price">18+</span>
       </button>
       {% endfor %}
     </div>
-    <p class="adult-foot">Account is 18+ (signup DOB). These scenes cost more because they’re the premium catalog.</p>
   </div>
 </div>
 

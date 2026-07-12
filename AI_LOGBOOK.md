@@ -1,8 +1,14 @@
+## 2026-07-12 · Grok · Arena label is just 18+
+
+- Options show badge **18+** only (no “adult scene / adult catalog” wording).
+- Still one surcharge: `ADULT_EXTRA_CREDITS = 15` on video seconds.
+- Files: `templates/percfect_arena.html` · push `origin`
+
 ## 2026-07-12 · Grok · Arena 18+ one surcharge
 
-- Removed dual **adult scene extra** vs **lewd extra** — same thing.
-- One price: `ADULT_EXTRA_CREDITS = 15` on top of video seconds for every 18+ chip (catalog + Lewd random).
-- Files: `app.py`, `templates/percfect_arena.html` · Deploy: push `origin` when ready
+- Removed dual adult-scene vs lewd extras — same thing.
+- One price: `ADULT_EXTRA_CREDITS = 15` on top of video seconds for every 18+ chip.
+- Files: `app.py`, `templates/percfect_arena.html`
 
 ## ⚠️ HARD RULE (2026-07-12) · Grok · log-only
 
