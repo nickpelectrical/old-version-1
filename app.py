@@ -2687,54 +2687,82 @@ def proto_trading_cards():
 
 
 def _support_agent_key(role: str = "debug") -> str:
-    """Grok key for support agents.
+    """Grok key for support / speech agents — **dedicated keys only**.
 
-    Vanessa/Mira/Sal + TTS must NOT always pin the same first key (that stacks
-    speech chat + Ara TTS + image gen on one key and kills rate limits).
-    We round-robin the shared studio pool when present.
+    Do NOT pull from XAI_API_KEYS (image/video shuffle pool). Nick assigns a
+    separate key per speech model (Vanessa, Mira, Sal, Ashley, TTS). Image gens
+    use the multi-key pool in xai_keys.next_key() — leave those alone.
     """
     role = (role or "debug").strip().lower()
+
+    def _one(env: str) -> str:
+        k = (os.getenv(env) or "").strip()
+        # Dedicated speech keys are single values; never use a comma-list as one token
+        if k and "," in k:
+            k = k.split(",")[0].strip()
+        return k
+
     if role in ("user", "front", "customer", "help", "ashley"):
         for env in (
             "XAI_USER_SUPPORT_API_KEY",
             "XAI_FRONT_SUPPORT_API_KEY",
             "GROK_USER_SUPPORT_API_KEY",
         ):
-            k = (os.getenv(env) or "").strip()
+            k = _one(env)
             if k:
                 return k
-        # Ashley can fall through to pool RR
-    # Companions + Sal + shared pool: rotate across XAI_API_KEYS
-    if role in (
-        "vanessa", "nessa", "admin_companion", "mira",
-        "debug", "admin", "architect", "multi", "sal", "tts",
-    ) or role in ("user", "front", "customer", "help", "ashley"):
-        try:
-            from xai_keys import next_key, load_xai_keys
-            if load_xai_keys():
-                return next_key()
-        except Exception:
-            pass
-    # Dedicated env fallbacks (only if pool empty)
-    for env in (
-        "XAI_VANESSA_API_KEY",
-        "XAI_MIRA_API_KEY",
-        "XAI_ADMIN_COMPANION_API_KEY",
-        "XAI_DEBUG_SUPPORT_API_KEY",
-        "XAI_SUPPORT_API_KEY",
-        "XAI_ALL_MODELS_KEY",
-        "XAI_FULL_API_KEY",
-        "GROK_SUPPORT_API_KEY",
-        "SUPPORT_XAI_API_KEY",
-        "XAI_API_KEY",
-    ):
-        k = (os.getenv(env) or "").strip()
-        # Only take first segment if comma-list (avoid using multi as one key string)
-        if k and "," in k:
-            k = k.split(",")[0].strip()
-        if k:
-            return k
-    return (os.getenv("XAI_API_KEY") or "").strip()
+        return _one("XAI_API_KEY")
+
+    if role in ("vanessa", "nessa", "admin_companion"):
+        for env in (
+            "XAI_VANESSA_API_KEY",
+            "XAI_ADMIN_COMPANION_API_KEY",
+            "XAI_MIRA_API_KEY",  # last-resort companion only
+        ):
+            k = _one(env)
+            if k:
+                return k
+        return _one("XAI_API_KEY")
+
+    if role in ("mira",):
+        for env in (
+            "XAI_MIRA_API_KEY",
+            "XAI_VANESSA_API_KEY",
+            "XAI_ADMIN_COMPANION_API_KEY",
+        ):
+            k = _one(env)
+            if k:
+                return k
+        return _one("XAI_API_KEY")
+
+    if role in ("tts",):
+        # Ara/Eve TTS — own key if set, else Vanessa's dedicated key (not image pool)
+        for env in (
+            "XAI_TTS_API_KEY",
+            "XAI_VANESSA_API_KEY",
+            "XAI_MIRA_API_KEY",
+            "XAI_ADMIN_COMPANION_API_KEY",
+        ):
+            k = _one(env)
+            if k:
+                return k
+        return _one("XAI_API_KEY")
+
+    # Sal / debug — dedicated admin speech key, never image shuffle pool
+    if role in ("debug", "admin", "architect", "multi", "sal"):
+        for env in (
+            "XAI_DEBUG_SUPPORT_API_KEY",
+            "XAI_SUPPORT_API_KEY",
+            "GROK_SUPPORT_API_KEY",
+            "SUPPORT_XAI_API_KEY",
+            "XAI_ADMIN_MULTIAGENT_API_KEY",
+        ):
+            k = _one(env)
+            if k:
+                return k
+        return _one("XAI_API_KEY")
+
+    return _one("XAI_API_KEY")
 
 
 @app.route("/support")
@@ -3511,10 +3539,10 @@ def support_companion_tts():
     if voice_id not in ("ara", "eve", "leo", "rex", "sal"):
         voice_id = default_voice
 
-    # Rotate TTS across the pool — do not pin speech + image on one key
-    api_key = _support_agent_key("tts") or (os.getenv("XAI_API_KEY") or "").strip()
+    # Dedicated speech/TTS key only — never steal from XAI_API_KEYS image pool
+    api_key = _support_agent_key("tts")
     if not api_key:
-        return jsonify({"error": "TTS key not configured."}), 503
+        return jsonify({"error": "TTS key not configured (set XAI_TTS_API_KEY or XAI_VANESSA_API_KEY)."}), 503
 
     try:
         import requests as _req

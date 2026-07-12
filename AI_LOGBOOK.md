@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · Speech keys stay dedicated; image pool only shuffles
+
+- Nick assigns a **separate key per speech model** (Vanessa/Mira/Sal/TTS).
+- Reverted wrong change that shuffled speech onto XAI_API_KEYS.
+- Image/video only: round-robin `XAI_API_KEYS`. Speech: dedicated envs only.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Rotate keys for speech too (not only image)
 
 - Vanessa/Mira chat + Ara TTS were pinning one env key → speech + image stacked.

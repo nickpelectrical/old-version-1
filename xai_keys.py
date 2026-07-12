@@ -1,11 +1,9 @@
-"""xAI API key pool — one key per concurrent generation slot.
+"""xAI API key pool for **image / video generation only**.
 
-With many keys, sequential jobs used to ALWAYS use keys[0] (slot = active-1
-when only one job runs). That made multi-key setups feel slower once a
-"preferred" key sat in front of the pool. We round-robin instead so all keys
-share load.
+Round-robin across XAI_API_KEYS (your 7–10 media keys).
 
-Put your 7 image/video-capable keys in XAI_API_KEYS (comma-separated).
+Speech agents (Vanessa, Mira, Sal, Ashley, Ara TTS) use **dedicated** env keys
+in app._support_agent_key — they must NEVER be pulled from this pool.
 """
 
 from __future__ import annotations
