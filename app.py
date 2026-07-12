@@ -2738,39 +2738,8 @@ def proto_trading_cards():
 @app.route("/proto/arena")
 @app.route("/prototype/arena")
 def proto_arena_stage():
-    """Full-page Arena stage prototype — one giant stage, not the production page.
-
-    Left interactions · center P1 / Generate / P2 (360 spins) · right backgrounds.
-    Default background: Roman Colosseum. Players via corner library.
-    """
-    user_data = None
-    if current_user.is_authenticated:
-        reset_daily_if_needed(current_user.id)
-        try:
-            res = supabase.table("users").select(
-                "picture_credits,video_credits,has_purchased"
-            ).eq("id", current_user.id).single().execute()
-            user_data = res.data
-        except Exception:
-            user_data = None
-    backgrounds = []
-    for b in ARENA_BACKGROUNDS:
-        row = dict(b)
-        for ext in (".jpg", ".jpeg", ".png", ".webp"):
-            img_path = os.path.join(app.static_folder or "static", "backgrounds", f"{b['key']}{ext}")
-            if os.path.exists(img_path):
-                row["image_url"] = f"/static/backgrounds/{b['key']}{ext}"
-                break
-        backgrounds.append(row)
-    return render_template(
-        "proto_arena_stage.html",
-        user=user_data,
-        actions=ARENA_ACTIONS_MAIN,
-        other_actions=ARENA_ACTIONS_OTHER,
-        scenarios=MOTION_SCENARIOS,
-        backgrounds=backgrounds,
-        video_rate=VIDEO_CREDITS_PER_SECOND,
-    )
+    """Same full-page stage as live Arena (kept for short URL / bookmarks)."""
+    return render_template("proto_arena_stage.html", **_arena_page_context())
 
 
 # Trading card art — GTA V + concept art + 3D animated. Logo: percfect_p_crown.jpg (not Rockstar R)
@@ -7583,16 +7552,18 @@ def character_shop_unlist():
     return jsonify({"ok": True, "count": len(char_shop.active_listings(catalog))})
 
 
-@app.route("/studios/percfectcharacter/arena")
-def percfect_arena():
+def _arena_page_context():
+    """Shared context for live Arena + proto (full-page stage)."""
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select(
-            "picture_credits,video_credits,has_purchased"
-        ).eq("id", current_user.id).single().execute()
-        user_data = res.data
-    # Attach static image URL when file exists so the page can preview location as a real backdrop
+        try:
+            res = supabase.table("users").select(
+                "picture_credits,video_credits,has_purchased"
+            ).eq("id", current_user.id).single().execute()
+            user_data = res.data
+        except Exception:
+            user_data = None
     backgrounds = []
     for b in ARENA_BACKGROUNDS:
         row = dict(b)
@@ -7602,8 +7573,7 @@ def percfect_arena():
                 row["image_url"] = f"/static/backgrounds/{b['key']}{ext}"
                 break
         backgrounds.append(row)
-    return render_template(
-        "percfect_arena.html",
+    return dict(
         user=user_data,
         actions=ARENA_ACTIONS_MAIN,
         other_actions=ARENA_ACTIONS_OTHER,
@@ -7613,6 +7583,13 @@ def percfect_arena():
         backgrounds=backgrounds,
         video_rate=VIDEO_CREDITS_PER_SECOND,
     )
+
+
+@app.route("/studios/percfectcharacter/arena")
+def percfect_arena():
+    # Full-page stage layout (was 500 on broken percfect_arena.html thrash).
+    # Template: proto_arena_stage.html — one big Colosseum stage.
+    return render_template("proto_arena_stage.html", **_arena_page_context())
 
 
 MOTION_ANALYZER_URL = os.getenv(

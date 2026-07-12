@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Arena · FIX 500 + launch full-page stage
+
+- **Root cause:** `percfect_arena.html` Jinja thrash — missing `{% endblock %}` / `{% extends %}` → **500 Internal Server Error** on live Arena
+- Live Arena route now renders **`proto_arena_stage.html`** (full-page Colosseum stage: interactions L · P1/Gen/P2 · backgrounds R)
+- Stub `percfect_arena.html` so nothing 500s
+- Proto JS escapeHtml fixed earlier
+- Deployed: this push
+
+
 ## 2026-07-12 · Grok · Lane: Arena · Full-page stage PROTOTYPE
 
 - New `/proto/arena` — entire page is one big stage (does not replace live Arena yet)
