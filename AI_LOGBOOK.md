@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Arena · Restore workbench + green stage 360
+
+- Layout back to old workbench: **interactions LEFT · stage CENTER · backgrounds RIGHT**
+- Stage: 3D green screen + profile **360° spin videos** (`spin_video_url`); Colosseum location keeps live sand stage
+- Tap P1/P2 → library pops from corner (unchanged PercfectLibrary)
+- Generate → stage becomes video screen (progress + result); Back to green stage
+- Files: `templates/percfect_arena.html`
+- Deployed: no yet
+
+
 ## 2026-07-12 · Grok · Lane: Photos · Finished notices + page gallery broken
 
 - **Bugs:** No finished notice after gen/batch; images didn’t show on Photos page (only 📚 sometimes); batch felt stuck / partial.
