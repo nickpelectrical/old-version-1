@@ -47,6 +47,7 @@
       _audio: null,
       _audioUrl: null,
       _gotFinal: false,
+      _speakGen: 0, // invalidate stale speak() so two voices never overlap
     };
 
     function paused() {
@@ -107,32 +108,20 @@
       } catch (e3) {}
     }
 
-    function speakBrowserFallback(clean, onEnd) {
-      if (!(global.speechSynthesis && global.SpeechSynthesisUtterance)) {
-        if (onEnd) onEnd();
-        if (api.conversation && api._wantListen && !paused()) scheduleListen(400);
-        return;
-      }
-      const u = new global.SpeechSynthesisUtterance(clean);
-      u.rate = 1.0;
-      u.pitch = 1.05;
-      api.speaking = true;
-      if (opts.onSpeakStart) opts.onSpeakStart();
-      u.onend = u.onerror = function () {
-        api.speaking = false;
-        if (opts.onSpeakEnd) opts.onSpeakEnd();
-        if (onEnd) onEnd();
-        if (api.conversation && api._wantListen && !paused()) scheduleListen(450);
-      };
-      try {
-        global.speechSynthesis.speak(u);
-      } catch (e) {
-        api.speaking = false;
-        if (onEnd) onEnd();
-      }
+    function finishSpeak(onEnd, gen) {
+      if (gen != null && gen !== api._speakGen) return;
+      api.speaking = false;
+      killAudio();
+      if (opts.onSpeakEnd) opts.onSpeakEnd();
+      if (onEnd) onEnd();
+      if (api.conversation && api._wantListen && !paused()) scheduleListen(450);
     }
 
-    async function speakCloud(clean, onEnd) {
+    /**
+     * ONE voice only: Grok Ara/Eve via server. Never also fire browser speechSynthesis
+     * (that was the dual-voice bug).
+     */
+    async function speakCloud(clean, onEnd, gen) {
       const payload = {
         text: clean,
         agent: agentName(),
@@ -141,6 +130,7 @@
       let lastErr = null;
       const urls = ttsUrls();
       for (let i = 0; i < urls.length; i++) {
+        if (gen !== api._speakGen) return; // superseded
         try {
           const res = await fetch(urls[i], {
             method: "POST",
@@ -151,6 +141,7 @@
             },
             body: JSON.stringify(payload),
           });
+          if (gen !== api._speakGen) return;
           if (res.status === 404 && i < urls.length - 1) continue;
           if (!res.ok) {
             const errJ = await res.json().catch(function () {
@@ -169,46 +160,58 @@
           }
           const blob = await res.blob();
           if (!blob || blob.size < 100) throw new Error("Empty audio");
+          if (gen !== api._speakGen) return;
+
+          // Hard stop any leftover system voice before Ara plays
+          try {
+            if (global.speechSynthesis) global.speechSynthesis.cancel();
+          } catch (eC) {}
           killAudio();
+
           const url = URL.createObjectURL(blob);
           api._audioUrl = url;
           const audio = new Audio(url);
           api._audio = audio;
           api.speaking = true;
           if (opts.onSpeakStart) opts.onSpeakStart();
+
           audio.onended = function () {
-            api.speaking = false;
-            killAudio();
-            if (opts.onSpeakEnd) opts.onSpeakEnd();
-            if (onEnd) onEnd();
-            if (api.conversation && api._wantListen && !paused()) scheduleListen(450);
+            finishSpeak(onEnd, gen);
           };
           audio.onerror = function () {
-            api.speaking = false;
-            killAudio();
-            if (opts.onSpeakEnd) opts.onSpeakEnd();
-            // Fall back to browser voice once
-            speakBrowserFallback(clean, onEnd);
+            if (gen !== api._speakGen) return;
+            finishSpeak(function () {
+              if (opts.onError) opts.onError("Ara voice playback failed.");
+              if (onEnd) onEnd();
+            }, gen);
           };
           try {
             await audio.play();
           } catch (playErr) {
-            api.speaking = false;
-            killAudio();
-            speakBrowserFallback(clean, onEnd);
+            if (gen !== api._speakGen) return;
+            finishSpeak(function () {
+              if (opts.onError) {
+                opts.onError("Could not play Ara voice — click the page once, then try again.");
+              }
+              if (onEnd) onEnd();
+            }, gen);
           }
           return;
         } catch (e) {
           lastErr = e;
         }
       }
-      // All cloud paths failed → browser fallback (robotic but better than silence)
+      if (gen !== api._speakGen) return;
+      api.speaking = false;
       if (opts.onError) {
         opts.onError(
-          (lastErr && lastErr.message) || "Ara voice unavailable — using device voice"
+          (lastErr && lastErr.message) ||
+            "Ara voice unavailable (server). Check admin login + TTS key."
         );
       }
-      speakBrowserFallback(clean, onEnd);
+      if (opts.onSpeakEnd) opts.onSpeakEnd();
+      if (onEnd) onEnd();
+      if (api.conversation && api._wantListen && !paused()) scheduleListen(600);
     }
 
     // --- TTS (public) ---
@@ -219,17 +222,29 @@
         if (api.conversation && api._wantListen && !paused()) scheduleListen(400);
         return;
       }
-      // Don't listen over speech
+      // Bump generation so any in-flight speak is abandoned (no double voice)
+      api._speakGen += 1;
+      const gen = api._speakGen;
+
+      try {
+        if (global.speechSynthesis) global.speechSynthesis.cancel();
+      } catch (e0) {}
       try {
         if (api._rec) api._rec.abort();
       } catch (e) {}
       api.listening = false;
       killAudio();
-      speakCloud(clean, onEnd);
+      api.speaking = true;
+      if (opts.onSpeakStart) opts.onSpeakStart();
+      speakCloud(clean, onEnd, gen);
     };
 
     api.stopSpeak = function () {
+      api._speakGen += 1;
       killAudio();
+      try {
+        if (global.speechSynthesis) global.speechSynthesis.cancel();
+      } catch (e) {}
       api.speaking = false;
     };
 

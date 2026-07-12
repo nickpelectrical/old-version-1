@@ -1,4 +1,4 @@
-// v12 — mic start on click (no async getUserMedia before rec.start)
+// v13 — single Ara voice only (no browser TTS double-speak)
 /**
  * Admin floating companions.
  * - Vanessa: personal assistant you can talk to (STT + TTS + hands-free loop)
