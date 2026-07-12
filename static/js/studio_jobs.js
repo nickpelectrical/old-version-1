@@ -120,19 +120,30 @@
         deadlineSet = true;
       }
       if (onProgress) onProgress(data, queueLabel(data));
-      if (data.status === 'done') {
-        return flattenDone(data);
-      }
-      if (data.status === 'failed') {
+      // Accept common terminal statuses
+      const st = String(data.status || '').toLowerCase();
+      if (st === 'failed' || st === 'error') {
         const errMsg =
           data.error ||
           (data.result && (data.result.error || data.result.message)) ||
           'Generation failed.';
         throw new Error(errMsg);
       }
+      if (st === 'done' || st === 'completed' || st === 'success') {
+        return flattenDone(data);
+      }
+      // Media payload without a running status → treat as done (proxy edge cases)
+      const hasMedia =
+        !!(data.url ||
+          (Array.isArray(data.urls) && data.urls.length) ||
+          (data.result && (data.result.url || (Array.isArray(data.result.urls) && data.result.urls.length))));
+      const stillRunning = !st || st === 'queued' || st === 'pending' || st === 'processing' || st === 'running';
+      if (hasMedia && !stillRunning) {
+        return flattenDone(data);
+      }
       await new Promise((r) => setTimeout(r, interval));
     }
-    throw new Error('Still rendering — check your roster in a minute.');
+    throw new Error('Still rendering — check Your PERCFECT PHOTOS below in a minute (refresh the page).');
   };
 
   api.resolveGenerationResponse = async function resolveGenerationResponse(res, opts) {
@@ -147,8 +158,15 @@
       err.data = data;
       throw err;
     }
-    if (data.job_id && data.async) {
-      return api.pollStudioJob(data.job_id, opts);
+    // Support a few ack shapes (async + job_id, or job only)
+    const jobId = data.job_id || data.id || (data.job && data.job.id);
+    const isAsync = data.async || data.status === 'queued' || data.status === 'pending' || !!data.job_id;
+    if (jobId && isAsync) {
+      const pollOpts = Object.assign({}, opts || {});
+      if (opts && opts.kind && !pollOpts.deadlineMs) {
+        pollOpts.deadlineMs = deadlineForKind(opts.kind);
+      }
+      return api.pollStudioJob(jobId, pollOpts);
     }
     return data;
   };

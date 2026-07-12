@@ -144,27 +144,37 @@ def handle_batch(user_id: int, payload: dict) -> dict:
         except Exception:
             return None
 
-    # Wave-based: keep `workers` in flight until we have batch_n (or give up)
+    # Wave-based: keep filling until batch_n or we burn retries.
+    # More attempts so transient key/filter failures don't leave users at ~5/10.
     remaining = batch_n
     attempts = 0
-    max_attempts = batch_n * 2  # allow some failures without infinite loop
+    max_attempts = batch_n * 4
+    empty_waves = 0
     while remaining > 0 and attempts < max_attempts:
         wave = min(workers, remaining, max_attempts - attempts)
+        if wave <= 0:
+            break
         attempts += wave
+        got = 0
         with ThreadPoolExecutor(max_workers=wave) as ex:
             for u in ex.map(_one, range(wave)):
                 if u:
                     urls.append(u)
+                    got += 1
                     remaining = batch_n - len(urls)
                     if remaining <= 0:
                         break
         if len(urls) >= batch_n:
             break
-        # If a whole wave returned nothing, stop (prompt filtered / keys broken)
-        if wave > 0 and remaining == batch_n - len(urls) and len(urls) == 0 and attempts >= wave:
-            # first wave total miss
-            if attempts >= workers:
+        if got == 0:
+            empty_waves += 1
+            # Two full empty waves → prompt/key likely dead; stop burning
+            if empty_waves >= 2 and not urls:
                 break
+            if empty_waves >= 3:
+                break
+        else:
+            empty_waves = 0
 
     urls = urls[:batch_n]
     made = len(urls)

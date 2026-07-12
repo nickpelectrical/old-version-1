@@ -138,7 +138,8 @@
         </button>
         <p class="credit-note">1 base + 1 per ref (max 3 → 4) · batch = 10 credits (+ refs once) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
 
-        <div id="batch-toast" class="batch-toast" style="display:none"></div>
+        <div id="img-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
+        <div id="batch-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
         <div id="batch-error" class="gen-error" style="display:none"></div>
 
         <div class="output-area" id="img-output-area">
@@ -151,8 +152,13 @@
             </div>
             <p class="ph-text">Your image will appear here</p>
           </div>
-          <div class="loading-overlay" id="img-loading"><div class="spinner"></div><p>Generating your image…<br><small>5–15 seconds</small></p></div>
+          <div class="loading-overlay" id="img-loading">
+            <div class="spinner"></div>
+            <p id="img-progress-label">Generating your image…</p>
+            <small id="img-progress-sub">Usually 5–30 seconds · stay on this page</small>
+          </div>
           <img id="img-result" src="" alt="" />
+          <div id="batch-result-grid" class="batch-grid" style="display:none" aria-label="Batch results"></div>
         </div>
 
         <div id="img-actions" style="display:none" class="output-actions">
@@ -574,7 +580,7 @@
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=batch-deadline-1"></script>
+<script src="/static/js/studio_jobs.js?v=photos-finish-1"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -873,10 +879,80 @@ function effectivePrompt() {
   return p;
 }
 
+function showImgResult(url) {
+  if (!url) return;
+  const img = document.getElementById('img-result');
+  const ph = document.getElementById('img-placeholder');
+  const grid = document.getElementById('batch-result-grid');
+  if (grid) {
+    grid.style.display = 'none';
+    grid.innerHTML = '';
+  }
+  if (ph) ph.style.display = 'none';
+  if (!img) return;
+  // Show immediately (do not wait for onload — cache can skip the event)
+  img.onload = null;
+  img.onerror = null;
+  img.src = url;
+  img.style.display = 'block';
+  wireImagePreview(img, url, 'percfect-image.jpg');
+  const dl = document.getElementById('img-download');
+  if (dl) dl.dataset.url = url;
+  const actions = document.getElementById('img-actions');
+  if (actions) actions.style.display = 'flex';
+}
+
+function showBatchResults(urls) {
+  const list = (urls || []).filter(Boolean);
+  const grid = document.getElementById('batch-result-grid');
+  const img = document.getElementById('img-result');
+  const ph = document.getElementById('img-placeholder');
+  if (ph) ph.style.display = 'none';
+  if (img) {
+    img.style.display = 'none';
+    img.removeAttribute('src');
+  }
+  if (!grid) return;
+  grid.innerHTML = '';
+  grid.style.display = list.length ? 'grid' : 'none';
+  list.forEach((url, i) => {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'batch-tile';
+    tile.title = 'Open image ' + (i + 1);
+    const im = document.createElement('img');
+    im.src = url;
+    im.alt = 'Batch ' + (i + 1);
+    im.loading = 'lazy';
+    tile.appendChild(im);
+    tile.onclick = () => {
+      showImgResult(url);
+      openImagePreview(url, 'percfect-batch-' + (i + 1) + '.jpg');
+    };
+    grid.appendChild(tile);
+  });
+  if (list[0]) {
+    const dl = document.getElementById('img-download');
+    if (dl) dl.dataset.url = list[0];
+    const actions = document.getElementById('img-actions');
+    if (actions) actions.style.display = 'flex';
+  }
+}
+
+function setImgProgress(label, sub) {
+  const el = document.getElementById('img-progress-label');
+  const s = document.getElementById('img-progress-sub');
+  if (el && label) el.textContent = label;
+  if (s && sub != null) s.textContent = sub;
+}
+
 async function _generateImage() {
   const prompt = effectivePrompt();
   if (!prompt) { showError('img','Please describe what you want to generate.'); return; }
   setLoading('img', true);
+  setImgProgress('Starting…', 'Stay on this page — you’ll see Finished when it’s done');
+  hideToast('img-toast');
+  hideToast('batch-toast');
   const fd = new FormData();
   fd.append('prompt', prompt);
   const style = document.querySelector('#img-style-chips .style-chip.active');
@@ -884,40 +960,63 @@ async function _generateImage() {
   appendStudioRefs(fd, photoRefs);
   appendPhotoAspect(fd);
   try {
-    const res = await fetch('/percfectstudios/generate-image', {method:'POST', body:fd});
+    const res = await fetch('/percfectstudios/generate-image', {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin',
+    });
     let data;
     try {
       data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+        kind: 'image',
         onProgress: (_d, label) => {
-          const el = document.getElementById('img-progress-label');
-          if (el) el.textContent = label;
+          setImgProgress(label || 'Rendering…', 'Still working — results will show here');
         },
       });
-    } catch (e) { showError('img', e.message || 'Generation failed. You were not charged.'); return; }
-    if (!data.url) { showError('img', 'Generation failed. You were not charged.'); return; }
-    const img = document.getElementById('img-result');
-    img.src = data.url;
-    img.onload = () => {
-      img.style.display = 'block';
-      document.getElementById('img-placeholder').style.display = 'none';
-      wireImagePreview(img, data.url, 'percfect-image.jpg');
-    };
-    document.getElementById('img-download').dataset.url = data.url;
-    document.getElementById('img-actions').style.display = 'flex';
+    } catch (e) {
+      showError('img', e.message || 'Generation failed. You were not charged.');
+      // Job may still finish in the background — refresh gallery after a beat
+      setTimeout(() => loadGallery(), 2500);
+      return;
+    }
+    const url = data.url || data.output_url || (data.result && data.result.url);
+    if (!url) {
+      showError('img', 'Generation finished but no image URL returned. Check Your PERCFECT PHOTOS below.');
+      await loadGallery();
+      return;
+    }
+    showImgResult(url);
     const el = document.getElementById('img-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || photoCost()));
-    loadGallery();
-  } catch(e) { showError('img','Network error — please try again.'); }
-  finally { setLoading('img', false); }
+    showToast('img-toast', '✓ Finished — 1 image ready below');
+    await loadGallery();
+    document.getElementById('img-output-area')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) {
+    showError('img', 'Network error — please try again.');
+  } finally {
+    setLoading('img', false);
+  }
 }
 
-function showBatchError(m){ const e=document.getElementById('batch-error'); e.textContent=m; e.style.display='block'; }
-function showBatchToast(m){
-  const t=document.getElementById('batch-toast');
-  if(!t) return;
-  t.textContent=m; t.style.display='block';
-  setTimeout(()=>{ t.style.display='none'; }, 8000);
+function showBatchError(m){
+  const e = document.getElementById('batch-error');
+  if (!e) return;
+  e.textContent = m;
+  e.style.display = 'block';
 }
+function hideToast(id) {
+  const t = document.getElementById(id);
+  if (t) t.style.display = 'none';
+}
+function showToast(id, m, ms) {
+  const t = document.getElementById(id || 'batch-toast');
+  if (!t) return;
+  t.textContent = m;
+  t.style.display = 'block';
+  clearTimeout(t._hideTimer);
+  t._hideTimer = setTimeout(() => { t.style.display = 'none'; }, ms || 14000);
+}
+function showBatchToast(m){ showToast('batch-toast', m, 14000); }
 
 let _library = { images: [], videos: [] };
 let _libSelected = new Set();
@@ -1209,7 +1308,10 @@ async function _generateBatch() {
   document.getElementById('batch-btn-text').style.display = 'none';
   document.getElementById('batch-btn-spinner').style.display = '';
   document.getElementById('batch-error').style.display = 'none';
-  document.getElementById('batch-toast').style.display = 'none';
+  hideToast('batch-toast');
+  hideToast('img-toast');
+  setLoading('img', true);
+  setImgProgress('Batch of 10 — starting…', 'This can take 1–3 minutes · stay on this page');
   const fd = new FormData();
   fd.append('prompt', prompt);
   const style = document.querySelector('#img-style-chips .style-chip.active');
@@ -1217,21 +1319,59 @@ async function _generateBatch() {
   appendStudioRefs(fd, photoRefs);
   appendPhotoAspect(fd);
   try {
-    const res = await fetch('/percfectstudios/generate-batch', {method:'POST', body:fd});
+    const res = await fetch('/percfectstudios/generate-batch', {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin',
+    });
     let data;
-    try { data = await PercfectStudioJobs.resolveGenerationResponse(res); }
-    catch (e) { showBatchError(e.message || 'Batch failed. You were not charged.'); return; }
-    if (!data.urls) { showBatchError('Batch failed. You were not charged.'); return; }
+    try {
+      data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+        kind: 'batch',
+        deadlineMs: 360000,
+        onProgress: (_d, label) => {
+          setImgProgress(label || 'Rendering batch…', 'Batch of 10 in progress — you’ll see Finished when done');
+          const spin = document.getElementById('batch-btn-spinner');
+          if (spin) spin.textContent = label || 'Batch of 10…';
+        },
+      });
+    } catch (e) {
+      showBatchError(e.message || 'Batch failed. You were not charged.');
+      setTimeout(() => loadGallery(), 2500);
+      return;
+    }
+    const urls = data.urls || data.images || (data.result && data.result.urls) || [];
+    const made = data.made != null ? data.made : urls.length;
+    const failed = data.failed != null ? data.failed : Math.max(0, 10 - made);
+    const charged = data.charged != null ? data.charged : made;
+    if (!urls.length) {
+      showBatchError('Batch finished with 0 images. You were not charged for empties. Try again.');
+      await loadGallery();
+      return;
+    }
+    showBatchResults(urls);
     const el = document.getElementById('img-credits');
-    if (el) { const n = parseInt(el.textContent); if (!isNaN(n)) el.textContent = Math.max(0, n - data.charged); }
+    if (el) {
+      const n = parseInt(el.textContent, 10);
+      if (!isNaN(n)) el.textContent = Math.max(0, n - charged);
+    }
     await loadGallery();
-    showBatchToast(`${data.made} of 10 saved below${data.failed ? ` · ${data.failed} filtered (not charged)` : ''} · ${data.charged} credits used`);
-    document.getElementById('gallery-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } catch(e) { showBatchError('Network error — please try again.'); }
-  finally {
-    batchBtn.disabled = false; imgBtn.disabled = false;
+    const msg =
+      '✓ Finished — ' + made + ' of 10 ready on this page' +
+      (failed ? ' · ' + failed + ' filtered (not charged)' : '') +
+      ' · ' + charged + ' credit' + (charged === 1 ? '' : 's') + ' used';
+    showBatchToast(msg);
+    showToast('img-toast', msg, 14000);
+    document.getElementById('img-output-area')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) {
+    showBatchError('Network error — please try again.');
+  } finally {
+    setLoading('img', false);
+    batchBtn.disabled = false;
+    imgBtn.disabled = false;
     document.getElementById('batch-btn-text').style.display = '';
     document.getElementById('batch-btn-spinner').style.display = 'none';
+    document.getElementById('batch-btn-spinner').textContent = 'Batch of 10…';
   }
 }
 
@@ -1307,13 +1447,19 @@ function stopVideoProgress() {
 function sendToVideoFromResult() { sendToVideo(); }
 
 function setLoading(panel, on) {
-  document.getElementById(`${panel}-btn`).disabled = on;
-  document.getElementById(`${panel}-btn-text`).style.display = on ? 'none' : '';
-  document.getElementById(`${panel}-btn-spinner`).style.display = on ? '' : 'none';
-  const ld = document.getElementById(`${panel}-loading`); if (ld) ld.classList.toggle('show', on);
-  document.getElementById(`${panel}-error`).style.display = 'none';
+  const btn = document.getElementById(`${panel}-btn`);
+  if (btn) btn.disabled = on;
+  const btnText = document.getElementById(`${panel}-btn-text`);
+  if (btnText) btnText.style.display = on ? 'none' : '';
+  const btnSpin = document.getElementById(`${panel}-btn-spinner`);
+  if (btnSpin) btnSpin.style.display = on ? '' : 'none';
+  const ld = document.getElementById(`${panel}-loading`);
+  if (ld) ld.classList.toggle('show', on);
+  const err = document.getElementById(`${panel}-error`);
+  if (err && on) err.style.display = 'none';
   if (on) {
-    document.getElementById(`${panel}-placeholder`).style.display = '';
+    const ph = document.getElementById(`${panel}-placeholder`);
+    if (ph) ph.style.display = '';
     const r = document.getElementById(`${panel}-result`);
     if (r) {
       r.style.display = 'none';
@@ -1322,7 +1468,15 @@ function setLoading(panel, on) {
         r.onclick = null;
       }
     }
-    const a = document.getElementById(`${panel}-actions`); if (a) a.style.display = 'none';
+    if (panel === 'img') {
+      const bg = document.getElementById('batch-result-grid');
+      if (bg) {
+        bg.style.display = 'none';
+        bg.innerHTML = '';
+      }
+    }
+    const a = document.getElementById(`${panel}-actions`);
+    if (a) a.style.display = 'none';
   }
 }
 
@@ -1618,17 +1772,64 @@ if (window.PercfectPasteDrop) {
 /* ── Saved library ─────────────────────────────── */
 async function loadGallery() {
   if (!(LOGGED_IN || window.LOGGED_IN)) {
-    document.getElementById('gallery-section').style.display = 'none';
+    const section = document.getElementById('gallery-section');
+    if (section) section.style.display = 'none';
     return;
   }
   try {
-    const res = await fetch('/percfectstudios/library');
+    let items = [];
+    const res = await fetch('/percfectstudios/library', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
     if (res.status === 401) return;
-    const items = await res.json();
-    _library.images = (items || []).filter((g) => g.type === 'image');
-    _library.videos = (items || []).filter((g) => g.type === 'video');
+    if (res.ok) {
+      const body = await res.json();
+      items = Array.isArray(body) ? body : (body.items || body.generations || []);
+    } else {
+      // Fallback: sidebar library API (uses url instead of output_url)
+      const lr = await fetch('/api/my-library', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (lr.ok) {
+        const bag = await lr.json();
+        items = [
+          ...((bag.photos || []).map((p) => ({
+            id: p.id,
+            type: 'image',
+            output_url: p.output_url || p.url || p.thumb,
+            prompt: p.prompt || p.name || '',
+          }))),
+          ...((bag.videos || []).map((v) => ({
+            id: v.id,
+            type: 'video',
+            output_url: v.output_url || v.url || v.thumb,
+            prompt: v.prompt || v.name || '',
+          }))),
+        ];
+      }
+    }
+    _library.images = (items || [])
+      .filter((g) => (g.type || 'image') === 'image' || g.type === 'photo')
+      .map((g) => ({
+        ...g,
+        type: 'image',
+        output_url: g.output_url || g.url || g.preview_url || '',
+      }))
+      .filter((g) => g.output_url);
+    _library.videos = (items || [])
+      .filter((g) => g.type === 'video')
+      .map((g) => ({
+        ...g,
+        type: 'video',
+        output_url: g.output_url || g.url || g.preview_url || '',
+      }))
+      .filter((g) => g.output_url);
     paintLibrary();
-  } catch (_e) {}
+  } catch (_e) {
+    /* keep last gallery state */
+  }
 }
 loadGallery();
 

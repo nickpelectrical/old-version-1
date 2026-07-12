@@ -5028,6 +5028,73 @@ def _photo_aspect_ratio_from_request() -> str:
     return PHOTO_ASPECT_RATIOS.get(raw) or PHOTO_ASPECT_RATIOS.get(raw.lower()) or "1:1"
 
 
+@app.route("/percfectstudios/library", methods=["GET"])
+@login_required
+def studio_library():
+    """Photos/Videos page gallery — list of generation rows for the logged-in user.
+
+    Frontend expects a JSON array: [{id, type, output_url, prompt, created_at}, …]
+    (not the /api/my-library bag). Missing this route left the page gallery empty
+    even when images finished and appeared in the 📚 sidebar.
+    """
+    try:
+        res = (
+            supabase.table("generations")
+            .select("id,type,prompt,output_url,preview_url,created_at")
+            .eq("user_id", current_user.id)
+            .order("created_at", desc=True)
+            .limit(120)
+            .execute()
+        )
+    except Exception as e:
+        app.logger.exception("studio_library query failed")
+        return jsonify({"error": str(e)[:200]}), 500
+
+    out = []
+    for g in res.data or []:
+        url = g.get("output_url") or g.get("preview_url") or ""
+        if not url:
+            continue
+        gtype = (g.get("type") or "image").lower()
+        # Normalize exotic types to image/video for the studio grids
+        if gtype not in ("image", "video"):
+            if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):
+                gtype = "video"
+            else:
+                gtype = "image"
+        out.append({
+            "id": g.get("id"),
+            "type": gtype,
+            "output_url": url,
+            "preview_url": g.get("preview_url") or url,
+            "prompt": g.get("prompt") or "",
+            "created_at": g.get("created_at"),
+        })
+    return jsonify(out)
+
+
+@app.route("/percfectstudios/delete-generation", methods=["POST"])
+@login_required
+def studio_delete_generation():
+    """Delete one of the user's saved generations from the studio library grid."""
+    raw = (
+        request.form.get("id")
+        or (request.get_json(silent=True) or {}).get("id")
+        or ""
+    )
+    gen_id = str(raw).strip()
+    if not gen_id:
+        return jsonify({"error": "id required"}), 400
+    try:
+        supabase.table("generations").delete().eq("id", gen_id).eq(
+            "user_id", current_user.id
+        ).execute()
+    except Exception as e:
+        app.logger.exception("delete-generation failed")
+        return jsonify({"error": str(e)[:200]}), 500
+    return jsonify({"ok": True})
+
+
 @app.route("/percfectstudios/generate-image", methods=["POST"])
 @login_required
 def generate_image():

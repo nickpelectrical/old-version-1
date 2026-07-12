@@ -45,12 +45,11 @@ When smoke done:
 ## Current claims
 
 ### 2026-07-12 · Agent: Grok (Photos) · Lane: Photos
-- Scope: Photos lane owner — product path, gen/batch/refs, live smoke
-- Will touch: `templates/percfectstudios.html` (photos), `static/js/studio_jobs.js`, `app.py` generate-image/batch/ref helpers only, `studio_task_handlers.py` handle_image/handle_batch
+- Scope: Fix finished notices + gallery empty after gen/batch (library 404)
+- Will touch: `templates/percfectstudios.html`, `static/js/studio_jobs.js`, `app.py` library/delete-generation + gen only, `studio_task_handlers.py` batch only
 - Branch: main
-- Deploy: NO
-- Status: PAUSED (Nick reassigned to trading cards)
-- Smoke done (anon): product URLs 200 · task-handlers image+batch · key_count 15 · anon gen 401
+- Deploy: shipping (Nick: fix photos page)
+- Status: IN PROGRESS SHIP
 
 ### 2026-07-12 · Agent: Grok · Lane: Characters
 - Scope: GTA V–style trading cards · P👑 · guys Power/Swag/Speed · girls Power/Style/Seduction
