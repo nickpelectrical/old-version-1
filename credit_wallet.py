@@ -14,31 +14,31 @@ import os
 from typing import Any, Dict, Optional
 
 IMAGE_CREDIT_COST = 1
-# Each attached reference photo adds this many credits on top of the base generate
+# Photos still: each attached reference photo adds this on top of the base generate
 REFERENCE_PHOTO_CREDIT_COST = 1
 MAX_REFERENCE_PHOTOS = 3  # 1️⃣📸 2️⃣📸 3️⃣📸 — Characters + Percfect Pictures
+# Percfect Precision (character super-accuracy path) — flat 5, no per-ref surcharge
+PERCFECT_PRECISION_COST = 5
 # Video animate: one start image only (API limit)
 
 
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
-    """Character / Photos still cost (simple, fair):
+    """Character front generate cost.
 
-    - Text only (no photos): 1 credit
-    - With photos: 1 (generate) + 1 per photo
-        1 photo → 2 · 2 photos → 3 · 3 photos → 4
-    - Think smarter: 5 credits flat
+    - Regular Generate: **1 credit flat** (reference photos do not add credits)
+    - Percfect Precision (super_accuracy): **5 credits flat**
     """
     if super_accuracy:
-        return 5
+        return int(PERCFECT_PRECISION_COST)
+    return int(IMAGE_CREDIT_COST)
+
+
+def photo_generate_cost(num_reference_photos: int = 0) -> int:
+    """Percfect Pictures — 1 base + 1 per ref (max 3 → 4). Independent of Characters."""
     n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
     if n <= 0:
         return IMAGE_CREDIT_COST
     return IMAGE_CREDIT_COST + (REFERENCE_PHOTO_CREDIT_COST * n)
-
-
-def photo_generate_cost(num_reference_photos: int = 0) -> int:
-    """Percfect Pictures — same as character (max 3 refs · +1 each)."""
-    return character_generate_cost(num_reference_photos, super_accuracy=False)
 
 
 def _video_rate() -> int:

@@ -1124,13 +1124,14 @@ def handle_api_image(user_id: int, payload: dict) -> dict:
 
 @register("character_one")
 def handle_character_one(user_id: int, payload: dict) -> dict:
-    """Regular generate-one OR Super accuracy web-seed rebuild (5 credits).
+    """Regular generate-one OR Percfect Precision web-seed rebuild.
 
-    Regular cost: 1 credit text-only, or 2 credits × each reference photo (max 3).
+    Regular: 1 credit flat (refs free). Percfect Precision: 5 credits flat.
     Multi-ref uses @Image N addressing (Grok Imagine multi-reference rules).
     """
     from credit_wallet import (
         MAX_REFERENCE_PHOTOS,
+        PERCFECT_PRECISION_COST,
         character_generate_cost,
         credit_balance,
     )
@@ -1150,14 +1151,10 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     gender = payload.get("gender") or ""
     super_accuracy = bool(payload.get("super_accuracy"))
     n_refs = 0 if super_accuracy else len(source_images)
+    # Server is source of truth — never trust client undercharge
     cost = character_generate_cost(n_refs, super_accuracy=super_accuracy)
-    # Prefer client/route cost only if it matches server math (never undercharge)
-    try:
-        claimed = int(payload.get("cost") or 0)
-        if claimed > cost:
-            cost = claimed
-    except (TypeError, ValueError):
-        pass
+    if super_accuracy:
+        cost = int(PERCFECT_PRECISION_COST)
 
     res = a.supabase.table("users").select(
         "picture_credits,video_credits,images_today"
@@ -1166,24 +1163,24 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     bal = credit_balance(u)
     if not is_admin and bal < cost:
         raise Exception(
-            f"{'Think smarter needs' if super_accuracy else 'You need'} {cost} "
+            f"{'Percfect Precision needs' if super_accuracy else 'You need'} {cost} "
             f"credit{'s' if cost != 1 else ''} — you have {bal}."
         )
 
     search_meta = None
     if super_accuracy:
-        # Isolated branch — regular generate never enters here.
+        # Isolated branch — regular generate never enters here. Always 5 credits.
         try:
             web_refs = a.find_picture_of_references(description, max_refs=5)
         except Exception as e:
             raise Exception(
                 str(e)
-                or 'Think smarter search failed (looks for a portrait of your prompt). '
+                or 'Percfect Precision search failed (looks for a portrait of your prompt). '
                    'Regular Generate still works.'
             )
         if not web_refs:
             raise Exception(
-                f'Think smarter could not find a portrait of "{description[:80]}". '
+                f'Percfect Precision could not find a portrait of "{description[:80]}". '
                 "Try a clearer name, or use regular Generate with your own photo."
             )
 
@@ -1217,9 +1214,9 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 continue
         if not url:
             raise Exception(
-                "Super accuracy found web photos but could not rebuild from them. "
+                "Percfect Precision found web photos but could not rebuild from them. "
                 + (str(last_err) if last_err else "Try a clearer name or photo.")
-                + " Regular Build character still works without Super accuracy."
+                + " Regular Generate still works without Percfect Precision."
             )
         source_images = []
     else:

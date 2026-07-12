@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERCFECT CHARACTERS · prototype</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07060c;
+      --bg-2: #100e18;
+      --bg-3: #181522;
+      --border: #2a2438;
+      --border-2: #3a3350;
+      /* Characters = magenta / pink (theme-characters) */
+      --accent: #d946ef;
+      --accent-2: #e879f9;
+      --accent-3: #f5d0fe;
+      --text: #faf5ff;
+      --text-muted: #a89bc4;
+      --font: Inter, system-ui, sans-serif;
+      --mono: "Space Mono", ui-monospace, monospace;
+      --mesh:
+        radial-gradient(ellipse 70% 45% at 12% -8%, rgba(217, 70, 239, 0.22), transparent 55%),
+        radial-gradient(ellipse 55% 40% at 92% 0%, rgba(232, 121, 249, 0.12), transparent 50%),
+        radial-gradient(ellipse 50% 35% at 50% 100%, rgba(168, 85, 247, 0.1), transparent 55%);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background-color: var(--bg);
+      background-image: var(--mesh);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent-2); text-decoration: none; }
+
+    .banner {
+      position: sticky; top: 0; z-index: 100;
+      display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+      padding: 0.45rem 1rem;
+      background: rgba(52, 211, 153, 0.12);
+      border-bottom: 1px solid rgba(52, 211, 153, 0.3);
+      font-family: var(--mono); font-size: 0.72rem; color: #a7f3d0;
+    }
+    .banner a { color: #fff; font-weight: 700; }
+
+    .studio-hero {
+      text-align: center;
+      padding: 3.5rem 1rem 1.5rem;
+      position: relative;
+    }
+    .studio-hero::before {
+      content: '';
+      position: absolute; top: -10%; left: 50%; transform: translateX(-50%);
+      width: 700px; height: 700px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(217, 70, 239, 0.18) 0%, transparent 65%);
+      pointer-events: none;
+    }
+    .studio-hero h1 {
+      position: relative;
+      font-size: clamp(2.2rem, 6vw, 4rem);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      line-height: 1.05;
+      margin: 0;
+      background: linear-gradient(135deg, #fff 0%, var(--accent-3) 40%, var(--accent) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .wrap { width: min(1100px, 94vw); margin: 0 auto 4rem; }
+
+    .board {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-areas:
+        "prompt gens adv"
+        "progress progress progress"
+        "wide wide wide"
+        "actions actions actions";
+      gap: 1rem;
+      align-items: stretch;
+    }
+    .col-prompt { grid-area: prompt; display: flex; flex-direction: column; min-width: 0; }
+    /* Middle = generations only (no camera ref boxes) */
+    .col-gens {
+      grid-area: gens;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 16rem;
+    }
+    .col-gens .gen-four {
+      flex: 1 1 auto;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      min-height: 16rem;
+      height: 100%;
+    }
+    .col-gens .gen-slot { min-height: 0; height: 100%; aspect-ratio: auto; }
+    .progress-row { grid-area: progress; }
+    .wide-row { grid-area: wide; }
+    .col-adv {
+      grid-area: adv;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 0.65rem;
+      padding: 0.85rem;
+      border: 1px solid var(--border-2);
+      border-radius: 14px;
+      background: var(--bg-3);
+    }
+    /* Reference photo above Percfect Precision */
+    .main-ref {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 12rem;
+      width: 100%;
+      border: 2px dashed var(--border-2);
+      border-radius: 14px;
+      background: var(--bg-2);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      overflow: hidden;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .main-ref:hover { border-color: var(--accent); background: rgba(217, 70, 239, 0.06); }
+    .main-ref.filled {
+      border-style: solid;
+      border-color: var(--accent);
+      padding: 0;
+    }
+    .main-ref img {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .main-ref.filled img { display: block; }
+    .main-ref .main-ref-hint {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      line-height: 1.35;
+      padding: 0.75rem;
+      pointer-events: none;
+    }
+    .main-ref.filled .main-ref-hint { display: none; }
+    .main-ref .main-ref-hint strong {
+      display: block;
+      color: var(--accent-3);
+      font-size: 0.8rem;
+      font-family: var(--mono);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 0.35rem;
+    }
+    .main-ref .x {
+      position: absolute; top: 6px; right: 6px; z-index: 3;
+      width: 24px; height: 24px; border: none; border-radius: 50%;
+      background: rgba(0,0,0,.7); color: #fff; cursor: pointer;
+      display: none; font-size: 15px; line-height: 1; padding: 0;
+      place-items: center;
+    }
+    .main-ref.filled .x { display: grid; }
+    .col-adv .think-wrap {
+      flex-shrink: 0;
+      margin-top: auto;
+    }
+    .actions-row { grid-area: actions; }
+
+    .build-field {
+      width: 100%;
+      border: 1px solid var(--border-2);
+      border-radius: 12px;
+      background: var(--bg-3);
+      color: var(--text);
+      font: 0.95rem/1.4 var(--font);
+      padding: 0.7rem 0.9rem;
+      outline: none;
+      margin: 0;
+    }
+    .build-field:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(217, 70, 239, 0.2);
+    }
+    .build-field::placeholder { color: var(--text-muted); opacity: 0.55; }
+    .build-label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 0 0 0.35rem;
+    }
+    .build-block { margin-bottom: 0.55rem; }
+    .build-block:last-of-type { margin-bottom: 0; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+
+    textarea {
+      flex: 1 1 auto;
+      min-height: 8.5rem;
+      width: 100%;
+      resize: vertical;
+      border: 1px solid var(--border-2);
+      border-radius: 14px;
+      background: var(--bg-3);
+      color: var(--text);
+      font: 1rem/1.5 var(--font);
+      padding: 1rem 1.1rem;
+      outline: none;
+    }
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(217, 70, 239, 0.2);
+    }
+    textarea::placeholder { color: var(--text-muted); opacity: 0.5; }
+
+    .mf-row {
+      display: flex;
+      gap: 0.4rem;
+      width: 100%;
+    }
+    .mf-btn {
+      flex: 1 1 0;
+      border: 1px solid var(--border-2);
+      background: var(--bg-2);
+      color: var(--text-muted);
+      border-radius: 12px;
+      padding: 0.55rem 0.35rem;
+      font-size: 0.82rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .mf-btn:hover { border-color: var(--accent); color: var(--accent-3); }
+    .mf-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .gen {
+      width: 100%;
+      margin-top: 0.65rem;
+      border: none;
+      border-radius: 14px;
+      padding: 0.8rem 0.75rem;
+      font-size: 0.95rem;
+      font-weight: 800;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #d946ef, #a855f7);
+      box-shadow: 0 4px 24px rgba(217, 70, 239, 0.35);
+    }
+    .gen:hover { filter: brightness(1.06); }
+    .gen:disabled { opacity: 0.55; cursor: wait; }
+
+    /* Percfect Precision — real button in Advanced + small ? tip */
+    .think-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .think {
+      width: 100%;
+      border: 1px solid rgba(232, 121, 249, 0.45);
+      background: linear-gradient(135deg, rgba(217, 70, 239, 0.22), rgba(168, 85, 247, 0.18));
+      color: var(--accent-3);
+      border-radius: 12px;
+      padding: 0.65rem 1.55rem 0.65rem 0.55rem;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 2px 12px rgba(217, 70, 239, 0.15);
+      transition: filter 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .think:hover {
+      filter: brightness(1.08);
+      border-color: var(--accent-2);
+    }
+    .think.active {
+      background: linear-gradient(135deg, #d946ef, #a855f7);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(217, 70, 239, 0.4);
+    }
+    .think-q {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      z-index: 3;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1px solid var(--border-2);
+      background: rgba(0, 0, 0, 0.45);
+      color: var(--text-muted);
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .think-q:hover,
+    .think-q.open {
+      color: var(--accent-3);
+      border-color: var(--accent);
+    }
+    .think-tip {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 8;
+      max-width: min(240px, 70vw);
+      padding: 0.5rem 0.65rem;
+      border-radius: 10px;
+      background: rgba(12, 12, 20, 0.96);
+      border: 1px solid var(--border-2);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 500;
+      line-height: 1.4;
+      text-align: left;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    .think-tip.show { display: block; }
+    .think-tip strong { color: var(--accent-3); font-weight: 700; }
+    .adv-note {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      text-align: center;
+    }
+
+    .progress {
+      display: none;
+      margin: 0 auto 0.75rem;
+      max-width: 900px;
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      text-align: left;
+    }
+    .progress.show { display: block; }
+    .progress-top {
+      display: flex; justify-content: space-between;
+      font-size: 0.85rem; font-weight: 700; margin-bottom: 0.4rem;
+    }
+    .progress-track {
+      height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%; width: 0%; border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.4s linear;
+    }
+
+    /* 4 generation slots (middle column) · wide 360 stage under board */
+    .gen-four {
+      display: grid;
+      gap: 0.45rem;
+      width: 100%;
+    }
+    .gen-slot {
+      position: relative;
+      aspect-ratio: 1;
+      border: 2px dashed var(--border-2);
+      border-radius: 12px;
+      background: var(--bg-3);
+      overflow: hidden;
+      cursor: pointer;
+      padding: 0;
+      min-height: 0;
+    }
+    .gen-slot.filled {
+      border-style: solid;
+      border-color: var(--accent);
+    }
+    .gen-slot.active {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .gen-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .gen-slot.filled img { display: block; }
+    .gen-slot .slot-ph {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .gen-slot.filled .slot-ph { display: none; }
+    .gen-wide {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      min-height: min(42vh, 360px);
+      max-height: 58vh;
+      border: 2px dashed var(--border-2);
+      border-radius: 14px;
+      background: var(--bg-3);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      position: relative;
+      cursor: zoom-in;
+    }
+    .gen-wide.has-media {
+      border-style: solid;
+      border-color: rgba(232, 121, 249, 0.45);
+    }
+    .gen-wide img,
+    .gen-wide video {
+      display: none;
+      width: 100%;
+      height: 100%;
+      max-height: 58vh;
+      object-fit: contain;
+      background: #0a0a0f;
+    }
+    .gen-wide.has-img img { display: block; }
+    .gen-wide.has-video video { display: block; object-fit: cover; }
+    .gen-wide .wide-ph {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      padding: 1rem;
+      pointer-events: none;
+    }
+    .gen-wide.has-media .wide-ph { display: none; }
+    .gen-wide .wide-badge {
+      display: none;
+      position: absolute;
+      top: 0.5rem;
+      left: 0.5rem;
+      z-index: 2;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: rgba(0,0,0,.65);
+      color: #fff;
+      padding: 0.25rem 0.5rem;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+    .gen-wide.has-video .wide-badge { display: block; }
+
+    .actions {
+      display: none;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      justify-content: center;
+      align-items: center;
+    }
+    .actions.show { display: flex; }
+    .actions button, .actions a, .actions input {
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 0.55rem 1rem;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .actions .primary {
+      border: none;
+      color: #fff;
+      background: linear-gradient(135deg, #d946ef, #a855f7);
+      font-weight: 800;
+      font-size: 0.95rem;
+      padding: 0.7rem 1.25rem;
+      box-shadow: 0 4px 20px rgba(217, 70, 239, 0.3);
+    }
+    .actions input {
+      min-width: min(200px, 100%);
+      cursor: text;
+    }
+
+    /* After Make it a character */
+    .pack-section {
+      display: none;
+      margin-top: 1.5rem;
+      text-align: left;
+    }
+    .pack-section.show { display: block; }
+    .pack-label {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      margin: 0 0 0.65rem;
+      text-align: center;
+    }
+    .spin-wrap {
+      margin-top: 0.85rem;
+      text-align: center;
+    }
+    .spin-wrap video {
+      width: 100%;
+      max-width: 640px;
+      border-radius: 12px;
+      background: #000;
+      border: 1px solid var(--border-2);
+    }
+
+    /* Bottom roster — scroll here for all characters · select · profiles */
+    .roster-section {
+      display: none;
+      margin-top: 3rem;
+      padding: 1.5rem 0 6rem;
+      border-top: 1px solid var(--border);
+      scroll-margin-top: 1rem;
+    }
+    .roster-section.has-items { display: block; }
+    .roster-section .section-label {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-2);
+      margin: 0 0 0.35rem;
+    }
+    .roster-section .library-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin: 0 0 1rem;
+      line-height: 1.4;
+    }
+    .roster-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    .roster-head .head-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .roster-head a.arena,
+    .roster-head button.arena {
+      border: none;
+      border-radius: 10px;
+      padding: 0.45rem 0.9rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(135deg, #d946ef, #a855f7);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .roster-head button.ghost {
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .roster-count {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-left: 0.35rem;
+    }
+    .roster-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+      gap: 0.85rem;
+      max-height: none; /* full list — page scrolls, not a tiny pane */
+    }
+    /* Baseball / trading card front */
+    .card {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid rgba(232, 121, 249, 0.35);
+      background:
+        linear-gradient(160deg, rgba(217, 70, 239, 0.18), transparent 50%),
+        var(--bg-3);
+      cursor: pointer;
+      padding: 0;
+      text-align: left;
+      transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .card:hover {
+      border-color: var(--accent-2);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 32px rgba(217, 70, 239, 0.25);
+    }
+    .card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .card-art {
+      aspect-ratio: 3 / 4;
+      width: 100%;
+      object-fit: cover;
+      display: block;
+      background: #111;
+    }
+    .card-body {
+      padding: 0.55rem 0.65rem 0.7rem;
+      border-top: 1px solid rgba(232, 121, 249, 0.2);
+    }
+    .card-name {
+      font-weight: 800;
+      font-size: 0.9rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-tag {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      margin-top: 0.15rem;
+    }
+    .card-actions {
+      display: flex;
+      gap: 0.3rem;
+      margin-top: 0.45rem;
+    }
+    .card-actions span {
+      flex: 1;
+      text-align: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0.28rem 0.2rem;
+      border-radius: 8px;
+      background: rgba(217, 70, 239, 0.15);
+      color: var(--accent-3);
+      border: 1px solid rgba(232, 121, 249, 0.25);
+    }
+    .card-pick {
+      position: absolute;
+      top: 0.4rem;
+      left: 0.4rem;
+      z-index: 3;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .card-badge {
+      position: absolute;
+      top: 0.4rem;
+      right: 0.4rem;
+      z-index: 2;
+      font-size: 0.62rem;
+      font-family: var(--mono);
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .card.active-profile {
+      border-color: #fbbf24;
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45);
+    }
+    .card.active-profile .card-badge {
+      background: rgba(251, 191, 36, 0.9);
+      color: #1a1200;
+    }
+    .batch-toolbar {
+      display: none;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      align-items: center;
+    }
+    .batch-toolbar.show { display: flex; }
+    .batch-toolbar button {
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 0.4rem 0.85rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .batch-toolbar button.primary {
+      border: none;
+      color: #fff;
+      background: linear-gradient(135deg, #d946ef, #a855f7);
+    }
+    .batch-toolbar button:disabled { opacity: 0.45; cursor: default; }
+
+    /* Profile modal */
+    .profile {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 2100;
+      background: rgba(0, 0, 0, 0.82);
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+    .profile.open { display: flex; }
+    .profile-card {
+      width: min(440px, 100%);
+      max-height: 90vh;
+      overflow: auto;
+      background: var(--bg-2);
+      border: 1px solid var(--border-2);
+      border-radius: 18px;
+      padding: 1.1rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .profile-card img {
+      width: 100%;
+      aspect-ratio: 3/4;
+      object-fit: cover;
+      border-radius: 12px;
+      background: #111;
+      margin-bottom: 0.85rem;
+      cursor: zoom-in;
+    }
+    .profile-card h2 {
+      margin: 0 0 0.25rem;
+      font-size: 1.35rem;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+    .profile-meta {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent-2);
+      margin-bottom: 0.75rem;
+    }
+    .profile-card label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin: 0.55rem 0 0.3rem;
+    }
+    .profile-card textarea,
+    .profile-card input {
+      width: 100%;
+      border: 1px solid var(--border-2);
+      border-radius: 10px;
+      background: var(--bg-3);
+      color: var(--text);
+      font: 0.9rem/1.4 var(--font);
+      padding: 0.55rem 0.7rem;
+      resize: vertical;
+    }
+    .profile-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 1rem;
+    }
+    .profile-btns button {
+      flex: 1 1 auto;
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 0.55rem 0.75rem;
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .profile-btns button.primary {
+      border: none;
+      color: #fff;
+      background: linear-gradient(135deg, #d946ef, #a855f7);
+    }
+
+    /* Corner library */
+    .fab {
+      position: fixed; right: 1.1rem; bottom: 1.1rem; z-index: 1200;
+      width: 54px; height: 54px; border-radius: 50%;
+      border: 1px solid var(--border-2);
+      background: var(--bg-2);
+      color: var(--text);
+      font-size: 1.3rem;
+      cursor: pointer;
+      box-shadow: 0 10px 32px rgba(0,0,0,.45);
+    }
+    .fab:hover { border-color: var(--accent); transform: scale(1.05); }
+    .lib-pop {
+      display: none;
+      position: fixed;
+      right: 1.1rem;
+      bottom: 4.6rem;
+      z-index: 1200;
+      width: min(340px, 92vw);
+      max-height: 55vh;
+      overflow: auto;
+      background: var(--bg-2);
+      border: 1px solid var(--border-2);
+      border-radius: 16px;
+      padding: 0.85rem;
+      box-shadow: 0 18px 50px rgba(0,0,0,.5);
+    }
+    .lib-pop.open { display: block; }
+    .lib-pop h3 {
+      margin: 0 0 0.55rem;
+      font-size: 0.85rem;
+      color: var(--accent-2);
+      font-family: var(--mono);
+    }
+    .lib-tabs { display: flex; gap: 0.3rem; margin-bottom: 0.55rem; flex-wrap: wrap; }
+    .lib-tabs button {
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text-muted);
+      border-radius: 99px;
+      padding: 0.3rem 0.7rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lib-tabs button.active {
+      color: #fff;
+      border-color: var(--accent);
+      background: rgba(217, 70, 239, 0.2);
+    }
+    .lib-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.45rem;
+    }
+    .lib-item {
+      aspect-ratio: 1;
+      border-radius: 10px;
+      border: 1px solid var(--border-2);
+      overflow: hidden;
+      cursor: pointer;
+      padding: 0;
+      background: #111;
+    }
+    .lib-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .fs {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(0,0,0,.92);
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+    .fs.open { display: flex; }
+    .fs img,
+    .fs video {
+      max-width: min(96vw, 900px);
+      max-height: 88vh;
+      border-radius: 10px;
+      background: #000;
+    }
+    .fs video { width: min(96vw, 900px); display: none; }
+    .fs img { display: block; }
+    .fs .close {
+      position: absolute; top: 1rem; right: 1rem;
+      border: none; background: #222; color: #fff;
+      border-radius: 8px; padding: 0.5rem 0.9rem;
+      font-weight: 700; cursor: pointer;
+    }
+
+    .note {
+      margin-top: 1.5rem;
+      padding: 0.85rem 1rem;
+      border: 1px dashed var(--border-2);
+      border-radius: 12px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+    .note strong { color: var(--accent-2); }
+
+    @media (max-width: 800px) {
+      .board {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "prompt"
+          "gens"
+          "adv"
+          "progress"
+          "wide"
+          "actions";
+      }
+      .col-gens .gen-four { min-height: 14rem; }
+      textarea { min-height: 10rem; }
+      .studio-hero { padding: 2rem 1rem 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span>CHARACTERS PROTOTYPE · mock only · same board as Photos / Videos</span>
+    <span>
+      <a href="photos-cleanup-proto.html">Photos</a>
+      ·
+      <a href="videos-cleanup-proto.html">Videos</a>
+      ·
+      <a href="http://127.0.0.1:5050/studios/percfectcharacter">Flask live →</a>
+      ·
+      <a href="https://percfectai.com/studios/percfectcharacter">Live site →</a>
+    </span>
+  </div>
+
+  <div class="studio-hero">
+    <h1>PERCFECT CHARACTERS</h1>
+  </div>
+
+  <div class="wrap">
+    <div class="board" id="char-panel">
+      <!-- LEFT: name · M/F/Other · description · Start building -->
+      <div class="col-prompt">
+        <div class="build-block">
+          <label class="build-label" for="build-name">Name</label>
+          <input class="build-field" type="text" id="build-name" placeholder="Character name" maxlength="80" autocomplete="off" />
+        </div>
+        <div class="build-block">
+          <span class="build-label">Sex</span>
+          <div class="mf-row" role="group" aria-label="Sex">
+            <button type="button" class="mf-btn" data-g="male">Male</button>
+            <button type="button" class="mf-btn" data-g="female">Female</button>
+            <button type="button" class="mf-btn" data-g="other">Other</button>
+          </div>
+        </div>
+        <div class="build-block">
+          <label class="build-label" for="desc">Description</label>
+          <textarea id="desc" placeholder="Face, outfit, vibe…"></textarea>
+        </div>
+        <button type="button" class="gen" id="gen">Start building</button>
+      </div>
+
+      <!-- MIDDLE: generations only (no camera boxes) -->
+      <div class="col-gens">
+        <div class="gen-four" id="gen-four" aria-label="Generated shots">
+          <button type="button" class="gen-slot" data-slot="0"><span class="slot-ph">1</span><img alt="" /></button>
+          <button type="button" class="gen-slot" data-slot="1"><span class="slot-ph">2</span><img alt="" /></button>
+          <button type="button" class="gen-slot" data-slot="2"><span class="slot-ph">3</span><img alt="" /></button>
+          <button type="button" class="gen-slot" data-slot="3"><span class="slot-ph">4</span><img alt="" /></button>
+        </div>
+      </div>
+
+      <!-- RIGHT: reference photo · Percfect Precision under it -->
+      <div class="col-adv">
+        <div class="main-ref" id="main-ref" role="button" tabindex="0" aria-label="Reference photo">
+          <button type="button" class="x" id="main-ref-x" aria-label="Remove reference">×</button>
+          <img id="main-ref-img" alt="" />
+          <div class="main-ref-hint">
+            <strong>Reference photo</strong>
+            drop · paste · or 📚 library
+          </div>
+        </div>
+        <div class="think-wrap">
+          <button type="button" class="think" id="think" aria-pressed="false">Percfect Precision</button>
+          <button type="button" class="think-q" id="think-q" title="About Percfect Precision" aria-label="About Percfect Precision">?</button>
+          <div class="think-tip" id="think-tip" role="tooltip">
+            Having trouble landing your specific character? AI doesn’t like regenerating specific characters for copyright purposes, so it can sometimes botch your character. We get it more spot-on · <strong>+5 credits</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="progress progress-row" id="progress">
+        <div class="progress-top">
+          <span id="p-label">Generating…</span>
+          <span id="p-elapsed">0s</span>
+        </div>
+        <div class="progress-track"><div class="progress-bar" id="p-bar"></div></div>
+      </div>
+
+      <!-- Wide stage under board: latest still / 360° after Make character -->
+      <div class="wide-row">
+        <div class="gen-wide" id="gen-wide" role="button" tabindex="0" aria-label="Wide stage — click to enlarge" title="Click to enlarge">
+          <span class="wide-badge">360° spin</span>
+          <span class="wide-ph">Like the first shot? Make it a character → 4 stills + 360° here</span>
+          <img id="wide-img" alt="Selected generation" />
+          <video id="wide-spin" controls loop muted playsinline></video>
+        </div>
+      </div>
+
+      <div class="actions" id="actions">
+        <button type="button" class="primary" id="make-char">Make it a character? (40)</button>
+        <button type="button" id="regen">↻ Start building again</button>
+      </div>
+      <div class="actions" id="after-char" style="display:none">
+        <button type="button" class="primary" id="to-roster">＋ Save to roster</button>
+        <button type="button" id="arena">⚔ Arena →</button>
+        <button type="button" id="another">＋ Create another</button>
+      </div>
+    </div>
+
+    <!-- Bottom roster — scroll down for every character · select · open profile -->
+    <div class="roster-section" id="roster-section">
+      <div class="roster-head">
+        <div>
+          <p class="section-label">
+            Your PERCFECT CHARACTERS
+            <span class="roster-count" id="roster-count"></span>
+          </p>
+          <p class="library-hint">
+            Scroll to see your full roster. Check boxes to multi-select · tap a card for <strong>profile</strong> (name, sex, abilities) · use toolbar for bulk actions.
+          </p>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="ghost" id="jump-roster" title="Scroll to roster">↓ Roster</button>
+          <a class="arena" href="https://percfectai.com/studios/percfectcharacter/arena">⚔ Arena →</a>
+        </div>
+      </div>
+      <div class="roster-grid" id="roster-grid" aria-label="Character roster"></div>
+      <div id="roster-toolbar" class="batch-toolbar">
+        <button type="button" class="primary" id="r-profile" disabled>Open profile</button>
+        <button type="button" id="r-set-active" disabled>Set as active profile</button>
+        <button type="button" id="r-all">Select all</button>
+        <button type="button" id="r-clear">Clear</button>
+        <button type="button" id="r-dl" disabled>↓ Download <span id="r-count">0</span></button>
+        <button type="button" id="r-del" disabled>Delete selected</button>
+      </div>
+    </div>
+
+    <p class="note">
+      <strong>Left:</strong> name · Male / Female / Other · description · <strong>Start building</strong>.<br />
+      <strong>Middle:</strong> 4 generation boxes · <strong>Right:</strong> reference photo + Percfect Precision.<br />
+      <strong>Bottom:</strong> full character roster (scroll down) · select · profiles · Arena.
+    </p>
+  </div>
+
+  <!-- Profile popup -->
+  <div class="profile" id="profile" role="dialog" aria-label="Character profile">
+    <div class="profile-card">
+      <img id="profile-art" alt="" />
+      <h2 id="profile-title">Name</h2>
+      <p class="profile-meta" id="profile-meta">v1 · character</p>
+      <label for="profile-name">Name</label>
+      <input type="text" id="profile-name" maxlength="80" />
+      <label for="profile-sex">Sex</label>
+      <input type="text" id="profile-sex" maxlength="40" />
+      <label for="profile-desc">Description</label>
+      <textarea id="profile-desc" rows="3" placeholder="Who they are…"></textarea>
+      <label for="profile-ab1">Ability 1</label>
+      <input type="text" id="profile-ab1" maxlength="80" placeholder="e.g. Shadow step" />
+      <label for="profile-ab2">Ability 2</label>
+      <input type="text" id="profile-ab2" maxlength="80" />
+      <label for="profile-ab3">Ability 3</label>
+      <input type="text" id="profile-ab3" maxlength="80" />
+      <div class="profile-btns">
+        <button type="button" class="primary" id="profile-save">Save profile</button>
+        <button type="button" id="profile-active">Set active</button>
+        <button type="button" id="profile-enlarge">Enlarge art</button>
+        <button type="button" id="profile-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" class="fab" id="fab" title="Library" aria-label="Library">📚</button>
+  <div class="lib-pop" id="libpop" role="dialog" aria-label="Library">
+    <h3>Library</h3>
+    <div class="lib-tabs" id="libtabs">
+      <button type="button" data-tab="photos" class="active">Photos</button>
+      <button type="button" data-tab="characters">Characters</button>
+      <button type="button" data-tab="videos">Videos</button>
+    </div>
+    <div class="lib-grid" id="libgrid"></div>
+  </div>
+
+  <div class="fs" id="fs" role="dialog" aria-label="Full screen">
+    <button type="button" class="close" id="fs-close">Close</button>
+    <img id="fs-img" alt="" />
+    <video id="fs-video" controls autoplay loop playsinline muted></video>
+  </div>
+
+  <script>
+    const COLORS = [
+      ["#2e0a2e", "#6e1a6e"], ["#1a0a2e", "#4e1a6e"], ["#2e0a1a", "#6e1a3d"],
+      ["#0a1a2e", "#1a3d6e"], ["#1a2e0a", "#3d6e1a"], ["#2e1a0a", "#6e4e1a"],
+    ];
+    const SAMPLE_MP4 = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+    let mainRef = null; /* only ref: box above Percfect Precision */
+    const genShots = [null, null, null, null]; /* middle column generations */
+    let nextGenSlot = 0;
+    let activeGen = -1;
+    let pendingMain = false;
+    let libTab = "photos";
+    let gender = null; /* male | female | other */
+    let superMode = false;
+    let timer = null;
+    let lastFront = null;
+    let spinUrl = null; /* 360 in wide stage after Make character */
+    let isCharacter = false;
+    let rosterId = 10;
+    let activeProfileId = null;
+    let openProfileId = null;
+    const selected = new Set();
+
+    function mockStill(i, label) {
+      const [a, b] = COLORS[i % COLORS.length];
+      const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="640">` +
+        `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+        `<stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+        `<rect width="100%" height="100%" fill="url(#g)"/>` +
+        `<circle cx="256" cy="220" r="90" fill="rgba(255,255,255,.12)"/>` +
+        `<text x="50%" y="58%" fill="#fff" font-family="system-ui" font-size="28" font-weight="700" text-anchor="middle">${label || ""}</text></svg>`;
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    }
+
+    /* Demo roster so scroll-down shows all characters to select / open profiles */
+    const roster = [
+      { id: "c1", name: "Jade", tag: "female", ver: "v1", desc: "Neon street runner.", ab: ["Shadow dash", "Holo blade", "Smoke veil"] },
+      { id: "c2", name: "Kai", tag: "male", ver: "v2", desc: "Arena fighter.", ab: ["Iron guard", "Uppercut", "War cry"] },
+      { id: "c3", name: "Nova", tag: "other", ver: "v1", desc: "Starlight caster.", ab: ["Beam", "Orbit", "Nova burst"] },
+      { id: "c4", name: "Rex", tag: "male", ver: "v1", desc: "Heavy tank.", ab: ["Shield wall", "Charge", "Ground slam"] },
+      { id: "c5", name: "Mira", tag: "female", ver: "v1", desc: "Spy with dual blades.", ab: ["Silent step", "Twin cut", "Decoy"] },
+      { id: "c6", name: "Oz", tag: "other", ver: "v3", desc: "Trickster magician.", ab: ["Card storm", "Mirror", "Vanish"] },
+      { id: "c7", name: "Ash", tag: "female", ver: "v1", desc: "Ember mage.", ab: ["Flame whip", "Cinder", "Phoenix"] },
+      { id: "c8", name: "Vex", tag: "male", ver: "v1", desc: "Cyber pilot.", ab: ["Boost", "Lock-on", "Eject"] },
+    ].map((c, i) => ({ ...c, art: mockStill(i, c.name) }));
+
+    function genCost() {
+      /* Regular 1 · Percfect Precision 5 flat — no per-ref surcharge */
+      return superMode ? 5 : 1;
+    }
+    function updateCost() {
+      /* Button stays “Start building” — cost only in Precision tip */
+      const btn = document.getElementById("gen");
+      if (btn && !btn.disabled) btn.textContent = "Start building";
+    }
+
+    document.querySelectorAll(".mf-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        const g = b.dataset.g;
+        if (gender === g) {
+          gender = null;
+          document.querySelectorAll(".mf-btn").forEach((x) => x.classList.remove("active"));
+        } else {
+          gender = g;
+          document.querySelectorAll(".mf-btn").forEach((x) => x.classList.toggle("active", x.dataset.g === g));
+        }
+      });
+    });
+
+    function paintMainRef() {
+      const box = document.getElementById("main-ref");
+      const img = document.getElementById("main-ref-img");
+      if (!mainRef) {
+        box.classList.remove("filled");
+        img.removeAttribute("src");
+      } else {
+        box.classList.add("filled");
+        img.src = mainRef;
+      }
+      updateCost();
+    }
+
+    function hasAnyRef() {
+      return !!mainRef;
+    }
+
+    function setWideImage(url) {
+      const wide = document.getElementById("gen-wide");
+      const img = document.getElementById("wide-img");
+      const vid = document.getElementById("wide-spin");
+      try { vid.pause(); } catch (_e) {}
+      vid.removeAttribute("src");
+      vid.load();
+      wide.classList.remove("has-video");
+      if (!url) {
+        wide.classList.remove("has-media", "has-img");
+        img.removeAttribute("src");
+        return;
+      }
+      img.src = url;
+      wide.classList.add("has-media", "has-img");
+      wide.classList.remove("has-video");
+    }
+
+    function setWideSpin(url) {
+      const wide = document.getElementById("gen-wide");
+      const img = document.getElementById("wide-img");
+      const vid = document.getElementById("wide-spin");
+      img.removeAttribute("src");
+      wide.classList.remove("has-img");
+      if (!url) {
+        try { vid.pause(); } catch (_e) {}
+        vid.removeAttribute("src");
+        wide.classList.remove("has-media", "has-video");
+        return;
+      }
+      vid.src = url;
+      wide.classList.add("has-media", "has-video");
+      try { vid.play(); } catch (_e) {}
+    }
+
+    function paintGenSlots() {
+      document.querySelectorAll(".gen-slot").forEach((slot) => {
+        const i = +slot.dataset.slot;
+        const url = genShots[i];
+        const img = slot.querySelector("img");
+        slot.classList.toggle("filled", !!url);
+        slot.classList.toggle("active", i === activeGen && !!url);
+        if (url) img.src = url;
+        else img.removeAttribute("src");
+      });
+      /* After Make character: wide = 360 spin. Before: wide = active / latest still */
+      if (isCharacter && spinUrl) setWideSpin(spinUrl);
+      else if (activeGen >= 0 && genShots[activeGen]) setWideImage(genShots[activeGen]);
+      else if (lastFront) setWideImage(lastFront);
+      else setWideImage(null);
+      document.getElementById("actions").classList.toggle("show", genShots.some(Boolean) || isCharacter);
+      const after = document.getElementById("after-char");
+      if (after) after.style.display = isCharacter ? "flex" : "none";
+    }
+
+    function placeGen(url) {
+      /* First generate → box 1; next fills 2, 3, 4; then overwrites from 1 */
+      let i = nextGenSlot;
+      if (i > 3) i = 0;
+      genShots[i] = url;
+      activeGen = i;
+      nextGenSlot = i + 1;
+      lastFront = url;
+      /* generating again clears “made character” spin until they re-make */
+      if (isCharacter) {
+        isCharacter = false;
+        spinUrl = null;
+      }
+      paintGenSlots();
+    }
+
+    document.getElementById("main-ref").addEventListener("click", (e) => {
+      if (e.target.id === "main-ref-x" || e.target.closest("#main-ref-x")) return;
+      if (mainRef) {
+        openFs(mainRef);
+        return;
+      }
+      pendingMain = true;
+      openLib("photos");
+    });
+    document.getElementById("main-ref-x").addEventListener("click", (e) => {
+      e.stopPropagation();
+      mainRef = null;
+      paintMainRef();
+    });
+
+    document.querySelectorAll(".gen-slot").forEach((slot) => {
+      slot.addEventListener("click", () => {
+        const i = +slot.dataset.slot;
+        if (!genShots[i]) return;
+        activeGen = i;
+        lastFront = genShots[i];
+        /* click always enlarges that photo */
+        if (isCharacter && spinUrl) {
+          /* keep spin in wide; still open image fullscreen */
+          document.querySelectorAll(".gen-slot").forEach((s) => {
+            s.classList.toggle("active", +s.dataset.slot === i);
+          });
+        } else {
+          paintGenSlots();
+        }
+        openFsImage(genShots[i]);
+      });
+    });
+    document.getElementById("gen-wide").onclick = (e) => {
+      /* don't fight native video controls except enlarge intent */
+      if (isCharacter && spinUrl) {
+        openFsVideo(spinUrl);
+        return;
+      }
+      if (lastFront) openFsImage(lastFront);
+    };
+
+    document.getElementById("think").onclick = () => {
+      superMode = !superMode;
+      const btn = document.getElementById("think");
+      btn.classList.toggle("active", superMode);
+      btn.setAttribute("aria-pressed", superMode ? "true" : "false");
+      updateCost();
+    };
+    document.getElementById("think-q").onclick = (e) => {
+      e.stopPropagation();
+      const tip = document.getElementById("think-tip");
+      const q = document.getElementById("think-q");
+      const on = !tip.classList.contains("show");
+      tip.classList.toggle("show", on);
+      q.classList.toggle("open", on);
+    };
+    document.addEventListener("click", (e) => {
+      const wrap = document.querySelector(".think-wrap");
+      if (wrap && !wrap.contains(e.target)) {
+        document.getElementById("think-tip")?.classList.remove("show");
+        document.getElementById("think-q")?.classList.remove("open");
+      }
+    });
+
+    /* Library */
+    function paintLib() {
+      const grid = document.getElementById("libgrid");
+      grid.innerHTML = "";
+      const labels =
+        libTab === "characters"
+          ? ["Jade", "Kai", "Nova", "Rex"]
+          : libTab === "videos"
+            ? ["Vid 1", "Vid 2", "Vid 3", "Vid 4"]
+            : ["Pic 1", "Pic 2", "Pic 3", "Pic 4"];
+      labels.forEach((lab, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "lib-item";
+        b.innerHTML = `<img src="${mockStill(i + 2, lab)}" alt="" />`;
+        b.onclick = () => {
+          if (libTab === "photos" || libTab === "characters") {
+            mainRef = mockStill(i + 2, lab);
+            pendingMain = false;
+            paintMainRef();
+            document.getElementById("libpop").classList.remove("open");
+          }
+        };
+        grid.appendChild(b);
+      });
+    }
+    function openLib(tab) {
+      libTab = tab || libTab;
+      document.querySelectorAll("#libtabs button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === libTab);
+      });
+      paintLib();
+      document.getElementById("libpop").classList.add("open");
+    }
+    document.getElementById("fab").onclick = () => {
+      const pop = document.getElementById("libpop");
+      if (pop.classList.contains("open")) pop.classList.remove("open");
+      else {
+        pendingMain = true;
+        openLib("photos");
+      }
+    };
+    document.querySelectorAll("#libtabs button").forEach((b) => {
+      b.onclick = () => openLib(b.dataset.tab);
+    });
+
+    function openFsImage(url) {
+      if (!url) return;
+      const img = document.getElementById("fs-img");
+      const vid = document.getElementById("fs-video");
+      try { vid.pause(); } catch (_e) {}
+      vid.removeAttribute("src");
+      vid.style.display = "none";
+      img.style.display = "block";
+      img.src = url;
+      document.getElementById("fs").classList.add("open");
+    }
+    function openFsVideo(url) {
+      if (!url) return;
+      const img = document.getElementById("fs-img");
+      const vid = document.getElementById("fs-video");
+      img.style.display = "none";
+      img.removeAttribute("src");
+      vid.style.display = "block";
+      vid.src = url;
+      document.getElementById("fs").classList.add("open");
+      try { vid.play(); } catch (_e) {}
+    }
+    function openFs(url) { openFsImage(url); }
+    document.getElementById("fs-close").onclick = () => {
+      const vid = document.getElementById("fs-video");
+      try { vid.pause(); } catch (_e) {}
+      document.getElementById("fs").classList.remove("open");
+    };
+    document.getElementById("fs").onclick = (e) => {
+      if (e.target.id === "fs") document.getElementById("fs-close").click();
+    };
+
+    async function runGen() {
+      const name = (document.getElementById("build-name").value || "").trim();
+      const p = document.getElementById("desc").value.trim();
+      if (!gender) {
+        document.querySelector(".mf-row")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (!p && !hasAnyRef()) {
+        document.getElementById("desc").focus();
+        return;
+      }
+      const btn = document.getElementById("gen");
+      btn.disabled = true;
+      btn.textContent = "Building…";
+      const prog = document.getElementById("progress");
+      const bar = document.getElementById("p-bar");
+      const el = document.getElementById("p-elapsed");
+      prog.classList.add("show");
+      document.getElementById("p-label").textContent = superMode ? "Percfect Precision…" : "Building…";
+      bar.style.width = "0%";
+      let t = 0;
+      const max = superMode ? 6 : 4;
+      clearInterval(timer);
+      timer = setInterval(() => {
+        t++;
+        el.textContent = t + "s";
+        bar.style.width = Math.min(95, (t / max) * 100) + "%";
+      }, 1000);
+
+      await new Promise((r) => setTimeout(r, max * 1000));
+      clearInterval(timer);
+      bar.style.width = "100%";
+      document.getElementById("p-label").textContent = "Done";
+
+      const label = name || (gender === "male" ? "M" : gender === "female" ? "F" : "★");
+      const shot = mockStill(Date.now() % 6, label.slice(0, 8));
+      placeGen(shot); /* first gen → box 1 */
+      btn.disabled = false;
+      superMode = false;
+      const thinkBtn = document.getElementById("think");
+      thinkBtn.classList.remove("active");
+      thinkBtn.setAttribute("aria-pressed", "false");
+      updateCost();
+      setTimeout(() => prog.classList.remove("show"), 1000);
+    }
+
+    document.getElementById("gen").onclick = runGen;
+    document.getElementById("regen").onclick = runGen;
+
+    /* Like the first shot → make it official → 4 angles + 360° (40 credits) */
+    document.getElementById("make-char").onclick = async () => {
+      if (!genShots.some(Boolean) && !lastFront) return;
+      const btn = document.getElementById("make-char");
+      btn.disabled = true;
+      const prog = document.getElementById("progress");
+      const bar = document.getElementById("p-bar");
+      const el = document.getElementById("p-elapsed");
+      prog.classList.add("show");
+      document.getElementById("p-label").textContent = "Making it official… 4 shots + 360° · 40 credits";
+      bar.style.width = "0%";
+      let t = 0;
+      const max = 6;
+      clearInterval(timer);
+      timer = setInterval(() => {
+        t++;
+        el.textContent = t + "s";
+        bar.style.width = Math.min(95, (t / max) * 100) + "%";
+      }, 1000);
+      await new Promise((r) => setTimeout(r, max * 1000));
+      clearInterval(timer);
+      bar.style.width = "100%";
+      document.getElementById("p-label").textContent = "Character ready · 4 photos + 360°";
+
+      /* 4 images in the four top boxes */
+      const base = lastFront || genShots.find(Boolean) || mockStill(0, "1");
+      const labels = ["Front", "Left", "Right", "Back"];
+      for (let i = 0; i < 4; i++) {
+        genShots[i] = i === 0 && base
+          ? base
+          : mockStill(i + 1, labels[i]);
+      }
+      activeGen = 0;
+      lastFront = genShots[0];
+      /* 360° spin lives in the wide stage under the four */
+      spinUrl = SAMPLE_MP4;
+      isCharacter = true;
+      paintGenSlots();
+
+      /* Save into bottom roster so they can scroll, select, open profile */
+      const entry = addToRosterFromBuild();
+      selected.clear();
+      selected.add(entry.id);
+      paintRoster();
+
+      btn.disabled = false;
+      setTimeout(() => prog.classList.remove("show"), 1200);
+      document.getElementById("gen-wide").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      setTimeout(() => {
+        document.getElementById("roster-section").scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 900);
+    };
+
+    /* Roster — full list at bottom, select + profile */
+    function findChar(id) {
+      return roster.find((c) => c.id === id);
+    }
+
+    function paintRoster() {
+      const grid = document.getElementById("roster-grid");
+      const section = document.getElementById("roster-section");
+      const bar = document.getElementById("roster-toolbar");
+      const count = document.getElementById("roster-count");
+      grid.innerHTML = "";
+      section.classList.toggle("has-items", roster.length > 0);
+      if (count) count.textContent = roster.length ? "· " + roster.length : "";
+      if (!roster.length) {
+        bar.classList.remove("show");
+        return;
+      }
+      bar.classList.add("show");
+      roster.forEach((c) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className =
+          "card" +
+          (selected.has(c.id) ? " selected" : "") +
+          (activeProfileId === c.id ? " active-profile" : "");
+        card.dataset.id = c.id;
+        card.title = "Open profile · " + c.name;
+        const badge =
+          activeProfileId === c.id ? "ACTIVE" : c.ver || "v1";
+        card.innerHTML =
+          `<input type="checkbox" class="card-pick" ${selected.has(c.id) ? "checked" : ""} aria-label="Select ${c.name}" />` +
+          `<span class="card-badge">${badge}</span>` +
+          `<img class="card-art" src="${c.art}" alt="" />` +
+          `<div class="card-body">` +
+          `<div class="card-name">${c.name}</div>` +
+          `<div class="card-tag">${c.tag || "character"}</div>` +
+          `<div class="card-actions"><span>Profile</span><span>Select</span></div>` +
+          `</div>`;
+        const pick = card.querySelector(".card-pick");
+        pick.onclick = (ev) => {
+          ev.stopPropagation();
+          if (pick.checked) selected.add(c.id);
+          else selected.delete(c.id);
+          card.classList.toggle("selected", pick.checked);
+          updateRosterToolbar();
+        };
+        card.onclick = () => openProfile(c.id);
+        grid.appendChild(card);
+      });
+      updateRosterToolbar();
+    }
+
+    function updateRosterToolbar() {
+      const n = selected.size;
+      document.getElementById("r-count").textContent = String(n);
+      document.getElementById("r-dl").disabled = n === 0;
+      document.getElementById("r-del").disabled = n === 0;
+      document.getElementById("r-profile").disabled = n !== 1;
+      document.getElementById("r-set-active").disabled = n !== 1;
+    }
+
+    function openProfile(id) {
+      const c = findChar(id);
+      if (!c) return;
+      openProfileId = id;
+      document.getElementById("profile-art").src = c.art;
+      document.getElementById("profile-title").textContent = c.name;
+      document.getElementById("profile-meta").textContent =
+        (c.ver || "v1") + " · " + (c.tag || "character") +
+        (activeProfileId === id ? " · ACTIVE PROFILE" : "");
+      document.getElementById("profile-name").value = c.name || "";
+      document.getElementById("profile-sex").value = c.tag || "";
+      document.getElementById("profile-desc").value = c.desc || "";
+      const ab = c.ab || ["", "", ""];
+      document.getElementById("profile-ab1").value = ab[0] || "";
+      document.getElementById("profile-ab2").value = ab[1] || "";
+      document.getElementById("profile-ab3").value = ab[2] || "";
+      document.getElementById("profile").classList.add("open");
+    }
+
+    function closeProfile() {
+      document.getElementById("profile").classList.remove("open");
+      openProfileId = null;
+    }
+
+    function saveProfileFields() {
+      const c = findChar(openProfileId);
+      if (!c) return;
+      c.name = (document.getElementById("profile-name").value || "").trim() || c.name;
+      c.tag = (document.getElementById("profile-sex").value || "").trim() || c.tag;
+      c.desc = (document.getElementById("profile-desc").value || "").trim();
+      c.ab = [
+        document.getElementById("profile-ab1").value.trim(),
+        document.getElementById("profile-ab2").value.trim(),
+        document.getElementById("profile-ab3").value.trim(),
+      ];
+      paintRoster();
+      openProfile(c.id);
+    }
+
+    function setActiveProfile(id) {
+      activeProfileId = id;
+      paintRoster();
+      if (openProfileId === id) openProfile(id);
+    }
+
+    function addToRosterFromBuild() {
+      const name =
+        (document.getElementById("build-name").value || "").trim() ||
+        "Character " + rosterId;
+      const entry = {
+        id: "c" + rosterId++,
+        name,
+        art: lastFront || genShots[0] || mockStill(0, name),
+        tag: gender || "character",
+        ver: "v1",
+        desc: (document.getElementById("desc").value || "").trim(),
+        ab: ["", "", ""],
+      };
+      roster.unshift(entry);
+      paintRoster();
+      return entry;
+    }
+
+    document.getElementById("to-roster").onclick = () => {
+      const entry = addToRosterFromBuild();
+      document.getElementById("roster-section").scrollIntoView({ behavior: "smooth", block: "start" });
+      openProfile(entry.id);
+    };
+    document.getElementById("another").onclick = () => {
+      for (let i = 0; i < 4; i++) genShots[i] = null;
+      nextGenSlot = 0;
+      activeGen = -1;
+      lastFront = null;
+      spinUrl = null;
+      isCharacter = false;
+      paintGenSlots();
+      document.getElementById("desc").value = "";
+      document.getElementById("build-name").value = "";
+      gender = null;
+      document.querySelectorAll(".mf-btn").forEach((x) => x.classList.remove("active"));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    document.getElementById("arena").onclick = () => {
+      window.open("https://percfectai.com/studios/percfectcharacter/arena", "_blank");
+    };
+    document.getElementById("jump-roster").onclick = () => {
+      document.getElementById("roster-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    document.getElementById("r-all").onclick = () => {
+      roster.forEach((c) => selected.add(c.id));
+      paintRoster();
+    };
+    document.getElementById("r-clear").onclick = () => {
+      selected.clear();
+      paintRoster();
+    };
+    document.getElementById("r-del").onclick = () => {
+      for (let i = roster.length - 1; i >= 0; i--) {
+        if (selected.has(roster[i].id)) {
+          if (activeProfileId === roster[i].id) activeProfileId = null;
+          roster.splice(i, 1);
+        }
+      }
+      selected.clear();
+      paintRoster();
+    };
+    document.getElementById("r-dl").onclick = () => {
+      const first = roster.find((c) => selected.has(c.id));
+      if (first) openFsImage(first.art);
+    };
+    document.getElementById("r-profile").onclick = () => {
+      const id = [...selected][0];
+      if (id) openProfile(id);
+    };
+    document.getElementById("r-set-active").onclick = () => {
+      const id = [...selected][0];
+      if (id) setActiveProfile(id);
+    };
+
+    document.getElementById("profile-close").onclick = closeProfile;
+    document.getElementById("profile").onclick = (e) => {
+      if (e.target.id === "profile") closeProfile();
+    };
+    document.getElementById("profile-save").onclick = saveProfileFields;
+    document.getElementById("profile-active").onclick = () => {
+      if (openProfileId) setActiveProfile(openProfileId);
+    };
+    document.getElementById("profile-enlarge").onclick = () => {
+      const c = findChar(openProfileId);
+      if (c) openFsImage(c.art);
+    };
+    document.getElementById("profile-art").onclick = () => {
+      const c = findChar(openProfileId);
+      if (c) openFsImage(c.art);
+    };
+
+    paintMainRef();
+    paintGenSlots();
+    paintRoster();
+    updateCost();
+  </script>
+</body>
+</html>

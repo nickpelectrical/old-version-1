@@ -49,7 +49,6 @@ from credit_wallet import (
     CREDIT_PACKAGES,
     IMAGE_CREDIT_COST,
     MAX_REFERENCE_PHOTOS,
-    REFERENCE_PHOTO_CREDIT_COST,
     SUBSCRIPTION_PLANS,
     VIDEO_CREDITS_PER_SECOND,
     add_credits_update,
@@ -595,7 +594,7 @@ CHARACTER_POSES = [
 ]
 
 # Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
-CHARACTER_PACK_CREDIT_COST = 50
+CHARACTER_PACK_CREDIT_COST = 40  # Make it a character? (40) — 4 angles + 360°
 # New look on the SAME roster entry (Version 2, 3, …) — not a separate product.
 # No separate "prop" tier: any Version change is a full look at VERSION_FULL_COST.
 VERSION_LIGHT_COST = 10  # legacy alias — treated as full (no prop tier)
@@ -6782,10 +6781,10 @@ def percfect_character_legacy():
 @app.route("/studios/percfectcharacter/generate-one", methods=["POST"])
 @login_required
 def character_generate_one():
-    """Step 1: generate a SINGLE shot for the user to approve (1 credit).
+    """Step 1: generate a SINGLE shot for the user to approve.
 
-    Super accuracy (super_accuracy=1): 5 credits — web-search portrait of prompt.
-    Regular: 1 credit text-only, or 1 generate + 1 per reference photo (max 3 photos).
+    Percfect Precision (super_accuracy=1): **5 credits flat** — web-search portrait.
+    Regular Generate: **1 credit flat** (reference photos free — no +1 per ref).
     Photos attach via the 3 boxes; image tags are added server-side only.
     """
     reset_daily_if_needed(current_user.id)
@@ -6814,24 +6813,19 @@ def character_generate_one():
     if not current_user.is_admin and bal < cost:
         return jsonify({
             "error": (
-                f"{'Think smarter needs' if super_accuracy else 'You need'} {cost} "
+                f"{'Percfect Precision needs' if super_accuracy else 'You need'} {cost} "
                 f"credit{'s' if cost != 1 else ''} — you have {bal}. "
-                + (
-                    f"({n_refs} reference photo{'s' if n_refs != 1 else ''} × "
-                    f"{REFERENCE_PHOTO_CREDIT_COST} credits)"
-                    if n_refs and not super_accuracy
-                    else "Buy credits or redeem a coupon code."
-                )
+                "Buy credits or redeem a coupon code."
             ),
             "needed": cost,
             "ref_count": n_refs,
-            "ref_credit_each": REFERENCE_PHOTO_CREDIT_COST,
+            "percfect_precision": super_accuracy,
         }), 402
 
     if super_accuracy:
         if not description:
             return jsonify({
-                "error": "Super accuracy needs your character prompt text so we can search "
+                "error": "Percfect Precision needs your character prompt text so we can search "
                          "for a picture of it. Type a prompt, then try again.",
             }), 400
     elif not ref_images and not description:
