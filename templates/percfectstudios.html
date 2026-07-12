@@ -37,7 +37,7 @@
   <div class="row g-4">
 
     {% if mode == 'photos' %}
-    {# 3 columns: LEFT prompt · CENTER refs 1·2·3 horizontal · RIGHT advanced · results bare underneath #}
+    {# 3 columns: LEFT prompt · CENTER refs 1/2/3 stack · RIGHT advanced · results bare underneath #}
     <div class="col-12">
       <div class="photos-board" id="img-panel">
 
@@ -66,7 +66,7 @@
         </div>
 
         <div class="photos-col photos-col-adv" id="photo-advanced">
-          <button type="button" class="btn-outline-accent btn-sm photos-lib-btn" onclick="openStudioPhotoPicker()">📚</button>
+          <div class="photos-adv-label">Advanced settings</div>
           <div class="style-chips" id="img-style-chips">
             <span class="style-chip active" onclick="toggleStyle(this,'img')">None</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">GTA V</span>
@@ -387,10 +387,23 @@ textarea.photos-prompt.form-control:focus {
   margin-bottom: 0;
   flex-shrink: 0;
 }
-.photos-lib-btn {
+/* Advanced column header — library is the corner / FAB popup only */
+.photos-adv-label {
   width: 100%;
   margin: 0;
-  padding: 0.55rem !important;
+  padding: 0.55rem;
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent-2);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  line-height: 1.2;
+  box-sizing: border-box;
 }
 .photos-col-adv .style-chips { margin: 0; }
 /* Split ×4 / ×6 / ×8 — equal small chips in one row */
