@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Arena · Full-page stage PROTOTYPE
+
+- New `/proto/arena` — entire page is one big stage (does not replace live Arena yet)
+- Layout: interactions LEFT · P1 + Generate + P2 CENTER (360 spins) · backgrounds RIGHT
+- Default background: **Roman Colosseum**
+- Flow: pick 2 players (corner library) → prompt to choose background → Generate → video replaces stage
+- Files: `templates/proto_arena_stage.html`, `app.py` route
+- Deployed: this push
+
+
 ## 2026-07-12 · Grok · Lane: Arena · Clean board UX
 
 - Small custom prompt bar (not giant sticky wall)

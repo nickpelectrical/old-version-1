@@ -2735,6 +2735,44 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
+@app.route("/proto/arena")
+@app.route("/prototype/arena")
+def proto_arena_stage():
+    """Full-page Arena stage prototype — one giant stage, not the production page.
+
+    Left interactions · center P1 / Generate / P2 (360 spins) · right backgrounds.
+    Default background: Roman Colosseum. Players via corner library.
+    """
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = supabase.table("users").select(
+                "picture_credits,video_credits,has_purchased"
+            ).eq("id", current_user.id).single().execute()
+            user_data = res.data
+        except Exception:
+            user_data = None
+    backgrounds = []
+    for b in ARENA_BACKGROUNDS:
+        row = dict(b)
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            img_path = os.path.join(app.static_folder or "static", "backgrounds", f"{b['key']}{ext}")
+            if os.path.exists(img_path):
+                row["image_url"] = f"/static/backgrounds/{b['key']}{ext}"
+                break
+        backgrounds.append(row)
+    return render_template(
+        "proto_arena_stage.html",
+        user=user_data,
+        actions=ARENA_ACTIONS_MAIN,
+        other_actions=ARENA_ACTIONS_OTHER,
+        scenarios=MOTION_SCENARIOS,
+        backgrounds=backgrounds,
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+    )
+
+
 # Trading card art — GTA V + concept art + 3D animated. Logo: percfect_p_crown.jpg (not Rockstar R)
 TRADING_CARD_STYLE = (
     "GTA V style concept art, high-end 3D animated rendering, "
