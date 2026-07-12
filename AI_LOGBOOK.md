@@ -1,3 +1,12 @@
+## 2026-07-12 · Grok · no adult / 18+ product badges (monetization risk)
+
+- Nick: Stripe / monetization will not tolerate adult-product framing.
+- Arena UI: removed adult catalog, adult badges, 18+ badges, special pink section.
+- Extra chips sit under normal **More** like other scenes; one chip labeled **Lewd** only.
+- Still +15 server surcharge on those keys (not advertised as adult).
+- All generation remains xAI moderated.
+- Files: templates/percfect_arena.html, app.py · push origin
+
 ## PRODUCT TRUTH — ALL MODERATED CONTENT (2026-07-12)
 
 **Nick:** All generation is **moderated content** via **xAI**. There is no unmoderated / adult content pipeline.

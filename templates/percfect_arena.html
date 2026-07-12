@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;THE COLOSSEUM · sand · stone · your fighters</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Some scenes cost a bit more (+{{ x18_extra|default(15) }} on video seconds).</p>
+    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -118,30 +118,20 @@
   {% endfor %}
 </div>
 
-{# ── Extra scenes (higher credit · neutral labels only — Stripe-safe presentation) ── #}
+{# Extra scenes — same chip style as Quick/Combat. No adult / 18+ / lewd product badges. #}
 <div class="container mb-4" id="arena-extra">
-  <div class="x18-section">
-    <p class="section-label">Extra scenes <span class="section-step-hint">+{{ x18_extra }} credits on video seconds</span></p>
-
-    <p class="cat-label x18-cat">🎲 Surprise me</p>
-    <div class="action-grid action-grid-compact">
-      <button type="button" class="action-chip action-chip-sm action-chip-x18" id="action-lewd" data-x18="1" data-extra="{{ x18_extra }}" onclick="selectAction('lewd')">
-        <span class="action-emoji">🎲</span>
-        <span>Surprise me</span>
-        <span class="chip-price">+{{ x18_extra }}</span>
-      </button>
-    </div>
-
-    <p class="cat-label x18-cat">More</p>
-    <div class="action-grid action-grid-compact">
-      {% for key, a in other_actions.items() %}
-      <button type="button" class="action-chip action-chip-sm action-chip-x18" id="action-{{ key }}" data-x18="1" data-extra="{{ x18_extra }}" onclick="selectAction('{{ key }}')">
-        <span class="action-emoji">{{ a.emoji }}</span>
-        <span>{{ a.label }}</span>
-        <span class="chip-price">+{{ x18_extra }}</span>
-      </button>
-      {% endfor %}
-    </div>
+  <p class="cat-label">More</p>
+  <div class="action-grid action-grid-compact">
+    <button type="button" class="action-chip action-chip-sm" id="action-lewd" data-extra="{{ x18_extra }}" onclick="selectAction('lewd')">
+      <span class="action-emoji">🎲</span>
+      <span>Lewd</span>
+    </button>
+    {% for key, a in other_actions.items() %}
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" data-extra="{{ x18_extra }}" onclick="selectAction('{{ key }}')">
+      <span class="action-emoji">{{ a.emoji }}</span>
+      <span>{{ a.label }}</span>
+    </button>
+    {% endfor %}
   </div>
 </div>
 
@@ -712,22 +702,6 @@
 .loc-swatch-club, .arena-stage-bg[data-key="club"] { background: radial-gradient(circle at 30% 40%,#a0f,#208 40%,#050510); }
 .loc-swatch-rooftop, .arena-stage-bg[data-key="rooftop"] { background: linear-gradient(180deg,#0a0a20,#1a1040 40%,#0a0a12 70%); }
 
-/* Extra scenes (premium surcharge · neutral product framing) */
-.x18-section {
-  border:1px solid rgba(232,93,138,.45); border-radius:18px; padding:1.15rem 1.2rem 1.25rem;
-  background:linear-gradient(160deg, rgba(80,20,40,.45) 0%, rgba(22,12,16,.95) 45%, var(--bg-2) 100%);
-  box-shadow:0 12px 40px rgba(80,10,30,.35), inset 0 1px 0 rgba(255,120,160,.12);
-}
-.x18-cat { color:#fda4af !important; }
-.chip-price {
-  font-family:var(--font-mono); font-size:.65rem; font-weight:800; color:#1a1008;
-  background:linear-gradient(135deg,#fbbf24,#f43f5e); border-radius:99px; padding:.12rem .4rem; margin-left:.15rem;
-}
-.action-chip-x18 { border-color:rgba(232,93,138,.4) !important; }
-.action-chip-x18.selected {
-  border-color:#e85d8a !important; background:linear-gradient(135deg,#e85d8a,#9f1239) !important; color:#fff !important;
-}
-.action-chip-x18.selected .chip-price { background:#fff; color:#9f1239; }
 </style>
 
 <script>
@@ -1194,7 +1168,7 @@ function paintStage(){
   if(actEl){
     if(!selectedAction) actEl.textContent = 'Pick a scene';
     else if(selectedAction === 'custom') actEl.textContent = '✏️ Custom';
-    else if(selectedAction === 'lewd') actEl.textContent = '🎲 Surprise me';
+    else if(selectedAction === 'lewd') actEl.textContent = '🎲 Lewd';
     else {
       const chip = document.getElementById('action-'+selectedAction);
       let label = selectedAction;
@@ -1391,7 +1365,7 @@ function updateCost(){
   const x18 = x18Surcharge(selectedAction);
   const total = base + x18;
   let extra = '';
-  if(x18) extra = ` · +${x18} extra scene`;
+  if(x18) extra = ` · +${x18}`;
   else if(selectedAction === 'custom') extra = ' · custom';
   note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s × ${VIDEO_RATE}/s${extra})`;
 }

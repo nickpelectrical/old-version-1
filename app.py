@@ -7332,7 +7332,7 @@ def arena_generate():
     cost = video_cost(duration) + adult_surcharge
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
-        err_extra = f" (+{adult_surcharge} extra scene)" if adult_surcharge else ""
+        err_extra = f" (+{adult_surcharge})" if adult_surcharge else ""
         return jsonify({
             "error": f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec{err_extra}) — "
                      f"you have {bal}. Buy credits or redeem a coupon code.",
