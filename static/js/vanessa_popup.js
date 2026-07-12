@@ -1,3 +1,4 @@
+// v5-api-fix
 /**
  * Vanessa — admin-only floating companion.
  * Chat → briefs Sal (coding agent) via [PASS_TO_SAL] on the server.

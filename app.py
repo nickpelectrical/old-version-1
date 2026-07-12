@@ -2909,12 +2909,10 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
     is_vanessa = role_l in ("vanessa", "nessa", "admin_companion")
     is_admin_agent = role_l in ("debug", "admin", "architect", "multi")
 
-    # Vanessa — admin companion (reliable defaults + fallbacks below)
+    # Vanessa — same proven Responses shape as Ashley (grok-4.3), admin-only persona
     if is_vanessa:
-        # Default grok-4.3 (same stack as Ashley). Override with XAI_VANESSA_MODEL if needed.
         model = (
             os.getenv("XAI_VANESSA_MODEL")
-            or os.getenv("XAI_ADMIN_COMPANION_MODEL")
             or os.getenv("XAI_SUPPORT_MODEL")
             or "grok-4.3"
         ).strip()
@@ -2922,30 +2920,35 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             max_out = int(os.getenv("XAI_VANESSA_MAX_OUTPUT_TOKENS") or "8192")
         except ValueError:
             max_out = 8192
-        max_out = max(512, min(max_out, 32000))
-        use_tools = (os.getenv("XAI_VANESSA_TOOLS") or "1").strip().lower() not in (
-            "0", "false", "no", "off",
+        max_out = max(256, min(max_out, 128000))
+        # Tools OFF by default — tools+vision caused many "wall" failures; enable with XAI_VANESSA_TOOLS=1
+        use_tools = (os.getenv("XAI_VANESSA_TOOLS") or "0").strip().lower() in (
+            "1", "true", "yes", "on",
         )
-        tools = [{"type": "web_search"}] if use_tools else []
-        default_effort = (os.getenv("XAI_VANESSA_REASONING_EFFORT") or "medium").strip().lower()
-        if default_effort not in ("none", "low", "medium", "high"):
-            default_effort = "medium"
+        tools = (
+            [{"type": "web_search"}, {"type": "x_search"}]
+            if use_tools
+            else []
+        )
+        effort = (os.getenv("XAI_VANESSA_REASONING_EFFORT") or "medium").strip().lower()
+        if effort not in ("none", "low", "medium", "high"):
+            effort = "medium"
+        # Text-only input first path; image only if present (may fallback later)
         payload = {
             "model": model,
             "instructions": _support_agent_instructions("vanessa"),
             "max_output_tokens": max_out,
+            "reasoning": {"effort": effort},
             "stream": True,
             "input": _support_build_input(history, message, image_data_url=image_data_url),
         }
-        if default_effort != "none":
-            payload["reasoning"] = {"effort": default_effort}
         if tools:
             payload["tools"] = tools
         meta = {
             "model": model,
             "api": "responses",
             "agent": "vanessa",
-            "reasoning_effort": default_effort,
+            "reasoning_effort": effort,
             "has_image": bool(image_data_url),
         }
     # Admin multi-agent model Sal (must use support/debug key — image keys lack access)

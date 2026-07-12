@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · Vanessa API reliability (why wall)
+
+- Root cause: Vanessa used a different model/payload than working Ashley; often failed → generic "hit a wall".
+- Align Vanessa with Ashley: grok-4.3, medium reasoning, tools OFF by default.
+- Fallbacks still strip tools/image/try other models.
+- Deployed: shipping
+
 ## 2026-07-12 · Grok · fix Vanessa wall + mic reliability
 
 - Vanessa default model → grok-4.3 (not unavailable reasoning id); multi-fallback models/tools/image.
