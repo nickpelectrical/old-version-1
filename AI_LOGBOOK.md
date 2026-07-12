@@ -1,3 +1,10 @@
+## 2026-07-12 — Arena: show full interaction wall (not just Quick 6)
+
+- Nothing was deleted: still 50+ chips (Quick 6 + Combat/Sports/Dance/Racing 34 + Other/Lewd 11)
+- Layout fix: **Interactions moved above Fighters** so the full chip wall is on first screen
+- Bigger chips, category counts (e.g. Combat · 10), sticky link “All N scenes below”
+- Files: `templates/percfect_arena.html` · Deployed: yes
+
 ## 2026-07-11 — Photos multi-ref (3) + Video single start frame LIVE
 
 - **Percfect Pictures:** max **3** reference photos (same UX as Characters) — 📸1–3 slots, library pick, paste/drop, cost label live
