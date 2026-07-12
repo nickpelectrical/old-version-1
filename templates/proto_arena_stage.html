@@ -10,7 +10,7 @@
 #}
 <div class="ap-root" id="ap-root">
   {# Full-bleed stage background #}
-  <div class="ap-bg" id="ap-bg" data-key="arena"></div>
+  <div class="ap-stage-bg" id="ap-bg" data-key="arena"></div>
   <div class="ap-coord" aria-hidden="true">
     <div class="ap-coord-floor"></div>
     <div class="ap-coord-axes"><span class="x">X</span><span class="y">Y</span><span class="z">Z</span></div>
@@ -140,13 +140,13 @@ body.arena-proto-page footer { display: none !important; }
   flex-direction: column;
   color: #fff6ea;
 }
-.ap-bg {
+.ap-stage-bg {
   position: fixed; inset: 0; z-index: 0;
   background-size: cover; background-position: center;
   transition: background-image .35s ease, filter .35s ease;
 }
 /* Default Colosseum — sand / stone / arches (no asset file required) */
-.ap-bg[data-key="arena"],
+.ap-stage-bg[data-key="arena"],
 .ap-sw-arena {
   background-image:
     radial-gradient(ellipse 80% 40% at 50% 100%, rgba(212,165,116,.35), transparent 55%),
@@ -154,7 +154,7 @@ body.arena-proto-page footer { display: none !important; }
     repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(0,0,0,.1) 40px, rgba(0,0,0,.1) 42px);
   background-blend-mode: normal;
 }
-.ap-bg[data-key="green_stage"],
+.ap-stage-bg[data-key="green_stage"],
 .ap-sw-green_stage {
   background:
     linear-gradient(rgba(0,255,100,.12) 1px, transparent 1px),
@@ -364,13 +364,25 @@ body.arena-proto-page footer { display: none !important; }
 .ap-cost { font-size: .72rem; color: rgba(245,224,184,.7); text-align: center; margin: 0; max-width: 180px; }
 
 .ap-bgs { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
-.ap-bg {
-  border: 1px solid rgba(255,255,255,.1); background: rgba(0,0,0,.3);
-  border-radius: 10px; padding: 0; overflow: hidden; cursor: pointer; text-align: left; color: inherit;
+/* Tiles only — never use class ap-bg on the full-bleed stage plate */
+.ap-bgs .ap-bg {
+  position: relative !important;
+  inset: auto !important;
+  z-index: auto !important;
+  display: block;
+  width: 100%;
+  border: 1px solid rgba(255,255,255,.1);
+  background: rgba(0,0,0,.3);
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
 }
-.ap-bg.on { border-color: #e8a54b; box-shadow: 0 0 0 1px #e8a54b; }
+.ap-bgs .ap-bg.on { border-color: #e8a54b; box-shadow: 0 0 0 1px #e8a54b; }
 .ap-bg-swatch { display: block; aspect-ratio: 16/10; width: 100%; background-size: cover; background-position: center; background-color: #2a2018; }
-.ap-bg-lab { display: block; font-size: .65rem; font-weight: 700; padding: .3rem .35rem .4rem; line-height: 1.2; }
+.ap-bg-lab { display: block; font-size: .65rem; font-weight: 700; padding: .3rem .35rem .4rem; line-height: 1.2; color: #f5e0b8; }
 
 .ap-result {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
