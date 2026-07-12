@@ -326,7 +326,7 @@ ARENA_ACTIONS_OTHER = {
 }
 LEWD_ACTION_KEY = "lewd"
 # 18+ Arena (coded catalog chips + Lewd random) — same surcharge on top of video_cost(seconds)
-ADULT_EXTRA_CREDITS = 12
+ADULT_EXTRA_CREDITS = 15
 # Back-compat aliases (same value — do not invent a second price)
 LEWD_EXTRA_CREDITS = ADULT_EXTRA_CREDITS
 ADULT_SCENE_EXTRA_CREDITS = ADULT_EXTRA_CREDITS

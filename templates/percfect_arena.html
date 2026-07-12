@@ -751,7 +751,7 @@
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const VIDEO_RATE = {{ video_rate|default(6) }};
-const ADULT_EXTRA = {{ adult_extra|default(12) }};
+const ADULT_EXTRA = {{ adult_extra|default(15) }};
 const ADULT_KEYS = new Set({{ (adult_action_keys if adult_action_keys is defined else [])|tojson }});
 const BG_META = {
 {% for b in backgrounds %}
