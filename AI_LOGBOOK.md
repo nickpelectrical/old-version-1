@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Arena · Clean board UX
+
+- Small custom prompt bar (not giant sticky wall)
+- **Left** = interactions · **Center** = 3D coordinate stage (live BG + players + Generate on stage → video replaces stage) · **Right** = background presets
+- Players from corner library (P1/P2 slots on stage)
+- Background tap updates stage immediately (Colosseum etc. full scene under coords)
+- Files: `templates/percfect_arena.html`
+- Deployed: pending
+
+
 ## 2026-07-12 · Grok · Lane: Arena · Restore workbench + green stage 360
 
 - Layout back to old workbench: **interactions LEFT · stage CENTER · backgrounds RIGHT**

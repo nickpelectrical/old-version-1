@@ -1,57 +1,38 @@
-{% extends "base.html" %}
-{% block title %}PERCFECT ARENA{% endblock %}
-{% block body_class %}theme-arena{% endblock %}
-
 {% block content %}
 
-<div class="studio-hero char-hero arena-colosseum-hero">
+<div class="studio-hero char-hero arena-colosseum-hero arena-hero-compact">
   <div class="container">
-    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;THE COLOSSEUM · sand · stone · your fighters</div>
-    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">Green-screen <strong>3D stage</strong> · fighters spin 360° from their profile · pick a backdrop · Generate turns the stage into your scene video.</p>
-    <div class="hero-credits">
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT ARENA · 3D stage</div>
+    <h1 class="hero-grad" style="letter-spacing:-.03em;font-size:clamp(1.6rem,4vw,2.2rem);margin-bottom:.35rem;">PERCFECT ARENA</h1>
+    <div class="hero-credits" style="margin-top:.5rem">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
-        <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
-        <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">← PERCFECT CHARACTERS</a>
-        <a href="/studios/chatroom" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">💬 Lounge</a>
-        <a href="/percfectstudios" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">All studios</a>
+        <a href="/buy-credits" class="btn-accent" style="padding:.35rem 1rem;font-size:.8rem;">+ Credits</a>
+        <a href="/studios/percfectcharacter" class="btn-outline-accent" style="padding:.35rem 1rem;font-size:.8rem;">Characters</a>
       {% else %}
-        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to enter PERCFECT ARENA</span>
+        <span class="credit-badge free-badge">Log in to enter</span>
       {% endif %}
     </div>
   </div>
 </div>
 
-{# Sticky custom prompt #}
-<div class="arena-prompt-sticky" id="arena-prompt-sticky">
-  <div class="container-fluid px-3 px-lg-4">
-    <div class="arena-prompt-bar">
-      <div class="arena-prompt-head">
-        <span class="arena-prompt-title">✏️ Your interaction</span>
-        <span class="arena-prompt-hint" id="arena-prompt-hint">Type what they do — or tap a chip on the left</span>
-      </div>
-      <textarea id="custom-action-text" class="form-control arena-prompt-input" rows="2" maxlength="500"
-        placeholder='e.g. "They spar with lightsabers in the rain, then bow respectfully"'
-        oninput="onCustomActionInput()"
-        onfocus="selectAction('custom')"></textarea>
-      <div class="arena-prompt-foot">
-        <button type="button" class="action-chip action-chip-sm" id="action-custom" onclick="selectAction('custom')">
-          <span class="action-emoji">✏️</span><span>Custom</span>
-        </button>
-        <span class="arena-prompt-note">Custom uses the same credit cost as other scenes (video seconds).</span>
-      </div>
-    </div>
+{# Small custom prompt bar #}
+<div class="arena-prompt-mini" id="arena-prompt-sticky">
+  <div class="arena-prompt-mini-inner">
+    <label class="arena-prompt-mini-lab" for="custom-action-text">Custom</label>
+    <input type="text" id="custom-action-text" class="arena-prompt-mini-input" maxlength="500"
+      placeholder="Optional: type your own interaction…"
+      oninput="onCustomActionInput()" onfocus="selectAction('custom')" />
+    <button type="button" class="action-chip action-chip-sm" id="action-custom" onclick="selectAction('custom')">✏️</button>
   </div>
 </div>
 
-{# ══ OLD LAYOUT: interactions LEFT · stage CENTER · backgrounds RIGHT ══ #}
-<div class="container-fluid px-2 px-lg-3 mb-4">
-  <div class="arena-workbench">
+<div class="container-fluid px-2 px-lg-3 pb-4">
+  <div class="arena-board">
 
-    {# ── LEFT: interaction chips ── #}
-    <aside class="arena-col arena-col-actions" aria-label="Interactions">
-      <p class="section-label">Interactions <span class="section-step-hint">left · pick a scene</span></p>
+    {# LEFT — interactions #}
+    <aside class="arena-board-left" aria-label="Interactions">
+      <p class="section-label">Interactions</p>
       <p class="cat-label">Quick</p>
       <div class="action-grid action-grid-compact">
         {% for key, a in actions.items() %}
@@ -85,32 +66,50 @@
       </div>
     </aside>
 
-    {# ── CENTER: green stage · 360 spins · becomes video screen ── #}
-    <main class="arena-col arena-col-stage" aria-label="Stage">
-      <p class="section-label">Stage <span class="section-step-hint">green screen · 360° · then video</span>
-        <span id="sel-count" class="sel-count"></span>
-      </p>
-
-      <div class="arena-stage live-stage mode-select" id="arena-stage" aria-label="Live arena stage">
-        <div class="arena-stage-bg ken-burns" id="arena-stage-bg" data-key="green_stage"></div>
-        <div class="arena-stage-grid3d" aria-hidden="true"></div>
+    {# CENTER — 3D stage / live BG / players / generate / video #}
+    <section class="arena-board-center" aria-label="Stage">
+      <div class="arena-stage mode-select coord-stage" id="arena-stage" data-pure-green="1">
+        <div class="arena-stage-bg" id="arena-stage-bg" data-key="green_stage"></div>
+        <div class="arena-stage-volume" id="arena-stage-volume" aria-hidden="true">
+          <div class="arena-coord-wall arena-coord-wall-back"></div>
+          <div class="arena-coord-wall arena-coord-wall-left"></div>
+          <div class="arena-coord-wall arena-coord-wall-right"></div>
+          <div class="arena-coord-floor"><div class="arena-coord-floor-grid"></div><div class="arena-coord-origin"></div></div>
+          <div class="arena-coord-axes">
+            <span class="axis axis-x">X</span>
+            <span class="axis axis-y">Y</span>
+            <span class="axis axis-z">Z</span>
+          </div>
+        </div>
         <div class="arena-stage-vignette" aria-hidden="true"></div>
         <canvas class="arena-dust" id="arena-dust" aria-hidden="true"></canvas>
         <div class="arena-crowd-pulse" aria-hidden="true"></div>
+
         <div class="arena-stage-top">
-          <span class="arena-stage-loc" id="arena-stage-loc">🟩 3D Green Stage</span>
-          <span class="arena-stage-status" id="arena-stage-status">Tap P1 / P2 · library pops from the corner</span>
-          <span class="arena-stage-action" id="arena-stage-action">Pick a scene</span>
+          <span class="arena-stage-loc" id="arena-stage-loc">🟩 3D coordinates</span>
+          <span class="arena-stage-status" id="arena-stage-status">Pick players · pick BG · pick scene</span>
+          <span class="arena-stage-action" id="arena-stage-action">—</span>
         </div>
-        <div class="arena-floor" aria-hidden="true"></div>
+
         <div class="arena-stage-flash" id="arena-stage-flash" aria-hidden="true"></div>
         <div class="arena-stage-vs" id="arena-stage-vs" aria-hidden="true">VS</div>
         <div class="arena-stage-fighters" id="arena-stage-fighters"></div>
-        <p class="arena-stage-hint" id="arena-stage-hint">
-          Tap <strong>Player 1 / 2</strong> — characters pop from the <strong>📚 corner library</strong>.
-          They spin on the <strong>green 3D stage</strong>. Pick a backdrop on the right (Colosseum stays live).
-          <strong>Generate</strong> turns this stage into the scene video.
-        </p>
+
+        {# Generate docked on the stage #}
+        <div class="arena-stage-dock" id="arena-stage-dock">
+          <div class="dur-chips arena-dock-dur">
+            <button type="button" class="dur-chip selected" data-sec="6" onclick="setDuration(6,this)">6s</button>
+            <button type="button" class="dur-chip" data-sec="10" onclick="setDuration(10,this)">10s</button>
+            <button type="button" class="dur-chip" data-sec="15" onclick="setDuration(15,this)">15s</button>
+          </div>
+          <button type="button" class="generate-btn generate-btn-video" id="arena-btn" onclick="generateArena()">
+            <span class="btn-text">▶ Generate</span>
+            <span class="btn-spinner" style="display:none">Generating…</span>
+          </button>
+          <p class="credit-note arena-dock-cost" id="arena-cost">Players + background + interaction → Generate</p>
+        </div>
+
+        {# Video / progress replace the stage view #}
         <div class="arena-stage-screen" id="arena-stage-screen" aria-hidden="true">
           <div class="arena-stage-screen-inner">
             <div class="progress-wrap arena-stage-progress" id="arena-wrap" style="display:none">
@@ -119,110 +118,86 @@
                 <span class="progress-time"><span id="arena-elapsed">0</span>s</span>
               </div>
               <div class="progress-track"><div class="progress-bar" id="arena-bar"></div></div>
-              <div class="progress-hint">Stage → scene video · usually 60–120s · do not refresh</div>
             </div>
-            <div class="output-placeholder" id="arena-ph"><p class="ph-text">Your scene video plays here on the stage</p></div>
+            <div class="output-placeholder" id="arena-ph"><p class="ph-text">Scene video plays here</p></div>
             <video id="arena-vid" controls loop playsinline></video>
-          </div>
-        </div>
-      </div>
-
-      {# Compact fighter status under stage — pick still opens corner library #}
-      <div class="arena-fighter-panel" id="arena-fighter-panel">
-        <div class="arena-fighter-panel-row">
-          <div>
-            <div class="arena-fighter-panel-title">Players <span id="arena-pick-summary" class="arena-fighter-panel-sum">None · tap stage slots</span></div>
-            <div id="arena-empty" class="roster-empty" style="display:none">No characters yet. <a href="/studios/percfectcharacter">Build some →</a></div>
-          </div>
-          <button type="button" class="btn-accent" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()">📚 Pick from corner</button>
-        </div>
-        <div id="arena-selected-preview" class="arena-selected-preview"></div>
-      </div>
-
-      <div class="arena-gen-bar">
-        <div class="dur-chips">
-          <button class="dur-chip selected" data-sec="6" onclick="setDuration(6,this)">6s</button>
-          <button class="dur-chip" data-sec="10" onclick="setDuration(10,this)">10s</button>
-          <button class="dur-chip" data-sec="15" onclick="setDuration(15,this)">15s</button>
-        </div>
-        <button type="button" class="generate-btn generate-btn-video" id="arena-btn" onclick="generateArena()">
-          <span class="btn-text">▶ Generate scene</span>
-          <span class="btn-spinner" style="display:none">Generating… (~90s)</span>
-        </button>
-        <p class="credit-note" id="arena-cost">Tap players · pick interaction · pick backdrop · generate</p>
-        <p class="arena-guide" id="arena-guide" style="display:none" role="status"></p>
-        <div class="output-actions" id="arena-actions" style="display:none">
-          <a id="arena-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-arena.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
-          <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','PERCFECT ARENA')">𝕏 Post to X</button>
-          <button type="button" class="btn-outline-accent btn-sm" id="arena-back-stage" onclick="resetStageToSelect()">↩ Back to green stage</button>
-        </div>
-        <div id="arena-extend" style="display:none;margin-top:0.85rem;padding-top:0.85rem;border-top:1px solid var(--border);">
-          <p class="credit-note" style="text-align:left;margin-bottom:0.45rem;">
-            ⤢ <strong>Extend this video</strong> · {{ video_rate|default(6) }} credits / sec
-          </p>
-          <label class="form-label" for="arena-extend-prompt">Extend prompt</label>
-          <div class="extend-prompt-row">
-            <span class="extend-prompt-prefix">extend this video</span>
-            <textarea id="arena-extend-prompt" class="form-control extend-prompt-extra" rows="2" maxlength="360" placeholder="(optional)"></textarea>
-          </div>
-          <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.65rem;">
-            <div class="dur-chips" id="arena-ext-chips">
-              <button type="button" class="dur-chip selected" onclick="setArenaExtend(6,this)">+6s</button>
-              <button type="button" class="dur-chip" onclick="setArenaExtend(10,this)">+10s</button>
-              <button type="button" class="dur-chip" onclick="setArenaExtend(15,this)">+15s</button>
+            <div class="output-actions" id="arena-actions" style="display:none">
+              <a id="arena-dl" href="#" onclick="downloadFile(this.dataset.url,'percfect-arena.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
+              <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('arena-vid').src,'video','PERCFECT ARENA')">𝕏</button>
+              <button type="button" class="btn-outline-accent btn-sm" onclick="resetStageToSelect()">↩ Stage</button>
             </div>
-            <button type="button" class="btn-accent btn-sm" id="arena-ext-btn" onclick="extendArenaVideo()">⤢ Extend (<span id="arena-ext-cost">6</span>)</button>
-          </div>
-          <div class="progress-wrap" id="arena-extend-wrap" style="display:none;margin-top:0.75rem;">
-            <div class="progress-top"><span id="arena-extend-progress-label">Extending…</span><span class="progress-time"><span id="arena-extend-elapsed">0</span>s</span></div>
-            <div class="progress-track"><div class="progress-bar" id="arena-extend-bar"></div></div>
           </div>
         </div>
-        <div id="arena-err" class="gen-error" style="display:none"></div>
       </div>
-    </main>
 
-    {# ── RIGHT: background / location chips ── #}
-    <aside class="arena-col arena-col-bg" aria-label="Backgrounds">
-      <p class="section-label">Backgrounds <span class="section-step-hint">right · stage swaps live</span></p>
-      <div class="loc-grid loc-grid-side" id="loc-grid" role="listbox" aria-label="Arena locations">
+      <p class="arena-guide" id="arena-guide" style="display:none" role="status"></p>
+      <div id="arena-err" class="gen-error" style="display:none"></div>
+
+      <div id="arena-extend" style="display:none;margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border)">
+        <p class="credit-note" style="text-align:left;margin-bottom:.4rem">⤢ Extend · {{ video_rate|default(6) }} cr/s</p>
+        <div class="extend-prompt-row">
+          <span class="extend-prompt-prefix">extend this video</span>
+          <textarea id="arena-extend-prompt" class="form-control extend-prompt-extra" rows="1" maxlength="360" placeholder="(optional)"></textarea>
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem;align-items:center">
+          <div class="dur-chips" id="arena-ext-chips">
+            <button type="button" class="dur-chip selected" onclick="setArenaExtend(6,this)">+6s</button>
+            <button type="button" class="dur-chip" onclick="setArenaExtend(10,this)">+10s</button>
+            <button type="button" class="dur-chip" onclick="setArenaExtend(15,this)">+15s</button>
+          </div>
+          <button type="button" class="btn-accent btn-sm" id="arena-ext-btn" onclick="extendArenaVideo()">⤢ Extend (<span id="arena-ext-cost">6</span>)</button>
+        </div>
+        <div class="progress-wrap" id="arena-extend-wrap" style="display:none;margin-top:.5rem">
+          <div class="progress-top"><span id="arena-extend-progress-label">Extending…</span><span class="progress-time"><span id="arena-extend-elapsed">0</span>s</span></div>
+          <div class="progress-track"><div class="progress-bar" id="arena-extend-bar"></div></div>
+        </div>
+      </div>
+
+      {# Hidden hooks for JS that still references these #}
+      <span id="sel-count" class="sel-count" style="display:none"></span>
+      <div id="arena-pick-summary" style="display:none"></div>
+      <div id="arena-selected-preview" style="display:none"></div>
+      <div id="arena-empty" style="display:none"></div>
+      <div id="arena-fighter-panel" style="display:none"></div>
+      <button type="button" id="arena-pick-chars-btn" style="display:none" onclick="openArenaCharacterPicker()"></button>
+      <div id="bg-preset-wrap" style="display:none">
+        <select id="bg-preset" onchange="onPresetSelectChange()">
+          {% for b in backgrounds %}<option value="{{ b.key }}"{% if b.key == 'green_stage' %} selected{% endif %}>{{ b.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div id="bg-text-wrap" style="display:none"><input id="bg-text" maxlength="200" oninput="paintStage()" /></div>
+      <div id="bg-upload-wrap" style="display:none" data-lib-drop="background">
+        <button type="button" id="arena-pick-bg-btn" onclick="openArenaBackgroundPicker()"></button>
+        <input id="bg-file" type="file" accept="image/*" onchange="bgFilePicked(this)" />
+        <p id="bg-file-name" style="display:none"></p>
+      </div>
+      <div id="bg-library-wrap" style="display:none"></div>
+      <button type="button" class="bg-mode selected" id="bgm-preset" style="display:none" onclick="setBgMode('preset')"></button>
+      <button type="button" class="bg-mode" id="bgm-none" style="display:none" onclick="setBgMode('none')"></button>
+      <button type="button" class="bg-mode" id="bgm-text" style="display:none" onclick="setBgMode('text')"></button>
+      <button type="button" class="bg-mode" id="bgm-upload" style="display:none" onclick="setBgMode('upload')"></button>
+      <button type="button" class="bg-mode" id="bgm-library" style="display:none" onclick="openArenaBackgroundPicker()"></button>
+      <button type="button" class="bg-mode" id="bgm-globe" style="display:none" onclick="openGlobeSelect()"></button>
+    </section>
+
+    {# RIGHT — backgrounds #}
+    <aside class="arena-board-right" aria-label="Backgrounds">
+      <p class="section-label">Backgrounds</p>
+      <p class="section-step-hint" style="margin:-.35rem 0 .55rem;display:block">Tap · stage updates live</p>
+      <div class="loc-grid loc-grid-side" id="loc-grid" role="listbox">
         {% for b in backgrounds %}
         <button type="button" class="loc-tile{% if b.key == 'green_stage' %} selected{% endif %}"
-          data-key="{{ b.key }}"
-          data-label="{{ b.label }}"
+          data-key="{{ b.key }}" data-label="{{ b.label }}"
           {% if b.image_url %}data-img="{{ b.image_url }}"{% endif %}
-          onclick="pickLocation('{{ b.key }}')"
-          role="option"
+          onclick="pickLocation('{{ b.key }}')" role="option"
           aria-selected="{{ 'true' if b.key == 'green_stage' else 'false' }}">
           <span class="loc-tile-swatch loc-swatch-{{ b.key }}"{% if b.image_url %} style="background-image:url('{{ b.image_url }}')"{% endif %}></span>
           <span class="loc-tile-label">{{ b.label }}</span>
         </button>
         {% endfor %}
       </div>
-      <div class="bg-modes bg-modes-side">
-        <button class="bg-mode" id="bgm-none"   onclick="setBgMode('none')">None</button>
-        <button class="bg-mode selected" id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
-        <button class="bg-mode"          id="bgm-text"   onclick="setBgMode('text')">Describe</button>
-        <button class="bg-mode"          id="bgm-upload" onclick="setBgMode('upload')">Upload</button>
-        <button class="bg-mode"          id="bgm-library" onclick="openArenaBackgroundPicker()">📚</button>
-        <button class="bg-mode"          id="bgm-globe"  onclick="openGlobeSelect()">Street</button>
-      </div>
-      <div id="bg-preset-wrap" class="bg-input" style="display:block">
-        <select id="bg-preset" class="form-control" onchange="onPresetSelectChange()">
-          {% for b in backgrounds %}<option value="{{ b.key }}"{% if b.key == 'green_stage' %} selected{% endif %}>{{ b.label }}</option>{% endfor %}
-        </select>
-      </div>
-      <div id="bg-text-wrap" class="bg-input" style="display:none">
-        <input id="bg-text" class="form-control" maxlength="200" placeholder="Describe location…" oninput="paintStage()" />
-      </div>
-      <div id="bg-upload-wrap" class="bg-input" style="display:none" data-lib-drop="background">
-        <button type="button" class="use-char-btn lit" id="arena-pick-bg-btn" onclick="openArenaBackgroundPicker()" style="width:100%;margin-bottom:.5rem">📚 Library BG</button>
-        <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
-        <p class="credit-note" id="bg-file-name" style="display:none"></p>
-      </div>
-      <div id="bg-library-wrap" class="bg-input" style="display:none">
-        <button type="button" class="use-char-btn lit" onclick="openArenaBackgroundPicker()" style="width:100%">📚 Library BG</button>
-      </div>
+      <button type="button" class="use-char-btn lit" style="width:100%;margin-top:.65rem" onclick="openArenaBackgroundPicker()">📚 Library BG</button>
+      <button type="button" class="use-char-btn" style="width:100%;margin-top:.4rem" onclick="openGlobeSelect()">Street View</button>
     </aside>
 
   </div>
@@ -234,17 +209,229 @@
     <button type="button" class="globe-modal-close" onclick="closeGlobeSelect()" aria-label="Close">×</button>
     <iframe id="globe-picker-frame" title="Street View picker" src="about:blank"></iframe>
     <div class="globe-modal-footer">
-      <span class="globe-modal-foot-hint">Explore with Google Maps · enter Street View · then snap</span>
+      <span class="globe-modal-foot-hint">Explore · Street View · snap</span>
       <button type="button" class="globe-modal-snap" id="globe-modal-snap" onclick="triggerGlobeSnap()">📸 Snap Street View</button>
     </div>
   </div>
 </div>
 
-{% endblock %}
 
 {% block scripts %}
 <script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
 <style>
+/* ===== Arena board (clean) ===== */
+.arena-hero-compact { padding: 1.25rem 1rem 0.75rem !important; }
+.arena-prompt-mini {
+  position: sticky; top: 0; z-index: 40;
+  background: rgba(12,9,7,.92); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border); padding: .45rem .75rem;
+}
+.arena-prompt-mini-inner {
+  max-width: 1400px; margin: 0 auto;
+  display: flex; align-items: center; gap: .5rem;
+}
+.arena-prompt-mini-lab {
+  font-family: var(--font-mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap;
+}
+.arena-prompt-mini-input {
+  flex: 1; min-width: 0;
+  background: var(--bg-3); border: 1px solid var(--border-2); border-radius: 10px;
+  color: var(--text); padding: .45rem .75rem; font-size: .88rem;
+}
+.arena-prompt-mini-input:focus { outline: none; border-color: var(--accent); }
+
+.arena-board {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1fr) minmax(180px, 230px);
+  gap: .75rem 1rem;
+  align-items: start;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+.arena-board-left, .arena-board-right {
+  max-height: min(80vh, 920px);
+  overflow-y: auto;
+  position: sticky; top: 3.2rem;
+  padding: .15rem;
+}
+.arena-board-center { min-width: 0; }
+
+/* Stage */
+.arena-stage {
+  position: relative; border-radius: 16px; overflow: hidden;
+  min-height: min(58vh, 560px);
+  border: 1px solid rgba(0,255,120,.25);
+  background: #020805;
+  box-shadow: 0 16px 48px rgba(0,0,0,.5);
+  perspective: 1100px;
+}
+.arena-stage-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background-size: cover; background-position: center;
+  transition: background-image .3s ease, opacity .3s ease, filter .3s ease;
+}
+.arena-stage-bg[data-key="green_stage"] {
+  background: radial-gradient(ellipse 70% 50% at 50% 40%, rgba(0,80,30,.5), transparent 65%),
+    linear-gradient(180deg, #010804, #042010 55%, #021208) !important;
+}
+/* Preset world (Colosseum etc.) — full scene, coords sit on top as wireframe */
+.arena-stage[data-pure-green="0"] .arena-stage-bg {
+  opacity: 1; filter: none;
+}
+.arena-stage[data-pure-green="0"] .arena-stage-volume {
+  opacity: 0.55;
+}
+.arena-stage[data-pure-green="0"] .arena-coord-wall { opacity: 0.35; }
+.arena-stage[data-pure-green="0"] .arena-coord-floor {
+  border-color: rgba(0,255,140,.25);
+  background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.05));
+}
+
+.arena-stage-volume {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  perspective: 1100px; transform-style: preserve-3d;
+}
+.arena-coord-floor {
+  position: absolute; left: 5%; right: 5%; bottom: 8%; height: 48%;
+  transform: rotateX(66deg); transform-origin: center bottom;
+  border: 1px solid rgba(0,255,140,.4);
+  box-shadow: 0 0 40px rgba(0,255,100,.1), inset 0 0 50px rgba(0,30,10,.4);
+}
+.arena-coord-floor-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,255,120,.3) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,120,.3) 1px, transparent 1px),
+    linear-gradient(rgba(0,255,160,.55) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(0,255,160,.55) 2px, transparent 2px);
+  background-size: 32px 32px, 32px 32px, 160px 160px, 160px 160px;
+}
+.arena-coord-origin {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, transparent 49.5%, rgba(255,70,70,.9) 49.5%, rgba(255,70,70,.9) 50.5%, transparent 50.5%),
+    linear-gradient(0deg, transparent 49.5%, rgba(80,160,255,.9) 49.5%, rgba(80,160,255,.9) 50.5%, transparent 50.5%);
+}
+.arena-coord-wall {
+  position: absolute;
+  background-color: rgba(0,40,15,.45);
+  background-image:
+    linear-gradient(rgba(0,255,100,.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,100,.18) 1px, transparent 1px);
+  background-size: 28px 28px;
+  border: 1px solid rgba(0,255,120,.2);
+}
+.arena-coord-wall-back { left: 10%; right: 10%; top: 10%; height: 36%; }
+.arena-coord-wall-left {
+  left: 3%; top: 14%; bottom: 20%; width: 12%;
+  transform: rotateY(70deg); transform-origin: left center;
+}
+.arena-coord-wall-right {
+  right: 3%; top: 14%; bottom: 20%; width: 12%;
+  transform: rotateY(-70deg); transform-origin: right center;
+}
+.arena-coord-axes {
+  position: absolute; inset: 0; z-index: 3;
+  font-family: var(--font-mono); font-weight: 800; font-size: .7rem;
+}
+.arena-coord-axes .axis {
+  position: absolute; padding: .12rem .35rem; border-radius: 4px;
+  background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.12);
+}
+.axis-x { left: 70%; bottom: 12%; color: #f87171; }
+.axis-y { left: 8%; top: 16%; color: #4ade80; }
+.axis-z { left: 16%; bottom: 20%; color: #60a5fa; }
+
+.arena-stage-vignette {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 28%, transparent 55%, rgba(0,0,0,.5) 100%);
+}
+.arena-dust { position: absolute; inset: 0; z-index: 3; pointer-events: none; width: 100%; height: 100%; }
+.arena-crowd-pulse { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .25; }
+
+.arena-stage-top {
+  position: relative; z-index: 5; display: flex; flex-wrap: wrap; gap: .35rem;
+  justify-content: space-between; padding: .55rem .75rem;
+}
+.arena-stage-loc, .arena-stage-status, .arena-stage-action {
+  font-size: .7rem; font-weight: 700; font-family: var(--font-mono);
+  padding: .28rem .55rem; border-radius: 99px; backdrop-filter: blur(8px);
+  background: rgba(0,0,0,.5); color: #fff; border: 1px solid rgba(255,255,255,.1);
+}
+.arena-stage-loc { color: #86efac; border-color: rgba(0,255,120,.35); }
+
+.arena-stage-fighters {
+  position: relative; z-index: 5;
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: .5rem; min-height: min(36vh, 320px); padding: 0 .75rem 4.5rem;
+  pointer-events: auto;
+}
+.arena-stage-vs {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%,-50%);
+  z-index: 6; font-family: var(--font-mono); font-weight: 900;
+  font-size: clamp(1.4rem, 4vw, 2.4rem); color: #fff;
+  text-shadow: 0 0 20px rgba(232,165,75,.8); opacity: 0; pointer-events: none;
+}
+.arena-stage.has-p1.has-p2 .arena-stage-vs { opacity: 1; }
+
+.arena-stage-dock {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 8;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  padding: .55rem .75rem;
+  background: linear-gradient(transparent, rgba(0,0,0,.85) 30%);
+}
+.arena-stage-dock .generate-btn {
+  flex: 1; min-width: 140px; margin: 0; padding: .65rem 1rem; font-size: 1rem;
+}
+.arena-dock-cost { margin: 0; font-size: .72rem; color: var(--text-muted); width: 100%; text-align: center; }
+
+/* Generate → stage becomes video screen */
+.arena-stage.mode-gen .arena-stage-fighters,
+.arena-stage.mode-gen .arena-stage-vs,
+.arena-stage.mode-gen .arena-stage-volume,
+.arena-stage.mode-gen .arena-stage-dock,
+.arena-stage.mode-play .arena-stage-fighters,
+.arena-stage.mode-play .arena-stage-vs,
+.arena-stage.mode-play .arena-stage-volume,
+.arena-stage.mode-play .arena-stage-dock {
+  opacity: 0; pointer-events: none; visibility: hidden;
+}
+.arena-stage-screen {
+  display: none; position: absolute; inset: 0; z-index: 12;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,.65); padding: 1rem;
+}
+.arena-stage.mode-gen .arena-stage-screen,
+.arena-stage.mode-play .arena-stage-screen { display: flex; }
+.arena-stage-screen-inner {
+  width: min(100%, 900px); display: flex; flex-direction: column;
+  align-items: center; gap: .65rem;
+}
+.arena-stage-screen #arena-vid {
+  display: none; width: 100%; max-height: min(50vh, 480px);
+  border-radius: 12px; background: #000;
+}
+.arena-stage-screen .output-actions { display: flex; gap: .45rem; flex-wrap: wrap; justify-content: center; }
+
+.loc-grid-side {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: .4rem !important;
+}
+.arena-board-right .loc-tile { width: 100%; }
+.arena-board-left .action-chip-sm { font-size: .76rem; padding: .38rem .5rem; }
+
+@media (max-width: 1000px) {
+  .arena-board { grid-template-columns: 1fr 1fr; }
+  .arena-board-center { grid-column: 1 / -1; order: -1; }
+  .arena-board-left, .arena-board-right { position: static; max-height: none; }
+}
+@media (max-width: 640px) {
+  .arena-board { grid-template-columns: 1fr; }
+}
+
+
 .char-hero { padding:3rem 1rem 1.75rem; position:relative; text-align:center; }
 .char-hero::before { content:''; position:absolute; top:-10%; left:50%; transform:translateX(-50%); width:700px; height:700px; border-radius:50%; background:radial-gradient(circle,var(--theme-soft) 0%,transparent 65%); pointer-events:none; }
 /* Colosseum hero — stone arch vibe, sand light, not purple blob */
@@ -408,46 +595,145 @@
   .arena-col-stage { order: 0; }
 }
 
-/* ── Live stage — 3D green screen · 360 spins · becomes video screen ── */
+/* ── Live stage — REAL 3D coordinate volume · 360 spins · becomes video ── */
 .arena-stage {
-  position:relative; border-radius:18px; overflow:hidden; min-height:min(56vh, 560px);
-  border:1px solid var(--border-2); background:#020a04;
-  box-shadow:0 16px 48px rgba(0,0,0,.45), inset 0 0 0 1px rgba(232,165,75,.12);
-  perspective: 900px;
+  position:relative; border-radius:18px; overflow:hidden; min-height:min(58vh, 580px);
+  border:1px solid rgba(0,255,120,.22); background:#020805;
+  box-shadow:0 16px 48px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,255,100,.12);
+  perspective: 1100px;
+  transform-style: preserve-3d;
 }
 .arena-stage-bg {
-  position:absolute; inset:-8%; background-size:cover; background-position:center;
-  transition: background-image .35s ease, filter .35s ease;
+  position:absolute; inset:0; background-size:cover; background-position:center;
+  transition: background-image .35s ease, filter .35s ease, opacity .35s ease;
   will-change: transform;
+  z-index:0;
 }
-/* Perspective floor grid overlay for green stage */
-.arena-stage-grid3d {
-  display:none; position:absolute; left:-10%; right:-10%; bottom:-5%; height:55%;
-  z-index:2; pointer-events:none;
-  transform: rotateX(62deg); transform-origin: center bottom;
-  background:
-    linear-gradient(rgba(0,255,120,.22) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0,255,120,.22) 1px, transparent 1px);
-  background-size: 40px 40px;
-  opacity:0.85;
-  mask-image: linear-gradient(180deg, transparent 0%, #000 35%, #000 100%);
+/* Pure coordinate stage plate — deep green void, not a photo */
+.arena-stage-bg[data-key="green_stage"] {
+  background-color: #031a0c !important;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 50% 40%, rgba(0,80,30,.45), transparent 65%),
+    linear-gradient(180deg, #010804 0%, #042010 50%, #021208 100%) !important;
+  background-size: 100% 100% !important;
+  opacity: 1;
 }
-.arena-stage-bg[data-key="green_stage"] ~ .arena-stage-grid3d { display:block; }
-/* Colosseum location: hide green floor grid, keep live sand/stone look */
-.arena-stage-bg[data-key="arena"] ~ .arena-stage-grid3d { display:none; }
-.arena-stage-bg[data-key="arena"] ~ .arena-crowd-pulse { opacity:1; }
+/* Location plates sit under the coordinate wireframe (semi-dimmed) */
+.arena-stage.coord-stage:not([data-pure-green="1"]) .arena-stage-bg:not([data-key="green_stage"]) {
+  opacity: 0.42;
+  filter: saturate(0.75) brightness(0.75);
+}
+.arena-stage-bg[data-key="green_stage"] ~ .arena-crowd-pulse { opacity: 0.15; }
+.arena-stage-bg[data-key="arena"] ~ .arena-crowd-pulse { opacity: 0.45; }
 
-/* Stage modes: select (360 green) → gen/play (video screen) */
+/* ── 3D coordinate volume (floor + 3 walls + axes) ── */
+.arena-stage-volume {
+  position:absolute; inset:0; z-index:2; pointer-events:none;
+  perspective: 1100px;
+  transform-style: preserve-3d;
+  overflow: hidden;
+}
+.arena-coord-floor {
+  position:absolute; left:4%; right:4%; bottom:6%; height:52%;
+  transform: rotateX(68deg);
+  transform-origin: center bottom;
+  transform-style: preserve-3d;
+  background:
+    linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.15));
+  border: 1px solid rgba(0,255,140,.35);
+  box-shadow:
+    0 0 40px rgba(0,255,100,.12),
+    inset 0 0 60px rgba(0,40,15,.5);
+}
+.arena-coord-floor-grid {
+  position:absolute; inset:0;
+  background-image:
+    linear-gradient(rgba(0,255,120,.28) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,120,.28) 1px, transparent 1px),
+    linear-gradient(rgba(0,255,160,.55) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(0,255,160,.55) 2px, transparent 2px);
+  background-size: 36px 36px, 36px 36px, 180px 180px, 180px 180px;
+  background-position: center center;
+  opacity: 0.95;
+}
+/* Major cross at origin */
+.arena-coord-origin {
+  position:absolute; left:50%; top:50%; width:100%; height:100%;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(90deg, transparent 49.6%, rgba(255,70,70,.85) 49.6%, rgba(255,70,70,.85) 50.4%, transparent 50.4%),
+    linear-gradient(0deg, transparent 49.6%, rgba(80,160,255,.85) 49.6%, rgba(80,160,255,.85) 50.4%, transparent 50.4%);
+  opacity: 0.9;
+  pointer-events: none;
+}
+.arena-coord-wall {
+  position:absolute;
+  background-image:
+    linear-gradient(rgba(0,255,100,.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,100,.16) 1px, transparent 1px);
+  background-size: 32px 32px;
+  border: 1px solid rgba(0,255,120,.22);
+  opacity: 0.75;
+}
+.arena-coord-wall-back {
+  left: 8%; right: 8%; top: 8%; height: 38%;
+  transform: translateZ(-40px);
+  background-color: rgba(0,40,15,.55);
+  box-shadow: inset 0 0 40px rgba(0,255,80,.08);
+}
+.arena-coord-wall-left {
+  left: 2%; top: 12%; bottom: 18%; width: 14%;
+  transform: rotateY(72deg);
+  transform-origin: left center;
+  background-color: rgba(0,35,12,.5);
+}
+.arena-coord-wall-right {
+  right: 2%; top: 12%; bottom: 18%; width: 14%;
+  transform: rotateY(-72deg);
+  transform-origin: right center;
+  background-color: rgba(0,35,12,.5);
+}
+/* XYZ axis labels */
+.arena-coord-axes {
+  position:absolute; inset:0; z-index:3; pointer-events:none;
+  font-family: var(--font-mono); font-weight: 800; font-size: .72rem;
+  letter-spacing: .06em;
+}
+.arena-coord-axes .axis {
+  position:absolute; padding: .15rem .4rem; border-radius: 4px;
+  background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.12);
+}
+.arena-coord-axes .axis-x {
+  left: 72%; bottom: 14%; color: #f87171;
+  border-color: rgba(248,113,113,.45);
+}
+.arena-coord-axes .axis-y {
+  left: 8%; top: 18%; color: #4ade80;
+  border-color: rgba(74,222,128,.45);
+}
+.arena-coord-axes .axis-z {
+  left: 18%; bottom: 22%; color: #60a5fa;
+  border-color: rgba(96,165,250,.45);
+}
+/* Floor tick labels along Z */
+.arena-coord-ticks {
+  position:absolute; left: 12%; right: 12%; bottom: 8%; height: 10%;
+  display:flex; justify-content: space-between; align-items: flex-end;
+  font-family: var(--font-mono); font-size: .62rem; font-weight: 700;
+  color: rgba(0,255,140,.55); pointer-events:none; z-index:3;
+  padding: 0 4%;
+}
+.arena-stage:not(.coord-stage) .arena-stage-volume { display: none; }
+
+/* Stage modes: select (coords + spins) → gen/play (video screen) */
 .arena-stage.mode-gen .arena-stage-fighters,
 .arena-stage.mode-gen .arena-stage-vs,
 .arena-stage.mode-gen .arena-stage-hint,
-.arena-stage.mode-gen .arena-floor,
-.arena-stage.mode-gen .arena-stage-grid3d,
+.arena-stage.mode-gen .arena-stage-volume,
 .arena-stage.mode-play .arena-stage-fighters,
 .arena-stage.mode-play .arena-stage-vs,
 .arena-stage.mode-play .arena-stage-hint,
-.arena-stage.mode-play .arena-floor,
-.arena-stage.mode-play .arena-stage-grid3d { opacity:0; pointer-events:none; visibility:hidden; }
+.arena-stage.mode-play .arena-stage-volume { opacity:0; pointer-events:none; visibility:hidden; }
 
 .arena-stage-screen {
   display:none; position:absolute; inset:0; z-index:12;
@@ -773,20 +1059,14 @@
   background-blend-mode: normal;
 }
 .loc-swatch-studio, .arena-stage-bg[data-key="studio"] { background: radial-gradient(ellipse at 50% 30%, #3a3a48, #121218 70%); }
-/* Default 3D chroma green-screen stage — wireframe room until location pick */
-.loc-swatch-green_stage, .arena-stage-bg[data-key="green_stage"] {
+/* Thumbnail for 3D coordinate stage tile */
+.loc-swatch-green_stage {
   background-color: #0a3d14;
   background-image:
-    /* wall grid */
-    linear-gradient(rgba(0,255,100,.14) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0,255,100,.14) 1px, transparent 1px),
-    linear-gradient(rgba(0,255,80,.4) 2px, transparent 2px),
-    linear-gradient(90deg, rgba(0,255,80,.4) 2px, transparent 2px),
-    /* horizon + floor falloff */
-    radial-gradient(ellipse 90% 45% at 50% 100%, rgba(0,60,20,.95), transparent 58%),
-    linear-gradient(180deg, #041a0a 0%, #0a4a18 42%, #0c5c1c 55%, #062810 100%);
-  background-size: 28px 28px, 28px 28px, 112px 112px, 112px 112px, 100% 100%, 100% 100%;
-  background-position: center center;
+    linear-gradient(rgba(0,255,100,.25) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,100,.25) 1px, transparent 1px),
+    linear-gradient(180deg, #041a0a 0%, #0a4a18 55%, #062810 100%);
+  background-size: 12px 12px, 12px 12px, 100% 100%;
 }
 /* Spin clips — full-body 360 on the green stage */
 .arena-stage-fighter .sf-body video.sf-spin {
@@ -1278,19 +1558,26 @@ function applyLocationToStage(key, {fromUploadUrl}={}){
   bgEl.style.backgroundImage = '';
   bgEl.style.backgroundSize = 'cover';
   bgEl.style.backgroundPosition = 'center';
+  const stage = document.getElementById('arena-stage');
   if(fromUploadUrl){
+    bgEl.dataset.key = 'upload';
     bgEl.style.backgroundImage = cssUrl(fromUploadUrl);
-    if(locEl) locEl.textContent = '📷 Custom location';
+    if(locEl) locEl.textContent = '📷 Custom · live on stage';
+    if(stage){ stage.classList.add('coord-stage'); stage.dataset.pureGreen = '0'; }
     return;
   }
   if(meta.image){
     bgEl.style.backgroundImage = cssUrl(meta.image);
   }
-  // else pure CSS / static image via data-key
   if(locEl){
-    if(key === 'green_stage') locEl.textContent = '🟩 3D Green Stage';
-    else if(key === 'arena') locEl.textContent = '🏛 ' + label;
-    else locEl.textContent = '📍 ' + label;
+    if(key === 'green_stage') locEl.textContent = '🟩 3D coordinates · X Y Z';
+    else if(key === 'arena') locEl.textContent = '🏛 Colosseum · standing on stage';
+    else locEl.textContent = '📍 ' + label + ' · live';
+  }
+  // green_stage = pure coord volume; any preset (Colosseum…) = full scene on the same stage
+  if(stage){
+    stage.classList.add('coord-stage');
+    stage.dataset.pureGreen = (key === 'green_stage' || !key) ? '1' : '0';
   }
 }
 
