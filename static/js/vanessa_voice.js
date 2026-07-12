@@ -314,6 +314,10 @@
     }
 
     if (Ctor) {
+      /**
+       * CRITICAL: rec.start() must run in the same user-gesture turn when possible.
+       * Waiting on getUserMedia() breaks Chrome mic (gesture lost → silent fail).
+       */
       api.startListen = function () {
         if (paused()) return;
         if (api.speaking) api.stopSpeak();
@@ -327,71 +331,66 @@
           if (api._base && !/\s$/.test(api._base)) api._base += " ";
         }
 
-        // Kill any prior instance so Mira/Vanessa switch doesn't leave a dead mic
-        try {
-          if (api._rec) api._rec.abort();
-        } catch (e) {}
+        // Tear down prior instance without awaiting (onend is detached so no races)
+        if (api._rec) {
+          try {
+            api._rec.onstart = api._rec.onend = api._rec.onerror = api._rec.onresult = null;
+          } catch (e0) {}
+          try {
+            api._rec.abort();
+          } catch (e1) {
+            try {
+              api._rec.stop();
+            } catch (e2) {}
+          }
+          api._rec = null;
+        }
 
         const rec = wireRec(new Ctor());
         api._rec = rec;
 
-        // Explicit permission first → clearer errors than raw SpeechRecognition
-        const startRec = function () {
-          try {
-            rec.start();
-          } catch (e) {
-            setTimeout(function () {
-              if (paused() || !api._wantListen) return;
+        // Start NOW (sync with click) — do not await getUserMedia first
+        try {
+          rec.start();
+        } catch (e) {
+          // Already started or not ready — one retry after old instance settles
+          setTimeout(function () {
+            if (paused() || !api._wantListen) return;
+            try {
+              if (api._rec !== rec) return;
+              rec.start();
+            } catch (e2) {
+              // Last resort: brand-new instance
               try {
-                rec.start();
-              } catch (e2) {
+                const rec2 = wireRec(new Ctor());
+                api._rec = rec2;
+                rec2.start();
+              } catch (e3) {
                 if (opts.onError) {
                   opts.onError(
-                    "Could not start mic — use Chrome/Edge, allow microphone, try Talk again."
+                    "Mic won't start. Use Chrome/Edge, allow Microphone in the address bar, then click Talk again."
                   );
                 }
               }
-            }, 280);
-          }
-        };
-
-        if (global.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          navigator.mediaDevices
-            .getUserMedia({ audio: true })
-            .then(function (stream) {
-              try {
-                stream.getTracks().forEach(function (t) {
-                  t.stop();
-                });
-              } catch (eS) {}
-              startRec();
-            })
-            .catch(function (err) {
-              const name = (err && err.name) || "";
-              if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-                if (opts.onError) {
-                  opts.onError(
-                    "Mic blocked — allow Microphone for this site, then Talk again."
-                  );
-                }
-                return;
-              }
-              // Still try SpeechRecognition (some browsers deny getUserMedia but allow STT)
-              startRec();
-            });
-        } else {
-          startRec();
+            }
+          }, 350);
         }
       };
       api.stopListen = function () {
         api._wantListen = false;
         clearRestart();
-        try {
-          if (api._rec) api._rec.abort();
-        } catch (e) {
+        if (api._rec) {
           try {
-            if (api._rec) api._rec.stop();
-          } catch (e2) {}
+            api._rec.onstart = api._rec.onend = api._rec.onerror = api._rec.onresult = null;
+          } catch (e0) {}
+          try {
+            api._rec.abort();
+          } catch (e) {
+            try {
+              api._rec.stop();
+            } catch (e2) {}
+          }
+          api._rec = null;
         }
         api.listening = false;
       };
@@ -402,6 +401,7 @@
       api.armConversationListen = function () {
         if (!api.conversation) return;
         api._wantListen = true;
+        // Re-listen after TTS is NOT a user gesture — still works once permission was granted
         if (!api.speaking && !paused()) scheduleListen(350);
       };
     } else {

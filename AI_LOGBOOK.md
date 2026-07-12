@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Mic fix: start STT on click gesture
+
+- Bug: getUserMedia awaited before SpeechRecognition.start() → Chrome dropped user gesture → mic silent/unavailable.
+- Fix: start recognition immediately on Talk/mic click; no pre-await permission dance.
+- Deployed: Render + Vercel version bump
+
 ## 2026-07-12 · Grok · Vanessa Ara voice + Mira mic
 
 - TTS: xAI `/v1/tts` voice **ara** (Vanessa) / **eve** (Mira) via `/studios/support/tts` admin proxy — not robotic browser speechSynthesis.

@@ -1,4 +1,4 @@
-// v11 — Ara/Eve TTS (xAI) + Mira mic fix
+// v12 — mic start on click (no async getUserMedia before rec.start)
 /**
  * Admin floating companions.
  * - Vanessa: personal assistant you can talk to (STT + TTS + hands-free loop)
