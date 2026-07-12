@@ -3342,13 +3342,12 @@ def support_chat():
 
     # Sal + Vanessa + Mira are admin-only
     if role in ("debug", "vanessa", "mira"):
+        # Non-admins: no agent identity, no feature leak
         if not (
             current_user.is_authenticated
             and getattr(current_user, "is_admin", False)
         ):
-            return jsonify({
-                "error": "That agent is only available to site admins.",
-            }), 403
+            return jsonify({"error": "Not found."}), 404
 
     message = (body.get("message") or "").strip()
     if not message:
@@ -3371,12 +3370,12 @@ def support_chat():
     )
     if raw_img:
         if role not in ("vanessa", "mira", "debug"):
-            return jsonify({"error": "Screenshots are only for admin agents."}), 403
+            return jsonify({"error": "Not found."}), 404
         if not (
             current_user.is_authenticated
             and getattr(current_user, "is_admin", False)
         ):
-            return jsonify({"error": "Admin only for screenshots."}), 403
+            return jsonify({"error": "Not found."}), 404
         try:
             image_data_url = _support_normalize_data_url(raw_img)
         except ValueError as e:
@@ -3693,7 +3692,7 @@ def support_escalations_list():
         current_user.is_authenticated
         and getattr(current_user, "is_admin", False)
     ):
-        return jsonify({"error": "Admin only."}), 403
+        return jsonify({"error": "Not found."}), 404
     try:
         limit = int(request.args.get("limit") or 12)
     except ValueError:

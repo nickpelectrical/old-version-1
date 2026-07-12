@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Vanessa/Mira invisible + dead API for non-admins
+
+- support_chat vanessa/mira/debug: non-admin → 404 Not found (no agent names).
+- Vercel homepage: no Vanessa HTML for public; mount only after is_admin session-info.
+- Deployed: shipping Render + Vercel
+
 ## 2026-07-12 · Grok · Vanessa on Vercel homepage + session-info is_admin
 
 - session-info returns is_admin for static homepage bootstrap.
