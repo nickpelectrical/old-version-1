@@ -409,10 +409,22 @@
   align-items: center; gap: .65rem;
 }
 .arena-stage-screen #arena-vid {
-  display: none; width: 100%; max-height: min(50vh, 480px);
+  display: none; width: 100%; max-height: min(52vh, 520px);
   border-radius: 12px; background: #000;
+  box-shadow: 0 12px 40px rgba(0,0,0,.55);
+}
+.arena-stage.mode-play .arena-stage-screen {
+  background: #000;
+}
+.arena-stage.mode-play .arena-stage-bg,
+.arena-stage.mode-gen .arena-stage-bg {
+  opacity: 0.15;
+}
+.arena-stage.mode-gen .arena-stage-screen {
+  background: rgba(0,0,0,.72);
 }
 .arena-stage-screen .output-actions { display: flex; gap: .45rem; flex-wrap: wrap; justify-content: center; }
+.arena-stage-screen .arena-stage-progress { width: min(100%, 420px); }
 
 .loc-grid-side {
   display: grid !important;
@@ -1524,9 +1536,8 @@ function paintStageFighters(){
   if(status){
     if(n === 0) status.textContent = 'TAP P1 / P2 · library from corner';
     else if(n === 1) status.textContent = 'PLAYER 1 IN · tap Player 2';
-    else if(!selectedAction) status.textContent = 'VS · pick interaction (left)';
-    else if(x18Surcharge(selectedAction)) status.textContent = 'LIVE · ready';
-    else status.textContent = 'LIVE · FIGHT READY';
+    else if(!selectedAction) status.textContent = '360° spinning · pick interaction (left)';
+    else status.textContent = '360° ready · hit Generate on stage';
   }
   startArenaDust();
 }
