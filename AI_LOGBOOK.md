@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Faster batch of 10 + photo size chips
+
+- Batch: prefer **one** xAI call with `n=10` (text-only); fill gaps with limited parallel.
+- Photos UI: size/shape chips; send `aspect_ratio` on generate + batch.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Image/video gen: all-models key + model fallbacks
 
 - **Issue:** generate APIs only worked on *some* keys/models (restricted keys).

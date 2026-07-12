@@ -2067,9 +2067,16 @@ def generate_image_xai(
             }
             endpoint = f"{XAI_BASE_URL}/images/generations"
         payload["aspect_ratio"] = aspect_ratio
-        resp = requests.post(endpoint, json=payload, headers=headers, timeout=120)
+        # Batch n=10 needs more time than a single image
+        timeout = 180 if (not urls and n and int(n) > 1) else 120
+        resp = requests.post(endpoint, json=payload, headers=headers, timeout=timeout)
         if resp.ok:
             return resp.json()
+        # If multi-n not supported, don't burn every model — break to caller fallback
+        if not urls and n and int(n) > 1 and resp.status_code in (400, 422):
+            last_err = f"xAI image error {resp.status_code} model={model} n={n}: {resp.text}"
+            # try next model once; if all fail, raise so batch handler can parallel-fill
+            continue
 
         # Multi-ref ladder on this model, then try next model id
         if urls and len(urls) > 1 and resp.status_code in (400, 422):

@@ -104,8 +104,9 @@ def handle_image(user_id: int, payload: dict) -> dict:
 
 @register("batch")
 def handle_batch(user_id: int, payload: dict) -> dict:
+    """Batch of N images — prefer ONE API call with n=N (much faster), then fill gaps."""
     a = _app()
-    batch_n = int(payload.get("batch_n") or 10)
+    batch_n = max(1, min(10, int(payload.get("batch_n") or 10)))
     full_prompt = payload["full_prompt"]
     refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
@@ -114,21 +115,48 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    def _one(_i):
-        try:
-            r = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
-            data = (r or {}).get("data") or []
-            u = data[0].get("url") if data else None
-            return a._persist_image(u) if u else None
-        except Exception:
-            return None
-
     urls = []
-    with ThreadPoolExecutor(max_workers=batch_n) as ex:
-        for u in ex.map(_one, range(batch_n)):
-            if u:
-                urls.append(u)
 
+    # Fast path: text-only → single request n=batch_n (xAI returns many images at once)
+    if not refs:
+        try:
+            r = a.generate_image_xai(
+                full_prompt, None, n=batch_n, aspect_ratio=aspect_ratio
+            )
+            for item in (r or {}).get("data") or []:
+                u = item.get("url") if isinstance(item, dict) else None
+                if not u:
+                    continue
+                try:
+                    urls.append(a._persist_image(u))
+                except Exception:
+                    pass
+                if len(urls) >= batch_n:
+                    break
+        except Exception:
+            urls = []
+
+    # Fill remainder (or full path with refs): parallel singles, capped workers
+    need = batch_n - len(urls)
+    if need > 0:
+        def _one(_i):
+            try:
+                r = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
+                data = (r or {}).get("data") or []
+                u = data[0].get("url") if data else None
+                return a._persist_image(u) if u else None
+            except Exception:
+                return None
+
+        workers = min(need, 5 if refs else 8)
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for u in ex.map(_one, range(need)):
+                if u:
+                    urls.append(u)
+                if len(urls) >= batch_n:
+                    break
+
+    urls = urls[:batch_n]
     made = len(urls)
     if made and not is_admin:
         a._apply_spend(user_id, user_data, made, {"images_today": int(user_data.get("images_today") or 0) + made})

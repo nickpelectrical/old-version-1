@@ -77,6 +77,21 @@
       <div class="studio-panel" id="img-panel">
         <div class="panel-label">🖼&nbsp; PERCFECT PHOTOS</div>
 
+        {# Refs FIRST + sticky so you always see them while typing the prompt #}
+        <div class="mb-3 photo-refs-sticky" id="photo-refs-block">
+          <label class="form-label">Reference photos <span class="form-hint">optional · stay visible while you type · +1 credit each</span></label>
+          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioPhotoPicker()">
+            📚 Pick photo / character / background from library
+          </button>
+          <div class="ref-box ref-box-3" id="img-ref-slots" data-lib-drop="image">
+            <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)"></div>
+            <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)"></div>
+            <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)"></div>
+          </div>
+          <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
+          <p class="form-hint" style="margin-top:.35rem">Drop / paste into the boxes · 📸1–📸3 · max 3 · library photos, characters, backgrounds</p>
+        </div>
+
         <div class="mb-3">
           <label class="form-label">Describe your image</label>
           <textarea class="form-control" id="img-prompt" rows="3"
@@ -96,18 +111,17 @@
         </div>
 
         <div class="mb-3">
-          <label class="form-label">Reference photos <span class="form-hint">optional · same as Characters · +1 credit each</span></label>
-          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioPhotoPicker()">
-            📚 Pick photo / character / background from library
-          </button>
-          <div class="ref-box ref-box-3" id="img-ref-slots" data-lib-drop="image">
-            <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)"></div>
-            <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)"></div>
-            <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)"></div>
+          <label class="form-label">Size / shape</label>
+          <div class="style-chips" id="img-size-chips" role="group" aria-label="Image size">
+            <span class="style-chip active" data-aspect="1:1" onclick="togglePhotoSize(this)">Square 1:1</span>
+            <span class="style-chip" data-aspect="9:16" onclick="togglePhotoSize(this)">Portrait 9:16</span>
+            <span class="style-chip" data-aspect="3:4" onclick="togglePhotoSize(this)">Portrait 3:4</span>
+            <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">Landscape 16:9</span>
+            <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">Landscape 4:3</span>
           </div>
-          <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
-          <p class="form-hint" style="margin-top:.35rem">Drop / paste into the prompt or boxes · 📸1–📸3 · max 3 · library photos, characters, backgrounds</p>
+          <p class="form-hint" style="margin-top:.35rem">Default square. Landscape only if you pick it.</p>
         </div>
+
         <!-- legacy hidden hooks for paste helpers -->
         <div id="img-drop-zone" style="display:none" aria-hidden="true"></div>
         <input type="hidden" id="img-image-url" value="" />
@@ -119,8 +133,8 @@
           <span id="img-btn-spinner" style="display:none">Generating…</span>
         </button>
         <button class="generate-btn generate-btn-batch" id="batch-btn" onclick="generateBatch()">
-          <span id="batch-btn-text">✦✦ Generate 10 (batch)</span>
-          <span id="batch-btn-spinner" style="display:none">Generating 10…</span>
+          <span id="batch-btn-text">✦✦ Generate 10 (batch · faster)</span>
+          <span id="batch-btn-spinner" style="display:none">Batch of 10…</span>
         </button>
         <p class="credit-note">1 base + 1 per ref (max 3 → 4) · batch = 10 credits (+ refs once) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
 
@@ -473,6 +487,19 @@
 .generate-btn:disabled { opacity:.6;transform:none;cursor:not-allowed; }
 .generate-btn-video { background:linear-gradient(135deg,#3d6ee8,#2a4fcf); box-shadow:0 4px 24px rgba(61,110,232,.3); }
 .generate-btn-video:hover { box-shadow:0 8px 32px rgba(61,110,232,.45); }
+.photo-refs-sticky {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 30;
+  background: rgba(12, 9, 18, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(168, 85, 247, 0.28);
+  border-radius: 14px;
+  padding: 0.75rem 0.85rem 0.65rem;
+  margin-bottom: 1rem !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
 .generate-btn-batch { background:linear-gradient(135deg,#a855f7,#7c3aed); box-shadow:0 4px 24px rgba(124,58,237,.3); margin-top:.4rem; }
 .generate-btn-batch:hover { box-shadow:0 8px 32px rgba(124,58,237,.45); }
 .six-toggle { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin:.2rem 0 .6rem; font-size:.9rem; font-weight:600; cursor:pointer; }
@@ -670,6 +697,18 @@ function appendStudioRefs(fd, refs) {
     }
   });
 }
+function photoAspectRatio() {
+  const a = document.querySelector('#img-size-chips .style-chip.active');
+  return (a && a.getAttribute('data-aspect')) || '1:1';
+}
+function togglePhotoSize(el) {
+  if (!el) return;
+  document.querySelectorAll('#img-size-chips .style-chip').forEach((c) => c.classList.remove('active'));
+  el.classList.add('active');
+}
+function appendPhotoAspect(fd) {
+  if (fd) fd.append('aspect_ratio', photoAspectRatio());
+}
 
 // Wire photo ref drop/paste on slots + prompt
 (function initPhotoRefs() {
@@ -811,6 +850,7 @@ async function _generateImage() {
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
   appendStudioRefs(fd, photoRefs);
+  appendPhotoAspect(fd);
   try {
     const res = await fetch('/percfectstudios/generate-image', {method:'POST', body:fd});
     let data;
@@ -1143,6 +1183,7 @@ async function _generateBatch() {
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
   appendStudioRefs(fd, photoRefs);
+  appendPhotoAspect(fd);
   try {
     const res = await fetch('/percfectstudios/generate-batch', {method:'POST', body:fd});
     let data;
