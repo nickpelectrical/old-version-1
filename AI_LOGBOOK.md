@@ -1,3 +1,11 @@
+## 2026-07-12 · Grok · Batch uses all API keys in parallel (explicit keys)
+
+- Problem: multi-key pool still felt slow — batch used one key / ContextVar unsafe in threads.
+- `generate_image_xai(..., api_key=)` passes Bearer key explicitly (thread-safe).
+- Batch: parallel workers = min(10, key_count); each image `next_key()`.
+- With 7 keys, up to 7 images generate at once.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Multi-key round-robin (was always key #0)
 
 - Bug: sequential photo gens always used `keys[0]` (slot=active-1). With 7 keys,

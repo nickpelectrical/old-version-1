@@ -2044,16 +2044,26 @@ def generate_image_xai(
     n: int = 1,
     aspect_ratio: str = None,
     image_urls: list = None,
+    api_key: str = None,
 ) -> dict:
     """Generate or edit via Grok Imagine (fast path first, fail fast).
+
+    api_key: optional explicit key (thread-safe for batch multi-key parallel).
+      If omitted, uses the job context / round-robin pool.
 
     Speed rules:
       - Default model ``grok-imagine-image`` only (not quality on every request).
       - Content filter / hard errors → raise immediately (do not burn 2× timeouts).
       - Next model only if this key clearly lacks that model id.
     """
-    from xai_keys import xai_headers, image_model_ids
-    headers = xai_headers()
+    from xai_keys import get_api_key, image_model_ids
+    key = (api_key or get_api_key() or "").strip()
+    if not key:
+        raise Exception("No xAI API key available for image generation.")
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
     # Always pin a size — xAI "auto" was flipping many photos to landscape
     aspect_ratio = (aspect_ratio or "1:1").strip() or "1:1"
     urls = []

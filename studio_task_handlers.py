@@ -51,13 +51,14 @@ def _photo_source_images(payload: dict) -> list:
     return source_images[:max_n]
 
 
-def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "1:1"):
+def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "1:1", api_key: str = None):
     ar = aspect_ratio or "1:1"
+    kw = {"aspect_ratio": ar, "api_key": api_key}
     if not refs:
-        return a.generate_image_xai(full_prompt, None, aspect_ratio=ar)
+        return a.generate_image_xai(full_prompt, None, **kw)
     if len(refs) == 1:
-        return a.generate_image_xai(full_prompt, refs[0], aspect_ratio=ar)
-    return a.generate_image_xai(full_prompt, image_urls=refs, aspect_ratio=ar)
+        return a.generate_image_xai(full_prompt, refs[0], **kw)
+    return a.generate_image_xai(full_prompt, image_urls=refs, **kw)
 
 
 @register("image")
@@ -104,7 +105,11 @@ def handle_image(user_id: int, payload: dict) -> dict:
 
 @register("batch")
 def handle_batch(user_id: int, payload: dict) -> dict:
-    """Batch of N images — prefer ONE API call with n=N (much faster), then fill gaps."""
+    """Batch of N images — true multi-key parallel (one key per in-flight image).
+
+    With 7 keys, up to 7 images generate at once. ContextVar keys are NOT used
+    (unsafe in thread pools); each call gets an explicit api_key=next_key().
+    """
     a = _app()
     batch_n = max(1, min(10, int(payload.get("batch_n") or 10)))
     full_prompt = payload["full_prompt"]
@@ -115,57 +120,47 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
+    from xai_keys import load_xai_keys, next_key
+
+    pool = load_xai_keys()
+    # Run as many as we have keys (and need) — this is why multi-key should be fast
+    workers = max(1, min(batch_n, len(pool) if pool else 1, 10))
+
     urls = []
 
-    # Fast path: text-only → single request n=batch_n (xAI returns many images at once)
-    if not refs:
+    def _one(_i):
         try:
-            r = a.generate_image_xai(
-                full_prompt, None, n=batch_n, aspect_ratio=aspect_ratio
+            key = next_key()
+            r = _generate_photo_xai(
+                a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=key
             )
-            for item in (r or {}).get("data") or []:
-                u = item.get("url") if isinstance(item, dict) else None
-                if not u:
-                    continue
-                try:
-                    urls.append(a._persist_image(u))
-                except Exception:
-                    pass
-                if len(urls) >= batch_n:
-                    break
+            data = (r or {}).get("data") or []
+            u = data[0].get("url") if data else None
+            return a._persist_image(u) if u else None
         except Exception:
-            urls = []
+            return None
 
-    # Fill remainder (or full path with refs): parallel singles, each on its own key
-    need = batch_n - len(urls)
-    if need > 0:
-        from xai_keys import next_key, reset_key, use_key
-
-        def _one(_i):
-            tok = None
-            try:
-                # Spread batch load across the key pool (was: one key for all 10)
-                tok = use_key(next_key())
-                r = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
-                data = (r or {}).get("data") or []
-                u = data[0].get("url") if data else None
-                return a._persist_image(u) if u else None
-            except Exception:
-                return None
-            finally:
-                if tok is not None:
-                    try:
-                        reset_key(tok)
-                    except Exception:
-                        pass
-
-        workers = min(need, 5 if refs else 8)
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            for u in ex.map(_one, range(need)):
+    # Wave-based: keep `workers` in flight until we have batch_n (or give up)
+    remaining = batch_n
+    attempts = 0
+    max_attempts = batch_n * 2  # allow some failures without infinite loop
+    while remaining > 0 and attempts < max_attempts:
+        wave = min(workers, remaining, max_attempts - attempts)
+        attempts += wave
+        with ThreadPoolExecutor(max_workers=wave) as ex:
+            for u in ex.map(_one, range(wave)):
                 if u:
                     urls.append(u)
-                if len(urls) >= batch_n:
-                    break
+                    remaining = batch_n - len(urls)
+                    if remaining <= 0:
+                        break
+        if len(urls) >= batch_n:
+            break
+        # If a whole wave returned nothing, stop (prompt filtered / keys broken)
+        if wave > 0 and remaining == batch_n - len(urls) and len(urls) == 0 and attempts >= wave:
+            # first wave total miss
+            if attempts >= workers:
+                break
 
     urls = urls[:batch_n]
     made = len(urls)
