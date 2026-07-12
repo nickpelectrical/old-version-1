@@ -4423,6 +4423,7 @@ def percfectstudios_hub_legacy():
 
 
 @app.route("/studios/percfectphotos")
+@app.route("/studios/photos")  # natural alias — was 404; product path is /percfectstudios/photos
 @app.route("/percfectphotos")
 @app.route("/percfectstudios/photos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/photos")
@@ -4445,6 +4446,7 @@ def percfect_photos_mock():
 
 
 @app.route("/studios/percfectvideos")
+@app.route("/studios/videos")  # natural alias — was 404; product path is /percfectstudios/videos
 @app.route("/percfectvideos")
 @app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/videos")

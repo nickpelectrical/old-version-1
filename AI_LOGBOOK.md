@@ -4,6 +4,22 @@
 
 ---
 
+## 2026-07-12 · Grok (pairing / backup session) · Live photo gen verified + small route aliases
+
+- **Paired with other Grok agent** (session on `~/percfectstudios`): did **not** undo key silos.
+- Live E2E via percfectai.com (logged-in support test user):
+  - `POST /percfectstudios/generate-image` → async job → **done + public URL + charged 1**
+  - `POST /percfectstudios/generate-batch` → **done + 10 URLs + charged 10**
+  - `task-handlers`: key_count **15**, handlers include `image`/`batch`
+- Other agent’s harden (`c953aee`) is the gen fix (ref rehost, explicit `api_key=next_key()`, edit payload shapes).
+- Pairing follow-ups only:
+  - Alias routes `/studios/photos` + `/studios/videos` (were 404; product links already used `/percfectstudios/*`)
+  - Cache-bust `studio_jobs.js` on product page so batch 5‑min poll deadline loads
+- Files: `app.py`, `templates/percfectstudios.html`, this logbook
+- Deployed: yes (this push) — key silo design untouched
+
+---
+
 # 🗺️ THE MAP (permanent — do not delete; re-copy if thrashed)
 
 ## A) Ecosystem map (what lives where)
