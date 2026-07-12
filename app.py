@@ -277,7 +277,7 @@ _ACTION_BASE_SOLO = (
 ARENA_BACKGROUNDS = [
     {"key": "green_stage", "label": "Green Coordinate Stage", "scene": "on a glowing green wireframe coordinate grid floor (chroma-key green stage), feet planted on grid lines, plain green grid room"},
     {"key": "studio", "label": "Clean Studio",     "scene": "in a clean, softly lit photo studio"},
-    {"key": "arena",  "label": "Battle Arena",      "scene": "in a grand battle arena with a cheering crowd"},
+    {"key": "arena",  "label": "Roman Colosseum",   "scene": "inside the ancient Roman Colosseum: sand floor, weathered stone arches and tiers packed with a roaring crowd, golden late-afternoon sun, dust in the air, monumental stone architecture (not a purple CGI void, not a clean studio)"},
     {"key": "throne", "label": "Throne Room",       "scene": "in an ornate royal throne room with banners and golden pillars"},
     {"key": "neon",   "label": "Neon City",         "scene": "on a futuristic neon-lit city street at night"},
     {"key": "forest", "label": "Enchanted Forest",  "scene": "in a lush enchanted forest with sunbeams through the trees"},
@@ -299,12 +299,18 @@ ARENA_BACKGROUNDS = [
 ]
 ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS}
 ARENA_ACTIONS_MAIN = {
-    "fight":    {"label": "Fight",      "emoji": "🥊", "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
-    "romance":  {"label": "Romance",    "emoji": "💕", "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
-    "dance":    {"label": "Dance",      "emoji": "💃", "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
-    "hug":      {"label": "Hug",        "emoji": "🤗", "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
-    "highfive": {"label": "High Five",  "emoji": "🙌", "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
-    "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
+    "fight":    {"label": "Fight",      "emoji": "🥊", "bg": "arena",
+                 "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
+    "romance":  {"label": "Romance",    "emoji": "💕", "bg": "rooftop",
+                 "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
+    "dance":    {"label": "Dance",      "emoji": "💃", "bg": "ballroom",
+                 "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
+    "hug":      {"label": "Hug",        "emoji": "🤗", "bg": "studio",
+                 "action": "They walk towards each other and are immeadiatly overcome with aimalistic arousal."},
+    "highfive": {"label": "High Five",  "emoji": "🙌", "bg": "stadium",
+                 "action": "They celebrate together with an enthusiastic intimate affait, bouncy movement."},
+    "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "bg": "arena",
+                 "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
 ARENA_ACTIONS_OTHER = {
     "yoga":      {"label": "Partner yoga", "emoji": "🧘", "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},

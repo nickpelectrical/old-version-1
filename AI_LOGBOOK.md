@@ -1,3 +1,15 @@
+## 2026-07-12 — Restart design: Colosseum Arena + kill plain purple
+
+**Nick:** pages plain purple; Arena should feel Colosseum; interactions must stay.
+
+- **Interactions:** still all chips (Quick 6 + scenarios 34 + Other/Lewd) — none deleted
+- **Generation:** Battle Arena preset → **Roman Colosseum** scene text (sand, stone arches, crowd, not purple CGI void)
+- **Quick chips:** Fight/Face-Off default bg=`arena` (Colosseum); Romance/Dance/etc get real stages
+- **UI theme:** `body.theme-arena` sand/bronze/ember; Photos cyan, Videos rose, Characters magenta
+- **Base:** mesh background + multi-hue tokens (not one flat purple wash)
+- Files: `app.py`, `templates/base.html`, `templates/percfect_arena.html`, `templates/percfectstudios.html`, `templates/percfect_character.html`, `frontend_previews/arena.html`
+- Deployed: yes
+
 ## 2026-07-12 — Arena: revert layout to prior version
 
 - Restored `templates/percfect_arena.html` to pre-layout-tweak state (full chips still in place; order/sticky as Nick had)

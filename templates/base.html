@@ -9,29 +9,82 @@
   <style>
 /* ── Tokens ─────────────────────────────────────────── */
 :root {
-  --bg:        #050508;
-  --bg-2:      #0d0d18;
-  --bg-3:      #13131f;
-  --border:    #1c1c30;
-  --border-2:  #252540;
-  --accent:    #7c5cfc;
-  --accent-2:  #9b7bff;
-  --accent-3:  #c4b5fd;
-  --text:      #f4f4ff;
-  --text-muted:#6b6b9a;
+  /* Deep base — not flat black-gray only */
+  --bg:        #07060c;
+  --bg-2:      #100e18;
+  --bg-3:      #181522;
+  --border:    #2a2438;
+  --border-2:  #3a3350;
+  /* Brand still violet, but pages can override with themes */
+  --accent:    #a855f7;
+  --accent-2:  #c084fc;
+  --accent-3:  #e9d5ff;
+  --text:      #faf5ff;
+  --text-muted:#a89bc4;
   --success:   #34d399;
-  --danger:    #f87171;
+  --danger:    #fb7185;
   --font-main: 'Inter', sans-serif;
   --font-mono: 'Space Mono', monospace;
   --radius:    14px;
   --radius-lg: 22px;
+  /* Multi-hue spectrum — use on studio pages so nothing is one purple wash */
+  --hue-amber:  #fbbf24;
+  --hue-orange: #fb923c;
+  --hue-rose:   #f43f5e;
+  --hue-cyan:   #22d3ee;
+  --hue-mint:   #34d399;
+  --hue-sand:   #e8c48a;
+  --hue-stone:  #c4b5a0;
+  --hue-bronze: #d4a056;
+  --grad-brand: linear-gradient(135deg, #a855f7 0%, #ec4899 55%, #fb923c 100%);
+  --grad-arena: linear-gradient(135deg, #e8a54b 0%, #c45c2a 45%, #8b2942 100%);
+  --mesh:
+    radial-gradient(ellipse 70% 45% at 12% -8%, rgba(168, 85, 247, 0.22), transparent 55%),
+    radial-gradient(ellipse 55% 40% at 92% 0%, rgba(236, 72, 153, 0.12), transparent 50%),
+    radial-gradient(ellipse 50% 35% at 50% 100%, rgba(34, 211, 238, 0.08), transparent 55%);
+  --theme-soft: rgba(168, 85, 247, 0.12);
+}
+
+/* Arena = Colosseum: sand, stone, bronze, blood-ember — not purple chrome */
+body.theme-arena {
+  --bg: #0c0907;
+  --bg-2: #16110d;
+  --bg-3: #221a14;
+  --border: #3d2e22;
+  --border-2: #5c4330;
+  --accent: #e8a54b;
+  --accent-2: #f0c674;
+  --accent-3: #f5e0b8;
+  --text: #fff6ea;
+  --text-muted: #b8a08a;
+  --theme-soft: rgba(232, 165, 75, 0.14);
+  --mesh:
+    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(232, 165, 75, 0.18), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 0% 80%, rgba(139, 41, 66, 0.2), transparent 50%),
+    radial-gradient(ellipse 50% 35% at 100% 60%, rgba(196, 92, 42, 0.12), transparent 50%);
+}
+
+/* Photos = cool cyan/violet; Videos = rose/ember; Characters = magenta */
+body.theme-photos {
+  --accent: #38bdf8; --accent-2: #7dd3fc; --accent-3: #e0f2fe;
+  --theme-soft: rgba(56, 189, 248, 0.12);
+}
+body.theme-videos {
+  --accent: #f43f5e; --accent-2: #fb7185; --accent-3: #fecdd3;
+  --theme-soft: rgba(244, 63, 94, 0.12);
+}
+body.theme-characters {
+  --accent: #ec4899; --accent-2: #f472b6; --accent-3: #fbcfe8;
+  --theme-soft: rgba(236, 72, 153, 0.12);
 }
 
 /* ── Reset ──────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--mesh);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-main);
   font-size: 15px;
@@ -77,7 +130,7 @@ a:hover { color: var(--accent-3); }
   box-shadow: 0 24px 80px rgba(0,0,0,0.6) !important;
 }
 .dropdown-item { color: var(--text) !important; border-radius: 10px; padding: 0.65rem 0.9rem !important; font-size: 0.875rem; transition: background 0.15s; }
-.dropdown-item:hover, .dropdown-item:focus { background: rgba(124,92,252,0.1) !important; }
+.dropdown-item:hover, .dropdown-item:focus { background: var(--theme-soft) !important; }
 .dropdown-item small { color: var(--text-muted) !important; }
 .dropdown-icon { margin-right: 0.5rem; color: var(--accent-2); }
 .dropdown-divider { border-color: var(--border) !important; }
@@ -90,7 +143,7 @@ a:hover { color: var(--accent-3); }
   font-family: var(--font-main); font-size: 0.875rem;
   transition: all 0.2s; cursor: pointer; text-decoration: none; display: inline-block;
 }
-.btn-accent:hover { background: var(--accent-2); transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,92,252,0.35); color: #fff !important; }
+.btn-accent:hover { background: var(--accent-2); transform: translateY(-1px); box-shadow: 0 8px 24px var(--theme-soft); color: #fff !important; }
 
 .btn-outline-accent {
   background: transparent; color: var(--accent-3) !important;
@@ -99,7 +152,7 @@ a:hover { color: var(--accent-3); }
   font-family: var(--font-main); font-size: 0.875rem;
   transition: all 0.2s; cursor: pointer; text-decoration: none; display: inline-block;
 }
-.btn-outline-accent:hover { border-color: var(--accent); background: rgba(124,92,252,0.08); color: var(--accent-3) !important; }
+.btn-outline-accent:hover { border-color: var(--accent); background: var(--theme-soft); color: var(--accent-3) !important; }
 
 .btn-share-x {
   background: #000 !important; color: #fff !important;
@@ -279,7 +332,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
   </style>
   {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 
 <nav class="navbar navbar-expand-lg">
   <div class="container">
@@ -447,8 +500,8 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 
         <!-- Sign up form -->
         <div id="form-signup">
-          <h5 style="font-weight:700;letter-spacing:-0.02em;margin-bottom:0.25rem;">Create your account</h5>
-          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.25rem;">Create your account — then buy credits or redeem a coupon code to start generating.</p>
+          <h5 style="font-weight:700;letter-spacing:-0.02em;margin-bottom:0.25rem;">Sign up now</h5>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.25rem;">No credit card needed. You get <strong style="color:var(--accent-3);">10 free credits</strong> instantly — buy more anytime.</p>
 
           <div class="mb-3">
             <label class="form-label">Email address</label>

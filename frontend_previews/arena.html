@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arena · Colosseum · PercfectAI</title>
+  <link rel="stylesheet" href="_shared.css" />
+  <style>
+    /* Arena mock = Colosseum, not purple void */
+    body.theme-arena {
+      --bg: #0c0907;
+      --bg-2: #16110d;
+      --bg-3: #221a14;
+      --border: #3d2e22;
+      --border-2: #5c4330;
+      --accent: #e8a54b;
+      --accent-2: #f0c674;
+      --accent-3: #f5e0b8;
+      --text: #fff6ea;
+      --text-muted: #b8a08a;
+      --theme: #e8a54b;
+      --theme-2: #c45c2a;
+      --theme-grad: linear-gradient(135deg, #e8a54b, #c45c2a 50%, #8b2942);
+      --theme-soft: rgba(232, 165, 75, 0.14);
+      --grad-mesh:
+        radial-gradient(ellipse 80% 50% at 50% -15%, rgba(232, 165, 75, 0.2), transparent 55%),
+        radial-gradient(ellipse 60% 40% at 0% 80%, rgba(139, 41, 66, 0.22), transparent 50%),
+        radial-gradient(ellipse 50% 35% at 100% 60%, rgba(196, 92, 42, 0.14), transparent 50%);
+    }
+    body.theme-arena { background-image: var(--grad-mesh); background-attachment: fixed; }
+    .colosseum-hero {
+      text-align: center;
+      padding: 2.5rem 1rem 1.5rem;
+      position: relative;
+    }
+    .colosseum-hero h1 {
+      font-size: clamp(2.2rem, 6vw, 3.4rem);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      margin: 0 0 0.75rem;
+      background: linear-gradient(135deg, #fff8f0, #f0c674 40%, #e8a54b 70%, #c45c2a);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .chip-wall { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; }
+    .chip-wall .chip {
+      border-radius: 99px;
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text);
+      padding: 0.4rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-wall .chip:hover { border-color: var(--accent); background: var(--theme-soft); }
+    .chip-wall .chip.is-active {
+      background: var(--theme-grad);
+      border-color: transparent;
+      color: #1a1008;
+    }
+    .cat {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-2);
+      margin: 1rem 0 0.4rem;
+    }
+    .gen-colosseum {
+      width: 100%;
+      padding: 0.85rem;
+      border: none;
+      border-radius: 14px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      cursor: pointer;
+      background: var(--theme-grad);
+      color: #1a1008;
+      box-shadow: 0 6px 28px rgba(196, 92, 42, 0.4);
+    }
+  </style>
+</head>
+<body class="theme-arena">
+  <div class="preview-banner">
+    <span>LOCAL MOCK · arena.html · Colosseum direction</span>
+    <a href="index.html">All pages →</a>
+  </div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="logo" href="landing.html">Percfect<span>AI</span></a>
+      <nav class="header-links" aria-label="Primary">
+        <a href="hub.html">Studio</a>
+        <a href="characters.html">Characters</a>
+      </nav>
+      <div class="header-actions">
+        <a class="credit-pill" href="buy-credits.html"><span class="dot"></span> 240 credits</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="studio-nav" aria-label="Studios">
+    <div class="studio-nav-inner">
+      <a href="hub.html">Hub</a>
+      <a href="photos.html">Photos</a>
+      <a href="videos.html">Videos</a>
+      <a href="characters.html">Characters</a>
+      <a href="arena.html" aria-current="page">Arena</a>
+      <a href="motion.html">Motion</a>
+    </div>
+  </nav>
+
+  <main class="container-wide">
+    <header class="colosseum-hero">
+      <p class="muted" style="font-family:var(--mono);font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;margin:0 0 0.75rem;color:var(--accent-2)">
+        Sand · stone · crowd · not purple CGI
+      </p>
+      <h1>PERCFECT ARENA</h1>
+      <p class="muted" style="max-width:34rem;margin:0 auto;font-size:0.95rem">
+        All your interactions stay. Combat stages the <strong style="color:var(--accent-3)">Roman Colosseum</strong> — arches, sand floor, roaring tiers.
+      </p>
+    </header>
+
+    <div class="panel stack" style="margin-bottom:1.25rem;border-color:rgba(232,165,75,0.35)">
+      <span class="label">Your interaction</span>
+      <textarea class="textarea" rows="2" placeholder='e.g. "They spar with blades in the Colosseum dust until one bows"'></textarea>
+      <p class="field-hint" style="margin:0">Custom uses the same credit cost as other scenes (video seconds).</p>
+    </div>
+
+    <section class="panel stack" style="margin-bottom:1.25rem">
+      <h2 style="margin:0;font-size:1.05rem">Interactions · full wall</h2>
+      <p class="field-hint" style="margin:0">Nothing removed — Quick + Combat + Sports + Dance + Racing + Other</p>
+
+      <div class="cat">Quick · 6</div>
+      <div class="chip-wall">
+        <button type="button" class="chip is-active">🥊 Fight</button>
+        <button type="button" class="chip">💕 Romance</button>
+        <button type="button" class="chip">💃 Dance</button>
+        <button type="button" class="chip">🤗 Hug</button>
+        <button type="button" class="chip">🙌 High Five</button>
+        <button type="button" class="chip">⚔️ Face-Off</button>
+      </div>
+
+      <div class="cat">Combat · 10</div>
+      <div class="chip-wall">
+        <button type="button" class="chip">🤺 Fencing Duel</button>
+        <button type="button" class="chip">🥊 Boxing Match</button>
+        <button type="button" class="chip">⚔️ Sword Fight</button>
+        <button type="button" class="chip">🥋 Kung-Fu</button>
+        <button type="button" class="chip">🥷 Karate</button>
+        <button type="button" class="chip">🤼 Wrestling</button>
+        <button type="button" class="chip">🥊 MMA Cage</button>
+        <button type="button" class="chip">🔦 Lightsaber</button>
+        <button type="button" class="chip">🥢 Staff Fight</button>
+        <button type="button" class="chip">😤 Standoff</button>
+      </div>
+
+      <div class="cat">Sports · 13</div>
+      <div class="chip-wall">
+        <button type="button" class="chip">🏀 Basketball</button>
+        <button type="button" class="chip">🏈 Football</button>
+        <button type="button" class="chip">⚾ Baseball</button>
+        <button type="button" class="chip">⚽ Soccer</button>
+        <button type="button" class="chip">🎾 Tennis</button>
+        <button type="button" class="chip">⛷️ Skiing</button>
+        <button type="button" class="chip">🏂 Snowboarding</button>
+        <button type="button" class="chip">🏍️ Dirt Bikes</button>
+        <button type="button" class="chip">🛞 Quad / ATV</button>
+        <button type="button" class="chip">🛷 Snowmobile</button>
+        <button type="button" class="chip">🏄 Surfing</button>
+        <button type="button" class="chip">🛹 Skateboarding</button>
+        <button type="button" class="chip">⛳ Golf</button>
+      </div>
+
+      <div class="cat">Dance · 9</div>
+      <div class="chip-wall">
+        <button type="button" class="chip">🕺 Dance-Off</button>
+        <button type="button" class="chip">💃 Tango</button>
+        <button type="button" class="chip">🎩 Ballroom Waltz</button>
+        <button type="button" class="chip">🌶️ Salsa</button>
+        <button type="button" class="chip">🩰 Ballet</button>
+        <button type="button" class="chip">🤸 Breakdance</button>
+        <button type="button" class="chip">🧢 Hip-Hop</button>
+        <button type="button" class="chip">🌀 Contemporary</button>
+        <button type="button" class="chip">🎷 Swing</button>
+      </div>
+
+      <div class="cat">Racing · 2</div>
+      <div class="chip-wall">
+        <button type="button" class="chip">🏍️ Motorcycle Race</button>
+        <button type="button" class="chip">🏎️ Convertible Race</button>
+      </div>
+
+      <div class="cat">Other · 11</div>
+      <div class="chip-wall">
+        <button type="button" class="chip">🎲 Lewd · +2</button>
+        <button type="button" class="chip">🧘 Partner yoga</button>
+        <button type="button" class="chip">🍿 Movie night</button>
+        <button type="button" class="chip">🏖️ Beach day</button>
+        <button type="button" class="chip">💆 Shoulder rub</button>
+        <button type="button" class="chip">🌧️ Caught in rain</button>
+        <button type="button" class="chip">👩‍🍳 Kitchen chemistry</button>
+        <button type="button" class="chip">📸 Photoshoot</button>
+        <button type="button" class="chip">🛏️ Sleepover</button>
+        <button type="button" class="chip">🍷 After the wine</button>
+        <button type="button" class="chip">🤸 Invisible trampoline</button>
+      </div>
+    </section>
+
+    <section class="panel stack" style="margin-bottom:1.25rem">
+      <h2 style="margin:0;font-size:1.05rem">Fighters · 2–3</h2>
+      <button type="button" class="btn btn-secondary">📚 Open Library</button>
+    </section>
+
+    <section class="panel stack" style="margin-bottom:1.25rem">
+      <h2 style="margin:0;font-size:1.05rem">Stage</h2>
+      <p class="field-hint" style="margin:0">Default combat stage: <strong style="color:var(--accent-3)">Roman Colosseum</strong> (sand · stone arches · crowd)</p>
+      <div class="chip-wall" style="margin-top:0.5rem">
+        <button type="button" class="chip is-active">🏛 Roman Colosseum</button>
+        <button type="button" class="chip">Boxing ring</button>
+        <button type="button" class="chip">Neon city</button>
+        <button type="button" class="chip">Street View</button>
+      </div>
+    </section>
+
+    <button type="button" class="gen-colosseum">▶ Generate scene</button>
+    <p class="field-hint" style="text-align:center;margin-top:0.75rem">Credits = video seconds · your chips + prompts unchanged</p>
+  </main>
+</body>
+</html>
