@@ -1,3 +1,8 @@
+## 2026-07-12 — Arena: revert layout to prior version
+
+- Restored `templates/percfect_arena.html` to pre-layout-tweak state (full chips still in place; order/sticky as Nick had)
+- Deployed: yes
+
 ## 2026-07-12 — Arena: show full interaction wall (not just Quick 6)
 
 - Nothing was deleted: still 50+ chips (Quick 6 + Combat/Sports/Dance/Racing 34 + Other/Lewd 11)

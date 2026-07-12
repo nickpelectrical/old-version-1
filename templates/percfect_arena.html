@@ -7,7 +7,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;PERCFECT ARENA · pick your fighters · choose the scene</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">1) Pick an interaction (50+ scenes below) · 2) Open Library and pick <strong>2–3 fighters</strong> · 3) Hit Generate. Custom prompt stays sticky at the top.</p>
+    <p class="hero-sub">1) Write or pick an interaction · 2) Open Library and pick <strong>2–3 fighters</strong> · 3) Hit Generate. Small chips keep the page tight — custom prompt stays sticky at the top.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -35,57 +35,17 @@
         oninput="onCustomActionInput()"
         onfocus="selectAction('custom')"></textarea>
       <div class="arena-prompt-foot">
-        <button type="button" class="action-chip" id="action-custom" onclick="selectAction('custom')">
+        <button type="button" class="action-chip action-chip-sm" id="action-custom" onclick="selectAction('custom')">
           <span class="action-emoji">✏️</span><span>Custom</span>
         </button>
-        <a class="arena-prompt-note" href="#arena-interactions" style="color:var(--accent-2);text-decoration:none;font-weight:600">↓ All {{ (actions|length) + (scenarios|length) + (other_actions|length) + 1 }} scenes below</a>
+        <span class="arena-prompt-note">Custom uses the same credit cost as other scenes (video seconds).</span>
       </div>
     </div>
   </div>
 </div>
 
-{# Interactions FIRST — full chip wall you built (Quick + Combat + Sports + Dance + Racing + Other) #}
-<div class="container mb-4" id="arena-interactions">
-  <p class="section-label">1 · Interactions
-    <span class="section-step-hint">{{ (actions|length) + (scenarios|length) + (other_actions|length) + 1 }} scenes · tap one · or write your own above</span>
-  </p>
-
-  <p class="cat-label">Quick <span class="cat-count">{{ actions|length }}</span></p>
-  <div class="action-grid">
-    {% for key, a in actions.items() %}
-    <button type="button" class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
-      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
-    </button>
-    {% endfor %}
-  </div>
-
-  {% for cat in ['Combat','Sports','Dance','Racing'] %}
-  {% set cat_n = scenarios.values()|selectattr('category','equalto',cat)|list|length %}
-  <p class="cat-label">{{ cat }} <span class="cat-count">{{ cat_n }}</span></p>
-  <div class="action-grid">
-    {% for key, a in scenarios.items() if a.category == cat %}
-    <button type="button" class="action-chip" id="action-{{ key }}" data-bg="{{ a.bg }}" onclick="selectAction('{{ key }}')">
-      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
-    </button>
-    {% endfor %}
-  </div>
-  {% endfor %}
-
-  <p class="cat-label">Other <span class="cat-count">{{ other_actions|length + 1 }}</span></p>
-  <div class="action-grid">
-    <button type="button" class="action-chip action-chip-lewd" id="action-lewd" onclick="selectAction('lewd')">
-      <span class="action-emoji">🎲</span><span>Lewd · +{{ lewd_extra }}</span>
-    </button>
-    {% for key, a in other_actions.items() %}
-    <button type="button" class="action-chip" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
-      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
-    </button>
-    {% endfor %}
-  </div>
-</div>
-
 <div class="container mb-4">
-  <p class="section-label">2 · Fighters <span id="sel-count" class="sel-count"></span>
+  <p class="section-label">1 · Fighters <span id="sel-count" class="sel-count"></span>
     <span class="section-step-hint">required · pick 2 or 3</span>
   </p>
 
@@ -113,7 +73,43 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">3 · Background <span class="section-step-hint">auto-set by scene — change if you like</span></p>
+  <p class="section-label">2 · Interactions <span class="section-step-hint">tap a chip · or write your own above</span></p>
+
+  <p class="cat-label">Quick</p>
+  <div class="action-grid action-grid-compact">
+    {% for key, a in actions.items() %}
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
+      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
+    </button>
+    {% endfor %}
+  </div>
+
+  {% for cat in ['Combat','Sports','Dance','Racing'] %}
+  <p class="cat-label">{{ cat }}</p>
+  <div class="action-grid action-grid-compact">
+    {% for key, a in scenarios.items() if a.category == cat %}
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" data-bg="{{ a.bg }}" onclick="selectAction('{{ key }}')">
+      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
+    </button>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  <p class="cat-label">Other</p>
+  <div class="action-grid action-grid-compact">
+    <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" onclick="selectAction('lewd')">
+      <span class="action-emoji">🎲</span><span>Lewd · +{{ lewd_extra }}</span>
+    </button>
+    {% for key, a in other_actions.items() %}
+    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
+      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
+    </button>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="container mb-4">
+  <p class="section-label">3 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
   <div class="bg-modes">
     <button class="bg-mode selected" id="bgm-none"   onclick="setBgMode('none')">None</button>
     <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
@@ -240,8 +236,7 @@
 .free-badge { border-color:rgba(124,92,252,.4)!important; color:var(--accent-2)!important; }
 .section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.75rem; display:flex; flex-wrap:wrap; align-items:baseline; gap:.45rem; }
 .section-step-hint { font-weight:500; text-transform:none; letter-spacing:0; color:var(--accent-2); font-size:.72rem; }
-.cat-label { font-family:var(--font-mono); font-size:.72rem; font-weight:700; letter-spacing:.1em; color:var(--accent-3); text-transform:uppercase; margin:1.1rem 0 .45rem; display:flex; align-items:center; gap:.45rem; }
-.cat-count { font-size:.65rem; font-weight:700; letter-spacing:0; color:var(--text-muted); background:var(--bg-3); border:1px solid var(--border); border-radius:99px; padding:.1rem .45rem; text-transform:none; }
+.cat-label { font-family:var(--font-mono); font-size:.65rem; font-weight:700; letter-spacing:.1em; color:var(--accent-3); text-transform:uppercase; margin:.85rem 0 .35rem; }
 .sel-count { color:var(--accent-2); margin-left:.15rem; }
 .roster-empty { color:var(--text-muted); font-size:.9rem; padding:2rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); }
 .roster-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:1rem; }
@@ -269,15 +264,15 @@
 .arena-fighter-panel.arena-need-pick { border-color:rgba(251,191,36,.55)!important; box-shadow:0 0 0 2px rgba(251,191,36,.2); animation:arenaPulse 1.2s ease-in-out 2; }
 @keyframes arenaPulse{0%,100%{box-shadow:0 0 0 0 rgba(251,191,36,0)}50%{box-shadow:0 0 0 4px rgba(251,191,36,.25)}}
 
-/* Interaction chips — full set visible, easy to scan */
-.action-grid { display:flex; flex-wrap:wrap; gap:.45rem; margin-bottom:.25rem; }
-.action-chip { display:inline-flex; flex-direction:row; align-items:center; gap:.35rem; padding:.5rem .85rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.88rem; font-weight:600; cursor:pointer; transition:all .12s; line-height:1.2; white-space:nowrap; }
+/* Compact interaction chips — dense row of small pills */
+.action-grid { display:flex; flex-wrap:wrap; gap:.35rem; margin-bottom:.15rem; }
+.action-grid-compact { gap:.3rem; }
+.action-chip { display:inline-flex; flex-direction:row; align-items:center; gap:.3rem; padding:.35rem .65rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.78rem; font-weight:600; cursor:pointer; transition:all .12s; line-height:1.2; white-space:nowrap; }
+.action-chip-sm { padding:.28rem .55rem; font-size:.74rem; }
 .action-chip:hover { border-color:var(--accent); background:rgba(124,92,252,.12); }
 .action-chip.selected { border-color:var(--accent); background:var(--accent); color:#fff; }
-.action-chip-lewd { border-color:rgba(232,93,138,.45); }
 .action-chip-lewd.selected { border-color:#e85d8a; background:linear-gradient(135deg,#e85d8a,#c43d6e); }
-.action-emoji { font-size:1.05rem; line-height:1; }
-#arena-interactions { scroll-margin-top:6.5rem; }
+.action-emoji { font-size:.95rem; line-height:1; }
 .bg-modes { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.6rem; }
 .bg-mode { padding:.5rem 1rem; border-radius:99px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.85rem; font-weight:600; cursor:pointer; transition:all .15s; }
 .bg-mode:hover { border-color:var(--accent); }
