@@ -82,7 +82,8 @@ When smoke done:
 ### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render + Vercel · Threedom
 - Nick approved: yes ("push for Threedom")
 - What shipping: GTA trading cards · P👑 logo · stats · trading_card handler · /proto/cards rewrite
-- Status: LOCKED
+- Status: UNLOCKED · smoke: trading_card live · logo 200 · cards 200 · Photos GTA chip ok
+- Commits: Studio `cbe42ed` · homepage `06576d5`
 
 ### 2026-07-12 · Agent: Grok · Lane: Backend
 - Scope: Fix buy-credits — subscribe 404 rewrite, coupons seed, checkout harden, layout
@@ -92,8 +93,9 @@ When smoke done:
 
 ### 2026-07-12 · Agent: Grok · Lane: Characters · Threedom
 - Scope: Ship GTA V + concept + 3D animated trading cards for roster
-- Deploy: shipping
-- Status: IN PROGRESS SHIP
+- Deploy: shipped
+- Status: DONE · logbook: Threedom GTA trading cards
+- Test: https://percfectai.com/studios/trading-cards
 
 ---
 

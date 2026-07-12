@@ -24,9 +24,8 @@
 - **UI:** loads roster, deterministic 60–99 stats, flip cards, per-card + generate-all GTA art
 - Files: `templates/proto_trading_cards.html`, `app.py` (routes + prompts), `studio_task_handlers.py` (`handle_trading_card`), `static/js/studio_jobs.js` (deadline kind)
 - Interacts with: Photos style path unchanged (`GTA V` chip still on `/percfectstudios/photos`)
-- Deployed: **no** (needs Nick: `git push origin main` Studio + `python3 deploy.py` homepage for `/proto/cards` rewrite)
-- Smoke local: handler registered; stats unit OK
-- Smoke live: Photos GTA V chip **PASS**; live `trading_card` handler not yet (pre-push); `/proto/cards` 404 on percfectai.com until rewrite + Render ship
+- Deployed: **yes** · Studio `cbe42ed` → origin/main (Render) · homepage `06576d5` + `deploy.py` (Vercel)
+- Smoke live: `trading_card` handler · logo 438k · `/studios/trading-cards` + `/proto/cards` 200 · Photos GTA chip still PASS
 
 ## 2026-07-12 · FrontStreet + Backend · Coupons that actually make sense
 
