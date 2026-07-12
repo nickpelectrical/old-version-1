@@ -2966,8 +2966,19 @@ def _support_call_xai(role: str, message: str, history: list) -> tuple:
 def _support_parse_escalate(reply: str) -> tuple:
     """If user agent escalates, return (True, bug_summary, customer_message)."""
     text = (reply or "").strip()
-    if not text.upper().startswith(_ESCALATE_MARKER.upper()) and _ESCALATE_MARKER not in text[:80]:
-        # also accept marker on first line after whitespace
+    # Accept exact marker or common LLM near-misses in the first ~120 chars / first line
+    head = text[:120].upper()
+    first = (text.splitlines()[0] if text.splitlines() else "")
+    soft_markers = (
+        _ESCALATE_MARKER.upper(),
+        "ESCALATE_TO_DEBUG",
+        "ESCALATE TO DEBUG",
+        "ESCALATE TO SAL",
+        "ESCALATE_TO_SAL",
+        "[ESCALATE]",
+    )
+    has_marker = any(m in head or m in first.upper() for m in soft_markers)
+    if not has_marker:
         lines0 = text.splitlines()
         if not lines0 or _ESCALATE_MARKER not in lines0[0]:
             return False, "", text
@@ -3038,8 +3049,24 @@ def support_chat():
     if not isinstance(history, list):
         history = []
 
+    # Sal has no browser memory of background escalations — inject the inbox
+    sal_message = message
+    if role == "debug":
+        try:
+            import support_escalations as se
+            inbox = se.format_inbox_for_sal(limit=8)
+            sal_message = (
+                "[SYSTEM — Ashley escalation inbox for Sal]\n"
+                f"{inbox}\n\n"
+                "[Admin message to Sal]\n"
+                f"{message}"
+            )
+        except Exception as e:
+            app.logger.warning("support inbox inject failed: %s", e)
+            sal_message = message
+
     try:
-        reply, meta = _support_call_xai(role, message, history)
+        reply, meta = _support_call_xai(role, sal_message if role == "debug" else message, history)
     except ValueError as e:
         code = 503 if "not configured" in str(e).lower() else 502
         return jsonify({"error": str(e)}), code
@@ -3143,6 +3170,28 @@ def support_chat():
             else:
                 combined = f"{customer_msg}{ticket_line}"
 
+            # Persist so Sal's admin chat / inbox can see this handoff later
+            esc_row = None
+            try:
+                import support_escalations as se
+                esc_row = se.record_escalation(
+                    customer_message=message,
+                    bug_summary=bug_summary,
+                    ashley_customer_msg=customer_msg,
+                    sal_reply=debug_reply or "",
+                    build_task_id=(build_task or {}).get("id") if isinstance(build_task, dict) else None,
+                    build_queued=bool(build_task),
+                    queue_error=queue_error or "",
+                    user_id=current_user.id if current_user.is_authenticated else None,
+                )
+                app.logger.info(
+                    "Ashley→Sal escalation stored id=%s summary=%s",
+                    (esc_row or {}).get("id"),
+                    (bug_summary or "")[:80],
+                )
+            except Exception as e:
+                app.logger.warning("support escalation store failed: %s", e)
+
             return jsonify({
                 "reply": combined,
                 "escalated": True,
@@ -3155,6 +3204,7 @@ def support_chat():
                 "build_task": build_task,
                 "build_queued": bool(build_task),
                 "queue_error": queue_error,
+                "escalation_id": (esc_row or {}).get("id") if esc_row else None,
                 "model": meta.get("model"),
                 "debug_model": debug_meta.get("model"),
                 "api": "responses",
@@ -3188,6 +3238,31 @@ def support_chat():
         out["build_task"] = build_task
         out["build_queued"] = True
     return jsonify(out)
+
+
+
+
+@app.route("/api/support/escalations", methods=["GET"])
+@app.route("/studios/support/escalations", methods=["GET"])
+@app.route("/percfectstudios/support/escalations", methods=["GET"])
+def support_escalations_list():
+    """Admin-only: recent Ashley → Sal escalations (inbox)."""
+    if not (
+        current_user.is_authenticated
+        and getattr(current_user, "is_admin", False)
+    ):
+        return jsonify({"error": "Admin only."}), 403
+    try:
+        limit = int(request.args.get("limit") or 12)
+    except ValueError:
+        limit = 12
+    try:
+        import support_escalations as se
+        rows = se.list_escalations(limit=limit)
+    except Exception as e:
+        app.logger.warning("list escalations failed: %s", e)
+        return jsonify({"error": "Could not load escalations.", "escalations": []}), 500
+    return jsonify({"escalations": rows, "count": len(rows)})
 
 
 # ── Grok Build bridge (admin) ─────────────────────────────

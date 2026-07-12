@@ -1,3 +1,18 @@
+## 2026-07-12 · Grok · Ashley→Sal escalation inbox (Sal can see bugs)
+
+- Root cause: Ashley escalate called Sal once in background; Sal chat had no memory/inbox.
+- Added `support_escalations.py` + store on escalate; inject inbox into every Sal (debug) message.
+- Admin UI: Inbox from Ashley on Support page; GET /studios/support/escalations.
+- Softer escalate marker matching (near-miss LLM forms).
+- Deployed: no (push when ready)
+
+## 2026-07-12 · Grok · archive design-lab mocks (clean slate)
+
+- Moved all previous `frontend_previews` mocks into `frontend_previews/archive/2026-07-12-pre-clean-redesign/`.
+- Left only `frontend_previews/clean/` (new redesign) + README.
+- Did **not** archive production Flask `templates/*_live.html` (wired in app.py — would break live).
+- Deployed: no
+
 ## 2026-07-12 · Grok · legal: pre-moderated + fan-art characters disclaimer
 
 - Footer + About / Terms / Disclaimer: generation is **pre-moderated by xAI**.

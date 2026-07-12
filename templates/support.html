@@ -4,15 +4,15 @@
 {% block content %}
 <div class="container py-5 support-page">
   <div class="text-center mb-4">
-    <div class="support-badge">{% if show_debug_agent %}Admin · dual agents{% else %}Help center{% endif %}</div>
+    <div class="support-badge">{% if show_debug_agent %}Admin · Ashley + Sal{% else %}Help center{% endif %}</div>
     <h1 class="support-h1">Support</h1>
     <p class="support-sub">
       {% if show_debug_agent %}
-        <strong>User Support</strong> for customers.
-        <strong>Debug Team</strong> (admin only) for backend / site bugs.
-        User Support can still escalate bugs to Debug automatically.
+        <strong>Ashley</strong> is customer-facing support.
+        <strong>Sal</strong> is your private backend architect (admin only) — he queues Grok Build when something needs a site fix.
+        Ashley escalates real bugs to Sal automatically.
       {% else %}
-        Ask <strong>User Support</strong> about credits, characters, Motion, Arena, and billing.
+        Chat with <strong>Ashley</strong> about credits, characters, Motion, Arena, and billing.
         For account issues you can also email us.
       {% endif %}
     </p>
@@ -61,24 +61,24 @@
     <div class="col-lg-{% if show_debug_agent %}4{% else %}5{% endif %}">
       <div class="support-card support-agent-card h-100">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-          <h2 class="support-card-title mb-0">User Support</h2>
+          <h2 class="support-card-title mb-0">Ashley</h2>
           {% if user_agent_ready %}
-            <span class="agent-status on">Customer · online</span>
+            <span class="agent-status on">Support · online</span>
           {% else %}
             <span class="agent-status off">Setup pending</span>
           {% endif %}
         </div>
         <p class="support-muted">
-          How-to, credits, characters, Think smarter, Motion, Arena.
-          {% if show_debug_agent %}Clear product bugs can escalate to Debug Team automatically.{% endif %}
+          Customer-facing help — credits, characters, Think smarter, Motion, Arena.
+          {% if show_debug_agent %}Real product bugs get handed to <strong>Sal</strong> automatically.{% endif %}
         </p>
         <div id="user-agent-log" class="agent-log" aria-live="polite">
-          <div class="agent-msg bot">Customer support here. Ask how to use Percfect — credits, studios, coupons, billing.</div>
+          <div class="agent-msg bot">Hi, I'm Ashley — Percfect support. Ask about credits, studios, coupons, or anything that isn't working.</div>
         </div>
 
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'user')">
           <textarea id="user-agent-input" class="form-control" rows="2" maxlength="4000"
-            placeholder="{% if user_agent_ready %}e.g. How do credits work?{% else %}User support key not set{% endif %}"
+            placeholder="{% if user_agent_ready %}e.g. How do credits work?{% else %}Ashley key not set{% endif %}"
             {% if not user_agent_ready %}disabled{% endif %}></textarea>
           <button type="submit" class="btn btn-accent agent-send" id="user-agent-send" {% if not user_agent_ready %}disabled{% endif %}>Send</button>
         </form>
@@ -87,28 +87,35 @@
     </div>
 
     {% if show_debug_agent %}
-    {# ── Admin multi-agent architect (admin only) ── #}
+    {# ── Sal: backend architect (admin only) ── #}
     <div class="col-lg-4">
       <div class="support-card support-agent-card support-admin-card h-100">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-          <h2 class="support-card-title mb-0">Admin Architect</h2>
+          <h2 class="support-card-title mb-0">Sal</h2>
           {% if debug_agent_ready %}
-            <span class="agent-status on">Multi-agent · online</span>
+            <span class="agent-status on">Backend · online</span>
           {% else %}
             <span class="agent-status off">Key missing</span>
           {% endif %}
         </div>
         <p class="support-muted">
-          <strong>Admin only</strong> — Grok multi-agent for product + code direction
-          (frontend, backend, UX vs Character.AI / Viggle-class apps).
-          Specs for Grok Build, bug diagnosis, deploy plans.
+          <strong>Admin only</strong> — Sal diagnoses site bugs and writes
+          <code>### BUILD_TASK</code> specs for Grok Build (24/7 fixer queue).
+          Ashley escalates customers here; those land in the inbox below (and in Sal's memory).
         </p>
+        <div class="sal-inbox-wrap">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+            <h3 class="support-card-title mb-0" style="font-size:.9rem">Inbox from Ashley</h3>
+            <button type="button" class="btn btn-outline-accent btn-sm" onclick="refreshEscalationInbox()">Refresh</button>
+          </div>
+          <div id="sal-inbox" class="sal-inbox" aria-live="polite">Loading inbox…</div>
+        </div>
         <div id="debug-agent-log" class="agent-log" aria-live="polite">
-          <div class="agent-msg bot">Admin Architect online (multi-agent). Ask for product plans, bug fixes, or Grok Build prompts.</div>
+          <div class="agent-msg bot">Sal online. Open escalations from Ashley show in the inbox above — ask me about them anytime.</div>
         </div>
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'debug')">
           <textarea id="debug-agent-input" class="form-control" rows="3" maxlength="4000"
-            placeholder="{% if debug_agent_ready %}e.g. Design a better character onboarding flow + Grok Build steps…{% else %}Set XAI_DEBUG_SUPPORT_API_KEY{% endif %}"
+            placeholder="{% if debug_agent_ready %}e.g. Arena spin hangs after upload — diagnose + BUILD_TASK…{% else %}Set XAI_DEBUG_SUPPORT_API_KEY{% endif %}"
             {% if not debug_agent_ready %}disabled{% endif %}></textarea>
           <button type="submit" class="btn btn-accent agent-send" id="debug-agent-send" {% if not debug_agent_ready %}disabled{% endif %}>Send</button>
         </form>
@@ -121,8 +128,8 @@
         <p id="bridge-status" class="support-muted" style="margin:.45rem 0 0;font-size:.75rem"></p>
         <div id="build-queue" class="build-queue" aria-live="polite"></div>
         <p class="support-muted" style="margin:.5rem 0 0;font-size:.72rem">
-          Model: multi-agent · admin-only ·
-          Level&nbsp;1: Copy · Level&nbsp;3: Queue + <code>scripts/grok_build_bridge_worker.py</code>
+          Sal · multi-agent · admin-only ·
+          Auto-queue on BUILD_TASK · worker: <code>scripts/grok_build_bridge_worker.py --loop</code>
         </p>
       </div>
     </div>
@@ -192,6 +199,20 @@
 .build-queue .bq-st.running { color: #93c5fd; }
 .build-queue .bq-st.done { color: #86efac; }
 .build-queue .bq-st.failed { color: #fca5a5; }
+
+.sal-inbox-wrap { margin-bottom: .65rem; }
+.sal-inbox {
+  background: var(--bg-3); border: 1px solid rgba(250,204,21,.25); border-radius: 12px;
+  min-height: 72px; max-height: 180px; overflow-y: auto; padding: .55rem .65rem;
+  font-size: .78rem; color: var(--text-muted);
+}
+.sal-inbox .esc-item {
+  border-bottom: 1px solid var(--border); padding: .4rem 0;
+}
+.sal-inbox .esc-item:last-child { border-bottom: none; }
+.sal-inbox .esc-sum { color: var(--text); font-weight: 600; }
+.sal-inbox .esc-meta { font-family: var(--font-mono); font-size: .65rem; opacity: .85; }
+.sal-inbox .esc-cust { margin-top: .2rem; }
 </style>
 
 <script>
@@ -220,11 +241,12 @@ function wrapGrokBuildPrompt(text) {
   if (body.includes('### BUILD_TASK') || body.includes('## Grok Build task')) return body;
   return (
     '## Grok Build task\n' +
-    '**from:** Admin Architect (percfectai.com)\n' +
+    '**from:** Sal (percfectai.com)\n' +
     '**repo:** percfectstudios\n\n' +
     '### BUILD_TASK\n' +
     body + '\n\n' +
     '### Instructions for Grok Build\n' +
+    '- You are the 24/7 site fixer for percfectai.com.\n' +
     '- Implement with minimal safe diffs in this repo.\n' +
     '- Follow existing Flask / Jinja / JS patterns.\n' +
     '- Do not invent secrets. Call out deploy risks.\n' +
@@ -242,12 +264,12 @@ function setBridgeStatus(msg, isErr) {
 async function copyLastForGrokBuild() {
   const prompt = wrapGrokBuildPrompt(lastArchitectReply);
   if (!prompt) {
-    setBridgeStatus('No Architect reply yet — send a message first.', true);
+    setBridgeStatus('No Sal reply yet — send a message first.', true);
     return;
   }
   try {
     await navigator.clipboard.writeText(prompt);
-    setBridgeStatus('Copied Grok Build prompt — paste into this coding chat.');
+    setBridgeStatus('Copied for Grok Build — paste into coding session.');
   } catch (e) {
     window.prompt('Copy this into Grok Build:', prompt);
     setBridgeStatus('Prompt shown — copy it into Grok Build.');
@@ -257,20 +279,20 @@ async function copyLastForGrokBuild() {
 async function queueLastForGrokBuild() {
   const prompt = wrapGrokBuildPrompt(lastArchitectReply);
   if (!prompt) {
-    setBridgeStatus('No Architect reply yet — send a message first.', true);
+    setBridgeStatus('No Sal reply yet — send a message first.', true);
     return;
   }
-  setBridgeStatus('Queuing…');
+  setBridgeStatus('Queuing for Grok Build…');
   try {
     const res = await fetch('/studios/admin/build-tasks', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ prompt: prompt, source: 'Admin Architect', auto_approve: true }),
+      body: JSON.stringify({ prompt: prompt, source: 'Sal (admin chat)', auto_approve: true }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Queue failed');
-    setBridgeStatus('Queued for worker · id ' + (data.task && data.task.id));
+    setBridgeStatus('Queued for fixer · id ' + (data.task && data.task.id));
     refreshBuildQueue();
   } catch (ex) {
     setBridgeStatus(ex.message || 'Queue failed', true);
@@ -313,14 +335,14 @@ async function sendAgentMsg(e, agent) {
   if (errEl) errEl.style.display = 'none';
   if (agent === 'debug' && !debugAllowed) {
     if (errEl) {
-      errEl.textContent = 'Admin Architect is admin-only.';
+      errEl.textContent = 'Sal is admin-only.';
       errEl.style.display = 'block';
     }
     return false;
   }
   if (!ready[agent]) {
     if (errEl) {
-      errEl.textContent = 'This agent key is not configured yet.';
+      errEl.textContent = (agent === 'debug' ? 'Sal' : 'Ashley') + ' key is not configured yet.';
       errEl.style.display = 'block';
     }
     return false;
@@ -350,6 +372,32 @@ async function sendAgentMsg(e, agent) {
     const reply = data.reply || 'No reply — try again or email support@percfectai.com.';
     appendMsg(agent, 'bot', reply);
     histories[agent].push({ role: 'assistant', content: reply });
+
+    // Ashley escalated → Sal diagnosed → maybe queued fixer (admin sees Sal panel)
+    if (agent === 'user' && data.escalated && debugAllowed) {
+      const salLog = data.sal_reply || data.debug_reply || '';
+      if (salLog) {
+        appendMsg('debug', 'bot',
+          '── From Ashley escalate ──\n' +
+          (data.bug_summary ? ('Bug: ' + data.bug_summary + '\n\n') : '') +
+          salLog
+        );
+        lastArchitectReply = salLog;
+      }
+      if (data.build_queued && data.build_task) {
+        setBridgeStatus('Ashley → Sal queued fixer · id ' + data.build_task.id);
+        refreshBuildQueue();
+      } else if (data.queue_error) {
+        setBridgeStatus('Sal replied but queue failed: ' + data.queue_error, true);
+      } else if (data.escalated) {
+        setBridgeStatus('Ashley escalated to Sal (no BUILD_TASK queued).');
+      }
+      refreshEscalationInbox();
+    }
+    if (agent === 'debug' && data.build_queued && data.build_task) {
+      setBridgeStatus('Sal auto-queued fixer · id ' + data.build_task.id);
+      refreshBuildQueue();
+    }
   } catch (ex) {
     if (errEl) {
       errEl.textContent = ex.message || 'Network error';
@@ -365,7 +413,10 @@ async function sendAgentMsg(e, agent) {
 }
 
 {% if show_debug_agent %}
-document.addEventListener('DOMContentLoaded', function () { refreshBuildQueue(); });
+document.addEventListener('DOMContentLoaded', function () {
+  refreshBuildQueue();
+  refreshEscalationInbox();
+});
 {% endif %}
 </script>
 {% endblock %}
