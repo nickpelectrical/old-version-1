@@ -78,7 +78,7 @@
       return;
     }
     stt = PercfectSTT.create({
-      continuous: true,
+      continuous: false, // one utterance per tap — more reliable than continuous
       interimResults: true,
       lang: "en-US",
       onStart: function () {
@@ -298,7 +298,13 @@
       });
       const data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
-        throw new Error(data.error || "Vanessa is offline right now.");
+        var detail = data.error || data.message || ("HTTP " + res.status);
+        if (res.status === 403) {
+          detail = "Admin only — log in with your admin account (is_admin), then hard-refresh.";
+        } else if (res.status === 503 || /not configured/i.test(String(detail))) {
+          detail = "Vanessa's API key/model isn't configured on the server yet.";
+        }
+        throw new Error(detail);
       }
       const reply = data.reply || "…";
       appendMsg("bot", reply);
@@ -318,8 +324,12 @@
         }
       }
     } catch (ex) {
-      setErr(ex.message || "Network error");
-      appendMsg("bot", "Ugh — hit a wall. Try again or open /studios/support as admin.");
+      var msg = ex.message || "Network error";
+      setErr(msg);
+      appendMsg(
+        "bot",
+        "Couldn't complete that: " + msg + "\n\nTip: type instead of mic if speech fails. Snapshot is optional."
+      );
     } finally {
       if (sendBtn) {
         sendBtn.disabled = false;

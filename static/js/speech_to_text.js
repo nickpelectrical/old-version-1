@@ -43,7 +43,8 @@
     }
 
     const rec = new Ctor();
-    rec.continuous = opts.continuous !== false; // keep listening until stop
+    // continuous:false is more reliable across browsers (esp. Safari)
+    rec.continuous = opts.continuous === true;
     rec.interimResults = opts.interimResults !== false;
     rec.lang = opts.lang || "en-US";
     rec.maxAlternatives = 1;
@@ -56,7 +57,7 @@
     rec.onend = function () {
       api.listening = false;
       // auto-restart if user still wants continuous listen
-      if (api._want && opts.continuous !== false) {
+      if (api._want && opts.continuous === true) {
         try {
           rec.start();
           return;

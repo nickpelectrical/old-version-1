@@ -2909,34 +2909,36 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
     is_vanessa = role_l in ("vanessa", "nessa", "admin_companion")
     is_admin_agent = role_l in ("debug", "admin", "architect", "multi")
 
-    # Vanessa — admin companion (reasoning model + web search)
+    # Vanessa — admin companion (reliable defaults + fallbacks below)
     if is_vanessa:
+        # Default grok-4.3 (same stack as Ashley). Override with XAI_VANESSA_MODEL if needed.
         model = (
             os.getenv("XAI_VANESSA_MODEL")
             or os.getenv("XAI_ADMIN_COMPANION_MODEL")
-            or "grok-4.20-0309-reasoning"
+            or os.getenv("XAI_SUPPORT_MODEL")
+            or "grok-4.3"
         ).strip()
         try:
-            max_out = int(os.getenv("XAI_VANESSA_MAX_OUTPUT_TOKENS") or "32000")
+            max_out = int(os.getenv("XAI_VANESSA_MAX_OUTPUT_TOKENS") or "8192")
         except ValueError:
-            max_out = 32000
-        max_out = max(512, min(max_out, 200000))
+            max_out = 8192
+        max_out = max(512, min(max_out, 32000))
         use_tools = (os.getenv("XAI_VANESSA_TOOLS") or "1").strip().lower() not in (
             "0", "false", "no", "off",
         )
-        # xAI Responses API tool name is web_search (web_search_preview is OpenAI-style)
         tools = [{"type": "web_search"}] if use_tools else []
-        default_effort = (os.getenv("XAI_VANESSA_REASONING_EFFORT") or "high").strip().lower()
+        default_effort = (os.getenv("XAI_VANESSA_REASONING_EFFORT") or "medium").strip().lower()
         if default_effort not in ("none", "low", "medium", "high"):
-            default_effort = "high"
+            default_effort = "medium"
         payload = {
             "model": model,
             "instructions": _support_agent_instructions("vanessa"),
             "max_output_tokens": max_out,
-            "reasoning": {"effort": default_effort},
             "stream": True,
             "input": _support_build_input(history, message, image_data_url=image_data_url),
         }
+        if default_effort != "none":
+            payload["reasoning"] = {"effort": default_effort}
         if tools:
             payload["tools"] = tools
         meta = {
@@ -2944,8 +2946,8 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             "api": "responses",
             "agent": "vanessa",
             "reasoning_effort": default_effort,
+            "has_image": bool(image_data_url),
         }
-        # fall through to shared HTTP post below using payload/meta
     # Admin multi-agent model Sal (must use support/debug key — image keys lack access)
     elif is_admin_agent:
         model = (
@@ -3027,56 +3029,108 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
     }
     url = f"{XAI_BASE_URL}/responses"
 
-    try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=180, stream=True)
-    except requests.RequestException as e:
-        app.logger.warning("support agent %s request failed: %s", role, e)
-        raise ValueError("Support agent unreachable — try email support@percfectai.com.") from e
-
-    if resp.ok:
-        reply = _support_parse_sse_stream(resp)
-        if reply:
-            return reply, meta
-        app.logger.warning("support agent %s stream empty; retrying non-stream", role)
-
-    try:
-        payload_ns = dict(payload)
-        payload_ns["stream"] = False
-        resp2 = requests.post(url, headers=headers, json=payload_ns, timeout=180)
-    except requests.RequestException as e:
-        app.logger.warning("support agent %s non-stream failed: %s", role, e)
-        raise ValueError("Support agent error — try again or email support@percfectai.com.") from e
-
-    if not resp2.ok:
-        if tools:
+    def _try_payload(pl, meta_out):
+        """Stream then non-stream; return (reply, meta) or None."""
+        try:
+            r = requests.post(url, headers=headers, json=pl, timeout=180, stream=True)
+        except requests.RequestException as e:
+            app.logger.warning("support agent %s request failed: %s", role, e)
+            return None
+        if r.ok:
+            reply = _support_parse_sse_stream(r)
+            if reply:
+                return reply, meta_out
+            app.logger.warning("support agent %s stream empty; retrying non-stream", role)
+        try:
+            pl_ns = dict(pl)
+            pl_ns["stream"] = False
+            r2 = requests.post(url, headers=headers, json=pl_ns, timeout=180)
+        except requests.RequestException as e:
+            app.logger.warning("support agent %s non-stream failed: %s", role, e)
+            return None
+        if r2.ok:
             try:
-                payload_nt = dict(payload)
-                payload_nt.pop("tools", None)
-                payload_nt["stream"] = True
-                resp3 = requests.post(url, headers=headers, json=payload_nt, timeout=180, stream=True)
-                if resp3.ok:
-                    reply = _support_parse_sse_stream(resp3)
-                    if reply:
-                        meta["tools"] = False
-                        return reply, meta
-            except requests.RequestException:
-                pass
+                data = r2.json()
+            except Exception:
+                data = {}
+            reply = _support_parse_responses_body(data)
+            if reply:
+                return reply, meta_out
+            app.logger.warning("support agent %s empty parse: %s", role, str(data)[:400])
+            return None
         app.logger.warning(
-            "support agent %s HTTP %s / %s: %s | %s",
-            role, resp.status_code, resp2.status_code,
-            (resp.text or "")[:300], (resp2.text or "")[:300],
+            "support agent %s HTTP %s: %s",
+            role, r2.status_code, (r2.text or "")[:400],
         )
-        raise ValueError("Support agent error — try again or email support@percfectai.com.")
+        return None
 
-    try:
-        data = resp2.json()
-    except Exception:
-        data = {}
-    reply = _support_parse_responses_body(data)
-    if not reply:
-        app.logger.warning("support agent %s empty parse: %s", role, str(data)[:400])
-        raise ValueError("Empty agent reply — email support@percfectai.com.")
-    return reply, meta
+    # Attempt primary payload
+    got = _try_payload(payload, meta)
+    if got:
+        return got
+
+    # Strip tools
+    if payload.get("tools"):
+        pl = dict(payload)
+        pl.pop("tools", None)
+        m2 = dict(meta)
+        m2["tools"] = False
+        got = _try_payload(pl, m2)
+        if got:
+            return got
+
+    # Vanessa / vision: more aggressive fallbacks (model + no image + no reasoning)
+    if is_vanessa:
+        base_instr = _support_agent_instructions("vanessa")
+        models = []
+        for m in (
+            payload.get("model"),
+            os.getenv("XAI_SUPPORT_MODEL") or "grok-4.3",
+            "grok-4.3",
+            "grok-4",
+            "grok-3",
+        ):
+            m = (m or "").strip()
+            if m and m not in models:
+                models.append(m)
+        for model in models:
+            for drop_image in (False, True) if image_data_url else (False,):
+                for effort in ("medium", None):
+                    pl = {
+                        "model": model,
+                        "instructions": base_instr,
+                        "max_output_tokens": min(int(payload.get("max_output_tokens") or 8192), 8192),
+                        "stream": True,
+                        "input": _support_build_input(
+                            history,
+                            message,
+                            image_data_url=None if drop_image else image_data_url,
+                        ),
+                    }
+                    if effort:
+                        pl["reasoning"] = {"effort": effort}
+                    m2 = {
+                        "model": model,
+                        "api": "responses",
+                        "agent": "vanessa",
+                        "reasoning_effort": effort or "none",
+                        "has_image": bool(image_data_url) and not drop_image,
+                        "fallback": True,
+                    }
+                    got = _try_payload(pl, m2)
+                    if got:
+                        return got
+
+    # Non-vanessa: one more try without tools already done
+    if not is_vanessa and payload.get("tools"):
+        pass
+
+    raise ValueError(
+        "Vanessa/support agent error — model or key may be wrong. "
+        "Try again, or set XAI_VANESSA_MODEL=grok-4.3 on Render."
+        if is_vanessa
+        else "Support agent error — try again or email support@percfectai.com."
+    )
 
 
 def _support_parse_escalate(reply: str) -> tuple:

@@ -1,3 +1,18 @@
+## 2026-07-12 · Grok · fix Vanessa wall + mic reliability
+
+- Vanessa default model → grok-4.3 (not unavailable reasoning id); multi-fallback models/tools/image.
+- UI shows real API error instead of vague "hit a wall".
+- Mic: one-utterance mode (more reliable); clearer permission errors.
+- Deployed: shipping
+
+## 2026-07-12 · Grok · clean redesign suite for Nick review
+
+- Built full `frontend_previews/clean/` pages (landing, hub, photos, videos, characters, arena, motion, shop, auth, credits, settings, guide, lab index).
+- Shared `system.css` + `shell.js` chrome; honest product truth (0 signup credits, Motion 4.5 live status).
+- Does **not** replace live `*_live.html` until Nick approves integrate.
+- Preview: `python3 -m http.server 8765 --directory frontend_previews` → `/clean/`
+- Deployed: no
+
 ## 2026-07-12 · Grok · Vanessa page snapshot (screenshot button)
 
 - Vanessa popup: camera button snapshots current page (html2canvas), preview, attach on Send.
