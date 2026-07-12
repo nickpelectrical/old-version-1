@@ -2045,14 +2045,12 @@ def generate_image_xai(
     aspect_ratio: str = None,
     image_urls: list = None,
 ) -> dict:
-    """Generate or edit via Grok Imagine image models.
+    """Generate or edit via Grok Imagine (fast path first, fail fast).
 
-    Tries multiple model ids (some API keys only unlock *some* models):
-      grok-imagine-image, grok-imagine-image-quality (+ env XAI_IMAGE_MODEL).
-
-    image_url: single source (Character / Studio default).
-    image_urls: multi-ref edit (Grok supports @Image N; API often 3, try up to 7).
-    aspect_ratio defaults to 1:1 (square) so gens do not surprise-landscape.
+    Speed rules:
+      - Default model ``grok-imagine-image`` only (not quality on every request).
+      - Content filter / hard errors → raise immediately (do not burn 2× timeouts).
+      - Next model only if this key clearly lacks that model id.
     """
     from xai_keys import xai_headers, image_model_ids
     headers = xai_headers()
@@ -2066,8 +2064,47 @@ def generate_image_xai(
 
     models = image_model_ids()
     last_err = None
+    n = max(1, int(n or 1))
 
-    for model in models:
+    def _is_model_unavailable(status: int, body: str) -> bool:
+        b = (body or "").lower()
+        if status == 404:
+            return True
+        if status not in (400, 403, 422):
+            return False
+        return any(
+            k in b
+            for k in (
+                "model",
+                "not found",
+                "does not exist",
+                "unknown model",
+                "not available",
+                "not supported",
+                "access denied",
+                "permission",
+                "unauthorized",
+            )
+        )
+
+    def _is_content_block(body: str) -> bool:
+        b = (body or "").lower()
+        return any(
+            k in b
+            for k in (
+                "moderat",
+                "safety",
+                "policy",
+                "nsfw",
+                "rejected",
+                "violat",
+                "blocked",
+                "content filter",
+                "not allowed",
+            )
+        )
+
+    for mi, model in enumerate(models):
         if urls:
             if len(urls) == 1:
                 payload = {
@@ -2090,19 +2127,40 @@ def generate_image_xai(
             }
             endpoint = f"{XAI_BASE_URL}/images/generations"
         payload["aspect_ratio"] = aspect_ratio
-        # Batch n=10 needs more time than a single image
-        timeout = 180 if (not urls and n and int(n) > 1) else 120
-        resp = requests.post(endpoint, json=payload, headers=headers, timeout=timeout)
-        if resp.ok:
-            return resp.json()
-        # If multi-n not supported, don't burn every model — break to caller fallback
-        if not urls and n and int(n) > 1 and resp.status_code in (400, 422):
-            last_err = f"xAI image error {resp.status_code} model={model} n={n}: {resp.text}"
-            # try next model once; if all fail, raise so batch handler can parallel-fill
+        # Single image ~30–60s typical; don't hang 120s+ on every fallback
+        if n > 1 and not urls:
+            timeout = 150
+        else:
+            timeout = 75 if mi == 0 else 60
+
+        try:
+            resp = requests.post(endpoint, json=payload, headers=headers, timeout=timeout)
+        except requests.Timeout:
+            last_err = f"xAI image timeout model={model}"
+            # One retry on next model only if first model timed out
+            continue
+        except requests.RequestException as e:
+            last_err = f"xAI image network error model={model}: {e}"
             continue
 
-        # Multi-ref ladder on this model, then try next model id
-        if urls and len(urls) > 1 and resp.status_code in (400, 422):
+        if resp.ok:
+            return resp.json()
+
+        body = resp.text or ""
+        last_err = f"xAI image error {resp.status_code} model={model}: {body}"
+
+        # Content filter — fail immediately (retrying quality wastes a full gen)
+        if _is_content_block(body):
+            raise Exception(last_err)
+
+        # multi-n not supported → stop model ladder, let batch handler parallel-fill
+        if not urls and n > 1 and resp.status_code in (400, 422):
+            if _is_model_unavailable(resp.status_code, body):
+                continue
+            raise Exception(last_err)
+
+        # Multi-ref ladder (only once, on first model) — keep it tight
+        if urls and len(urls) > 1 and resp.status_code in (400, 422) and mi == 0:
             if len(urls) > 3:
                 payload_3 = {
                     "model": model,
@@ -2110,7 +2168,7 @@ def generate_image_xai(
                     "images": [{"url": u, "type": "image_url"} for u in urls[:3]],
                     "aspect_ratio": aspect_ratio,
                 }
-                resp3 = requests.post(endpoint, json=payload_3, headers=headers, timeout=120)
+                resp3 = requests.post(endpoint, json=payload_3, headers=headers, timeout=75)
                 if resp3.ok:
                     return resp3.json()
             payload_fb = {
@@ -2119,21 +2177,19 @@ def generate_image_xai(
                 "image": {"url": urls[0], "type": "image_url"},
                 "aspect_ratio": aspect_ratio,
             }
-            resp2 = requests.post(endpoint, json=payload_fb, headers=headers, timeout=120)
+            resp2 = requests.post(endpoint, json=payload_fb, headers=headers, timeout=75)
             if resp2.ok:
                 return resp2.json()
+            if _is_content_block(resp2.text or ""):
+                raise Exception(
+                    f"xAI image error {resp2.status_code} model={model}: {resp2.text}"
+                )
 
-        last_err = f"xAI image error {resp.status_code} model={model}: {resp.text}"
-        # Model not available on this key → try next model id
-        if resp.status_code in (400, 404, 422) and (
-            "model" in (resp.text or "").lower()
-            or "not found" in (resp.text or "").lower()
-            or "does not exist" in (resp.text or "").lower()
-            or "access" in (resp.text or "").lower()
-        ):
+        # Only fall through to next model when this key can't use *this* model id
+        if _is_model_unavailable(resp.status_code, body):
             continue
-        # Other hard errors still try next model once; then raise
-        continue
+        # Real API error (bad request, rate limit after, etc.) — don't stack slow retries
+        raise Exception(last_err)
 
     raise Exception(last_err or "xAI image generation failed (no model worked).")
 

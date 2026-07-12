@@ -1,3 +1,11 @@
+## 2026-07-12 · Grok · Faster photo gen (fail-fast models)
+
+- Why slow: tried every image model with long timeouts on every error (incl. filter).
+- Prefer **grok-imagine-image** only; quality only if model unavailable on key.
+- Content filter / real API errors raise immediately (no 2× wait).
+- Client poll 600ms for snappier status.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Backend: 📸1️⃣ → <IMAGE_1>
 
 - `_normalize_image_ref_tags`: 📸1️⃣/2️⃣/3️⃣, reverse order, 📸1, IMAGE1, etc. → `<IMAGE_N>`.

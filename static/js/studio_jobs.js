@@ -3,8 +3,8 @@
  * Website uses SESSION cookies only (never X-API-Key / "API key required").
  */
 (function (global) {
-  const POLL_MS = 1000;
-  const DEADLINE_IMAGE_MS = 120000;
+  const POLL_MS = 600; // snappier UI while image jobs finish
+  const DEADLINE_IMAGE_MS = 180000; // allow batch n=10 without false timeout
   const DEADLINE_VIDEO_MS = 600000;
 
   function deadlineForKind(kind) {

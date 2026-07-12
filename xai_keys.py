@@ -112,13 +112,17 @@ def xai_headers() -> dict:
 
 
 def image_model_ids() -> List[str]:
-    """Image gen/edit model ids to try (first that the key accepts wins)."""
+    """Image gen/edit model ids — **fast first**.
+
+    Default is only ``grok-imagine-image`` (quick). Quality is a last-resort
+    fallback if the key rejects the fast model, not every request.
+    """
     models: List[str] = []
     for m in (
         (os.getenv("XAI_IMAGE_MODEL") or "").strip(),
+        "grok-imagine-image",  # default fast path
         (os.getenv("XAI_IMAGE_MODEL_QUALITY") or "").strip(),
-        "grok-imagine-image",
-        "grok-imagine-image-quality",
+        "grok-imagine-image-quality",  # only if fast model unavailable on key
     ):
         if m and m not in models:
             models.append(m)
