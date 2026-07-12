@@ -1,3 +1,12 @@
+## PRODUCT TRUTH — ALL MODERATED CONTENT (2026-07-12)
+
+**Nick:** All generation is **moderated content** via **xAI**. There is no unmoderated / adult content pipeline.
+
+- Do **not** market the site as adult content (Stripe will not support that).
+- Do **not** add “adult catalog / adult scene / lewd” product framing.
+- Arena premium chips = **Extra scenes** · **Surprise me** · **+15** on video seconds · innocent labels.
+- Age: DOB 18+ on signup only.
+
 ## 2026-07-12 · Grok · product reality: xAI moderated + Stripe
 
 - All generation is **xAI Imagine** — content is moderated; not an adult pipeline.
