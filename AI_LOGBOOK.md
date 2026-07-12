@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Vanessa on Vercel homepage + session-info is_admin
+
+- session-info returns is_admin for static homepage bootstrap.
+- percfectai-site index (his landing_live) injects Vanessa/Mira; shown only if admin.
+- Deployed: shipping Render + Vercel
+
 ## 2026-07-12 · Grok · Vanessa Fast/Smart switch + Mira; Ashley/Sal support-only
 
 - Floating admin: Vanessa (Fast|Smart model switch) + Mira (strong co-pilot).

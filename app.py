@@ -5406,17 +5406,28 @@ PP_PRIVATE_SLUG = "percfectslutstudios"
 
 
 @app.route("/percfectstudios/session-info")
+@app.route("/api/session-info")
 def session_info():
-    """Lightweight JSON for generator page (credits, login)."""
+    """Lightweight JSON: login, credits, admin (for static homepage Vanessa)."""
     if not current_user.is_authenticated:
-        return jsonify({"logged_in": False})
+        return jsonify({"logged_in": False, "is_admin": False})
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits").eq(
-        "id", current_user.id
-    ).single().execute()
+    is_admin = bool(getattr(current_user, "is_admin", False))
+    credits = 0
+    try:
+        res = supabase.table("users").select("picture_credits,is_admin").eq(
+            "id", current_user.id
+        ).single().execute()
+        row = res.data or {}
+        credits = row.get("picture_credits", 0)
+        if "is_admin" in row:
+            is_admin = bool(row.get("is_admin"))
+    except Exception:
+        credits = int(getattr(current_user, "picture_credits", 0) or 0)
     return jsonify({
         "logged_in": True,
-        "picture_credits": (res.data or {}).get("picture_credits", 0),
+        "is_admin": is_admin,
+        "picture_credits": credits,
     })
 
 
