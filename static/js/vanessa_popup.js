@@ -1,9 +1,8 @@
-// v9 — speech PA + custom portrait avatars
+// v10 — voice→chat hardened (Talk auto-send + speak reply + re-listen)
 /**
  * Admin floating companions.
  * - Vanessa: personal assistant you can talk to (STT + TTS + hands-free loop)
  * - Mira: product/ops co-pilot (same voice controls)
- * - Click her face (header) to set a custom picture (saved in this browser)
  * Ashley & Sal remain on /studios/support only.
  */
 (function () {
@@ -44,11 +43,15 @@
     mira: "/static/assets/companions/mira.jpg",
   };
 
-  const CHAT_URL = "/studios/support/chat";
+  const CHAT_URLS = [
+    "/studios/support/chat",
+    "/percfectstudios/support/chat",
+    "/api/support/chat",
+  ];
   const PAGE_CTX =
-    "Current page URL: " +
+    "URL: " +
     (window.location.pathname + window.location.search) +
-    "\nPage title: " +
+    " · " +
     (document.title || "");
 
   let agent = "vanessa"; // vanessa | mira
@@ -365,6 +368,9 @@
       lang: "en-US",
       rate: 1.02,
       pitch: 1.05,
+      isPaused: function () {
+        return !!busy;
+      },
       getInputText: function () {
         return (input && input.value) || "";
       },
@@ -381,7 +387,7 @@
           return;
         }
         if (voice && voice.conversation) {
-          setVoiceStatus("listening", "Ready…");
+          setVoiceStatus("listening", "Listening");
         } else {
           setVoiceStatus("idle", "Idle");
         }
@@ -417,20 +423,19 @@
       onFinal: function (said) {
         if (!said) return;
         if (input) {
-          // In conversation mode, replace with what was said (clean turn)
           if (voice && voice.conversation) {
             input.value = said;
           } else if (!input.value || input.value.trim().length < said.length) {
             input.value = said;
           }
         }
-        // Hands-free: auto-send final utterance
+        // Hands-free Talk mode: speech → chat API → speak reply
         if (voice && voice.conversation && !busy && !autoSendArmed) {
           autoSendArmed = true;
           setTimeout(function () {
             autoSendArmed = false;
-            send();
-          }, 180);
+            send(said);
+          }, 120);
         }
       },
     });
@@ -666,13 +671,49 @@
     });
   }
 
-  async function send() {
+  async function postChat(payload) {
+    let lastErr = null;
+    for (let i = 0; i < CHAT_URLS.length; i++) {
+      try {
+        const res = await fetch(CHAT_URLS[i], {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(function () {
+          return {};
+        });
+        // 404 on wrong path → try next
+        if (res.status === 404 && i < CHAT_URLS.length - 1) {
+          lastErr = new Error(data.error || "Not found");
+          continue;
+        }
+        return { res: res, data: data };
+      } catch (net) {
+        lastErr = net;
+      }
+    }
+    throw lastErr || new Error("Network error");
+  }
+
+  /**
+   * @param {string} [forcedText] — spoken text from Talk mode (don't rely on input race)
+   */
+  async function send(forcedText) {
     setErr("");
     if (busy) return;
     if (voice && voice.listening) voice.stopListen();
     if (voice) voice.stopSpeak();
 
-    const text = ((input && input.value) || "").trim();
+    const text = String(
+      forcedText != null && String(forcedText).trim()
+        ? forcedText
+        : (input && input.value) || ""
+    ).trim();
     const shot = pendingShot;
     if (!text && !shot) return;
 
@@ -689,27 +730,35 @@
     }
 
     const who = agent === "mira" ? "Mira" : "Vanessa";
-    const voiceHint =
-      speakReplies || (voice && voice.conversation)
-        ? "\n[VOICE MODE] Reply for speech: short spoken sentences (2–5), natural and conversational. " +
-          "Put any [PASS_TO_SAL] block AFTER a brief spoken reply for Nick. Avoid long bullet lists when talking."
-        : "";
-
-    const messageForApi =
-      displayText +
-      "\n\n---\n[Page context for " +
-      who +
-      " / Sal]\n" +
-      PAGE_CTX +
-      (shot ? "\n[SNAPSHOT attached — use as ground truth for UI]" : "") +
-      voiceHint +
-      "\nIf Nick wants a UI/code change on this page, emit [PASS_TO_SAL] with a precise brief." +
-      "\nNote: Ashley (customers) and Sal (coding UI) live on the Support page only.";
+    const isVoiceTurn = !!(speakReplies || (voice && voice.conversation));
+    // Keep under 4000 server limit; voice turns stay short
+    let messageForApi = displayText;
+    if (isVoiceTurn) {
+      messageForApi =
+        displayText +
+        "\n\n[VOICE MODE] Speak briefly (2–5 short sentences). " +
+        "Page: " +
+        PAGE_CTX +
+        ". " +
+        "If Nick wants a code/UI change, put [PASS_TO_SAL] after the spoken reply.";
+    } else {
+      messageForApi =
+        displayText +
+        "\n\n---\n[Page context for " +
+        who +
+        " / Sal]\n" +
+        PAGE_CTX +
+        (shot ? "\n[SNAPSHOT attached]" : "") +
+        "\nIf Nick wants a UI/code change, emit [PASS_TO_SAL] with a precise brief.";
+    }
+    if (messageForApi.length > 3900) {
+      messageForApi = messageForApi.slice(0, 3900);
+    }
 
     const payload = {
       agent: agent,
       message: messageForApi,
-      history: histories[agent].slice(-12),
+      history: histories[agent].slice(-10),
     };
     if (agent === "vanessa") {
       payload.model_tier = modelTier;
@@ -717,22 +766,16 @@
     if (shot) payload.image = shot;
 
     try {
-      const res = await fetch(CHAT_URL, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(function () {
-        return {};
-      });
+      const out = await postChat(payload);
+      const res = out.res;
+      const data = out.data;
       if (!res.ok) {
         var detail = data.error || data.message || "HTTP " + res.status;
-        if (res.status === 403) {
-          detail = "Admin only — log in with your admin account, then hard-refresh.";
+        if (res.status === 403 || res.status === 404) {
+          detail =
+            res.status === 404
+              ? "Admin only / not found — log in as admin, hard-refresh (Cmd+Shift+R)."
+              : "Admin only — log in with your admin account, then hard-refresh.";
         } else if (res.status === 503 || /not configured/i.test(String(detail))) {
           detail = "Companion API key/model not configured on the server.";
         }
@@ -765,17 +808,26 @@
         }
       }
 
-      // Speak her reply (conversation loop re-listens after TTS ends)
-      maybeSpeak(reply);
+      // Speak reply; Talk mode re-listens after TTS (or immediately if Speak off)
+      if (speakReplies && voice && voice.ttsSupported) {
+        maybeSpeak(reply);
+      } else if (voice && voice.conversation) {
+        voice.armConversationListen();
+        setVoiceStatus("listening", "Listening");
+      }
     } catch (ex) {
       var msg = ex.message || "Network error";
       setErr(msg);
       const fail =
         "Couldn't complete that: " +
         msg +
-        "\n\nTip: use Talk mode in Chrome/Edge, or type. Snapshot optional. Ashley/Sal are on /studios/support.";
+        "\n\nTip: Chrome/Edge + allow mic. Hard-refresh after login.";
       appendMsg("bot", fail);
-      maybeSpeak("Sorry boss — that failed. " + msg);
+      if (speakReplies && voice) {
+        maybeSpeak("Sorry boss — that failed. " + msg);
+      } else if (voice && voice.conversation) {
+        voice.armConversationListen();
+      }
     } finally {
       busy = false;
       if (sendBtn) {
@@ -783,17 +835,10 @@
         sendBtn.textContent = "Send";
       }
       if (input) input.focus();
-      // If not speaking (TTS off), re-listen immediately in conversation mode
+      // TTS path arms listen on speak end; if no TTS, arm now
       if (voice && voice.conversation && !(speakReplies && voice.ttsSupported)) {
-        setTimeout(function () {
-          if (voice && voice.conversation && !busy) voice.startListen();
-        }, 400);
+        voice.armConversationListen();
         setVoiceStatus("listening", "Listening");
-      } else if (!(speakReplies && voice && voice.ttsSupported)) {
-        setVoiceStatus(
-          voice && voice.conversation ? "listening" : "idle",
-          voice && voice.conversation ? "Listening" : "Idle"
-        );
       }
     }
   }

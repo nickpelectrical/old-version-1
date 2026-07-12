@@ -1,6 +1,6 @@
 {# Admin-only floating companions: Vanessa + Mira. Ashley & Sal stay on Support page. #}
 {% if is_admin or show_vanessa %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/vanessa_popup.css') }}?v=vanessa-9" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vanessa_popup.css') }}?v=vanessa-11" />
 <div id="vanessa-root" aria-live="polite"
   data-vanessa-ready="{{ '1' if vanessa_agent_ready else '0' }}"
   data-mira-ready="{{ '1' if mira_agent_ready|default(vanessa_agent_ready) else '0' }}">
@@ -70,6 +70,6 @@
   </button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin="anonymous"></script>
-<script src="{{ url_for('static', filename='js/vanessa_voice.js') }}?v=voice-1"></script>
-<script src="{{ url_for('static', filename='js/vanessa_popup.js') }}?v=vanessa-9"></script>
+<script src="{{ url_for('static', filename='js/vanessa_voice.js') }}?v=voice-2"></script>
+<script src="{{ url_for('static', filename='js/vanessa_popup.js') }}?v=vanessa-10"></script>
 {% endif %}

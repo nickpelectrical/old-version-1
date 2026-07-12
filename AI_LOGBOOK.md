@@ -1,3 +1,29 @@
+## 2026-07-12 · Grok · Vanessa ONLY fix (corner + voice→chat)
+
+- Vanessa FAB → **bottom-left** (library keeps bottom-right).
+- Voice→chat: Talk mode auto-sends speech, speaks reply, pauses mic while thinking, re-listens after TTS.
+- Cache bust: vanessa-11 / voice-2 / vanessa-10.
+- Deployed: Render only (this commit)
+
+## 2026-07-12 · Grok · Library bottom-right; Vanessa bottom-left
+
+- Root cause: mock live pages (characters/photos/videos) never included user library → 📚 pop-out gone.
+- Vanessa FAB → **bottom-left** only. Library FAB stays **bottom-right** (z-index 1200+).
+- Characters main route → real `percfect_character.html` (extends base + library).
+- Photos/Videos main → real `percfectstudios.html`. Mocks only on -mock paths.
+- Voice→chat hardened (Talk auto-send, pause mic while thinking, speak reply).
+- Deployed: Render
+
+## 2026-07-12 · Grok · Stop the thrash — restore real product paths
+
+- **No full redesign.** Keep homepage Nick likes; fix broken routes.
+- Photos + Videos main routes → real `percfectstudios.html` again (refs, batch, library). Mock shells → `/photos-mock` only.
+- Vanessa FAB moved left + z-index under library so characters pop-out works.
+- Homepage + Studio hub: **clickable studio buttons** (same bento). Characters = looping 360 video; Motion = Spider-Man spin video.
+- Photos: reference slots sticky + above prompt so visible while typing.
+- Hub links Dashboard when logged in; real credit count (no fake 240).
+- Deployed: Render + Vercel
+
 ## 2026-07-12 · Grok · Vanessa speech PA (Talk + Speak) + portrait + live ship
 
 - **Why nothing worked:** changes only local — live still v6; `vanessa_voice.js` 404.

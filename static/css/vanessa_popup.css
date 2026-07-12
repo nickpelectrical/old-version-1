@@ -7,10 +7,12 @@
   --v-hot: #fb7185;
   --v-text: #fdf2f8;
   --v-muted: #d4a5c0;
+  /* BOTTOM-LEFT — library (characters/photos/videos) owns bottom-right forever */
   position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 99990;
+  left: 1rem;
+  right: auto;
+  bottom: 1.15rem;
+  z-index: 1030;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   line-height: 1.45;
@@ -98,7 +100,8 @@
 #vanessa-panel {
   display: none;
   position: absolute;
-  right: 0;
+  left: 0;
+  right: auto;
   bottom: 68px;
   width: min(360px, calc(100vw - 1.5rem));
   height: min(480px, calc(100vh - 6rem));
@@ -651,8 +654,9 @@
 }
 
 @media (max-width: 480px) {
-  #vanessa-root { right: 0.65rem; bottom: 0.65rem; }
+  #vanessa-root { left: 0.65rem; right: auto; bottom: 0.65rem; }
   #vanessa-panel {
+    left: 0;
     width: calc(100vw - 1.1rem);
     height: min(70vh, 520px);
   }
