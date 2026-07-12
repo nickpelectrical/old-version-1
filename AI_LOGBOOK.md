@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Click filled ref pic → drop 2 emojis into prompt
+
+- Photos: click filled 📸 slot inserts two emojis (📸 + 1️⃣/2️⃣/3️⃣) at text cursor.
+- Empty slot still opens file picker. Remove stays ×.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Photos refs = Characters UX
 
 - Removed sticky-ref redesign Nick did not ask for.

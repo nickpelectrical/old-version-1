@@ -89,13 +89,13 @@
             <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(2);}"></div>
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
-          <p class="form-hint" style="margin-top:.35rem">Paste or drop a photo → fills 📸1, then 📸2, then 📸3. Tap a filled box to enlarge · max 3</p>
+          <p class="form-hint" style="margin-top:.35rem">Paste/drop → fills 📸1 then 📸2 then 📸3. <strong>Click a filled pic</strong> when you want to reference it in the prompt — drops 2 emojis (e.g. 📸1️⃣) at your cursor. Max 3.</p>
         </div>
 
         <div class="mb-3" id="photo-prompt-wrap">
           <label class="form-label" for="img-prompt">Describe your image</label>
           <textarea class="form-control" id="img-prompt" rows="3"
-            placeholder="What to generate… (paste a photo here and it goes into 📸 boxes, not the text)"></textarea>
+            placeholder="Type your scene… click a filled ref pic to drop 📸1️⃣ / 📸2️⃣ / 📸3️⃣ at the cursor"></textarea>
         </div>
 
         <div class="mb-3">
@@ -592,9 +592,15 @@ function hasVideoReference() {
   return !!(prev && prev.style.display !== 'none' && prev.src);
 }
 
-/* ── Percfect Pictures: 3 refs (same as Characters) ── */
+/* ── Percfect Pictures: 3 refs — click filled pic to drop 2 emojis into prompt ── */
 const PHOTO_MAX_REFS = 3;
-const PHOTO_MARKERS = ['📸1', '📸2', '📸3'];
+// Two emojis per slot (camera + keycap number) — inserted at cursor when user clicks that pic
+const PHOTO_REF_EMOJIS = [
+  ['📸', '1️⃣'],
+  ['📸', '2️⃣'],
+  ['📸', '3️⃣'],
+];
+const PHOTO_MARKERS = ['📸1️⃣', '📸2️⃣', '📸3️⃣'];
 const photoRefs = [null, null, null]; // {kind:'file'|'url', file?, url?, preview}
 let photoPendingSlot = 0;
 
@@ -612,6 +618,36 @@ function photoUpdateCostUI() {
   const el = document.getElementById('img-cost-label');
   if (el) el.textContent = '(' + c + ' credit' + (c === 1 ? '' : 's') + ')';
 }
+/** Insert the two ref emojis at the prompt cursor (when they click that pic to reference it). */
+function photoInsertRefEmojisAtCursor(slotIndex) {
+  const ta = document.getElementById('img-prompt');
+  if (!ta) return;
+  const pair = PHOTO_REF_EMOJIS[slotIndex];
+  if (!pair) return;
+  const insert = pair[0] + pair[1]; // exactly 2 emojis
+  const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+  const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start;
+  const before = ta.value.slice(0, start);
+  const after = ta.value.slice(end);
+  // Space padding so it doesn't glue to words
+  const needLead = before.length && !/\s$/.test(before);
+  const needTrail = after.length && !/^\s/.test(after);
+  const chunk = (needLead ? ' ' : '') + insert + (needTrail ? ' ' : '');
+  ta.value = before + chunk + after;
+  const pos = (before + chunk).length;
+  try {
+    ta.focus();
+    ta.setSelectionRange(pos, pos);
+  } catch (_e) {
+    ta.focus();
+  }
+  // Brief flash on the cell so they know it dropped
+  const cell = document.getElementById('img-ref-' + slotIndex);
+  if (cell) {
+    cell.classList.add('paste-flash');
+    setTimeout(function () { cell.classList.remove('paste-flash'); }, 350);
+  }
+}
 function photoPaintSlots() {
   for (let i = 0; i < PHOTO_MAX_REFS; i++) {
     const cell = document.getElementById('img-ref-' + i);
@@ -620,9 +656,11 @@ function photoPaintSlots() {
     const mark = PHOTO_MARKERS[i];
     if (!r) {
       cell.classList.remove('filled');
+      cell.title = 'Add photo ' + (i + 1);
       cell.innerHTML = '<div class="ref-cell-inner"><div class="ref-cell-mark">' + mark + '</div><div class="ref-cell-cr">+1 CR</div></div>';
     } else {
       cell.classList.add('filled');
+      cell.title = 'Click to drop ' + mark + ' into your prompt at the cursor';
       cell.innerHTML =
         '<div class="ref-cell-inner">' +
         '<img src="' + String(r.preview).replace(/"/g, '&quot;') + '" alt="Ref ' + (i + 1) + '">' +
@@ -650,16 +688,13 @@ function photoPlaceRef(ref, preferred) {
   return slot;
 }
 function photoPickSlot(i) {
-  // Filled → enlarge (same as Characters); empty → pick file
   const r = photoRefs[i];
-  if (r && r.preview && typeof openLightbox === 'function') {
-    openLightbox(r.preview);
-    return;
-  }
+  // Filled pic → drop 2 emojis into prompt at cursor (reference at the moment they click)
   if (r && r.preview) {
-    window.open(r.preview, '_blank');
+    photoInsertRefEmojisAtCursor(i);
     return;
   }
+  // Empty → pick a file for this slot
   photoPendingSlot = i;
   const inp = document.getElementById('img-file-input');
   if (inp) { inp.value = ''; inp.click(); }
