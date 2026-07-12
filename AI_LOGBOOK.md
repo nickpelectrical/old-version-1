@@ -4,6 +4,111 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Arena · Fix player pick (verified before ship)
+
+- Player pick bug: multi-select + autoDone:false + onChange without mergeChar → empty/? slots
+- Fix: **P1/P2 each open single-char library pick** (min1 max1 autoDone true), fixed slots [null,null], mergeChar on onDone before paint
+- BG tiles CSS conflict already fixed (ap-stage-bg vs ap-bgs .ap-bg)
+- Pre-publish: jinja parse, full render, node --check, structure assertions
+- Deployed: this push
+
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos 3-col board + phone stack
+
+- **Desktop/web:** LEFT prompt · CENTER 3 refs vertical · RIGHT advanced · results bare underneath (1 big image or stack of 10)
+- **Phone:** stack — prompt → refs as **3-across row** (not tall vertical) → advanced → results
+- Same gen/batch JS IDs; no result “card” frame
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · REVERT photos thrash
+
+- Restored `templates/percfectstudios.html` + `templates/base.html` from last commit (pre-cleanup thrash)
+- Restored `generate-batch` to fixed **batch of 10** (`BATCH_N = 10`)
+- Nick: stop thrashing UI; back to working Photos finish/gallery version
+- Deployed: no (local only)
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos one-page simple layout
+
+- **Advanced** = bottom **button** that opens more buttons (split ×4/6/8 · batch ×5/10)
+- Batch ×5/×10: **loading tiles + status bar** on the page, then all pics in the results grid
+- Compact hero/panel · short copy · **?** for questions
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos Generate under prompt (blue)
+
+- **Generate** moved under the prompt, **bottom-right**, lit cyan/blue pill
+- No full-width purple generate bar in the middle of the form
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos Advanced: split 4/6/8 + batch 5/10
+
+- **Advanced** only: **Split** Off / ×4 / ×6 / ×8 · **Batch** ×5 / ×10
+- Split → Generate wraps prompt as N-way split screen (one image)
+- Batch → separate images; `batch_n` 5 or 10 on `generate-batch`
+- No style/size in Advanced for now
+- Files: `templates/percfectstudios.html`, `app.py` (batch_n)
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos compact refs + help ?
+
+- Refs shortened (compact strip ~68px, max-width 220px)
+- Empty slot → library; **filled slot → big preview** (not emoji dump)
+- Prompt placeholder: **Describe / paste…** (paste still auto-fills refs)
+- Small **?** corner help on the panel
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos empty ref → library popup
+
+- Removed under-refs **📚** button (no library ball on the form)
+- Empty ref slot click → opens existing corner **PercfectLibrary** popup on **Photos** tab (user can switch to characters/backgrounds)
+- Filled slot still drops 📸 emojis into prompt
+- Files: `templates/percfectstudios.html` (+ local proto)
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos title + fixed nav
+
+- Page title back to **PERCFECT PHOTOS** / **PERCFECT VIDEOS** (not short “Photos”)
+- Top toolbar: `position: fixed` so it **does not move while scrolling** (`base.html` + body `padding-top`)
+- Cleanup scope unchanged: no hero wallet, no try-one-of-these, no preview section
+- Files: `templates/percfectstudios.html`, `templates/base.html`, proto HTML
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos: kill preview section + batch Animate
+
+- **Removed** entire Preview/raw-search section after generate (Perchance generators not recovered → out of product UI for now)
+- After **single** or **batch ×10**: **▶ Animate** works (tracks last/selected photo URL; each batch tile has ▶)
+- Spectrum buttons: not built yet (Nick said coming)
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos: prompt on top, refs under
+
+- Order: **prompt box first** (placeholder only: “Describe your image…”, dim/ghost) → **3 pic slots** under it → library is 📚 icon only
+- No panel title, no ref labels, no paste/drop copy
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos: kill ref/credit essay copy
+
+- Removed labels: “Reference photos / optional / same as Characters / +1 credit each”, paste/drop essay, size hints, six-way blurb, base+ref cost note
+- Empty slots: 📸 only (no “+1 CR”); cost on button is just `(1)` / `(n)`
+- Library picker title: “Library”; library btn short
+- Files: `templates/percfectstudios.html`
+- Deployed: no
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos/Videos hero cleanup
+
+- **Removed:** “Try one of these” prompt pills; hero credit badges; Buy credits / All studios / fat mode CTAs; fake “10 free credits” signup badge
+- **Kept:** Slim title + one-line sub; quiet **Videos studio →** / **← Photos studio** link only (wallet stays in site chrome corner)
+- Hidden `#img-credits` / `#vid-credits` hooks remain for post-gen cost updates (not shown)
+- Auth success no longer re-injects hero wallet HTML
+- Files: `templates/percfectstudios.html` only
+- Deployed: no (Nick not asked yet)
+
 ## 2026-07-12 · Grok · Lane: Arena · FIX 500 + launch full-page stage
 
 - **Root cause:** `percfect_arena.html` Jinja thrash — missing `{% endblock %}` / `{% extends %}` → **500 Internal Server Error** on live Arena

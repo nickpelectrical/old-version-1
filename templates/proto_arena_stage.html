@@ -417,13 +417,18 @@ body.arena-proto-page footer { display: none !important; }
 (function () {
   const LOGGED_IN = {{ 'true' if user else 'false' }};
   const VIDEO_RATE = {{ video_rate|default(6) }};
-  let selected = [];
+  // Fixed P1/P2 slots (null = empty). Never a flat list that loses slot identity.
+  let selected = [null, null];
   let selectedAction = null;
   let selectedBg = 'arena';
   let selectedDuration = 6;
   let chars = [];
   let timer = null;
   let needBgAfterPlayers = false;
+
+  function filledPlayers() {
+    return selected.filter(function (id) { return id != null && id !== ''; });
+  }
 
   const BG_META = {
     {% for b in backgrounds %}
@@ -460,7 +465,7 @@ body.arena-proto-page footer { display: none !important; }
       el.style.backgroundSize = 'cover';
       el.style.backgroundPosition = 'center';
     }
-    document.querySelectorAll('.ap-bg').forEach(b => {
+    document.querySelectorAll('.ap-bgs .ap-bg').forEach(function (b) {
       b.classList.toggle('on', b.dataset.key === selectedBg);
     });
     const lab = meta.label || selectedBg;
@@ -471,13 +476,13 @@ body.arena-proto-page footer { display: none !important; }
   function apPickBg(key, btn) {
     applyBg(key);
     needBgAfterPlayers = false;
-    if (selected.length >= 2) {
+    if (filledPlayers().length >= 2) {
       hint('Background set · pick an interaction · hit Generate');
     } else {
       hint('Background: ' + ((BG_META[key] || {}).label || key) + ' · still need 2 players');
     }
     if (btn) {
-      document.querySelectorAll('.ap-bg').forEach(b => b.classList.remove('on'));
+      document.querySelectorAll('.ap-bgs .ap-bg').forEach(function (b) { b.classList.remove('on'); });
       btn.classList.add('on');
     }
   }
@@ -485,16 +490,13 @@ body.arena-proto-page footer { display: none !important; }
 
   function apSelectAction(key, el) {
     selectedAction = key;
-    document.querySelectorAll('.ap-chip').forEach(c => c.classList.remove('on'));
+    document.querySelectorAll('.ap-chip').forEach(function (c) { c.classList.remove('on'); });
     if (el) el.classList.add('on');
-    else if (key === 'custom') { /* input focus */ }
-    else {
-      const chip = document.querySelector('.ap-chip[data-action="' + key + '"]');
+    else if (key !== 'custom') {
+      var chip = document.querySelector('.ap-chip[data-action="' + key + '"]');
       if (chip) chip.classList.add('on');
     }
-    // Optional: auto-suggest bg from chip data-bg but do NOT force off Colosseum until user picked players flow done
-    if (el && el.dataset.bg && selected.length >= 2 && needBgAfterPlayers) {
-      // nudge only
+    if (el && el.dataset.bg && filledPlayers().length >= 2 && needBgAfterPlayers) {
       hint('Tip: chip suggests “' + el.dataset.bg + '” — pick a background on the right');
     }
     updateCost();
@@ -516,32 +518,33 @@ body.arena-proto-page footer { display: none !important; }
   }
 
   function paintPlayers() {
-    const root = $('ap-root');
-    if (root) root.classList.toggle('has-duo', selected.length >= 2);
-    for (let i = 0; i < 2; i++) {
-      const id = selected[i];
-      const body = $('ap-p' + (i + 1) + '-body');
-      const nameEl = $('ap-p' + (i + 1) + '-name');
-      const card = $('ap-p' + (i + 1));
+    var root = $('ap-root');
+    var n = filledPlayers().length;
+    if (root) root.classList.toggle('has-duo', n >= 2);
+    for (var i = 0; i < 2; i++) {
+      var id = selected[i];
+      var body = $('ap-p' + (i + 1) + '-body');
+      var nameEl = $('ap-p' + (i + 1) + '-name');
+      var card = $('ap-p' + (i + 1));
       if (!body || !nameEl) continue;
-      if (id == null) {
+      if (id == null || id === '') {
         body.innerHTML = '<span class="ap-p-empty">+</span>';
-        nameEl.textContent = 'Choose player';
+        nameEl.textContent = i === 0 ? 'Choose Player 1' : 'Choose Player 2';
         if (card) card.classList.remove('filled');
         continue;
       }
-      const c = chars.find(x => String(x.id) === String(id)) || {};
-      const img = c.primary_image_url || c.url || '';
-      const spin = c.spin_video_url || c.spin || '';
-      const name = c.name || ('#' + id);
+      var c = chars.find(function (x) { return String(x.id) === String(id); }) || {};
+      var img = c.primary_image_url || c.url || '';
+      var spin = c.spin_video_url || c.spin || '';
+      var name = c.name || ('#' + id);
       if (card) card.classList.add('filled');
       nameEl.textContent = name;
       if (spin) {
         body.innerHTML = '<video class="ap-spin" src="' + escapeHtml(spin) + '" ' +
           (img ? 'poster="' + escapeHtml(img) + '" ' : '') +
           'muted loop autoplay playsinline></video><span class="ap-spin-badge">360°</span>';
-        const v = body.querySelector('video');
-        if (v) try { v.muted = true; v.play().catch(() => {}); } catch (_e) {}
+        var v = body.querySelector('video');
+        if (v) try { v.muted = true; v.play().catch(function () {}); } catch (_e) {}
       } else if (img) {
         body.innerHTML = '<img src="' + escapeHtml(img) + '" alt="">';
       } else {
@@ -552,65 +555,75 @@ body.arena-proto-page footer { display: none !important; }
 
   function mergeChar(it) {
     if (!it || it.id == null) return;
-    const row = {
+    var row = {
       id: it.id,
       name: it.name || it.label || 'Unnamed',
       primary_image_url: it.primary_image_url || it.url || it.thumb || '',
       spin_video_url: it.spin_video_url || it.spin || '',
     };
-    const i = chars.findIndex(x => String(x.id) === String(row.id));
+    var i = chars.findIndex(function (x) { return String(x.id) === String(row.id); });
     if (i >= 0) chars[i] = Object.assign({}, chars[i], row);
     else chars.push(row);
   }
 
   function afterPlayersPicked() {
     paintPlayers();
-    if (selected.length >= 2) {
+    var n = filledPlayers().length;
+    if (n >= 2) {
       needBgAfterPlayers = true;
-      hint('Players locked — now choose a background on the right (or keep Colosseum)');
-      const bh = $('ap-bg-hint');
+      hint('Players set — choose a background on the right (or keep Colosseum) · then Generate');
+      var bh = $('ap-bg-hint');
       if (bh) {
         bh.textContent = 'Choose the background →';
         bh.style.color = '#86efac';
       }
-      // soft pulse on BG column
-      const col = document.querySelector('.ap-right');
-      if (col) {
-        col.style.boxShadow = '0 0 0 2px rgba(134,239,172,.55)';
-        setTimeout(() => { col.style.boxShadow = ''; }, 2200);
-      }
-    } else if (selected.length === 1) {
-      hint('Player 1 in — pick Player 2');
+    } else if (n === 1) {
+      var empty = selected[0] == null ? 1 : 2;
+      hint('Player ' + (selected[0] != null ? '1' : '2') + ' set — tap Player ' + empty);
     } else {
-      hint('Pick two players — library opens from the corner');
+      hint('Tap P1 or P2 — library opens from the corner');
     }
   }
 
+  /**
+   * Pick ONE character into a slot (0 = P1, 1 = P2).
+   * autoDone so one tap selects and closes — no broken multi-select state.
+   */
   function apPickPlayers(slotHint) {
     if (!LOGGED_IN) {
       if (typeof openAuthModal === 'function') openAuthModal('signup');
       else err('Log in to pick players.');
       return;
     }
-    if (typeof PercfectLibrary === 'undefined' || !PercfectLibrary.openCharacterPicker) {
+    if (typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function') {
       err('Library not loaded — hard refresh (Cmd+Shift+R).');
       return;
     }
+    var slot = (slotHint === 0 || slotHint === 1) ? slotHint : 0;
     err('');
+    var pre = selected[slot] != null ? [String(selected[slot])] : [];
     PercfectLibrary.openCharacterPicker({
-      min: 2,
-      max: 2,
-      selected: selected.map(String),
-      title: 'Arena — pick 2 players',
-      autoDone: false,
+      min: 1,
+      max: 1,
+      selected: pre,
+      title: slot === 0 ? 'Pick Player 1' : 'Pick Player 2',
+      autoDone: true,
       open: true,
-      onChange: (ids) => {
-        selected = (ids || []).slice(0, 2);
-        afterPlayersPicked();
-      },
-      onDone: (ids, items) => {
-        selected = (ids || []).slice(0, 2);
-        if (items) items.forEach(mergeChar);
+      onDone: function (ids, items) {
+        var id = ids && ids[0] != null ? ids[0] : null;
+        if (id == null) return;
+        // Always merge media from library payload first
+        if (items && items.length) {
+          items.forEach(mergeChar);
+        } else if (items && items[0]) {
+          mergeChar(items[0]);
+        }
+        // Keep slots stable: other slot stays put
+        var other = slot === 0 ? 1 : 0;
+        if (selected[other] != null && String(selected[other]) === String(id)) {
+          selected[other] = null; // don't put same fighter in both
+        }
+        selected[slot] = id;
         afterPlayersPicked();
       },
     });
@@ -659,10 +672,10 @@ body.arena-proto-page footer { display: none !important; }
       if (typeof openAuthModal === 'function') openAuthModal('signup');
       return;
     }
-    if (selected.length < 2) {
-      err('Pick 2 players first (tap P1 / P2).');
-      hint('Need 2 players — library from the corner');
-      apPickPlayers(0);
+    if (filledPlayers().length < 2) {
+      err('Pick 2 players first (tap P1 and P2).');
+      hint('Need 2 players — tap the empty slot');
+      apPickPlayers(selected[0] == null ? 0 : 1);
       return;
     }
     if (!selectedAction && !($('ap-custom').value || '').trim()) {
@@ -691,9 +704,10 @@ body.arena-proto-page footer { display: none !important; }
     startProgress();
     hint('Generating on the stage…');
 
-    const fd = new FormData();
-    fd.append('character_ids', selected.join(','));
-    fd.append('character_version_ids', selected.map(() => 'v1').join(','));
+    var players = filledPlayers();
+    var fd = new FormData();
+    fd.append('character_ids', players.join(','));
+    fd.append('character_version_ids', players.map(function () { return 'v1'; }).join(','));
     fd.append('action', action);
     if (action === 'custom') fd.append('custom_action', custom);
     fd.append('duration', selectedDuration);
