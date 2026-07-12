@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · product reality: xAI moderated + Stripe
+
+- All generation is **xAI Imagine** — content is moderated; not an adult pipeline.
+- Stripe will not support adult-content businesses — site must not market as adult.
+- Arena UI: Extra scenes / Surprise me / +15 credits only (no adult/lewd labels).
+- Age: DOB 18+ on signup remains a platform rule, not an “adult content store” badge.
+
 ## 2026-07-12 · Grok · Stripe-safe Arena labels
 
 - No adult / lewd marketing copy on Arena UI (Stripe will not onboard adult content businesses).
