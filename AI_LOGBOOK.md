@@ -1,3 +1,17 @@
+## 2026-07-12 — Arena live stage + 18+ pricing + location preview
+
+**Product**
+- 18+ section separate: coded catalog +`ADULT_SCENE_EXTRA` (12), Lewd random +`LEWD_RANDOM_EXTRA` (20) on top of video seconds
+- Secret prompts unchanged in `ARENA_ACTIONS_OTHER`
+- Server charges via `arena_adult_surcharge()`
+
+**Live stage (JS)**
+- Fighters walk in, face each other, fight-ready idle bounce + foot shadows
+- Location tiles → stage background instantly (Ken Burns + dust rAF particles)
+- Status: warming up / face-off / ready to fight
+
+Files: `app.py`, `templates/percfect_arena.html` · Deployed: yes
+
 ## 2026-07-12 — Restart design: Colosseum Arena + kill plain purple
 
 **Nick:** pages plain purple; Arena should feel Colosseum; interactions must stay.

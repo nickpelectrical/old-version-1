@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;THE COLOSSEUM · sand · stone · your fighters</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">1) Write or pick an interaction · 2) Open Library and pick <strong>2–3 fighters</strong> · 3) Hit Generate. Combat defaults to the <strong>Roman Colosseum</strong> — not a purple void.</p>
+    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Combat defaults to the <strong>Roman Colosseum</strong>. 18+ catalog costs more.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -45,9 +45,28 @@
   </div>
 </div>
 
+{# ── LIVE STAGE: fighters + location background (updates when you pick) ── #}
+<div class="container mb-4">
+  <p class="section-label">Stage <span class="section-step-hint">your characters · on your location</span></p>
+  <div class="arena-stage live-stage" id="arena-stage" aria-label="Live arena stage">
+    <div class="arena-stage-bg ken-burns" id="arena-stage-bg" data-key="arena"></div>
+    <div class="arena-stage-vignette" aria-hidden="true"></div>
+    <canvas class="arena-dust" id="arena-dust" aria-hidden="true"></canvas>
+    <div class="arena-crowd-pulse" aria-hidden="true"></div>
+    <div class="arena-stage-top">
+      <span class="arena-stage-loc" id="arena-stage-loc">🏛 Roman Colosseum</span>
+      <span class="arena-stage-status" id="arena-stage-status">Waiting for fighters…</span>
+      <span class="arena-stage-action" id="arena-stage-action">Pick a scene</span>
+    </div>
+    <div class="arena-floor" aria-hidden="true"></div>
+    <div class="arena-stage-fighters" id="arena-stage-fighters"></div>
+    <p class="arena-stage-hint" id="arena-stage-hint">Open Library → drop 2–3 fighters on stage. They warm up live. Tap a location — background swaps instantly.</p>
+  </div>
+</div>
+
 <div class="container mb-4">
   <p class="section-label">1 · Fighters <span id="sel-count" class="sel-count"></span>
-    <span class="section-step-hint">required · pick 2 or 3</span>
+    <span class="section-step-hint">required · pick 2 or 3 · they appear on stage</span>
   </p>
 
   {# ONE source only: the same 📚 Library sidebar (zoom works). No second roster grid. #}
@@ -56,7 +75,7 @@
       <div>
         <div style="font-weight:800;font-size:.95rem;letter-spacing:-.02em">Select 2–3 characters</div>
         <div style="font-size:.78rem;color:var(--text-muted);margin-top:.2rem">
-          Open <strong>📚 Library</strong> → tap 2–3 fighters → <strong>Use these</strong>
+          Open <strong>📚 Library</strong> → tap 2–3 fighters → <strong>Use these</strong> — they land on the stage above
         </div>
       </div>
       <button type="button" class="btn-accent" id="arena-pick-chars-btn" onclick="openArenaCharacterPicker()" style="padding:.55rem 1.1rem;border-radius:10px;border:none;font-weight:700;white-space:nowrap">
@@ -74,7 +93,7 @@
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">2 · Interactions <span class="section-step-hint">tap a chip · or write your own above</span></p>
+  <p class="section-label">2 · Scenes <span class="section-step-hint">standard · video seconds only</span></p>
 
   <p class="cat-label">Quick</p>
   <div class="action-grid action-grid-compact">
@@ -95,44 +114,87 @@
     {% endfor %}
   </div>
   {% endfor %}
+</div>
 
-  <p class="cat-label">Other</p>
-  <div class="action-grid action-grid-compact">
-    <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" onclick="selectAction('lewd')">
-      <span class="action-emoji">🎲</span><span>Lewd · +{{ lewd_extra }}</span>
-    </button>
-    {% for key, a in other_actions.items() %}
-    <button type="button" class="action-chip action-chip-sm" id="action-{{ key }}" onclick="selectAction('{{ key }}')">
-      <span class="action-emoji">{{ a.emoji }}</span><span>{{ a.label }}</span>
-    </button>
-    {% endfor %}
+{# ── 18+ PRODUCT SECTION — coded adult scenes + Lewd random (higher credits) ── #}
+<div class="container mb-4" id="arena-adult">
+  <div class="adult-section">
+    <div class="adult-section-head">
+      <div>
+        <p class="adult-badge">18+ · Adult catalog</p>
+        <h2 class="adult-title">Lewd scenes</h2>
+        <p class="adult-sub">
+          Special interactions. Higher credit price.
+          <strong>Coded scenes +{{ adult_scene_extra }}</strong> ·
+          <strong>🎲 Lewd random +{{ lewd_extra }}</strong>
+          (on top of video seconds).
+        </p>
+      </div>
+    </div>
+
+    <p class="cat-label adult-cat">🎲 Surprise me</p>
+    <div class="action-grid action-grid-compact">
+      <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" data-adult="1" data-extra="{{ lewd_extra }}" onclick="selectAction('lewd')">
+        <span class="action-emoji">🎲</span>
+        <span>Lewd random</span>
+        <span class="chip-price">+{{ lewd_extra }}</span>
+      </button>
+    </div>
+
+    <p class="cat-label adult-cat">Catalog · +{{ adult_scene_extra }} each</p>
+    <div class="action-grid action-grid-compact">
+      {% for key, a in other_actions.items() %}
+      <button type="button" class="action-chip action-chip-sm action-chip-adult" id="action-{{ key }}" data-adult="1" data-extra="{{ adult_scene_extra }}" onclick="selectAction('{{ key }}')">
+        <span class="action-emoji">{{ a.emoji }}</span>
+        <span>{{ a.label }}</span>
+        <span class="chip-price">+{{ adult_scene_extra }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="adult-foot">Account is 18+ (signup DOB). These scenes cost more because they’re the premium catalog.</p>
   </div>
 </div>
 
 <div class="container mb-4">
-  <p class="section-label">3 · Background <span style="font-weight:400;color:var(--text-muted)">(auto-set by scene — change if you like)</span></p>
-  <div class="bg-modes">
-    <button class="bg-mode selected" id="bgm-none"   onclick="setBgMode('none')">None</button>
-    <button class="bg-mode"          id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
+  <p class="section-label">3 · Location <span class="section-step-hint">tap a tile — it becomes the stage background right away</span></p>
+
+  <div class="loc-grid" id="loc-grid" role="listbox" aria-label="Arena locations">
+    {% for b in backgrounds %}
+    <button type="button" class="loc-tile{% if b.key == 'arena' %} selected{% endif %}"
+      data-key="{{ b.key }}"
+      data-label="{{ b.label }}"
+      {% if b.image_url %}data-img="{{ b.image_url }}"{% endif %}
+      onclick="pickLocation('{{ b.key }}')"
+      role="option"
+      aria-selected="{{ 'true' if b.key == 'arena' else 'false' }}">
+      <span class="loc-tile-swatch loc-swatch-{{ b.key }}"{% if b.image_url %} style="background-image:url('{{ b.image_url }}')"{% endif %}></span>
+      <span class="loc-tile-label">{{ b.label }}</span>
+    </button>
+    {% endfor %}
+  </div>
+
+  <div class="bg-modes" style="margin-top:.85rem">
+    <button class="bg-mode" id="bgm-none"   onclick="setBgMode('none')">None</button>
+    <button class="bg-mode selected" id="bgm-preset" onclick="setBgMode('preset')">Preset</button>
     <button class="bg-mode"          id="bgm-text"   onclick="setBgMode('text')">Describe</button>
     <button class="bg-mode"          id="bgm-upload" onclick="setBgMode('upload')">Upload / Library</button>
     <button class="bg-mode"          id="bgm-library" onclick="openArenaBackgroundPicker()">📚 Library</button>
     <button class="bg-mode"          id="bgm-globe"  onclick="openGlobeSelect()">Street View</button>
   </div>
-  <div id="bg-preset-wrap" class="bg-input" style="display:none">
-    <select id="bg-preset" class="form-control">
-      {% for b in backgrounds %}<option value="{{ b.key }}">{{ b.label }}</option>{% endfor %}
+  <div id="bg-preset-wrap" class="bg-input" style="display:block">
+    <select id="bg-preset" class="form-control" onchange="onPresetSelectChange()">
+      {% for b in backgrounds %}<option value="{{ b.key }}"{% if b.key == 'arena' %} selected{% endif %}>{{ b.label }}</option>{% endfor %}
     </select>
   </div>
   <div id="bg-text-wrap" class="bg-input" style="display:none">
-    <input id="bg-text" class="form-control" maxlength="200" placeholder='Describe the scene, e.g. "on a rooftop at night in the rain"' />
+    <input id="bg-text" class="form-control" maxlength="200" placeholder='Describe the scene, e.g. "on a rooftop at night in the rain"' oninput="paintStage()" />
   </div>
   <div id="bg-upload-wrap" class="bg-input" style="display:none" data-lib-drop="background">
     <button type="button" class="use-char-btn lit" id="arena-pick-bg-btn" onclick="openArenaBackgroundPicker()" style="width:100%;margin-bottom:.65rem">
       📚 Pick background from library
     </button>
     <p class="credit-note" style="text-align:left;margin-bottom:.5rem">
-      Or upload a photo / drag from Library.
+      Or upload a photo / drag from Library — preview shows on stage.
     </p>
     <input id="bg-file" type="file" accept="image/*" class="form-control" onchange="bgFilePicked(this)" />
     <p class="credit-note" id="bg-file-name" style="display:none"></p>
@@ -331,15 +393,242 @@
 .globe-modal-snap { padding:.7rem 1.4rem; border-radius:12px; border:none; cursor:pointer; background:linear-gradient(135deg,#3d6ee8,#2a4fcf); color:#fff; font-size:1rem; font-weight:700; box-shadow:0 4px 20px rgba(61,110,232,.35); }
 .globe-modal-snap:hover { filter:brightness(1.08); }
 .globe-modal-snap:disabled { opacity:.55; cursor:not-allowed; }
+
+/* ── Live stage — fighters warm up, location moves ── */
+.arena-stage {
+  position:relative; border-radius:18px; overflow:hidden; min-height:360px;
+  border:1px solid var(--border-2); background:#120e0a;
+  box-shadow:0 16px 48px rgba(0,0,0,.45), inset 0 0 0 1px rgba(232,165,75,.12);
+}
+.arena-stage-bg {
+  position:absolute; inset:-8%; background-size:cover; background-position:center;
+  transition: background-image .35s ease, filter .35s ease;
+  will-change: transform;
+}
+.arena-stage-bg.ken-burns {
+  animation: kenBurns 18s ease-in-out infinite alternate;
+}
+@keyframes kenBurns {
+  0% { transform: scale(1.05) translate(0,0); }
+  100% { transform: scale(1.14) translate(-2%, 1.5%); }
+}
+.arena-stage-vignette {
+  position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:linear-gradient(180deg, rgba(0,0,0,.4) 0%, transparent 30%, transparent 50%, rgba(0,0,0,.65) 100%);
+}
+.arena-dust {
+  position:absolute; inset:0; z-index:3; pointer-events:none; width:100%; height:100%;
+}
+.arena-crowd-pulse {
+  position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:radial-gradient(ellipse 80% 30% at 50% 100%, rgba(232,165,75,.12), transparent 60%);
+  animation: crowdPulse 2.8s ease-in-out infinite;
+}
+@keyframes crowdPulse {
+  0%,100% { opacity:.55; }
+  50% { opacity:1; }
+}
+.arena-floor {
+  position:absolute; left:5%; right:5%; bottom:12%; height:28%; z-index:2; pointer-events:none;
+  background:radial-gradient(ellipse 70% 50% at 50% 100%, rgba(0,0,0,.55), transparent 70%);
+}
+.arena-stage-top {
+  position:relative; z-index:4; display:flex; flex-wrap:wrap; gap:.45rem; justify-content:space-between;
+  align-items:center; padding:.75rem 1rem;
+}
+.arena-stage-loc, .arena-stage-action, .arena-stage-status {
+  font-size:.74rem; font-weight:700; font-family:var(--font-mono); letter-spacing:.04em;
+  padding:.35rem .7rem; border-radius:99px; backdrop-filter:blur(8px);
+}
+.arena-stage-loc { background:rgba(0,0,0,.55); color:var(--accent-3); border:1px solid rgba(232,165,75,.35); }
+.arena-stage-status {
+  background:rgba(180,40,40,.45); color:#fecaca; border:1px solid rgba(248,113,113,.4);
+  animation: statusBlink 1.6s ease-in-out infinite;
+}
+.arena-stage.has-fighters .arena-stage-status {
+  background:rgba(232,165,75,.25); color:var(--accent-3); border-color:rgba(232,165,75,.45);
+}
+.arena-stage.ready-fight .arena-stage-status {
+  background:rgba(220,38,38,.55); color:#fff; border-color:#f87171;
+  animation: statusBlink .7s ease-in-out infinite;
+}
+@keyframes statusBlink { 0%,100%{ opacity:1 } 50%{ opacity:.65 } }
+.arena-stage-action { background:rgba(0,0,0,.45); color:#fff; border:1px solid rgba(255,255,255,.12); max-width:40%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.arena-stage-fighters {
+  position:relative; z-index:4; display:flex; align-items:flex-end; justify-content:center;
+  gap:clamp(.35rem, 3vw, 2.5rem); min-height:260px; padding:0 1rem 1.5rem; pointer-events:none;
+}
+.arena-stage-fighter {
+  position:relative; flex:0 1 150px; max-width:170px; width:30%;
+  display:flex; flex-direction:column; align-items:center;
+  filter:drop-shadow(0 14px 22px rgba(0,0,0,.6));
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+/* Face each other when 2+ — left looks right, right looks left */
+.arena-stage-fighter.side-left { transform: scaleX(1); }
+.arena-stage-fighter.side-right { transform: scaleX(-1); }
+.arena-stage-fighter.side-right .sf-name,
+.arena-stage-fighter.side-right .sf-num { transform: scaleX(-1); }
+.arena-stage-fighter .sf-body {
+  display:block; width:100%; transform-origin:50% 100%;
+}
+/* Fight-ready idle: weight shift + breath + slight bounce */
+.arena-stage-fighter.alive .sf-body {
+  animation: fightReady 1.15s ease-in-out infinite;
+}
+.arena-stage-fighter.alive.side-right .sf-body {
+  animation: fightReadyAlt 1.05s ease-in-out infinite;
+}
+.arena-stage-fighter.alive.mid .sf-body {
+  animation: fightReady 1.25s ease-in-out infinite .15s;
+}
+@keyframes fightReady {
+  0%,100% { transform: translateY(0) rotate(-1.2deg) scale(1); }
+  40% { transform: translateY(-7px) rotate(1.5deg) scale(1.02); }
+  70% { transform: translateY(-3px) rotate(-0.5deg) scale(1.01); }
+}
+@keyframes fightReadyAlt {
+  0%,100% { transform: translateY(0) rotate(1deg) scale(1); }
+  45% { transform: translateY(-8px) rotate(-1.8deg) scale(1.025); }
+  75% { transform: translateY(-2px) rotate(0.8deg) scale(1.01); }
+}
+/* Enter from sides like walking into the ring */
+.arena-stage-fighter.enter-left { animation: walkInLeft .7s cubic-bezier(.2,.8,.2,1) both; }
+.arena-stage-fighter.enter-right { animation: walkInRight .7s cubic-bezier(.2,.8,.2,1) both; }
+.arena-stage-fighter.enter-mid { animation: walkInMid .55s ease both; }
+@keyframes walkInLeft {
+  from { opacity:0; transform: translateX(-80px) scaleX(1); }
+  to { opacity:1; transform: translateX(0) scaleX(1); }
+}
+@keyframes walkInRight {
+  from { opacity:0; transform: translateX(80px) scaleX(-1); }
+  to { opacity:1; transform: translateX(0) scaleX(-1); }
+}
+@keyframes walkInMid {
+  from { opacity:0; transform: translateY(40px) scale(.9); }
+  to { opacity:1; transform: translateY(0) scale(1); }
+}
+.arena-stage-fighter img {
+  width:100%; height:auto; max-height:230px; object-fit:contain; object-position:bottom center;
+  border-radius:8px; background:transparent; display:block;
+}
+.arena-stage-fighter .sf-shadow {
+  width:55%; height:10px; margin-top:-6px; border-radius:50%;
+  background:radial-gradient(ellipse, rgba(0,0,0,.55), transparent 70%);
+  animation: shadowPulse 1.15s ease-in-out infinite;
+}
+.arena-stage-fighter.side-right .sf-shadow { animation-duration:1.05s; }
+@keyframes shadowPulse {
+  0%,100% { transform: scaleX(1); opacity:.7; }
+  40% { transform: scaleX(.85); opacity:.45; }
+}
+.arena-stage-fighter .sf-name {
+  margin-top:.3rem; font-size:.72rem; font-weight:700; color:#fff;
+  text-shadow:0 1px 4px #000; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.arena-stage-fighter .sf-num {
+  position:absolute; top:.15rem; left:.15rem; z-index:2; background:var(--accent); color:#1a1008;
+  font-size:.65rem; font-weight:800; padding:.1rem .4rem; border-radius:6px;
+}
+.arena-stage-hint {
+  position:relative; z-index:4; margin:0; padding:0 1rem 1rem; text-align:center;
+  font-size:.8rem; color:rgba(255,246,234,.75); text-shadow:0 1px 3px #000;
+}
+.arena-stage.has-fighters .arena-stage-hint { display:none; }
+@media (prefers-reduced-motion: reduce) {
+  .arena-stage-bg.ken-burns, .arena-stage-fighter.alive .sf-body,
+  .arena-stage-fighter .sf-shadow, .arena-crowd-pulse, .arena-stage-status { animation: none !important; }
+}
+
+/* Location tiles — pick = live stage bg */
+.loc-grid {
+  display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:.55rem;
+}
+.loc-tile {
+  display:flex; flex-direction:column; gap:.35rem; padding:0; border:2px solid var(--border);
+  border-radius:12px; overflow:hidden; background:var(--bg-3); cursor:pointer; text-align:left;
+  transition:border-color .15s, transform .12s, box-shadow .15s; color:var(--text);
+}
+.loc-tile:hover { border-color:var(--accent); transform:translateY(-1px); }
+.loc-tile.selected {
+  border-color:var(--accent); box-shadow:0 0 0 2px rgba(232,165,75,.35);
+}
+.loc-tile-swatch {
+  display:block; aspect-ratio:16/10; width:100%; background-size:cover; background-position:center;
+  background-color:#2a2018;
+}
+.loc-tile-label {
+  font-size:.72rem; font-weight:700; padding:0 .5rem .5rem; line-height:1.25;
+}
+/* CSS stand-ins when no static image (always looks like a place) */
+.loc-swatch-arena, .arena-stage-bg[data-key="arena"] {
+  background-image: linear-gradient(180deg, #c4783a 0%, #8b4518 35%, #5c3310 55%, #d4a574 56%, #a67c52 100%),
+    repeating-linear-gradient(90deg, transparent, transparent 28px, rgba(0,0,0,.12) 28px, rgba(0,0,0,.12) 30px);
+  background-blend-mode: normal;
+}
+.loc-swatch-studio, .arena-stage-bg[data-key="studio"] { background: radial-gradient(ellipse at 50% 30%, #3a3a48, #121218 70%); }
+.loc-swatch-green_stage, .arena-stage-bg[data-key="green_stage"] { background: repeating-linear-gradient(0deg,#0a3,#0a3 2px,#063 2px,#063 24px), repeating-linear-gradient(90deg,#0a3,#0a3 2px,#063 2px,#063 24px); }
+.loc-swatch-throne, .arena-stage-bg[data-key="throne"] { background: linear-gradient(180deg,#4a3060,#1a1028 50%,#2a1a10); }
+.loc-swatch-neon, .arena-stage-bg[data-key="neon"] { background: linear-gradient(135deg,#120828,#1a0a30 40%,#0a1828), radial-gradient(circle at 20% 80%,#f0f,#0ff 40%,transparent 50%); background-blend-mode:screen; }
+.loc-swatch-forest, .arena-stage-bg[data-key="forest"] { background: linear-gradient(180deg,#1a4020,#0a180c 60%,#142010); }
+.loc-swatch-beach, .arena-stage-bg[data-key="beach"] { background: linear-gradient(180deg,#4aa3ff 0%,#87ceeb 40%,#f4d03f 41%,#e8c070 100%); }
+.loc-swatch-space, .arena-stage-bg[data-key="space"] { background: radial-gradient(ellipse at 30% 20%,#4a2080,#050510 50%), radial-gradient(circle at 80% 60%,#204,#050510 30%); }
+.loc-swatch-ring, .arena-stage-bg[data-key="ring"] { background: radial-gradient(ellipse at 50% 80%,#333,#111 40%), linear-gradient(#222,#111); }
+.loc-swatch-highway, .arena-stage-bg[data-key="highway"] { background: linear-gradient(180deg,#ff8c42 0%,#2a1810 45%,#1a1a1a 46%,#333 100%); }
+.loc-swatch-track, .arena-stage-bg[data-key="track"] { background: linear-gradient(180deg,#3a5,#1a3a1a 40%,#2a2a2a 41%); }
+.loc-swatch-snow, .loc-swatch-slope, .arena-stage-bg[data-key="snow"], .arena-stage-bg[data-key="slope"] { background: linear-gradient(180deg,#9bb,#eef 40%,#fff 70%); }
+.loc-swatch-desert, .arena-stage-bg[data-key="desert"] { background: linear-gradient(180deg,#f4a460,#c87830 50%,#8b5a2b); }
+.loc-swatch-court, .loc-swatch-stadium, .loc-swatch-field, .loc-swatch-tennis,
+.arena-stage-bg[data-key="court"], .arena-stage-bg[data-key="stadium"], .arena-stage-bg[data-key="field"], .arena-stage-bg[data-key="tennis"] {
+  background: linear-gradient(180deg,#2a4a2a,#1a3018 50%,#3a5a2a);
+}
+.loc-swatch-ballroom, .arena-stage-bg[data-key="ballroom"] { background: linear-gradient(180deg,#3a2850,#1a1028 50%,#2a1a30); }
+.loc-swatch-club, .arena-stage-bg[data-key="club"] { background: radial-gradient(circle at 30% 40%,#a0f,#208 40%,#050510); }
+.loc-swatch-rooftop, .arena-stage-bg[data-key="rooftop"] { background: linear-gradient(180deg,#0a0a20,#1a1040 40%,#0a0a12 70%); }
+
+/* 18+ adult catalog */
+.adult-section {
+  border:1px solid rgba(232,93,138,.45); border-radius:18px; padding:1.15rem 1.2rem 1.25rem;
+  background:linear-gradient(160deg, rgba(80,20,40,.45) 0%, rgba(22,12,16,.95) 45%, var(--bg-2) 100%);
+  box-shadow:0 12px 40px rgba(80,10,30,.35), inset 0 1px 0 rgba(255,120,160,.12);
+}
+.adult-badge {
+  display:inline-block; margin:0 0 .35rem; font-family:var(--font-mono); font-size:.68rem; font-weight:800;
+  letter-spacing:.12em; text-transform:uppercase; color:#fecdd3;
+  background:rgba(232,93,138,.2); border:1px solid rgba(232,93,138,.45); border-radius:99px; padding:.25rem .7rem;
+}
+.adult-title { margin:0 0 .35rem; font-size:1.35rem; font-weight:900; letter-spacing:-.03em; color:#fff5f7; }
+.adult-sub { margin:0 0 .85rem; font-size:.88rem; color:#e8b4c0; line-height:1.45; max-width:40rem; }
+.adult-cat { color:#fda4af !important; }
+.adult-foot { margin:.85rem 0 0; font-size:.75rem; color:#c4a0a8; }
+.chip-price {
+  font-family:var(--font-mono); font-size:.65rem; font-weight:800; color:#1a1008;
+  background:linear-gradient(135deg,#fbbf24,#f43f5e); border-radius:99px; padding:.12rem .4rem; margin-left:.15rem;
+}
+.action-chip-adult { border-color:rgba(232,93,138,.4) !important; }
+.action-chip-adult.selected, .action-chip-lewd.selected {
+  border-color:#e85d8a !important; background:linear-gradient(135deg,#e85d8a,#9f1239) !important; color:#fff !important;
+}
+.action-chip-adult.selected .chip-price, .action-chip-lewd.selected .chip-price { background:#fff; color:#9f1239; }
 </style>
 
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
-const LEWD_EXTRA = {{ lewd_extra }};
+const VIDEO_RATE = {{ video_rate|default(6) }};
+const LEWD_EXTRA = {{ lewd_extra|default(20) }};
+const ADULT_SCENE_EXTRA = {{ adult_scene_extra|default(12) }};
+const ADULT_KEYS = new Set({{ (adult_action_keys if adult_action_keys is defined else [])|tojson }});
+const BG_META = {
+{% for b in backgrounds %}
+  {{ b.key|tojson }}: { key: {{ b.key|tojson }}, label: {{ b.label|tojson }}, scene: {{ b.scene|tojson }}, image: {{ (b.image_url or '')|tojson }} }{% if not loop.last %},{% endif %}
+{% endfor %}
+};
 let selected = [];          // ordered character ids
 let selectedAction = null;
 let chars = [];
 let arenaTimer = null;
+let bgCustomUrl = null;     // upload / library / street view object URL
 
 function show(id){ const e=document.getElementById(id); if(e) e.style.display=''; }
 function hide(id){ const e=document.getElementById(id); if(e) e.style.display='none'; }
@@ -608,15 +897,237 @@ function refreshSelection(){
   if(pickBtn){
     pickBtn.textContent = n>=2 ? `Change in Library (${n})` : 'Open Library';
   }
+  paintStageFighters();
   updateCost();
 }
+
+/** Put fighters on stage — walk in, face each other, fight-ready idle. */
+function paintStageFighters(){
+  const host = document.getElementById('arena-stage-fighters');
+  const stage = document.getElementById('arena-stage');
+  const status = document.getElementById('arena-stage-status');
+  if(!host) return;
+  if(!selected.length){
+    host.innerHTML = '';
+    if(stage){ stage.classList.remove('has-fighters','ready-fight'); }
+    if(status) status.textContent = 'Waiting for fighters…';
+    return;
+  }
+  if(stage){
+    stage.classList.add('has-fighters');
+    stage.classList.toggle('ready-fight', selected.length >= 2 && !!selectedAction);
+  }
+  const n = selected.length;
+  host.innerHTML = selected.map((id, idx) => {
+    const c = chars.find(x => String(x.id)===String(id));
+    const vid = selectedVersions[String(id)] || (c && c.active_version_id) || 'v1';
+    const look = versionLook(c||{}, vid);
+    const img = look.primary_image_url || (c && c.primary_image_url) || '';
+    const name = c && c.name ? c.name : ('#'+id);
+    let side = 'mid';
+    let enter = 'enter-mid';
+    if(n === 1){ side = 'side-left'; enter = 'enter-left'; }
+    else if(n === 2){
+      side = idx === 0 ? 'side-left' : 'side-right';
+      enter = idx === 0 ? 'enter-left' : 'enter-right';
+    } else {
+      if(idx === 0){ side = 'side-left'; enter = 'enter-left'; }
+      else if(idx === n-1){ side = 'side-right'; enter = 'enter-right'; }
+      else { side = 'mid'; enter = 'enter-mid'; }
+    }
+    return `<div class="arena-stage-fighter alive ${side} ${enter}" data-id="${escapeHtml(String(id))}" style="animation-delay:${idx*0.12}s">
+      <span class="sf-num">#${idx+1}</span>
+      <span class="sf-body">
+        ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(name)}" draggable="false">` : `<div style="width:100%;height:180px;background:rgba(0,0,0,.35);border-radius:10px"></div>`}
+      </span>
+      <span class="sf-shadow" aria-hidden="true"></span>
+      <span class="sf-name">${escapeHtml(name)}</span>
+    </div>`;
+  }).join('');
+  // After walk-in, keep only idle loop (drop enter class so scaleX isn't stuck)
+  setTimeout(()=>{
+    host.querySelectorAll('.arena-stage-fighter').forEach(el=>{
+      el.classList.remove('enter-left','enter-right','enter-mid');
+    });
+  }, 750);
+  if(status){
+    if(n < 2) status.textContent = 'Warming up · need one more…';
+    else if(!selectedAction) status.textContent = 'Face-off · pick a scene';
+    else if(adultSurcharge(selectedAction)) status.textContent = '18+ · ready to go';
+    else status.textContent = 'Live · ready to fight';
+  }
+  startArenaDust();
+}
+
+function adultSurcharge(key){
+  if(!key) return 0;
+  if(key === 'lewd') return LEWD_EXTRA;
+  if(ADULT_KEYS.has(key)) return ADULT_SCENE_EXTRA;
+  return 0;
+}
+
+function currentPresetKey(){
+  const sel = document.getElementById('bg-preset');
+  return (sel && sel.value) || 'arena';
+}
+
+function cssUrl(u){
+  return 'url("' + String(u).replace(/\\/g,'\\\\').replace(/"/g,'\\"') + '")';
+}
+/** Location → stage background immediately */
+function applyLocationToStage(key, {fromUploadUrl}={}){
+  const bgEl = document.getElementById('arena-stage-bg');
+  const locEl = document.getElementById('arena-stage-loc');
+  if(!bgEl) return;
+  const meta = BG_META[key] || {};
+  const label = meta.label || key || 'Location';
+  bgEl.dataset.key = key || 'none';
+  bgEl.style.backgroundImage = '';
+  bgEl.style.backgroundSize = 'cover';
+  bgEl.style.backgroundPosition = 'center';
+  if(fromUploadUrl){
+    bgEl.style.backgroundImage = cssUrl(fromUploadUrl);
+    if(locEl) locEl.textContent = '📷 Custom location';
+    return;
+  }
+  if(meta.image){
+    bgEl.style.backgroundImage = cssUrl(meta.image);
+  }
+  // else pure CSS gradient via data-key selectors
+  if(locEl) locEl.textContent = (key === 'arena' ? '🏛 ' : '📍 ') + label;
+}
+
+function paintStage(){
+  if(bgMode === 'upload' && (bgCustomUrl || bgFile)){
+    if(bgCustomUrl) applyLocationToStage('upload', {fromUploadUrl: bgCustomUrl});
+    else if(bgFile){
+      const url = URL.createObjectURL(bgFile);
+      if(bgCustomUrl && bgCustomUrl.startsWith('blob:')) try{ URL.revokeObjectURL(bgCustomUrl); }catch(_e){}
+      bgCustomUrl = url;
+      applyLocationToStage('upload', {fromUploadUrl: url});
+    }
+  } else if(bgMode === 'preset' || bgMode === 'none'){
+    // none still shows a default colosseum so stage never looks empty purple
+    const key = bgMode === 'none' ? 'arena' : currentPresetKey();
+    applyLocationToStage(key);
+  } else if(bgMode === 'text'){
+    const t = (document.getElementById('bg-text')?.value || '').trim();
+    const bgEl = document.getElementById('arena-stage-bg');
+    const locEl = document.getElementById('arena-stage-loc');
+    if(bgEl){ bgEl.dataset.key = 'studio'; bgEl.style.backgroundImage = ''; }
+    if(locEl) locEl.textContent = t ? ('✏️ ' + t.slice(0,48)) : '✏️ Describe a location';
+  }
+  paintStageFighters();
+  const actEl = document.getElementById('arena-stage-action');
+  if(actEl){
+    if(!selectedAction) actEl.textContent = 'Pick a scene';
+    else if(selectedAction === 'custom') actEl.textContent = '✏️ Custom';
+    else if(selectedAction === 'lewd') actEl.textContent = '🎲 Lewd random · 18+';
+    else {
+      const chip = document.getElementById('action-'+selectedAction);
+      let label = selectedAction;
+      if(chip){
+        const spans = chip.querySelectorAll('span');
+        for(const s of spans){
+          if(s.classList.contains('action-emoji') || s.classList.contains('chip-price')) continue;
+          label = s.textContent || label; break;
+        }
+      }
+      actEl.textContent = (adultSurcharge(selectedAction) ? '18+ · ' : '') + String(label).trim();
+    }
+  }
+  const stage = document.getElementById('arena-stage');
+  if(stage) stage.classList.toggle('ready-fight', selected.length >= 2 && !!selectedAction);
+}
+
+/* Sand / dust particles — real rAF loop so the stage feels alive */
+let _dustRaf = 0;
+let _dustParts = [];
+function startArenaDust(){
+  const canvas = document.getElementById('arena-dust');
+  const stage = document.getElementById('arena-stage');
+  if(!canvas || !stage) return;
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const resize = ()=>{
+    const r = stage.getBoundingClientRect();
+    canvas.width = Math.floor(r.width * dpr);
+    canvas.height = Math.floor(r.height * dpr);
+    canvas.style.width = r.width + 'px';
+    canvas.style.height = r.height + 'px';
+  };
+  resize();
+  if(!_dustParts.length){
+    const n = 48;
+    for(let i=0;i<n;i++){
+      _dustParts.push({
+        x: Math.random(), y: Math.random(),
+        r: 0.6 + Math.random()*2.2,
+        vx: (Math.random()-0.5)*0.00035,
+        vy: -0.00015 - Math.random()*0.0004,
+        a: 0.15 + Math.random()*0.45,
+      });
+    }
+  }
+  if(_dustRaf) return;
+  const ctx = canvas.getContext('2d');
+  const tick = ()=>{
+    _dustRaf = requestAnimationFrame(tick);
+    const w = canvas.width, h = canvas.height;
+    if(!w || !h) return;
+    ctx.clearRect(0,0,w,h);
+    const alive = selected.length > 0;
+    for(const p of _dustParts){
+      p.x += p.vx * (alive ? 1.4 : 0.6);
+      p.y += p.vy * (alive ? 1.2 : 0.5);
+      if(p.y < -0.02){ p.y = 1.02; p.x = Math.random(); }
+      if(p.x < -0.02) p.x = 1.02;
+      if(p.x > 1.02) p.x = -0.02;
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(255,220,160,${p.a * (alive?1:0.5)})`;
+      ctx.arc(p.x*w, p.y*h, p.r*dpr, 0, Math.PI*2);
+      ctx.fill();
+    }
+  };
+  _dustRaf = requestAnimationFrame(tick);
+  window.addEventListener('resize', resize, { passive:true });
+}
+
+function pickLocation(key){
+  const sel = document.getElementById('bg-preset');
+  if(sel) sel.value = key;
+  document.querySelectorAll('.loc-tile').forEach(t=>{
+    const on = t.dataset.key === key;
+    t.classList.toggle('selected', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  setBgMode('preset');
+  paintStage();
+  try {
+    document.getElementById('arena-stage')?.scrollIntoView({behavior:'smooth', block:'nearest'});
+  } catch(_e){}
+}
+function onPresetSelectChange(){
+  const key = currentPresetKey();
+  document.querySelectorAll('.loc-tile').forEach(t=>{
+    const on = t.dataset.key === key;
+    t.classList.toggle('selected', on);
+  });
+  setBgMode('preset');
+  paintStage();
+}
+
 function selectAction(key){
   selectedAction=key;
   document.querySelectorAll('.action-chip').forEach(c=>c.classList.remove('selected'));
   const chip=document.getElementById('action-'+key);
   if(chip) chip.classList.add('selected');
   const bg=chip&&chip.dataset.bg;
-  if(bg){ setBgMode('preset'); const sel=document.getElementById('bg-preset'); if(sel) sel.value=bg; }
+  if(bg){
+    pickLocation(bg);
+  } else {
+    paintStage();
+  }
   if(key==='custom'){
     const ta=document.getElementById('custom-action-text');
     if(ta){ try{ ta.focus({preventScroll:true}); }catch(_e){ try{ ta.focus(); }catch(__e){} } }
@@ -696,13 +1207,17 @@ function updateCost(){
     return;
   }
   if(!selectedAction){ note.textContent='Pick a chip below the fighters, or write a custom interaction at the top'; return; }
-  const lewd = selectedAction === 'lewd';
-  const total = selectedDuration + (lewd ? LEWD_EXTRA : 0);
-  const extra = lewd ? ` · +${LEWD_EXTRA} Lewd` : (selectedAction==='custom' ? ' · custom' : '');
-  note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s${extra})`;
+  const base = selectedDuration * VIDEO_RATE;
+  const adult = adultSurcharge(selectedAction);
+  const total = base + adult;
+  let extra = '';
+  if(adult && selectedAction === 'lewd') extra = ` · +${adult} 18+ Lewd random`;
+  else if(adult) extra = ` · +${adult} 18+ catalog`;
+  else if(selectedAction === 'custom') extra = ' · custom';
+  note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s × ${VIDEO_RATE}/s${extra})`;
 }
 
-let bgMode='none', bgFile=null;
+let bgMode='preset', bgFile=null;
 function setBgMode(m){
   bgMode=m;
   ['none','preset','text','upload','globe'].forEach(k=>{
@@ -710,6 +1225,8 @@ function setBgMode(m){
     if(btn) btn.classList.toggle('selected', k===m);
     const w=document.getElementById('bg-'+k+'-wrap'); if(w) w.style.display=(k===m?'block':'none');
   });
+  // library button is not a wrap mode with id bg-library for selection state only
+  paintStage();
 }
 function openGlobeSelect(){
   setBgMode('globe');
@@ -769,7 +1286,17 @@ window.addEventListener('message', e=>{
 function bgFilePicked(input){
   bgFile=(input.files&&input.files[0])||null;
   const n=document.getElementById('bg-file-name');
-  if(bgFile){ n.textContent='✓ '+bgFile.name; n.style.display='block'; } else { n.style.display='none'; }
+  if(bgFile){
+    n.textContent='✓ '+bgFile.name; n.style.display='block';
+    if(bgCustomUrl && String(bgCustomUrl).startsWith('blob:')) try{ URL.revokeObjectURL(bgCustomUrl); }catch(_e){}
+    bgCustomUrl = URL.createObjectURL(bgFile);
+    setBgMode('upload');
+    paintStage();
+  } else {
+    n.style.display='none';
+    bgCustomUrl = null;
+    paintStage();
+  }
 }
 function generateArena(){
   if(LOGGED_IN){ _generateArena(); }
@@ -878,7 +1405,6 @@ function stopProgress(){
 }
 
 /* ── Extend (after generate) — same engine as PERCFECT VIDEOS ── */
-const VIDEO_RATE = {{ video_rate|default(6) }};
 const arenaExtend = (window.PercfectVideoExtend
   ? PercfectVideoExtend.bind({
       defaultSec: 6,
@@ -924,6 +1450,12 @@ function extendArenaVideo(){
 }
 
 loadChars();
+// Boot live stage (Colosseum default + dust)
+try {
+  bgMode = 'preset';
+  paintStage();
+  startArenaDust();
+} catch(_e) {}
 
 // Motion 4.5: auto-load filled background still from extract → Arena
 (async function applyMotionBackground(){
@@ -944,6 +1476,8 @@ window.applyLibraryBackground = async function(p){
   const blob = await res.blob();
   const file = new File([blob], 'library-bg.jpg', { type: blob.type || 'image/jpeg' });
   bgFile = file;
+  if(bgCustomUrl && String(bgCustomUrl).startsWith('blob:')) try{ URL.revokeObjectURL(bgCustomUrl); }catch(_e){}
+  bgCustomUrl = p.url; // show immediately (same origin / CDN)
   setBgMode('upload');
   const input = document.getElementById('bg-file');
   if(input){
@@ -953,6 +1487,8 @@ window.applyLibraryBackground = async function(p){
   }
   const n = document.getElementById('bg-file-name');
   if(n){ n.textContent = '✓ ' + (p.name || 'Library background'); n.style.display = 'block'; }
+  paintStage();
+  try{ document.getElementById('arena-stage')?.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(_e){}
 };
 
 // Library sidebar → select character by id

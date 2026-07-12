@@ -325,13 +325,31 @@ ARENA_ACTIONS_OTHER = {
     "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
 }
 LEWD_ACTION_KEY = "lewd"
-LEWD_EXTRA_CREDITS = 2
+# 18+ Arena catalog pricing (on top of video_cost(seconds)):
+#   coded adult scene chip  → +ADULT_SCENE_EXTRA_CREDITS
+#   🎲 Lewd random roll     → +LEWD_RANDOM_EXTRA_CREDITS (premium)
+ADULT_SCENE_EXTRA_CREDITS = 12
+LEWD_RANDOM_EXTRA_CREDITS = 20
+# Back-compat alias (older UI / handlers)
+LEWD_EXTRA_CREDITS = LEWD_RANDOM_EXTRA_CREDITS
 ARENA_TWO_MALE_LEWD_ACTION = (
     "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
     "and then suddenly the more dominant character smacks the other, and says, "
     "do I look like I go that way ??"
 )
 CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
+
+
+def arena_adult_surcharge(action_key: str) -> int:
+    """Extra credits for 18+ product (secret coded prompts + Lewd random)."""
+    if not action_key:
+        return 0
+    k = str(action_key).strip().lower()
+    if is_lewd_random_action(k):
+        return int(LEWD_RANDOM_EXTRA_CREDITS)
+    if k in ARENA_ACTIONS_OTHER:
+        return int(ADULT_SCENE_EXTRA_CREDITS)
+    return 0
 
 # The Arena — curated cinematic 2-character scenarios (Combat/Sports/Dance/Racing). These keys
 # resolve through character_action_prompt (below). Each has a default background key so picking
@@ -6010,14 +6028,26 @@ def percfect_arena():
             "picture_credits,video_credits,has_purchased"
         ).eq("id", current_user.id).single().execute()
         user_data = res.data
+    # Attach static image URL when file exists so the page can preview location as a real backdrop
+    backgrounds = []
+    for b in ARENA_BACKGROUNDS:
+        row = dict(b)
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            img_path = os.path.join(app.static_folder or "static", "backgrounds", f"{b['key']}{ext}")
+            if os.path.exists(img_path):
+                row["image_url"] = f"/static/backgrounds/{b['key']}{ext}"
+                break
+        backgrounds.append(row)
     return render_template(
         "percfect_arena.html",
         user=user_data,
         actions=ARENA_ACTIONS_MAIN,
         other_actions=ARENA_ACTIONS_OTHER,
-        lewd_extra=LEWD_EXTRA_CREDITS,
+        adult_action_keys=list(ARENA_ACTIONS_OTHER.keys()),
+        adult_scene_extra=ADULT_SCENE_EXTRA_CREDITS,
+        lewd_extra=LEWD_RANDOM_EXTRA_CREDITS,
         scenarios=MOTION_SCENARIOS,
-        backgrounds=ARENA_BACKGROUNDS,
+        backgrounds=backgrounds,
         video_rate=VIDEO_CREDITS_PER_SECOND,
     )
 
@@ -7302,11 +7332,11 @@ def arena_generate():
     except (TypeError, ValueError):
         duration = 6
     duration = max(5, min(15, duration))
-    lewd_surcharge = LEWD_EXTRA_CREDITS if is_lewd_random_action(action) else 0
-    cost = video_cost(duration) + lewd_surcharge
+    adult_surcharge = arena_adult_surcharge(action)
+    cost = video_cost(duration) + adult_surcharge
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
-        err_extra = f" (+{lewd_surcharge} Lewd)" if lewd_surcharge else ""
+        err_extra = f" (+{adult_surcharge} 18+)" if adult_surcharge else ""
         return jsonify({
             "error": f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec{err_extra}) — "
                      f"you have {bal}. Buy credits or redeem a coupon code.",
