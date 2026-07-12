@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Photos refs = Characters UX
+
+- Removed sticky-ref redesign Nick did not ask for.
+- Photos: 📸1–📸3 boxes like Characters; paste/drop into prompt or boxes fills slots in order; tap filled to enlarge.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Faster batch of 10 + photo size chips
 
 - Batch: prefer **one** xAI call with `n=10` (text-only); fill gaps with limited parallel.

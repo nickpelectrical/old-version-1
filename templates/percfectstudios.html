@@ -72,30 +72,30 @@
   <div class="row g-4">
 
     {% if mode == 'photos' %}
-    <!-- Image panel -->
+    <!-- Image panel — refs same UX as Characters (📸1–3) -->
     <div class="col-12">
       <div class="studio-panel" id="img-panel">
         <div class="panel-label">🖼&nbsp; PERCFECT PHOTOS</div>
 
-        {# Refs FIRST + sticky so you always see them while typing the prompt #}
-        <div class="mb-3 photo-refs-sticky" id="photo-refs-block">
-          <label class="form-label">Reference photos <span class="form-hint">optional · stay visible while you type · +1 credit each</span></label>
+        {# Same as Characters: 3 equal boxes first, then description #}
+        <div class="mb-3" id="photo-refs-block">
+          <label class="form-label">Reference photos <span class="form-hint">optional · same as Characters · +1 credit each</span></label>
           <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioPhotoPicker()">
             📚 Pick photo / character / background from library
           </button>
           <div class="ref-box ref-box-3" id="img-ref-slots" data-lib-drop="image">
-            <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)"></div>
-            <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)"></div>
-            <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)"></div>
+            <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(0);}"></div>
+            <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(1);}"></div>
+            <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(2);}"></div>
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
-          <p class="form-hint" style="margin-top:.35rem">Drop / paste into the boxes · 📸1–📸3 · max 3 · library photos, characters, backgrounds</p>
+          <p class="form-hint" style="margin-top:.35rem">Paste or drop a photo → fills 📸1, then 📸2, then 📸3. Tap a filled box to enlarge · max 3</p>
         </div>
 
-        <div class="mb-3">
-          <label class="form-label">Describe your image</label>
+        <div class="mb-3" id="photo-prompt-wrap">
+          <label class="form-label" for="img-prompt">Describe your image</label>
           <textarea class="form-control" id="img-prompt" rows="3"
-            placeholder="A futuristic samurai on a neon-lit rooftop, cinematic lighting, rain…"></textarea>
+            placeholder="What to generate… (paste a photo here and it goes into 📸 boxes, not the text)"></textarea>
         </div>
 
         <div class="mb-3">
@@ -487,19 +487,6 @@
 .generate-btn:disabled { opacity:.6;transform:none;cursor:not-allowed; }
 .generate-btn-video { background:linear-gradient(135deg,#3d6ee8,#2a4fcf); box-shadow:0 4px 24px rgba(61,110,232,.3); }
 .generate-btn-video:hover { box-shadow:0 8px 32px rgba(61,110,232,.45); }
-.photo-refs-sticky {
-  position: sticky;
-  top: 0.5rem;
-  z-index: 30;
-  background: rgba(12, 9, 18, 0.94);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(168, 85, 247, 0.28);
-  border-radius: 14px;
-  padding: 0.75rem 0.85rem 0.65rem;
-  margin-bottom: 1rem !important;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-}
 .generate-btn-batch { background:linear-gradient(135deg,#a855f7,#7c3aed); box-shadow:0 4px 24px rgba(124,58,237,.3); margin-top:.4rem; }
 .generate-btn-batch:hover { box-shadow:0 8px 32px rgba(124,58,237,.45); }
 .six-toggle { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin:.2rem 0 .6rem; font-size:.9rem; font-weight:600; cursor:pointer; }
@@ -607,7 +594,7 @@ function hasVideoReference() {
 
 /* ── Percfect Pictures: 3 refs (same as Characters) ── */
 const PHOTO_MAX_REFS = 3;
-const PHOTO_MARKERS = ['1️⃣📸', '2️⃣📸', '3️⃣📸'];
+const PHOTO_MARKERS = ['📸1', '📸2', '📸3'];
 const photoRefs = [null, null, null]; // {kind:'file'|'url', file?, url?, preview}
 let photoPendingSlot = 0;
 
@@ -663,6 +650,16 @@ function photoPlaceRef(ref, preferred) {
   return slot;
 }
 function photoPickSlot(i) {
+  // Filled → enlarge (same as Characters); empty → pick file
+  const r = photoRefs[i];
+  if (r && r.preview && typeof openLightbox === 'function') {
+    openLightbox(r.preview);
+    return;
+  }
+  if (r && r.preview) {
+    window.open(r.preview, '_blank');
+    return;
+  }
   photoPendingSlot = i;
   const inp = document.getElementById('img-file-input');
   if (inp) { inp.value = ''; inp.click(); }
@@ -1547,9 +1544,20 @@ function loadImageUrlRef(url, zoneId, previewId, labelId, urlInputId, fileVarSet
 /* extend BYO wired via PercfectExtendByo above */
 
 if (window.PercfectPasteDrop) {
-  // Photos: paste/drop into ref slots (max 3)
+  // Photos: same as Characters — paste/drop into 📸 boxes (fills 1 then 2 then 3)
   PercfectPasteDrop.bind({
     zone: 'img-ref-slots', accept: 'image',
+    onFile: f => loadDroppedFile(f, 'img-ref-slots', null, null, null, null),
+    onUrl: u => photoAddUrl(u, null),
+  });
+  // Paste on description box also fills 📸 slots (not the text) — Characters behavior
+  PercfectPasteDrop.bind({
+    zone: 'photo-prompt-wrap', accept: 'image',
+    onFile: f => loadDroppedFile(f, 'img-ref-slots', null, null, null, null),
+    onUrl: u => photoAddUrl(u, null),
+  });
+  PercfectPasteDrop.bind({
+    zone: 'img-prompt', accept: 'image',
     onFile: f => loadDroppedFile(f, 'img-ref-slots', null, null, null, null),
     onUrl: u => photoAddUrl(u, null),
   });
