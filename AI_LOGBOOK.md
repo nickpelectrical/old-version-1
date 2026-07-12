@@ -1,3 +1,10 @@
+## 2026-07-12 · Grok · Hard silo: chat / voice / image keys never mix
+
+- Chat: Vanessa/Mira/Sal/Ashley own keys only (no TTS, no XAI_API_KEYS).
+- Voice: XAI_TTS_API_KEY only (no chat, no image).
+- Image: XAI_API_KEYS pool only (no chat, no voice envs).
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Each speech agent ITS OWN key only
 
 - Vanessa → XAI_VANESSA_API_KEY only

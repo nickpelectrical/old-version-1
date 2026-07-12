@@ -2687,18 +2687,19 @@ def proto_trading_cards():
 
 
 def _support_agent_key(role: str = "debug") -> str:
-    """Each speech agent uses **ITS OWN** dedicated key only.
+    """CHAT keys only — never voice keys, never image keys.
 
-    Never:
-      - borrow another speech agent's key
-      - pull from XAI_API_KEYS (image/video shuffle pool)
+    THREE SILOS (do not mix — xAI rejects wrong capability on wrong key):
+      CHAT  → Vanessa / Mira / Sal / Ashley  (text Responses / short chat)
+      VOICE → XAI_TTS_API_KEY only (Ara/Eve TTS — no chat, no image)
+      IMAGE → XAI_API_KEYS pool in xai_keys.py (no chat, no voice)
 
-    Env map (set each on Render):
-      Ashley  → XAI_USER_SUPPORT_API_KEY
-      Vanessa → XAI_VANESSA_API_KEY
-      Mira    → XAI_MIRA_API_KEY
-      Sal     → XAI_DEBUG_SUPPORT_API_KEY
-      TTS/Ara → XAI_TTS_API_KEY
+    Env map:
+      Ashley  → XAI_USER_SUPPORT_API_KEY   (chat)
+      Vanessa → XAI_VANESSA_API_KEY        (chat)
+      Mira    → XAI_MIRA_API_KEY           (chat)
+      Sal     → XAI_DEBUG_SUPPORT_API_KEY  (chat)
+      TTS     → XAI_TTS_API_KEY            (voice only — use role=tts)
     """
     role = (role or "debug").strip().lower()
 
@@ -2706,12 +2707,11 @@ def _support_agent_key(role: str = "debug") -> str:
         k = (os.getenv(env) or "").strip()
         if not k:
             return ""
-        # Single key only — never treat a comma-list as one credential
         if "," in k:
             k = k.split(",")[0].strip()
         return k
 
-    # Exact own-key only (no fallthrough to another persona)
+    # role → exactly one chat (or tts) env — no fallthrough to other silos
     own = {
         "user": "XAI_USER_SUPPORT_API_KEY",
         "front": "XAI_USER_SUPPORT_API_KEY",
@@ -2722,7 +2722,7 @@ def _support_agent_key(role: str = "debug") -> str:
         "nessa": "XAI_VANESSA_API_KEY",
         "admin_companion": "XAI_VANESSA_API_KEY",
         "mira": "XAI_MIRA_API_KEY",
-        "tts": "XAI_TTS_API_KEY",
+        "tts": "XAI_TTS_API_KEY",  # VOICE silo — never used for chat
         "debug": "XAI_DEBUG_SUPPORT_API_KEY",
         "admin": "XAI_DEBUG_SUPPORT_API_KEY",
         "architect": "XAI_DEBUG_SUPPORT_API_KEY",
@@ -2730,23 +2730,25 @@ def _support_agent_key(role: str = "debug") -> str:
         "sal": "XAI_DEBUG_SUPPORT_API_KEY",
     }.get(role)
 
-    if own:
-        k = _own(own)
-        if k:
-            return k
-        # Aliases that are still *that* agent (not another persona)
-        if role in ("user", "front", "customer", "help", "ashley"):
-            return _own("XAI_FRONT_SUPPORT_API_KEY") or _own("GROK_USER_SUPPORT_API_KEY")
-        if role in ("debug", "admin", "architect", "multi", "sal"):
-            return (
-                _own("XAI_SUPPORT_API_KEY")
-                or _own("GROK_SUPPORT_API_KEY")
-                or _own("SUPPORT_XAI_API_KEY")
-                or _own("XAI_ADMIN_MULTIAGENT_API_KEY")
-            )
-        # Vanessa / Mira / TTS: no steal from each other — empty if unset
+    if not own:
         return ""
 
+    k = _own(own)
+    if k:
+        return k
+
+    # Same-silo aliases only (still CHAT, never TTS, never XAI_API_KEYS)
+    if role in ("user", "front", "customer", "help", "ashley"):
+        return _own("XAI_FRONT_SUPPORT_API_KEY") or _own("GROK_USER_SUPPORT_API_KEY") or ""
+    if role in ("debug", "admin", "architect", "multi", "sal"):
+        return (
+            _own("XAI_SUPPORT_API_KEY")
+            or _own("GROK_SUPPORT_API_KEY")
+            or _own("SUPPORT_XAI_API_KEY")
+            or _own("XAI_ADMIN_MULTIAGENT_API_KEY")
+            or ""
+        )
+    # vanessa / mira / tts: empty if unset — do NOT use image or each other
     return ""
 
 
@@ -3524,11 +3526,11 @@ def support_companion_tts():
     if voice_id not in ("ara", "eve", "leo", "rex", "sal"):
         voice_id = default_voice
 
-    # TTS has ITS OWN key (XAI_TTS_API_KEY) — never image pool, never Vanessa/Mira borrow
+    # VOICE silo only — never chat key, never image pool key
     api_key = _support_agent_key("tts")
     if not api_key:
         return jsonify({
-            "error": "TTS key not configured — set XAI_TTS_API_KEY (its own key for Ara/Eve).",
+            "error": "Voice key missing — set XAI_TTS_API_KEY (voice-only; not a chat or image key).",
         }), 503
 
     try:

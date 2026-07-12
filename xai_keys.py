@@ -1,9 +1,13 @@
-"""xAI API key pool for **image / video generation only**.
+"""xAI API keys — **IMAGE / VIDEO generation only**.
 
-Round-robin across XAI_API_KEYS (your 7–10 media keys).
+THREE SILOS (never mix):
 
-Speech agents (Vanessa, Mira, Sal, Ashley, Ara TTS) use **dedicated** env keys
-in app._support_agent_key — they must NEVER be pulled from this pool.
+  1. CHAT keys  — Vanessa/Mira/Sal/Ashley text (app._support_agent_key)
+  2. VOICE keys — Ara/Eve TTS only (XAI_TTS_API_KEY)
+  3. IMAGE keys — this module (XAI_API_KEYS pool)
+
+Voice keys do not support chat. Chat keys do not support image or voice.
+Image keys do not support chat or voice. Do not put speech keys in this pool.
 """
 
 from __future__ import annotations
@@ -19,11 +23,26 @@ _keys_lock = threading.Lock()
 _rr_lock = threading.Lock()
 _rr_index = 0
 
+# Env names that are CHAT or VOICE — never load into the image pool
+_FORBIDDEN_IN_IMAGE_POOL = frozenset({
+    "XAI_VANESSA_API_KEY",
+    "XAI_MIRA_API_KEY",
+    "XAI_TTS_API_KEY",
+    "XAI_USER_SUPPORT_API_KEY",
+    "XAI_FRONT_SUPPORT_API_KEY",
+    "GROK_USER_SUPPORT_API_KEY",
+    "XAI_DEBUG_SUPPORT_API_KEY",
+    "XAI_SUPPORT_API_KEY",
+    "GROK_SUPPORT_API_KEY",
+    "SUPPORT_XAI_API_KEY",
+    "XAI_ADMIN_MULTIAGENT_API_KEY",
+    "XAI_ADMIN_COMPANION_API_KEY",
+})
+
 
 def _split_keys(raw: str) -> List[str]:
     if not raw:
         return []
-    # commas and newlines both ok
     parts: List[str] = []
     for chunk in raw.replace("\n", ",").split(","):
         k = chunk.strip()
@@ -33,13 +52,7 @@ def _split_keys(raw: str) -> List[str]:
 
 
 def load_xai_keys() -> List[str]:
-    """Load generation keys for image/video (and other studio jobs).
-
-    Order of sources (all keys enter the pool; RR picks among them):
-      1. XAI_API_KEYS — your multi-key pool (e.g. 7 keys)
-      2. XAI_ALL_MODELS_KEY / XAI_FULL_API_KEY — optional extras (comma ok)
-      3. XAI_API_KEY — single fallback
-    """
+    """Image/video keys only. Never chat or TTS keys."""
     global _keys_cache
     with _keys_lock:
         if _keys_cache is not None:
@@ -51,20 +64,23 @@ def load_xai_keys() -> List[str]:
                 if k not in keys:
                     keys.append(k)
 
-        # Multi-key pool first so all N keys are actually used
+        # Explicit image/video pools only
         _add_many(os.getenv("XAI_API_KEYS") or "")
-        _add_many(os.getenv("XAI_ALL_MODELS_KEY") or "")
-        _add_many(os.getenv("XAI_FULL_API_KEY") or "")
+        _add_many(os.getenv("XAI_IMAGE_API_KEYS") or "")
         _add_many(os.getenv("XAI_IMAGE_VIDEO_KEY") or "")
         _add_many(os.getenv("XAI_GENERATE_API_KEY") or "")
-        _add_many(os.getenv("XAI_API_KEY") or "")
+        # Optional "all models for media" — still image-capable, not speech
+        _add_many(os.getenv("XAI_ALL_MODELS_KEY") or "")
+        _add_many(os.getenv("XAI_FULL_API_KEY") or "")
+        # Generic XAI_API_KEY only if no pool — last resort; prefer not mixing
+        if not keys:
+            _add_many(os.getenv("XAI_API_KEY") or "")
 
         _keys_cache = keys
         return keys
 
 
 def reload_xai_keys() -> List[str]:
-    """Clear cache (tests / after env change)."""
     global _keys_cache, _rr_index
     with _keys_lock:
         _keys_cache = None
@@ -83,22 +99,19 @@ def max_concurrent_jobs() -> int:
     else:
         cap = 5
     if keys:
-        # One parallel gen per key by default (best rate-limit behavior)
         return min(cap, len(keys))
     return cap
 
 
 def next_key() -> str:
-    """Round-robin across the whole pool (works for sequential + concurrent)."""
+    """Round-robin image keys only."""
     global _rr_index
     keys = load_xai_keys()
     if not keys:
-        fallback = (os.getenv("XAI_API_KEY") or "").strip()
-        if not fallback:
-            raise RuntimeError(
-                "No XAI API keys configured (set XAI_API_KEYS or XAI_API_KEY)."
-            )
-        return fallback
+        raise RuntimeError(
+            "No IMAGE API keys configured. Set XAI_API_KEYS (image/video only). "
+            "Do not put chat or TTS keys here."
+        )
     with _rr_lock:
         k = keys[_rr_index % len(keys)]
         _rr_index += 1
@@ -106,7 +119,6 @@ def next_key() -> str:
 
 
 def key_for_slot(slot: int) -> str:
-    """Back-compat: prefer round-robin so slot 0 is not always the same key."""
     return next_key()
 
 
@@ -122,14 +134,7 @@ def get_api_key() -> str:
     k = _current.get()
     if k:
         return k
-    # No active job context — still RR so scripts don't pin one key
-    try:
-        return next_key()
-    except RuntimeError:
-        fallback = (os.getenv("XAI_API_KEY") or "").strip()
-        if not fallback:
-            raise
-        return fallback
+    return next_key()
 
 
 def xai_headers() -> dict:
@@ -140,7 +145,6 @@ def xai_headers() -> dict:
 
 
 def image_model_ids() -> List[str]:
-    """Image gen/edit model ids — fast first."""
     models: List[str] = []
     for m in (
         (os.getenv("XAI_IMAGE_MODEL") or "").strip(),
@@ -154,7 +158,6 @@ def image_model_ids() -> List[str]:
 
 
 def video_model_ids() -> List[str]:
-    """Video gen/extend model ids to try."""
     models: List[str] = []
     for m in (
         (os.getenv("XAI_VIDEO_MODEL") or "").strip(),
