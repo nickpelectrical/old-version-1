@@ -19,19 +19,6 @@
   </div>
 </div>
 
-{% if mode == 'videos' %}
-<!-- ── Inspiration prompts (videos only) ───────────────── -->
-<div class="container mb-5">
-  <p class="section-label">Try one of these</p>
-  <div class="prompt-pills" id="prompt-pills">
-    <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Dragon soaring over mountains at dawn</button>
-    <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Timelapse of a galaxy forming</button>
-    <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Ocean waves crashing in slow motion</button>
-    <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Neon city drive in the rain, cinematic</button>
-  </div>
-</div>
-{% endif %}
-
 <!-- ── Generator panels ──────────────────────────────────── -->
 <div class="container mb-5">
   <div class="row g-4">
@@ -125,107 +112,100 @@
     {% endif %}{# photos image panel #}
 
     {% if mode == 'videos' %}
-    <!-- Video panel -->
+    {# Same board as Photos: prompt | start frame | advanced · result under · extend · gallery bottom #}
     <div class="col-12">
-      <div class="studio-panel" id="vid-panel">
-        <div class="panel-label">🎬&nbsp; PERCFECT VIDEOS</div>
+      <div class="photos-board videos-board" id="vid-panel">
 
-        <div class="mb-3">
-          <label class="form-label">Describe your video</label>
-          <textarea class="form-control" id="vid-prompt" rows="3"
-            placeholder="A dragon soaring over misty mountains at dawn, sweeping aerial shot…"></textarea>
+        <div class="photos-col photos-col-prompt">
+          <textarea class="form-control photos-prompt" id="vid-prompt" rows="4"
+            placeholder="Describe / paste…"
+            aria-label="Video prompt"></textarea>
+          <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
+            <span id="vid-btn-text">Generate (<span id="vid-cost">5</span>)</span>
+            <span id="vid-btn-spinner" style="display:none">Generating…</span>
+          </button>
+          <div id="vid-error" class="gen-error" style="display:none"></div>
         </div>
 
-        <div class="mb-3">
-          <label class="form-label">Animate an image <span class="form-hint">optional — one start frame only</span></label>
-          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioVideoImagePicker()">
-            📚 Pick from library (photos · characters · backgrounds)
-          </button>
-          <div id="drop-zone" data-lib-drop="image" onclick="document.getElementById('vid-file-input').click()">
-            <span id="drop-label">Drop / paste · or drag from 📚 Library</span>
-            <img id="drop-preview" src="" alt="" style="display:none;max-height:80px;border-radius:8px;margin-top:0.5rem;" />
+        <div class="photos-col photos-col-refs">
+          <div id="drop-zone" class="vid-start-frame" data-lib-drop="image" onclick="document.getElementById('vid-file-input').click()" role="button" tabindex="0" aria-label="Start frame">
+            <span id="drop-label" class="vid-start-hint">📸 Start frame<br /><span style="font-size:.78rem;opacity:.85">drop · paste · or 📚 library</span></span>
+            <img id="drop-preview" src="" alt="" />
+            <button type="button" class="vid-start-lib" onclick="event.stopPropagation();openStudioVideoImagePicker()">📚</button>
           </div>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="handleFileSelect(this)" />
-          <input class="form-control mt-2" id="vid-image-url" type="url" placeholder="…or paste an image URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
-          <p class="credit-note" style="text-align:left;margin-top:.35rem">Video uses <strong>one</strong> reference image as the start frame.</p>
+          <input type="hidden" id="vid-image-url" value="" />
         </div>
 
-        <div class="mb-3">
-          <label class="form-label">Video length</label>
-          <div class="duration-chips">
-            <span class="style-chip active" onclick="setDuration(this,5)">5 sec</span>
-            <span class="style-chip" onclick="setDuration(this,6)">6 sec</span>
-            <span class="style-chip" onclick="setDuration(this,10)">10 sec</span>
-            <span class="style-chip" onclick="setDuration(this,15)">15 sec</span>
+        <div class="photos-col photos-col-adv" id="video-advanced">
+          <div class="photos-adv-label">Advanced settings</div>
+          <div class="style-chips photos-split-chips duration-chips" id="vid-duration-chips" role="group" aria-label="Seconds">
+            <span class="style-chip active" onclick="setDuration(this,5)">5s</span>
+            <span class="style-chip" onclick="setDuration(this,6)">6s</span>
+            <span class="style-chip" onclick="setDuration(this,10)">10s</span>
+            <span class="style-chip" onclick="setDuration(this,15)">15s</span>
           </div>
-          <p class="credit-note" id="duration-note" style="text-align:left;margin-top:0.4rem;">Uses 5 seconds of your video balance</p>
+          <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">5 seconds</p>
         </div>
 
-        <button class="generate-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
-          <span id="vid-btn-text">▶ Generate video</span>
-          <span id="vid-btn-spinner" style="display:none">Generating… (~60s)</span>
-        </button>
-        <p class="credit-note"><span id="vid-cost">5</span> credits (per second) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
-
-        <!-- Video progress bar — visible between button and output -->
-        <div id="vid-progress-wrap" style="display:none;margin:1rem 0;padding:1rem 1.25rem;background:var(--bg-3);border:1px solid var(--border);border-radius:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
-            <span style="font-size:0.85rem;font-weight:600;" id="vid-progress-label">Generating your video…</span>
-            <span style="font-family:var(--font-mono);font-size:0.8rem;color:var(--accent-2);"><span id="vid-elapsed">0</span>s</span>
-          </div>
-          <div style="background:var(--bg-2);border-radius:99px;height:8px;overflow:hidden;">
-            <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 1s linear;"></div>
-          </div>
-          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem;text-align:center;">Usually 60–120 seconds · do not refresh</div>
-        </div>
-
-        <div class="output-area" id="vid-output-area">
-          <div class="output-placeholder" id="vid-placeholder">
-            <div class="placeholder-grid">
-              <div class="ph-tile" style="background:linear-gradient(135deg,#0a2e2e,#1a6e6e)"></div>
-              <div class="ph-tile" style="background:linear-gradient(135deg,#2e1a0a,#6e4e1a)"></div>
-              <div class="ph-tile" style="background:linear-gradient(135deg,#1a0a2e,#4e1a6e)"></div>
-              <div class="ph-tile" style="background:linear-gradient(135deg,#0a2e0a,#1a6e3d)"></div>
+        <div class="photos-results" id="vid-output-area">
+          <div id="vid-progress-wrap" class="vid-progress-card" style="display:none">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
+              <span style="font-size:0.85rem;font-weight:600;" id="vid-progress-label">Generating your video…</span>
+              <span style="font-family:var(--font-mono);font-size:0.8rem;color:var(--accent-2);"><span id="vid-elapsed">0</span>s</span>
             </div>
-            <p class="ph-text">Your video will appear here</p>
+            <div style="background:var(--bg-2);border-radius:99px;height:8px;overflow:hidden;">
+              <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 1s linear;"></div>
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem;text-align:center;">Usually 60–120 seconds · do not refresh</div>
           </div>
-          <div class="loading-overlay" id="vid-loading"><div class="spinner"></div><p>Generating your video…<br><small>~60 seconds</small></p></div>
-          <video id="vid-result" controls loop playsinline></video>
+          <div class="output-placeholder" id="vid-placeholder" style="display:none"></div>
+          <div class="loading-overlay" id="vid-loading"><div class="spinner"></div><p>Generating your video…</p></div>
+          <video id="vid-result" class="videos-result-one" controls loop playsinline></video>
         </div>
 
-        <div id="vid-actions" style="display:none" class="output-actions">
+        <div id="vid-actions" style="display:none" class="output-actions photos-actions">
           <a id="vid-download" href="#" onclick="downloadFile(this.dataset.url,'percfect-video.mp4');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('vid-result').src,'video',document.getElementById('vid-prompt').value)">𝕏 Post to X</button>
         </div>
+      </div>
 
-        <div id="vid-extend" style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--border);">
-          <p class="credit-note" style="text-align:left;margin-bottom:0.65rem;">⤢ <strong>Extend video</strong> — adds seamless footage to the end · 1 credit per second</p>
-          <label class="form-label">Bring your own video <span class="form-hint">optional — or extend the clip above</span></label>
-          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioExtendPicker()">
-            📚 Pick from library (videos · character 360°)
+      {# Extend — same 3-col board under generate #}
+      <div class="videos-extend-break" aria-hidden="true"><span>⤢ Extend</span></div>
+      <div class="photos-board videos-board" id="vid-extend">
+        <div class="photos-col photos-col-prompt">
+          <div class="extend-prompt-wrap">
+            <div class="extend-prefix">extend this video</div>
+            <textarea id="extend-prompt" class="form-control extend-prompt-extra" rows="4" maxlength="360" placeholder="(optional — e.g. camera pulls back slowly)"></textarea>
+          </div>
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-btn" onclick="extendVideo()">
+            ⤢ Extend (+<span id="extend-cost">6</span>)
           </button>
-          <div id="extend-drop-zone" data-lib-drop="video" onclick="document.getElementById('extend-file-input').click()">
-            <span id="extend-drop-label">Drop / paste MP4 · or drag from 📚 Library</span>
-            <video id="extend-drop-preview" controls playsinline style="display:none;max-width:100%;max-height:120px;border-radius:8px;margin-top:0.5rem;"></video>
+          <div id="extend-error" class="gen-error" style="display:none"></div>
+        </div>
+
+        <div class="photos-col photos-col-refs">
+          <div id="extend-drop-zone" class="vid-start-frame extend-src-box" data-lib-drop="video" onclick="document.getElementById('extend-file-input').click()" role="button" tabindex="0" aria-label="Source video">
+            <span id="extend-drop-label" class="vid-start-hint">Source clip<br /><span style="font-size:.78rem;opacity:.85">use result above · drop MP4 · library</span></span>
+            <video id="extend-drop-preview" controls playsinline muted loop></video>
+            <button type="button" class="vid-start-lib" onclick="event.stopPropagation();openStudioExtendPicker()">📚</button>
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
-          <input class="form-control mt-2" id="extend-video-url" type="url" placeholder="…or paste a public .mp4 URL" style="font-size:0.8rem;padding:0.45rem 0.75rem;" />
-          <p class="form-hint" style="margin-top:.35rem">Library videos (and character 360° spins) can be the extend source.</p>
-          <label class="form-label" for="extend-prompt">Extend prompt</label>
-          <div class="extend-prompt-row">
-            <span class="extend-prompt-prefix">extend this video</span>
-            <textarea id="extend-prompt" class="form-control extend-prompt-extra" rows="2" maxlength="360" placeholder="(optional — e.g. camera pulls back slowly)"></textarea>
+          <input type="hidden" id="extend-video-url" value="" />
+        </div>
+
+        <div class="photos-col photos-col-adv">
+          <div class="photos-adv-label">Advanced settings</div>
+          <div class="style-chips photos-split-chips duration-chips" id="extend-chips" role="group" aria-label="Extend seconds">
+            <span class="style-chip active" onclick="setExtend(this,6)">+6s</span>
+            <span class="style-chip" onclick="setExtend(this,8)">+8s</span>
+            <span class="style-chip" onclick="setExtend(this,10)">+10s</span>
           </div>
-          <p class="extend-prompt-note">Leave blank to just extend · add text after <strong>extend this video</strong> for direction</p>
-          <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-top:0.65rem;">
-            <div class="duration-chips" id="extend-chips">
-              <span class="style-chip active" onclick="setExtend(this,6)">+6 sec</span>
-              <span class="style-chip" onclick="setExtend(this,8)">+8 sec</span>
-              <span class="style-chip" onclick="setExtend(this,10)">+10 sec</span>
-            </div>
-            <button type="button" class="btn-accent btn-sm" id="extend-btn" onclick="extendVideo()">⤢ Extend (<span id="extend-cost">6</span> credits)</button>
-          </div>
-          <div id="extend-progress-wrap" style="display:none;margin-top:0.75rem;padding:1rem 1.25rem;background:var(--bg-3);border:1px solid var(--border);border-radius:14px;">
+          <p class="credit-note" style="text-align:center;margin:0;">1 credit / sec</p>
+        </div>
+
+        <div class="photos-results">
+          <div id="extend-progress-wrap" class="vid-progress-card" style="display:none">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
               <span style="font-size:0.85rem;font-weight:600;">Extending your video…</span>
               <span style="font-family:var(--font-mono);font-size:0.8rem;color:var(--accent-2);"><span id="extend-elapsed">0</span>s</span>
@@ -235,10 +215,7 @@
             </div>
             <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem;text-align:center;">Extension can take several minutes · do not refresh</div>
           </div>
-          <div id="extend-error" class="gen-error" style="display:none"></div>
         </div>
-
-        <div id="vid-error" class="gen-error" style="display:none"></div>
       </div>
     </div>
     {% endif %}{# videos panel #}
@@ -246,20 +223,20 @@
   </div>
 </div>
 
-<!-- ── Saved library ───────────────────────────────────── -->
-<div class="container mb-6" id="gallery-section" style="display:{% if user %}block{% else %}none{% endif %}">
+<!-- ── Saved library (hidden until user has items) ───── -->
+<div class="container mb-6" id="gallery-section" style="display:none">
   <p class="section-label">{% if mode == 'videos' %}Your PERCFECT VIDEOS{% else %}Your PERCFECT PHOTOS{% endif %}</p>
   <p class="library-hint">Click any item to enlarge · check boxes to download or delete in bulk</p>
 
   {% if mode == 'photos' %}
-  <div id="gallery-images-empty" class="library-empty" style="display:none">No saved pictures yet — generate one or run a batch of 10.</div>
+  <div id="gallery-images-empty" class="library-empty" style="display:none" aria-hidden="true"></div>
   <div class="library-grid" id="gallery-images"></div>
-  <div id="gallery-videos-empty" class="library-empty" style="display:none"></div>
+  <div id="gallery-videos-empty" class="library-empty" style="display:none" aria-hidden="true"></div>
   <div class="library-grid" id="gallery-videos" style="display:none"></div>
   {% else %}
-  <div id="gallery-images-empty" class="library-empty" style="display:none"></div>
+  <div id="gallery-images-empty" class="library-empty" style="display:none" aria-hidden="true"></div>
   <div class="library-grid" id="gallery-images" style="display:none"></div>
-  <div id="gallery-videos-empty" class="library-empty" style="display:none">No saved videos yet — generate one above.</div>
+  <div id="gallery-videos-empty" class="library-empty" style="display:none" aria-hidden="true"></div>
   <div class="library-grid" id="gallery-videos"></div>
   {% endif %}
 
@@ -309,12 +286,14 @@
   margin-bottom:.9rem;
 }
 
-/* Photos board tight under title */
-body.theme-photos .container.mb-5 {
+/* Photos / Videos board tight under title */
+body.theme-photos .container.mb-5,
+body.theme-videos .container.mb-5 {
   margin-bottom: 1rem !important;
   margin-top: 0;
 }
-body.theme-photos .row.g-4 {
+body.theme-photos .row.g-4,
+body.theme-videos .row.g-4 {
   --bs-gutter-y: 0.5rem;
 }
 
@@ -495,6 +474,172 @@ textarea.photos-prompt.form-control:focus {
   cursor: pointer; display: none; align-items: center; justify-content: center;
 }
 .ref-cell.filled .ref-cell-x { display: flex; }
+
+/* Videos: start-frame center column + bare result video */
+.vid-start-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 16rem;
+  width: 100%;
+  border: 2px dashed var(--border-2);
+  border-radius: 14px;
+  background: var(--bg-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  cursor: pointer;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color .15s, background .15s;
+}
+.vid-start-frame:hover { border-color: var(--accent); background: rgba(244, 63, 94, 0.06); }
+.vid-start-frame.has-image,
+.vid-start-frame.has-video {
+  border-style: solid;
+  border-color: var(--accent);
+  padding: 0;
+}
+.vid-start-hint {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.vid-start-frame img#drop-preview,
+.vid-start-frame #drop-preview {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none !important;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 0 !important;
+}
+.vid-start-frame.has-image #drop-preview { display: block !important; }
+.vid-start-frame.has-image .vid-start-hint { display: none; }
+.vid-start-frame #extend-drop-preview {
+  display: none;
+  width: 100%;
+  height: 100%;
+  min-height: 16rem;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #000;
+  margin: 0 !important;
+  max-height: none !important;
+}
+.vid-start-frame.has-video #extend-drop-preview { display: block !important; }
+.vid-start-frame.has-video .vid-start-hint { display: none; }
+.vid-start-lib {
+  position: absolute;
+  bottom: 0.55rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  border: 1px solid var(--border-2);
+  background: rgba(0,0,0,.55);
+  color: #fff;
+  border-radius: 10px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.vid-start-frame.has-image .vid-start-lib,
+.vid-start-frame.has-video .vid-start-lib {
+  top: 8px;
+  bottom: auto;
+  right: 8px;
+  left: auto;
+  transform: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0.85rem;
+}
+.videos-result-one {
+  display: none;
+  width: 100%;
+  max-width: 960px;
+  margin: 0.5rem auto 0;
+  border-radius: 10px;
+  background: #000;
+  min-height: min(40vh, 320px);
+  max-height: 70vh;
+}
+#vid-result[src]:not([src=""]) { display: block; }
+.vid-progress-card {
+  margin: 0 auto 0.75rem;
+  max-width: 900px;
+  padding: 1rem 1.25rem;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: left;
+}
+.videos-extend-break {
+  margin: 2.5rem auto 1.1rem;
+  max-width: 1100px;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.videos-extend-break::before,
+.videos-extend-break::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-2), transparent);
+}
+.videos-extend-break span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  white-space: nowrap;
+}
+.extend-prompt-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 16rem;
+  border: 1px solid var(--border-2);
+  border-radius: 14px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+.extend-prefix {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-2);
+  padding: 0.7rem 1rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+  background: rgba(244, 63, 94, 0.06);
+}
+.extend-prompt-wrap textarea,
+.extend-prompt-wrap .extend-prompt-extra {
+  flex: 1 1 auto;
+  min-height: 10rem !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  resize: vertical;
+  margin: 0 !important;
+}
+body.theme-videos .generate-btn-video {
+  background: linear-gradient(135deg, #f43f5e, #e11d48) !important;
+  box-shadow: 0 4px 24px rgba(244, 63, 94, 0.35) !important;
+}
 
 /* Bare results under the 3 columns — no card frame */
 .photos-results {
@@ -1464,12 +1609,20 @@ function paintLibrary() {
     if (section) section.style.display = 'none';
     return;
   }
-  if (section) section.style.display = 'block';
   const mode = (typeof STUDIO_MODE !== 'undefined') ? STUDIO_MODE : 'photos';
+  const items = (mode === 'videos')
+    ? (_library.videos || [])
+    : (_library.images || []);
+  /* No saved items → show nothing at the bottom (no empty shell) */
+  if (!items.length) {
+    if (section) section.style.display = 'none';
+    return;
+  }
+  if (section) section.style.display = 'block';
   if (mode === 'videos') {
-    paintLibraryGrid('gallery-videos', _library.videos, 'gallery-videos-empty', true);
+    paintLibraryGrid('gallery-videos', items, 'gallery-videos-empty', true);
   } else {
-    paintLibraryGrid('gallery-images', _library.images, 'gallery-images-empty', false);
+    paintLibraryGrid('gallery-images', items, 'gallery-images-empty', false);
   }
   updateLibraryToolbar();
 }
@@ -1661,11 +1814,20 @@ function showError(panel, msg) {
 /* ── Duration ──────────────────────────────────── */
 let _duration = 5;
 function setDuration(chip, secs) {
-  document.querySelectorAll('.duration-chips .style-chip').forEach(c => c.classList.remove('active'));
-  chip.classList.add('active');
+  const root = chip?.closest?.('.duration-chips') || document.getElementById('vid-duration-chips') || document;
+  root.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
+  if (chip) chip.classList.add('active');
   _duration = secs;
-  document.getElementById('duration-note').textContent = `Uses ${secs} seconds of your video balance`;
-  const vc = document.getElementById('vid-cost'); if (vc) vc.textContent = secs;
+  const note = document.getElementById('duration-note');
+  if (note) note.textContent = secs + ' seconds';
+  const vc = document.getElementById('vid-cost');
+  if (vc) vc.textContent = secs;
+  const btnText = document.getElementById('vid-btn-text');
+  if (btnText && !document.getElementById('vid-btn')?.disabled) {
+    /* keep structure Generate (N) with nested span */
+    const cost = document.getElementById('vid-cost');
+    if (!cost) btnText.textContent = 'Generate (' + secs + ')';
+  }
 }
 
 /* ── Extend (one input: { file } or { url }) ───────────── */
