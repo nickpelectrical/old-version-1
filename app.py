@@ -4818,7 +4818,7 @@ def _studio_user_credits():
 
 @app.route("/percfectstudios")
 def percfectstudios():
-    """Hub: Photos · Videos · Characters · Arena · Motion — mock hub live."""
+    """Studios home: Photos · Videos · Characters · Arena · Motion · Shop."""
     return render_template("hub_live.html", user=_studio_user_credits())
 
 

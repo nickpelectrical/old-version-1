@@ -3,22 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Studio Hub · PercfectAI</title>
-  <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
+  <title>Studios · PercfectAI</title>
+  <link rel="stylesheet" href="/static/css/photos_mock.css?v=studios-3" />
   <style>
     .studio-hero {
       text-align: center;
-      padding: 1.5rem 1rem 1.25rem;
+      padding: 2rem 1rem 1.35rem;
+      position: relative;
+    }
+    .studio-hero::before {
+      content: '';
+      position: absolute; top: -20%; left: 50%; transform: translateX(-50%);
+      width: 600px; height: 400px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.16) 0%, transparent 65%);
+      pointer-events: none;
     }
     .studio-hero h1 {
-      margin: 0 0 0.35rem;
-      font-size: clamp(1.75rem, 4vw, 2.4rem);
+      position: relative;
+      margin: 0 0 0.4rem;
+      font-size: clamp(2rem, 5vw, 3.2rem);
       font-weight: 900;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.04em;
+      background: linear-gradient(135deg, #fff 0%, #e9d5ff 40%, #a855f7 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
     .studio-hero p {
+      position: relative;
       margin: 0;
-      color: var(--text-muted);
+      color: var(--text-muted, #a89bc4);
       font-size: 0.95rem;
     }
 
@@ -26,7 +40,7 @@
       display: grid;
       grid-template-columns: 1fr;
       gap: 1rem;
-      padding-bottom: 2rem;
+      padding-bottom: 2.5rem;
     }
     @media (min-width: 640px) {
       .bento { grid-template-columns: repeat(2, 1fr); }
@@ -39,8 +53,7 @@
       .bento .span-3 { grid-column: span 3; }
     }
 
-    /* Photo-backed studio cards */
-    .studio-card {
+    a.studio-card {
       position: relative;
       display: flex;
       flex-direction: column;
@@ -48,20 +61,28 @@
       min-height: 200px;
       padding: 1.25rem;
       border-radius: 20px;
-      border: 1px solid var(--border-2);
+      border: 1px solid var(--border-2, #3a3350);
       overflow: hidden;
       text-decoration: none;
       color: #fff;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
       transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+      cursor: pointer;
+      background: #0a0814;
     }
-    .studio-card:hover {
+    a.studio-card:hover {
       transform: translateY(-4px);
       border-color: rgba(192, 132, 252, 0.55);
       box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
       color: #fff;
     }
-    .studio-card img {
+    a.studio-card:focus-visible {
+      outline: 2px solid #c084fc;
+      outline-offset: 3px;
+    }
+    a.studio-card .tile-bg,
+    a.studio-card img,
+    a.studio-card video {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -69,21 +90,37 @@
       object-fit: cover;
       object-position: center;
       transition: transform 0.35s ease;
+      pointer-events: none;
     }
-    .studio-card:hover img { transform: scale(1.04); }
-    .studio-card::after {
+    a.studio-card .tile-bg {
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    a.studio-card video {
+      object-position: center top;
+      background: #0a0814;
+    }
+    a.studio-card.featured video {
+      object-fit: cover;
+      background: #0c0a12;
+    }
+    a.studio-card:hover .tile-bg,
+    a.studio-card:hover img,
+    a.studio-card:hover video { transform: scale(1.04); }
+    a.studio-card::after {
       content: '';
       position: absolute;
       inset: 0;
-      background: linear-gradient(180deg, rgba(5, 4, 14, 0.15) 0%, rgba(5, 4, 14, 0.55) 45%, rgba(5, 4, 14, 0.92) 100%);
+      background: linear-gradient(180deg, rgba(5, 4, 14, 0.12) 0%, rgba(5, 4, 14, 0.5) 45%, rgba(5, 4, 14, 0.92) 100%);
       z-index: 1;
       pointer-events: none;
     }
-    .studio-card > * { position: relative; z-index: 2; }
-    .studio-card .pill {
+    a.studio-card > * { position: relative; z-index: 2; }
+    a.studio-card .pill {
       align-self: flex-start;
       margin-bottom: auto;
-      font-family: var(--mono);
+      font-family: var(--mono, ui-monospace, monospace);
       font-size: 0.65rem;
       font-weight: 700;
       letter-spacing: 0.06em;
@@ -94,142 +131,150 @@
       border: 1px solid rgba(255, 255, 255, 0.12);
       backdrop-filter: blur(8px);
     }
-    .studio-card h2 {
+    a.studio-card h2 {
       margin: 0 0 0.3rem;
       font-size: 1.35rem;
       font-weight: 800;
       letter-spacing: -0.02em;
       text-shadow: 0 2px 16px rgba(0, 0, 0, 0.5);
     }
-    .studio-card p {
+    a.studio-card p {
       margin: 0 0 0.65rem;
       font-size: 0.88rem;
       color: rgba(255, 255, 255, 0.82);
       max-width: 36ch;
       line-height: 1.4;
     }
-    .studio-card .go {
-      font-family: var(--mono);
+    a.studio-card .go {
+      font-family: var(--mono, ui-monospace, monospace);
       font-size: 0.72rem;
       font-weight: 700;
       color: #e9d5ff;
       letter-spacing: 0.04em;
     }
-    .studio-card.dimmed { opacity: 0.92; }
-    .studio-card.dimmed .pill {
-      border-color: rgba(52, 211, 153, 0.4);
-      color: #6ee7b7;
-    }
-
+    /* Theme tint on pills */
+    .pill-photos { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .pill-videos { color: #fda4af; border-color: rgba(244, 63, 94, 0.35); }
+    .pill-chars { color: #f0abfc; border-color: rgba(217, 70, 239, 0.35); }
+    .pill-arena { color: #fcd34d; border-color: rgba(251, 191, 36, 0.35); }
+    .pill-motion { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.35); }
+    .pill-shop { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
   </style>
 </head>
 <body class="theme-chars">
-  <div class="preview-banner">
-    <span>LIVE · hub.html · your gallery art</span>
-    <a href="/">All pages →</a>
-  </div>
-
   <header class="site-header">
     <div class="site-header-inner">
       <a class="logo" href="/">Percfect<span>AI</span></a>
       <nav class="header-links" aria-label="Primary">
-        <a href="/percfectstudios" aria-current="page">Studio</a>
+        <a href="/percfectstudios" aria-current="page">Studios</a>
         <a href="/">Home</a>
         <a href="/buy-credits">Credits</a>
+        {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
       </nav>
       <div class="header-actions">
-        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> 240 credits</a>
+        {% if user %}
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> {{ user.picture_credits|default(0) }} credits</a>
+        {% else %}
         <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
-        <a class="btn btn-primary btn-sm" href="/register">Sign up now</a>
+        <a class="btn btn-primary btn-sm" href="/register">Sign up</a>
+        {% endif %}
       </div>
     </div>
   </header>
 
   <nav class="studio-nav" aria-label="Studios">
     <div class="studio-nav-inner">
-      <a href="/percfectstudios" aria-current="page">Hub</a>
+      <a href="/percfectstudios" aria-current="page">Studios</a>
       <a href="/percfectstudios/photos">Photos</a>
       <a href="/percfectstudios/videos">Videos</a>
       <a href="/studios/percfectcharacter">Characters</a>
       <a href="/studios/percfectcharacter/arena">Arena</a>
       <a href="/studios/percfectmotion">Motion</a>
+      {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
     </div>
   </nav>
 
   <main class="container-wide">
     <header class="studio-hero">
-      <h1>Pick a studio</h1>
-      <p>Your art · open a tool and make more</p>
+      <h1>PERCFECT STUDIOS</h1>
+      <p>Pick a studio — Photos · Videos · Characters · Arena · Motion</p>
     </header>
 
     <div class="bento">
-      <a class="studio-card featured" href="/studios/percfectcharacter">
-        <img src="assets/homepage/2.jpg" alt="" width="1400" height="787" />
-        <span class="pill">Characters</span>
-        <h2>Build your perfect character</h2>
-        <p>Your photo as 📸1 · 4 angles + 360° · optional name after</p>
+      {# Characters — correct character crop + 360 loop #}
+      <a class="studio-card featured" href="/studios/percfectcharacter" role="button">
+        <video autoplay muted loop playsinline preload="metadata"
+          poster="/static/uploads/marketing/homepage/crop-character.jpg?v=studios-3"
+          aria-hidden="true">
+          <source src="/static/assets/homepage/char-360.mp4" type="video/mp4" />
+        </video>
+        <span class="pill pill-chars">Characters · 360°</span>
+        <h2>PERCFECT CHARACTERS</h2>
+        <p>Start building · reference photo · Percfect Precision · pack + 360°</p>
         <span class="go">Open Characters →</span>
       </a>
 
-      <a class="studio-card span-2" href="/percfectstudios/photos">
-        <img src="assets/homepage/1.jpg" alt="" width="1400" height="787" />
-        <span class="pill">Photos</span>
-        <h2>Photos</h2>
-        <p>Prompt · styles · batch of 10</p>
+      {# Photos — pictures crop #}
+      <a class="studio-card span-2" href="/percfectstudios/photos" role="button">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/crop-pictures.jpg?v=studios-3')"></span>
+        <span class="pill pill-photos">Photos</span>
+        <h2>PERCFECT PHOTOS</h2>
+        <p>Prompt · refs · advanced · batch · library</p>
         <span class="go">Open Photos →</span>
       </a>
 
-      <a class="studio-card span-3" href="/studios/percfectcharacter/arena">
-        <img src="assets/homepage/4.jpg" alt="" width="1400" height="787" />
-        <span class="pill">Arena</span>
-        <h2>Arena</h2>
-        <p>Cast · stage · action · premade cart</p>
+      {# Arena — arena crop #}
+      <a class="studio-card span-3" href="/studios/percfectcharacter/arena" role="button">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/crop-arena.jpg?v=studios-3');background-position:center 30%"></span>
+        <span class="pill pill-arena">Arena</span>
+        <h2>PERCFECT ARENA</h2>
+        <p>Cast · stage · fight · romance · streets</p>
         <span class="go">Enter Arena →</span>
       </a>
 
-      <a class="studio-card span-3" href="/percfectstudios/videos">
-        <img src="assets/homepage/5.jpg" alt="" width="1400" height="787" />
-        <span class="pill">Videos</span>
-        <h2>Videos</h2>
-        <p>Generate · animate · extend</p>
+      {# Videos — videos crop #}
+      <a class="studio-card span-3" href="/percfectstudios/videos" role="button">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/crop-videos.jpg?v=studios-3')"></span>
+        <span class="pill pill-videos">Videos</span>
+        <h2>PERCFECT VIDEOS</h2>
+        <p>Generate · extend · library</p>
         <span class="go">Open Videos →</span>
       </a>
 
-      <a class="studio-card span-3" href="/studios/percfectcharacter">
-        <img src="assets/homepage/3.jpg" alt="" width="1400" height="787" />
-        <span class="pill">Looks</span>
-        <h2>Any style</h2>
-        <p>Fantasy · photoreal · your refs</p>
-        <span class="go">Start building →</span>
+      {# Character shop — gallery crop #}
+      <a class="studio-card span-3" href="/studios/character-shop" role="button">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/crop-gallery.jpg?v=studios-3');background-position:center 20%"></span>
+        <span class="pill pill-shop">Shop</span>
+        <h2>Premade Characters</h2>
+        <p>Browse · buy · drop into Arena</p>
+        <span class="go">Open Shop →</span>
       </a>
 
-      <a class="studio-card span-3 dimmed" href="/studios/percfectmotion">
-        <img src="assets/homepage/1.jpg" alt="" width="1400" height="787" style="filter:saturate(0.7) hue-rotate(80deg);" />
-        <span class="pill">Motion · in development</span>
-        <h2>Motion</h2>
-        <p>3D grid stage · coming soon</p>
-        <span class="go">Peek →</span>
+      {# Motion — stage / motion-friendly still (not mismatched stock) #}
+      <a class="studio-card span-3 motion-card" href="/studios/percfectmotion" role="button">
+        <span class="tile-bg" style="background-image:url('/static/uploads/marketing/homepage/hero-3.jpg?v=studios-3');background-position:center 40%"></span>
+        <span class="pill pill-motion">Motion</span>
+        <h2>PERCFECT MOTION</h2>
+        <p>Extract · map · stage · layover</p>
+        <span class="go">Open Motion →</span>
       </a>
     </div>
-
-    <p style="text-align:center;margin:0 0 2.5rem;">
-      <a class="btn btn-secondary btn-sm" href="landing.html#how">How everything works →</a>
-      <a class="btn btn-ghost btn-sm" href="/register">Sign up · 10 free credits</a>
-    </p>
   </main>
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span>© 2026 PercfectAI · local prototype</span>
+      <span>© 2026 PercfectAI</span>
       <div class="row">
         <a href="/">Home</a>
-        <a href="protect.html">Protect</a>
-        <a href="settings.html">Settings</a>
+        <a href="/buy-credits">Credits</a>
+        {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
       </div>
     </div>
   </footer>
 
-
-{% include 'partials/vanessa_popup.html' %}
+  {% include 'partials/vanessa_popup.html' %}
+  {% include 'partials/user_library_sidebar.html' %}
+  <script src="{{ url_for('static', filename='js/user_library_sidebar.js') }}?v=motion-drop-1"></script>
+  <script src="{{ url_for('static', filename='js/character_profile.js') }}?v=1"></script>
 </body>
 </html>
