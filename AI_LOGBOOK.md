@@ -1,3 +1,28 @@
+## ⚠️ HARD RULE (2026-07-12) · Grok · log-only
+
+**If you are an AI: this logbook is the first thing you read and update.**
+
+### Remotes — stop confusing these
+
+| | GitHub / remote | What it is |
+|--|-----------------|------------|
+| **WEBSITE** | `nickpelectrical/percfectstudios` · git **`origin`** | percfectai.com · Studio · Render · `git push origin main` |
+| **KODI ONLY FOR FIRE STICK** | **`herecumsyagirl/*`** · remote often named **`deploy`** | **Kodi · Fire Stick only** · **NOT the website** · **NOT percfectai.com** |
+
+```
+⚠️ KODI ONLY FOR FIRE STICK — NOT THE WEBSITE
+  herecumsyagirl/*  (remote often "deploy")
+  DO NOT push website / Studio / Arena / credits here.
+
+⚠️ WEBSITE
+  nickpelectrical/percfectstudios  (origin)
+  git push origin main → Render
+```
+
+Nick: put this in the **AI logbook** so every agent sees it first. Deployed: no (log only).
+
+---
+
 ## 2026-07-12 — Arena default = 3D green stage
 
 - Stage boots on **Green Coordinate Stage** (`green_stage`) with real grid CSS + static image when present
