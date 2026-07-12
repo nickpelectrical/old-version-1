@@ -1,3 +1,11 @@
+## 2026-07-12 · Grok · scrub adult/18+ product framing site-wide
+
+- **Nick:** whole site is account age 18+ via DOB only; all gen is xAI moderated; no adult storefront.
+- Scrubbed product UI badges/sections (adult catalog, 18+ option badges, pink lewd section).
+- Signup/settings DOB: plain "accounts 18 or older" (not age-restricted content store language).
+- Arena More chips: normal style; **Lewd** label only; +15 server surcharge unchanged.
+- Files: percfect_arena.html, base/register/settings/kodi_activate, princess/pics2 errors, app.py · push origin
+
 ## 2026-07-12 · Grok · no adult / 18+ product badges (monetization risk)
 
 - Nick: Stripe / monetization will not tolerate adult-product framing.

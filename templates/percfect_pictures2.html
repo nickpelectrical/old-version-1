@@ -98,7 +98,7 @@
     const data = await parseJson(res);
     if (!res.ok || data.error) {
       if (res.status === 403 && data.needs_adult) {
-        throw new Error('18+ required. <a href="/settings" class="text-violet-300 underline">Add birthday in Settings →</a>');
+        throw new Error('Add your birthday in <a href="/settings" class="text-violet-300 underline">Settings →</a>');
       }
       throw new Error(data.error || 'Could not start generation.');
     }

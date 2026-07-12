@@ -325,12 +325,13 @@ ARENA_ACTIONS_OTHER = {
     "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
 }
 LEWD_ACTION_KEY = "lewd"
-# 18+ Arena (coded catalog chips + Lewd random) — same surcharge on top of video_cost(seconds)
-ADULT_EXTRA_CREDITS = 15
-# Back-compat aliases (same value — do not invent a second price)
-LEWD_EXTRA_CREDITS = ADULT_EXTRA_CREDITS
-ADULT_SCENE_EXTRA_CREDITS = ADULT_EXTRA_CREDITS
-LEWD_RANDOM_EXTRA_CREDITS = ADULT_EXTRA_CREDITS
+# Arena "More" / Lewd chips — same credit surcharge on top of video_cost(seconds).
+# Site is moderated via xAI; no adult-product framing in UI.
+ARENA_EXTRA_SCENE_CREDITS = 15
+ADULT_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS  # back-compat alias
+LEWD_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
+ADULT_SCENE_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
+LEWD_RANDOM_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
 ARENA_TWO_MALE_LEWD_ACTION = (
     "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
     "and then suddenly the more dominant character smacks the other, and says, "
@@ -340,12 +341,12 @@ CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
 
 
 def arena_adult_surcharge(action_key: str) -> int:
-    """One 18+ surcharge for coded adult chips and Lewd random (same price)."""
+    """Credit surcharge for Arena More/Lewd chips (not an adult-store label)."""
     if not action_key:
         return 0
     k = str(action_key).strip().lower()
     if is_lewd_random_action(k) or k in ARENA_ACTIONS_OTHER:
-        return int(ADULT_EXTRA_CREDITS)
+        return int(ARENA_EXTRA_SCENE_CREDITS)
     return 0
 
 # The Arena — curated cinematic 2-character scenarios (Combat/Sports/Dance/Racing). These keys
@@ -6041,7 +6042,7 @@ def percfect_arena():
         actions=ARENA_ACTIONS_MAIN,
         other_actions=ARENA_ACTIONS_OTHER,
         x18_action_keys=list(ARENA_ACTIONS_OTHER.keys()),
-        x18_extra=ADULT_EXTRA_CREDITS,
+        x18_extra=ARENA_EXTRA_SCENE_CREDITS,
         scenarios=MOTION_SCENARIOS,
         backgrounds=backgrounds,
         video_rate=VIDEO_CREDITS_PER_SECOND,
