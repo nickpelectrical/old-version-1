@@ -158,10 +158,28 @@ GOOGLE_MAPS_SNAP_KEY = (
 FAL_KEY = os.getenv("FAL_KEY")
 FAL_MODEL = "fal-ai/flux/schnell"
 
-# ── Stripe ────────────────────────────────────────────────
+# ── Stripe (payments only — no product prompt junk here) ──
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 
+# ── Percfect Characters ───────────────────────────────────
+# Suffix appended to a user's text description (text → character image).
+CHARACTER_TEXT_SUFFIX = (
+    ", full body view, casual standing pose, plain white background, "
+    "high quality 3D animated Pixar-style character, smooth shading, "
+    "professional 3D render, clean character design"
+)
+
+# Prompt used when the user uploads a reference photo (image → character image).
+CHARACTER_IMAGE_PROMPT = (
+    "Transform the character into a clean, high-quality, 3D-style illustration on a "
+    "pure white background. Show full body, standing straight in casual pose. Keep the "
+    "exact face, hairstyle, clothing, colors, and proportions as the original character. "
+    "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
+    "character design like a modern animated video game render."
+)
+
+# ── Princess generator (kept far from Stripe; not mixed into checkout) ──
 GUEST_PRINCESS_DAILY_LIMIT = 5
 
 PRINCESS_CHARACTERS = {
@@ -192,23 +210,6 @@ PRINCESS_STYLES = {
     "fantasy": "epic fantasy art, painterly brushstrokes, dramatic rim lighting, storybook illustration",
     "cinematic": "cinematic portrait photography, shallow depth of field, film grain, golden hour glow",
 }
-
-# ── Percfect Characters ───────────────────────────────────
-# Suffix appended to a user's text description (text → character image).
-CHARACTER_TEXT_SUFFIX = (
-    ", full body view, casual standing pose, plain white background, "
-    "high quality 3D animated Pixar-style character, smooth shading, "
-    "professional 3D render, clean character design"
-)
-
-# Prompt used when the user uploads a reference photo (image → character image).
-CHARACTER_IMAGE_PROMPT = (
-    "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Show full body, standing straight in casual pose. Keep the "
-    "exact face, hairstyle, clothing, colors, and proportions as the original character. "
-    "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
-    "character design like a modern animated video game render."
-)
 
 # Multi-ref: xAI addressing is <IMAGE_1>… (server-side only). Character UI allows 3 photos.
 CHARACTER_MULTI_REF_PROMPT = (

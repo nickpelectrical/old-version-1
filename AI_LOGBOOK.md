@@ -23,6 +23,14 @@
 - Interacts with other lanes: none (docs)
 
 
+## 2026-07-12 · Grok · Stripe charges match UI; princess junk off Stripe block
+
+- **Bug:** Legacy env `STRIPE_PRICE_STARTER/CREATOR/PRO` attached as `price_id` → Stripe charged old Dashboard amounts while buy-credits showed $7/$29/$59.
+- **Fix:** `attach_stripe_price_ids` no-ops unless `STRIPE_USE_DASHBOARD_PRICE_IDS=1`. Default = dynamic `price_data` from `credit_wallet.py` (UI = charge).
+- Moved `PRINCESS_*` constants out from under Stripe init in `app.py` (they were jammed under Stripe for no reason).
+- Product truth: Try $7/75 · Session $29/400 · Power $59/900 · Marathon $99/1800 · subs $19/39/79.
+- Deployed: this push
+
 ## 2026-07-12 · Grok · Proto: all-princesses picker extracted
 
 - New prototype `/proto/princesses` — grid of all PRINCESS_CHARACTERS first, then scene/style/generate.

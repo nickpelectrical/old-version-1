@@ -121,16 +121,30 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# Legacy env price IDs (optional — price_data used when missing)
+# Legacy Stripe Dashboard Price IDs (STRIPE_PRICE_STARTER / CREATOR / PRO, STRIPE_SUB_*)
+# were often STALE (e.g. old $5/$10/$25 packs) while the buy-credits UI showed
+# Try $7 / Session $29 / Power $59. Checkout then charged the wrong amount.
+# Default: NEVER attach them — always charge unit_amount from this file.
+# Opt-in only if you have verified Dashboard prices match CREDIT_PACKAGES exactly:
+#   STRIPE_USE_DASHBOARD_PRICE_IDS=1
 _LEGACY_PRICE_ENV = {
     "try": "STRIPE_PRICE_STARTER",
-    "session": "STRIPE_PRICE_CREATOR",
+    "session": "STRIPE_PRICE_CREATOR",  # misnamed env — was old "Creator" pack, not Session
     "power": "STRIPE_PRICE_PRO",
 }
 
 
 def attach_stripe_price_ids() -> None:
+    """Optionally bind Dashboard price IDs. Off by default so UI amount = charge amount."""
     import os
+    raw = (os.getenv("STRIPE_USE_DASHBOARD_PRICE_IDS") or "").strip().lower()
+    if raw not in ("1", "true", "yes"):
+        # Ensure no stale price_id from a previous attach in-process
+        for pkg in CREDIT_PACKAGES.values():
+            pkg["price_id"] = None
+        for plan in SUBSCRIPTION_PLANS.values():
+            plan["price_id"] = None
+        return
     for key, env_name in _LEGACY_PRICE_ENV.items():
         if key in CREDIT_PACKAGES:
             pid = (os.getenv(env_name) or "").strip()
