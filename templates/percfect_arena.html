@@ -126,30 +126,28 @@
         <p class="adult-badge">18+ · Adult catalog</p>
         <h2 class="adult-title">Lewd scenes</h2>
         <p class="adult-sub">
-          Special interactions. Higher credit price.
-          <strong>Coded scenes +{{ adult_scene_extra }}</strong> ·
-          <strong>🎲 Lewd random +{{ lewd_extra }}</strong>
-          (on top of video seconds).
+          Special interactions. <strong>+{{ adult_extra }} credits</strong> on top of video seconds
+          (same for every 18+ chip, including Lewd random).
         </p>
       </div>
     </div>
 
-    <p class="cat-label adult-cat">🎲 Surprise me</p>
+    <p class="cat-label adult-cat">🎲 Surprise me · +{{ adult_extra }}</p>
     <div class="action-grid action-grid-compact">
-      <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" data-adult="1" data-extra="{{ lewd_extra }}" onclick="selectAction('lewd')">
+      <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" data-adult="1" data-extra="{{ adult_extra }}" onclick="selectAction('lewd')">
         <span class="action-emoji">🎲</span>
         <span>Lewd random</span>
-        <span class="chip-price">+{{ lewd_extra }}</span>
+        <span class="chip-price">+{{ adult_extra }}</span>
       </button>
     </div>
 
-    <p class="cat-label adult-cat">Catalog · +{{ adult_scene_extra }} each</p>
+    <p class="cat-label adult-cat">Catalog · +{{ adult_extra }} each</p>
     <div class="action-grid action-grid-compact">
       {% for key, a in other_actions.items() %}
-      <button type="button" class="action-chip action-chip-sm action-chip-adult" id="action-{{ key }}" data-adult="1" data-extra="{{ adult_scene_extra }}" onclick="selectAction('{{ key }}')">
+      <button type="button" class="action-chip action-chip-sm action-chip-adult" id="action-{{ key }}" data-adult="1" data-extra="{{ adult_extra }}" onclick="selectAction('{{ key }}')">
         <span class="action-emoji">{{ a.emoji }}</span>
         <span>{{ a.label }}</span>
-        <span class="chip-price">+{{ adult_scene_extra }}</span>
+        <span class="chip-price">+{{ adult_extra }}</span>
       </button>
       {% endfor %}
     </div>
@@ -753,8 +751,7 @@
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const VIDEO_RATE = {{ video_rate|default(6) }};
-const LEWD_EXTRA = {{ lewd_extra|default(20) }};
-const ADULT_SCENE_EXTRA = {{ adult_scene_extra|default(12) }};
+const ADULT_EXTRA = {{ adult_extra|default(12) }};
 const ADULT_KEYS = new Set({{ (adult_action_keys if adult_action_keys is defined else [])|tojson }});
 const BG_META = {
 {% for b in backgrounds %}
@@ -1149,8 +1146,8 @@ function paintStageFighters(){
 
 function adultSurcharge(key){
   if(!key) return 0;
-  if(key === 'lewd') return LEWD_EXTRA;
-  if(ADULT_KEYS.has(key)) return ADULT_SCENE_EXTRA;
+  // One price for all 18+ (catalog + Lewd random)
+  if(key === 'lewd' || ADULT_KEYS.has(key)) return ADULT_EXTRA;
   return 0;
 }
 
@@ -1412,8 +1409,7 @@ function updateCost(){
   const adult = adultSurcharge(selectedAction);
   const total = base + adult;
   let extra = '';
-  if(adult && selectedAction === 'lewd') extra = ` · +${adult} 18+ Lewd random`;
-  else if(adult) extra = ` · +${adult} 18+ catalog`;
+  if(adult) extra = ` · +${adult} 18+`;
   else if(selectedAction === 'custom') extra = ' · custom';
   note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s × ${VIDEO_RATE}/s${extra})`;
 }

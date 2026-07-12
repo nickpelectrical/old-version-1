@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Arena 18+ one surcharge
+
+- Removed dual **adult scene extra** vs **lewd extra** — same thing.
+- One price: `ADULT_EXTRA_CREDITS = 12` on top of video seconds for every 18+ chip (catalog + Lewd random).
+- Files: `app.py`, `templates/percfect_arena.html` · Deploy: push `origin` when ready
+
 ## ⚠️ HARD RULE (2026-07-12) · Grok · log-only
 
 **If you are an AI: this logbook is the first thing you read and update.**
