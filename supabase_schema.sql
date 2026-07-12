@@ -68,12 +68,21 @@ create table if not exists promo_redemptions (
   unique(user_id, promo_code_id)
 );
 
--- Example launch codes (change or delete in production)
-insert into promo_codes (code, description, image_credits, video_credits, max_uses, active)
+-- Private promo ladder (never list codes on public UI).
+-- image_credits = unified wallet credits (1 credit = 1 image · ~6 credits = 1s video).
+-- Ladder: Launch 25 · Sultan 50 · DA VIP 75 (= Try pack) · Motion 60 (~10s video).
+insert into promo_codes (code, description, image_credits, video_credits, max_uses, max_uses_per_user, active)
 values
-  ('WELCOME10', 'Welcome bonus — 10 free images', 10, 6, null, true),
-  ('PRINCESS25', 'Princess launch — 25 images + 15 video seconds', 25, 15, 500, true)
-on conflict (code) do nothing;
+  ('LAUNCH', 'Launch welcome — 25 wallet credits', 25, 0, null, 1, true),
+  ('SULTANSPECIAL', 'Sultan VIP — 50 wallet credits', 50, 0, null, 1, true),
+  ('DEVIANTVIP', 'DeviantArt VIP — 75 wallet credits (full Try pack)', 75, 0, null, 1, true),
+  ('MOTIONLAUNCH', 'Motion launch — 60 wallet credits (~10s video or 60 images)', 60, 0, null, 1, true)
+on conflict (code) do update set
+  description = excluded.description,
+  image_credits = excluded.image_credits,
+  video_credits = excluded.video_credits,
+  max_uses_per_user = excluded.max_uses_per_user,
+  active = excluded.active;
 
 -- Distributed generation queue (see migrations/20260710_generation_jobs.sql)
 -- create table generation_jobs (...); claim_studio_job(); studio_queue_ahead();

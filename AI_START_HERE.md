@@ -29,7 +29,7 @@ Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused brok
 - **One-time passes:** Try $7/75 · Session $29/400 (~5-hour binge) · Power $59/900 · Marathon $99/1800.
 - **Subscriptions:** Creator $19/mo/300 · Pro $39/mo/750 · Studio $79/mo/2000 (+ top-up bonus %).
 - **Nothing is free.** New signups get 0 credits. Do not write "free" anywhere unless it's literally true (coupon codes give free credits; that's it).
-- Coupons: `LAUNCH`, `SULTANSPECIAL`, `DEVIANTVIP` (exact spelling, uppercase).
+- Coupons: private only (never list on site). Ladder: 25 / 50 / 75 / 60 wallet credits. Unified wallet — not “images + video time.”
 
 ## WHERE THE DETAIL IS
 - Full feature plan: `/Users/nickperc/.claude/plans/serene-foraging-wirth.md`

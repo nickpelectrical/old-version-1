@@ -2,13 +2,12 @@
 {% block title %}Buy Credits · PercfectAI{% endblock %}
 {% block content %}
 <style>
-  /* Buy credits layout — equal cards, room for featured badges, aligned CTAs */
-  .bc-page { max-width: 1100px; margin: 0 auto; }
+  .bc-page { max-width: 1040px; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
   .bc-hero { text-align: center; margin-bottom: 2rem; }
-  .bc-hero .pill {
+  .bc-pill {
     display: inline-block;
-    background: rgba(168, 85, 247, 0.12);
-    border: 1px solid rgba(168, 85, 247, 0.35);
+    background: rgba(124,110,247,0.1);
+    border: 1px solid rgba(124,110,247,0.3);
     border-radius: 99px;
     padding: 0.3rem 1rem;
     font-size: 0.75rem;
@@ -16,9 +15,9 @@
     color: var(--accent-2);
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    margin-bottom: 1.1rem;
+    margin-bottom: 1rem;
   }
-  .bc-hero h2 {
+  .bc-hero h1 {
     font-size: clamp(1.75rem, 4vw, 2.25rem);
     font-weight: 800;
     letter-spacing: -0.03em;
@@ -27,61 +26,64 @@
   .bc-hero p {
     color: var(--text-muted);
     font-size: 1rem;
-    max-width: 34rem;
+    max-width: 520px;
     margin: 0 auto;
-    line-height: 1.5;
+    line-height: 1.45;
   }
   .bc-section-label {
+    text-align: center;
+    margin: 0 0 1.25rem;
+  }
+  .bc-section-label .kicker {
     font-family: var(--font-mono);
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.12em;
     color: var(--text-muted);
   }
-  .bc-section-sub {
+  .bc-section-label p {
     color: var(--text-muted);
     font-size: 0.9rem;
     margin: 0.35rem 0 0;
   }
+
+  /* Equal-height price cards — prices + CTAs line up */
   .bc-grid {
     display: grid;
-    gap: 1.25rem;
+    gap: 1.15rem;
     margin: 0 auto 2.75rem;
-    align-items: stretch;
   }
   .bc-grid.packs {
-    max-width: 1040px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 980px;
   }
   .bc-grid.subs {
-    max-width: 900px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 860px;
   }
-  @media (max-width: 991px) {
+  @media (max-width: 900px) {
     .bc-grid.packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 560px) {
     .bc-grid.packs,
-    .bc-grid.subs { grid-template-columns: 1fr; max-width: 380px; }
+    .bc-grid.subs { grid-template-columns: 1fr; }
   }
+
   .bc-card {
     position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 100%;
-    padding: 1.5rem 1.25rem 1.35rem;
-    padding-top: 1.75rem;
     background: var(--bg-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    color: var(--text);
+    padding: 1.35rem 1.15rem 1.2rem;
     text-align: center;
-    overflow: visible;
   }
   .bc-card.featured {
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent), 0 20px 50px rgba(124, 92, 252, 0.14);
+    box-shadow: 0 0 0 1px var(--accent), 0 24px 80px rgba(124,92,252,0.12);
   }
   .bc-badge {
     position: absolute;
@@ -92,16 +94,14 @@
     color: #fff;
     font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    padding: 0.22rem 0.85rem;
+    padding: 0.2rem 0.75rem;
     border-radius: 99px;
     font-family: var(--font-mono);
     white-space: nowrap;
-    z-index: 2;
   }
-  .bc-card.featured .bc-badge { background: var(--accent); color: #fff; }
-  .bc-card .bc-badge.light {
+  .bc-card.featured .bc-badge.sub {
     background: var(--accent-3);
     color: #111;
   }
@@ -111,16 +111,21 @@
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--text-muted);
-    margin-bottom: 0.65rem;
+    margin: 0.35rem 0 0.65rem;
   }
   .bc-price {
     font-size: 2.35rem;
     font-weight: 800;
     letter-spacing: -0.04em;
     line-height: 1;
-    margin-bottom: 0.2rem;
+    margin: 0;
+    min-height: 2.5rem;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.15rem;
   }
-  .bc-price small {
+  .bc-price .per {
     font-size: 1rem;
     font-weight: 500;
     color: var(--text-muted);
@@ -128,19 +133,22 @@
   .bc-once {
     font-size: 0.82rem;
     color: var(--text-muted);
-    margin-bottom: 0.45rem;
+    margin: 0.35rem 0 0.5rem;
+    min-height: 1.2rem;
   }
   .bc-credits {
     font-size: 1.2rem;
     font-weight: 700;
     color: var(--accent-2);
-    margin-bottom: 0.35rem;
+    margin: 0 0 0.35rem;
+    min-height: 1.6rem;
   }
   .bc-tag {
     font-size: 0.8rem;
     color: var(--text-muted);
-    margin-bottom: 1rem;
-    min-height: 1.2em;
+    margin: 0 0 1rem;
+    min-height: 2.2rem;
+    line-height: 1.35;
   }
   .bc-list {
     list-style: none;
@@ -152,27 +160,23 @@
     gap: 0.4rem;
     font-size: 0.82rem;
     color: var(--text-muted);
-    flex: 1 1 auto;
+    flex: 1;
   }
-  .bc-card form {
-    margin-top: auto;
-    width: 100%;
-  }
-  .bc-card .bc-cta {
+  .bc-card form { margin-top: auto; }
+  .bc-card button {
     width: 100%;
     border-radius: 10px;
     font-weight: 600;
     cursor: pointer;
     padding: 0.65rem 1rem;
-    border: none;
   }
-  .bc-trust {
+  .bc-foot {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 1.25rem;
     flex-wrap: wrap;
-    margin-top: 2.5rem;
+    margin-top: 2rem;
     font-size: 0.8rem;
     color: var(--text-muted);
   }
@@ -182,11 +186,10 @@
   }
 </style>
 
-<div class="container py-5 bc-page">
-
+<div class="bc-page">
   <div class="bc-hero">
-    <div class="pill">One wallet</div>
-    <h2>Percfect credits</h2>
+    <div class="bc-pill">One wallet</div>
+    <h1>Percfect credits</h1>
     <p>
       <strong>1 credit = 1 image</strong> · <strong>{{ video_rate }} credits = 1 second of video</strong>.
       Mix however you want. Credits never expire.
@@ -198,22 +201,22 @@
     {% include '_offers_promo.html' %}
   </div>
 
-  <div class="text-center mb-3">
-    <div class="bc-section-label">One-time passes</div>
-    <p class="bc-section-sub">No subscription — binge a session and walk away.</p>
+  <div class="bc-section-label">
+    <div class="kicker">One-time passes</div>
+    <p>No subscription — binge a session and walk away.</p>
   </div>
 
   <div class="bc-grid packs">
     {% for key, pkg in packages.items() %}
     <div class="bc-card {% if pkg.featured %}featured{% endif %}">
       {% if pkg.featured %}
-        <div class="bc-badge">~5-hour session</div>
+      <div class="bc-badge">~5-hour session</div>
       {% endif %}
       <div class="bc-name">{{ pkg.name }}</div>
       <div class="bc-price">${{ (pkg.price / 100) | int }}</div>
       <div class="bc-once">one-time</div>
       <div class="bc-credits">{{ pkg.credits }} credits</div>
-      <div class="bc-tag">{% if pkg.tagline %}{{ pkg.tagline }}{% else %}&nbsp;{% endif %}</div>
+      <div class="bc-tag">{{ pkg.tagline or '—' }}</div>
       <ul class="bc-list">
         <li>✓ {{ pkg.credits }} images <em>or</em> ~{{ (pkg.credits // video_rate) }}s of video</li>
         <li>✓ Mix images + video freely</li>
@@ -222,7 +225,7 @@
       <form action="/create-checkout-session" method="POST">
         <input type="hidden" name="package" value="{{ key }}" />
         {% if checkout_promo %}<input type="hidden" name="promo_code" value="{{ checkout_promo }}" />{% endif %}
-        <button type="submit" class="bc-cta {% if pkg.featured %}btn-accent{% else %}btn-outline-accent{% endif %}">
+        <button type="submit" class="{% if pkg.featured %}btn-accent{% else %}btn-outline-accent{% endif %}">
           Get {{ pkg.name }}
         </button>
       </form>
@@ -230,20 +233,21 @@
     {% endfor %}
   </div>
 
-  <div class="text-center mb-3">
-    <div class="bc-section-label">Monthly subscriptions</div>
-    <p class="bc-section-sub">Credits refresh every month. Subscribers get bonus credits on every top-up.</p>
+  <div class="bc-section-label">
+    <div class="kicker">Monthly subscriptions</div>
+    <p>Credits refresh every month. Subscribers get bonus credits on every top-up.</p>
   </div>
 
   <div class="bc-grid subs">
     {% for key, plan in subscriptions.items() %}
     <div class="bc-card {% if plan.featured %}featured{% endif %}">
       {% if plan.featured %}
-        <div class="bc-badge light">Best value</div>
+      <div class="bc-badge sub">Best value</div>
       {% endif %}
       <div class="bc-name">{{ plan.name }}</div>
-      <div class="bc-price">${{ (plan.price / 100) | int }}<small>/mo</small></div>
-      <div class="bc-credits" style="margin-top:0.75rem">{{ plan.credits_per_month }} credits / month</div>
+      <div class="bc-price">${{ (plan.price / 100) | int }}<span class="per">/mo</span></div>
+      <div class="bc-once">billed monthly</div>
+      <div class="bc-credits">{{ plan.credits_per_month }} credits / month</div>
       <div class="bc-tag">+{{ plan.topup_bonus_pct }}% bonus on one-time top-ups</div>
       <ul class="bc-list">
         <li>✓ Cancel anytime in billing portal</li>
@@ -252,7 +256,8 @@
       </ul>
       <form action="/create-subscription-checkout" method="POST">
         <input type="hidden" name="plan" value="{{ key }}" />
-        <button type="submit" class="bc-cta {% if plan.featured %}btn-accent{% else %}btn-outline-accent{% endif %}">
+        {% if checkout_promo %}<input type="hidden" name="promo_code" value="{{ checkout_promo }}" />{% endif %}
+        <button type="submit" class="{% if plan.featured %}btn-accent{% else %}btn-outline-accent{% endif %}">
           Subscribe
         </button>
       </form>
@@ -260,11 +265,10 @@
     {% endfor %}
   </div>
 
-  <div class="bc-trust">
+  <div class="bc-foot">
     <span>🔒 Secured by Stripe</span>
     <span>✓ Instant delivery</span>
     <span>✓ Subscriber top-up bonuses</span>
   </div>
-
 </div>
 {% endblock %}

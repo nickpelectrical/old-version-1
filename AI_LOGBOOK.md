@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-07-12 · FrontStreet + Backend · Coupons that actually make sense
+
+- **Problem:** old freebies were nonsense (16 / 35 / 65 / 60, dual image+video leftovers, public listing).
+- **New private ladder (unified wallet credits only):**
+  - Launch → **25** (~1/3 of Try pack)
+  - Sultan VIP → **50**
+  - DeviantArt VIP → **75** (= full Try pack)
+  - Motion launch → **60** (~10s video at 6 cr/s, or 60 images)
+- Redeem always uses ladder amounts (overwrites stale DB rows). Codes still **not listed** on pages.
+- Files: `app.py` (`_CANONICAL_PROMO_CODES`, redeem sync), `supabase_schema.sql`, sal/AI_START_HERE product truth
+- Deployed: pending push
+
+
+## 2026-07-12 · Grok · Lane: Backend · Buy-credits / Subscribe / Coupons
+
+- **Root cause (Subscribe):** `/create-subscription-checkout` was **never** in `percfectai-site/vercel.json` rewrites → **404 on percfectai.com** while Render had the route (401 when logged out). Same gap for `/create-embedded-checkout-session`.
+- **Fix Vercel:** added both rewrites → Render (homepage deploy via `deploy.py` still required).
+- **Checkout harden:** use `_site_base_url()` (not raw host_url); try/except flash; subscription `subscription_data.metadata` for renewals; promo codes on sub checkout.
+- **Coupons:** canonical seed (later replaced by clean ladder above).
+- **UI:** `buy_credits.html` CSS grid so prices/credits/buttons line up; offers form posts `/redeem-promo`.
+- Files: `app.py`, `templates/buy_credits.html`, `templates/_offers_promo.html`, `supabase_schema.sql`, `~/percfectai-site/vercel.json`
+
+
 ## 2026-07-12 · FrontStreet (Grok) · Lane: Frontend · Buy credits: kill public coupons + fix pack layout
 
 - **Urgent:** promo codes were listed publicly on buy-credits, settings include, studio hub, and legacy index homepage. **Removed all public code listings.** Redeem is type-only (private).

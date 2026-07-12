@@ -5,6 +5,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from supabase import create_client, Client
 from functools import wraps
+from typing import Optional
 import os
 import re
 import time
@@ -2962,7 +2963,7 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "- Dual host: marketing homepage on Vercel (percfectai-site, deploy.py); Studio Flask on Render "
             "(percfectstudios). Public domain percfectai.com proxies many /studios/* paths.\n"
             "- Product truth: 1 credit = 1 image; ~6 credits = 1s video; signup gets 0 credits unless coupon "
-            "(LAUNCH, SULTANSPECIAL, DEVIANTVIP). Never invent free-credit marketing.\n"
+            "(private promo codes only — never invent or list free codes on pages).\n"
             "- Surfaces: Hub /percfectstudios, Photos, Videos, Characters, Arena, Motion 4.5 (extract→map→layover), "
             "character shop, buy-credits, Ashley customer support, Sal admin coder, legal pages.\n"
             "- Known issues often: Vercel missing rewrites (/about /support 404), mock hub copy (10 free credits, "
@@ -4302,13 +4303,19 @@ def _get_billing_info(stripe_customer_id):
     try:
         sessions = stripe.checkout.Session.list(customer=stripe_customer_id, limit=8)
         for s in sessions.data:
-            if s.payment_status != "paid":
+            if s.payment_status not in ("paid", "no_payment_required"):
                 continue
-            pkg = CREDIT_PACKAGES.get((s.metadata or {}).get("package", ""), {})
+            meta = s.metadata or {}
+            pkg = CREDIT_PACKAGES.get(meta.get("package") or "", {})
+            plan = SUBSCRIPTION_PLANS.get(meta.get("subscription_plan") or "", {})
+            label = pkg.get("name") or (f"{plan['name']} sub" if plan else None) or "Credit purchase"
+            total = s.amount_total
+            if total is None:
+                total = 0
             info["payments"].append({
                 "date": datetime.datetime.fromtimestamp(s.created, datetime.timezone.utc).strftime("%b %d, %Y"),
-                "amount": f"${s.amount_total / 100:.2f}",
-                "package": pkg.get("name", "Credit purchase"),
+                "amount": f"${(total or 0) / 100:.2f}",
+                "package": label,
             })
     except Exception:
         pass
@@ -4324,7 +4331,7 @@ def settings_billing_portal():
         flash("Billing is not available right now. Please try again later.", "danger")
         return redirect(url_for("account_settings") + "#billing")
 
-    base_url = request.host_url.rstrip("/")
+    base_url = _site_base_url()
     try:
         portal = stripe.billing_portal.Session.create(
             customer=customer_id,
@@ -4919,6 +4926,44 @@ _PROMO_ALIASES = {
     "DAVIP": "DEVIANTVIP",
 }
 
+# Free promo codes — private (never list on public pages).
+# One unified wallet: image_credits = total credits granted (video_credits always 0).
+# Ladder matches product: Try pack = 75 credits · 1 credit = 1 image · ~6 credits = 1s video.
+_CANONICAL_PROMO_CODES = {
+    "LAUNCH": {
+        "description": "Launch welcome — 25 wallet credits",
+        "image_credits": 25,  # ~1/3 of Try pack
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "SULTANSPECIAL": {
+        "description": "Sultan VIP — 50 wallet credits",
+        "image_credits": 50,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "DEVIANTVIP": {
+        "description": "DeviantArt VIP — 75 wallet credits (full Try pack)",
+        "image_credits": 75,  # equals Try pack
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "MOTIONLAUNCH": {
+        "description": "Motion launch — 60 wallet credits (~10s video or 60 images)",
+        "image_credits": 60,  # 10 × 6 credits/sec video rate
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+}
+
 
 def _normalize_promo_code(code: str) -> str:
     """Uppercase, strip spaces/quotes/punctuation → letters+digits only."""
@@ -4927,6 +4972,64 @@ def _normalize_promo_code(code: str) -> str:
     if not cleaned:
         return ""
     return _PROMO_ALIASES.get(cleaned, cleaned)
+
+
+def _ensure_canonical_promo(code: str) -> Optional[dict]:
+    """Upsert product-truth promo so DB amounts always match the ladder."""
+    spec = _CANONICAL_PROMO_CODES.get(code)
+    if not spec:
+        return None
+    row = {
+        "code": code,
+        "description": spec["description"],
+        "image_credits": int(spec["image_credits"]),
+        "video_credits": int(spec.get("video_credits") or 0),
+        "max_uses": spec.get("max_uses"),
+        "max_uses_per_user": int(spec.get("max_uses_per_user") or 1),
+        "active": True,
+    }
+    try:
+        # Prefer update-if-exists so we don't zero uses_count
+        existing = (
+            supabase.table("promo_codes")
+            .select("id,uses_count")
+            .eq("code", code)
+            .limit(1)
+            .execute()
+        )
+        rows = (existing.data if existing else None) or []
+        if rows:
+            supabase.table("promo_codes").update({
+                "description": row["description"],
+                "image_credits": row["image_credits"],
+                "video_credits": row["video_credits"],
+                "max_uses": row["max_uses"],
+                "max_uses_per_user": row["max_uses_per_user"],
+                "active": True,
+            }).eq("code", code).execute()
+        else:
+            row["uses_count"] = 0
+            supabase.table("promo_codes").insert(row).execute()
+    except Exception as e:
+        try:
+            supabase.table("promo_codes").upsert({**row, "uses_count": 0}, on_conflict="code").execute()
+        except Exception as e2:
+            app.logger.warning("promo seed upsert failed %s: %s / %s", code, e, e2)
+            return None
+    try:
+        res = (
+            supabase.table("promo_codes")
+            .select("*")
+            .eq("code", code)
+            .eq("active", True)
+            .limit(1)
+            .execute()
+        )
+        rows = (res.data if res else None) or []
+        return rows[0] if rows else None
+    except Exception as e:
+        app.logger.warning("promo seed re-read failed %s: %s", code, e)
+        return None
 
 
 def _lookup_stripe_promo(code: str):
@@ -4964,6 +5067,9 @@ def _redeem_db_promo(user_id, code: str):
         app.logger.warning("promo lookup failed for %s: %s", normalized, e)
         return None, "Could not look up promo codes right now. Try again or email support@percfectai.com."
 
+    if not promo and normalized in _CANONICAL_PROMO_CODES:
+        promo = _ensure_canonical_promo(normalized)
+
     if not promo:
         # Friendly message — show what they typed (normalized) when useful
         typed = (code or "").strip() or normalized
@@ -4997,8 +5103,25 @@ def _redeem_db_promo(user_id, code: str):
     except Exception as e:
         app.logger.warning("promo prior check failed: %s", e)
 
-    img = int(promo.get("image_credits") or 0)
-    vid = int(promo.get("video_credits") or 0)
+    # Canonical product codes always grant the ladder amounts (fixes stale DB rows).
+    canon = _CANONICAL_PROMO_CODES.get(normalized)
+    if canon:
+        img = int(canon["image_credits"])
+        vid = int(canon.get("video_credits") or 0)
+        # Keep DB row in sync so admin views match what users get
+        try:
+            supabase.table("promo_codes").update({
+                "image_credits": img,
+                "video_credits": vid,
+                "description": canon["description"],
+                "active": True,
+                "max_uses_per_user": int(canon.get("max_uses_per_user") or 1),
+            }).eq("id", promo["id"]).execute()
+        except Exception as e:
+            app.logger.warning("promo amount sync failed %s: %s", normalized, e)
+    else:
+        img = int(promo.get("image_credits") or 0)
+        vid = int(promo.get("video_credits") or 0)
     if img <= 0 and vid <= 0:
         return None, f"The code “{normalized}” doesn’t exist."
 
@@ -5019,15 +5142,11 @@ def _redeem_db_promo(user_id, code: str):
     except Exception as e:
         app.logger.warning("promo redemption row failed (credits may already be granted): %s", e)
 
-    parts = []
-    if img:
-        parts.append(f"{img} credits")
-    if vid:
-        parts.append(f"{vid} video seconds")
-    msg = f"Code {normalized} redeemed! Added {' and '.join(parts)}."
+    total = img + vid
+    msg = f"Code {normalized} redeemed! Added {total} credits to your wallet."
     if promo.get("description"):
         msg = f"{promo['description']} — {msg}"
-    return {"ok": True, "message": msg, "image_credits": img, "video_credits": vid, "code": normalized}, None
+    return {"ok": True, "message": msg, "image_credits": img, "video_credits": vid, "code": normalized, "credits": total}, None
 
 
 def _redeem_promo(user_id, code: str):
@@ -5113,6 +5232,12 @@ def redeem_promo():
 @app.route("/buy-credits")
 @login_required
 def buy_credits():
+    # Keep private promo rows in sync (amounts/descriptions). Never list codes in the template.
+    for code in _CANONICAL_PROMO_CODES:
+        try:
+            _ensure_canonical_promo(code)
+        except Exception:
+            pass
     return render_template(
         "buy_credits.html",
         packages=CREDIT_PACKAGES,
@@ -5137,7 +5262,7 @@ def create_checkout_session():
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
-    base_url = request.host_url.rstrip("/")
+    base_url = _site_base_url()
     bonus_pct = _subscription_bonus_pct(current_user.id)
     grant_credits = topup_bonus_credits(pkg["credits"], bonus_pct)
     checkout_kwargs = {
@@ -5166,7 +5291,12 @@ def create_checkout_session():
         if stripe_id:
             checkout_kwargs["discounts"] = [{"promotion_code": stripe_id}]
 
-    session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
+    try:
+        session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
+    except Exception as e:
+        app.logger.exception("create-checkout-session failed: %s", e)
+        flash(f"Checkout failed: {e}", "danger")
+        return redirect(url_for("buy_credits"))
     return redirect(session_stripe.url, code=303)
 
 
@@ -5184,25 +5314,41 @@ def create_subscription_checkout():
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
-    base_url = request.host_url.rstrip("/")
+    base_url = _site_base_url()
+    meta = {
+        "user_id": str(current_user.id),
+        "subscription_plan": plan_key,
+        "credits": str(plan["credits_per_month"]),
+    }
     checkout_kwargs = {
         "payment_method_types": ["card"],
         "line_items": [subscription_line_item(plan)],
         "mode": "subscription",
         "success_url": f"{base_url}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{base_url}/buy-credits",
-        "metadata": {
-            "user_id": str(current_user.id),
-            "subscription_plan": plan_key,
-            "credits": str(plan["credits_per_month"]),
-        },
+        "metadata": meta,
+        # So renewals (invoice.payment_succeeded) can find user + plan
+        "subscription_data": {"metadata": meta},
     }
     if customer_id:
         checkout_kwargs["customer"] = customer_id
     elif user_data.get("email"):
         checkout_kwargs["customer_email"] = user_data["email"]
 
-    session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
+    promo_id = session.pop("stripe_promo_id", None)
+    if promo_id:
+        checkout_kwargs["discounts"] = [{"promotion_code": promo_id}]
+    elif request.form.get("promo_code"):
+        stripe_id = _lookup_stripe_promo(request.form.get("promo_code"))
+        if stripe_id:
+            checkout_kwargs["discounts"] = [{"promotion_code": stripe_id}]
+
+    try:
+        session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
+    except Exception as e:
+        app.logger.exception("create-subscription-checkout failed: %s", e)
+        flash(f"Subscription checkout failed: {e}", "danger")
+        return redirect(url_for("buy_credits"))
     return redirect(session_stripe.url, code=303)
 
 
@@ -5220,7 +5366,7 @@ def create_embedded_checkout_session():
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
-    base_url = request.host_url.rstrip("/")
+    base_url = _site_base_url()
     return_flow = request.form.get("return_flow") or payload.get("return_flow") or ""
     return_path = "/studios/percfectcharacter" if return_flow == "character_pack" else "/buy-credits"
     bonus_pct = _subscription_bonus_pct(current_user.id)
@@ -5258,6 +5404,7 @@ def create_embedded_checkout_session():
         session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
         return jsonify({"client_secret": session_stripe.client_secret})
     except Exception as e:
+        app.logger.exception("embedded checkout failed: %s", e)
         return jsonify({"error": str(e)}), 500
 
 
