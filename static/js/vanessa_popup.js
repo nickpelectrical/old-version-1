@@ -1,8 +1,9 @@
-// v6 — Vanessa + Mira; Fast/Smart switch for Vanessa only
+// v9 — speech PA + custom portrait avatars
 /**
  * Admin floating companions.
- * - Vanessa: talk/relay + Fast|Smart model switch
- * - Mira: product/ops co-pilot (strong model)
+ * - Vanessa: personal assistant you can talk to (STT + TTS + hands-free loop)
+ * - Mira: product/ops co-pilot (same voice controls)
+ * - Click her face (header) to set a custom picture (saved in this browser)
  * Ashley & Sal remain on /studios/support only.
  */
 (function () {
@@ -12,12 +13,21 @@
   if (!root) return;
 
   const fab = document.getElementById("vanessa-fab");
+  const fabImg = document.getElementById("vanessa-fab-img");
+  const fabLetter = document.getElementById("vanessa-fab-letter");
+  const avatarBtn = document.getElementById("vanessa-avatar-btn");
+  const avatarImg = document.getElementById("vanessa-avatar");
+  const avatarLetter = document.getElementById("vanessa-avatar-letter");
+  const avatarFile = document.getElementById("vanessa-avatar-file");
   const closeBtn = document.getElementById("vanessa-close");
   const log = document.getElementById("vanessa-log");
   const form = document.getElementById("vanessa-form");
   const input = document.getElementById("vanessa-input");
   const sendBtn = document.getElementById("vanessa-send");
   const micBtn = document.getElementById("vanessa-mic");
+  const talkBtn = document.getElementById("vanessa-talk");
+  const speakToggle = document.getElementById("vanessa-speak-toggle");
+  const voiceStatus = document.getElementById("vanessa-voice-status");
   const shotBtn = document.getElementById("vanessa-shot");
   const shotPreview = document.getElementById("vanessa-shot-preview");
   const shotImg = document.getElementById("vanessa-shot-img");
@@ -27,6 +37,12 @@
   const subEl = document.getElementById("vanessa-sub");
   const tierRow = document.getElementById("vanessa-tier-row");
   const miraNote = document.getElementById("mira-tier-note");
+
+  // Optional site defaults (drop files into static/assets/companions/)
+  const DEFAULT_AVATARS = {
+    vanessa: "/static/assets/companions/vanessa.jpg",
+    mira: "/static/assets/companions/mira.jpg",
+  };
 
   const CHAT_URL = "/studios/support/chat";
   const PAGE_CTX =
@@ -38,15 +54,20 @@
   let agent = "vanessa"; // vanessa | mira
   let modelTier = "fast"; // Vanessa only
   const histories = { vanessa: [], mira: [] };
-  let sttBase = "";
-  let stt = null;
   let pendingShot = null;
+  let busy = false;
+  let speakReplies = true;
+  let voice = null;
+  let autoSendArmed = false; // prevent double-send from STT final
 
   try {
     const savedAgent = localStorage.getItem("admin_companion_agent");
     if (savedAgent === "mira" || savedAgent === "vanessa") agent = savedAgent;
     const savedTier = localStorage.getItem("vanessa_model_tier");
     if (savedTier === "fast" || savedTier === "smart") modelTier = savedTier;
+    const savedSpeak = localStorage.getItem("vanessa_speak_replies");
+    if (savedSpeak === "0") speakReplies = false;
+    if (savedSpeak === "1") speakReplies = true;
   } catch (e) {}
 
   function appendMsg(role, text, forAgent) {
@@ -70,11 +91,202 @@
     errEl.style.display = "block";
   }
 
+  function setVoiceStatus(state, label) {
+    root.classList.toggle("listening", state === "listening");
+    root.classList.toggle("speaking", state === "speaking");
+    root.classList.toggle("thinking", state === "thinking");
+    if (!voiceStatus) return;
+    voiceStatus.className = "vanessa-voice-status" + (state && state !== "idle" ? " " + state : "");
+    voiceStatus.textContent = label || (state === "listening"
+      ? "Listening"
+      : state === "speaking"
+        ? "Speaking"
+        : state === "thinking"
+          ? "Thinking"
+          : "Idle");
+  }
+
   function setMicUi(listening) {
     if (!micBtn) return;
     micBtn.classList.toggle("listening", !!listening);
     micBtn.setAttribute("aria-pressed", listening ? "true" : "false");
     micBtn.title = listening ? "Stop listening" : "Speech to text";
+  }
+
+  function setTalkUi(on) {
+    if (!talkBtn) return;
+    talkBtn.classList.toggle("active", !!on);
+    talkBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    talkBtn.textContent = on ? "🎙 Talking…" : "🎙 Talk";
+  }
+
+  function setSpeakUi() {
+    if (!speakToggle) return;
+    speakToggle.classList.toggle("active", speakReplies);
+    speakToggle.setAttribute("aria-pressed", speakReplies ? "true" : "false");
+  }
+
+  function avatarStorageKey(who) {
+    return "companion_avatar_" + (who || agent);
+  }
+
+  function getSavedAvatar(who) {
+    try {
+      return localStorage.getItem(avatarStorageKey(who)) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function applyAvatarSrc(src) {
+    const has = !!(src && String(src).trim());
+    if (avatarImg) {
+      if (has) {
+        avatarImg.src = src;
+        avatarImg.hidden = false;
+      } else {
+        avatarImg.removeAttribute("src");
+        avatarImg.hidden = true;
+      }
+    }
+    if (avatarBtn) avatarBtn.classList.toggle("has-pic", has);
+    if (avatarLetter) {
+      avatarLetter.textContent = agent === "mira" ? "M" : "V";
+      avatarLetter.style.display = has ? "none" : "";
+    }
+    if (fabImg) {
+      if (has) {
+        fabImg.src = src;
+        fabImg.hidden = false;
+      } else {
+        fabImg.removeAttribute("src");
+        fabImg.hidden = true;
+      }
+    }
+    if (fab) fab.classList.toggle("has-pic", has);
+    if (fabLetter) {
+      fabLetter.textContent = agent === "mira" ? "M" : "V";
+      fabLetter.style.display = has ? "none" : "";
+    }
+  }
+
+  function loadAvatarForAgent() {
+    const saved = getSavedAvatar(agent);
+    if (saved) {
+      applyAvatarSrc(saved);
+      return;
+    }
+    // Try optional site default; fall back to letter if missing
+    const def = DEFAULT_AVATARS[agent];
+    if (!def) {
+      applyAvatarSrc("");
+      return;
+    }
+    const who = agent;
+    const probe = new Image();
+    probe.onload = function () {
+      if (agent === who) applyAvatarSrc(def);
+    };
+    probe.onerror = function () {
+      if (agent === who) applyAvatarSrc("");
+    };
+    probe.src = def + (def.indexOf("?") >= 0 ? "&" : "?") + "v=1";
+  }
+
+  function resizeImageFile(file, maxSide, quality) {
+    maxSide = maxSide || 320;
+    quality = quality == null ? 0.82 : quality;
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onerror = function () {
+        reject(new Error("Could not read image"));
+      };
+      reader.onload = function () {
+        const img = new Image();
+        img.onerror = function () {
+          reject(new Error("Invalid image"));
+        };
+        img.onload = function () {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) {
+            reject(new Error("Invalid image size"));
+            return;
+          }
+          const scale = Math.min(1, maxSide / Math.max(w, h));
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          c.getContext("2d").drawImage(img, 0, 0, w, h);
+          let q = quality;
+          let dataUrl = c.toDataURL("image/jpeg", q);
+          // Keep localStorage small (~300KB cap)
+          while (dataUrl.length > 280000 && q > 0.45) {
+            q -= 0.08;
+            dataUrl = c.toDataURL("image/jpeg", q);
+          }
+          if (dataUrl.length > 350000) {
+            reject(new Error("Image still too large — try a smaller photo"));
+            return;
+          }
+          resolve(dataUrl);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setupAvatarPicker() {
+    if (avatarBtn && avatarFile) {
+      avatarBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        avatarFile.value = "";
+        avatarFile.click();
+      });
+      // Right-click header face → clear custom pic
+      avatarBtn.addEventListener("contextmenu", function (e) {
+        e.preventDefault();
+        try {
+          localStorage.removeItem(avatarStorageKey(agent));
+        } catch (err) {}
+        loadAvatarForAgent();
+        appendMsg("sys", "Picture reset for " + (agent === "mira" ? "Mira" : "Vanessa") + ".");
+      });
+    }
+    if (avatarFile) {
+      avatarFile.addEventListener("change", function () {
+        const file = avatarFile.files && avatarFile.files[0];
+        if (!file) return;
+        if (!/^image\//.test(file.type || "")) {
+          setErr("Pick an image file (jpg, png, webp…).");
+          return;
+        }
+        resizeImageFile(file)
+          .then(function (dataUrl) {
+            try {
+              localStorage.setItem(avatarStorageKey(agent), dataUrl);
+            } catch (err) {
+              setErr("Could not save picture in this browser (storage full?).");
+              return;
+            }
+            applyAvatarSrc(dataUrl);
+            appendMsg(
+              "sys",
+              "Picture set for " +
+                (agent === "mira" ? "Mira" : "Vanessa") +
+                " on this device. Right-click face to reset."
+            );
+            setErr("");
+          })
+          .catch(function (ex) {
+            setErr(ex.message || "Could not use that image");
+          });
+      });
+    }
   }
 
   function updateChrome() {
@@ -98,73 +310,191 @@
     if (subEl) {
       subEl.textContent =
         agent === "mira"
-          ? "Product/ops co-pilot · briefs Sal · Ashley & Sal on Support only"
-          : "Talk / snapshot · Fast or Smart model · Ashley & Sal on Support only";
+          ? "Product/ops · Talk mode · Ashley & Sal on Support"
+          : "Personal assistant · Talk with me · Ashley & Sal on Support";
     }
     if (input) {
       input.placeholder =
         agent === "mira"
-          ? "Describe the product change for Sal…"
+          ? "Talk or type a product change for Sal…"
           : modelTier === "smart"
-            ? "Smart mode — harder asks…"
-            : "Fast mode — talk & relay…";
+            ? "Talk or type — Smart mode…"
+            : "Talk or type — Fast mode…";
     }
-    if (fab) fab.textContent = agent === "mira" ? "M" : "V";
+    if (fabLetter) fabLetter.textContent = agent === "mira" ? "M" : "V";
+    if (avatarLetter) avatarLetter.textContent = agent === "mira" ? "M" : "V";
+    loadAvatarForAgent();
 
-    // seed messages visibility
     log.querySelectorAll("[data-seed]").forEach(function (el) {
       el.hidden = el.getAttribute("data-seed") !== agent;
     });
+    setSpeakUi();
   }
 
-  function setupSpeech() {
-    if (!micBtn || !window.PercfectSTT) {
+  function setupVoice() {
+    if (!window.VanessaVoice) {
       if (micBtn) {
         micBtn.disabled = true;
-        micBtn.title = "Speech not available";
+        micBtn.title = "Voice module failed to load";
+      }
+      if (talkBtn) {
+        talkBtn.disabled = true;
+        talkBtn.title = "Voice module failed to load";
       }
       return;
     }
-    if (!PercfectSTT.supported) {
-      micBtn.disabled = true;
-      micBtn.title = "Speech-to-text not supported — use Chrome/Edge or type";
-      return;
+
+    if (!VanessaVoice.sttSupported) {
+      if (micBtn) {
+        micBtn.disabled = true;
+        micBtn.title = "Speech-to-text not supported — use Chrome/Edge or type";
+      }
+      if (talkBtn) {
+        talkBtn.disabled = true;
+        talkBtn.title = "Talk mode needs Chrome/Edge mic support";
+      }
     }
-    stt = PercfectSTT.create({
-      continuous: false,
-      interimResults: true,
+    if (!VanessaVoice.ttsSupported && speakToggle) {
+      speakToggle.disabled = true;
+      speakToggle.title = "Text-to-speech not supported in this browser";
+      speakReplies = false;
+      setSpeakUi();
+    }
+
+    voice = VanessaVoice.create({
       lang: "en-US",
-      onStart: function () {
-        setMicUi(true);
-        setErr("");
-        sttBase = (input && input.value) || "";
-        if (sttBase && !/\s$/.test(sttBase)) sttBase += " ";
+      rate: 1.02,
+      pitch: 1.05,
+      getInputText: function () {
+        return (input && input.value) || "";
       },
-      onEnd: function () {
+      onListenStart: function () {
+        setMicUi(true);
+        setVoiceStatus("listening", "Listening");
+        setErr("");
+      },
+      onListenEnd: function () {
         setMicUi(false);
+        if (voice && voice.speaking) return;
+        if (busy) {
+          setVoiceStatus("thinking", "Thinking");
+          return;
+        }
+        if (voice && voice.conversation) {
+          setVoiceStatus("listening", "Ready…");
+        } else {
+          setVoiceStatus("idle", "Idle");
+        }
+      },
+      onSpeakStart: function () {
+        setVoiceStatus("speaking", "Speaking");
+      },
+      onSpeakEnd: function () {
+        if (busy) {
+          setVoiceStatus("thinking", "Thinking");
+        } else if (voice && voice.conversation) {
+          setVoiceStatus("listening", "Listening");
+        } else {
+          setVoiceStatus("idle", "Idle");
+        }
       },
       onError: function (msg) {
         setMicUi(false);
         setErr(msg);
+        if (!(voice && voice.conversation)) setVoiceStatus("idle", "Idle");
       },
-      onText: function (parts) {
+      onPartial: function (parts) {
         if (!input) return;
+        const base = parts.base || "";
         const fin = parts.final || "";
         const mid = parts.interim || "";
         if (fin) {
-          sttBase = (sttBase + fin).replace(/\s+/g, " ");
-          if (sttBase && !/\s$/.test(sttBase)) sttBase += " ";
-          input.value = sttBase.trimStart();
+          input.value = (base + fin).replace(/\s+/g, " ").trimStart();
         } else if (mid) {
-          input.value = (sttBase + mid).trimStart();
+          input.value = (base + mid).trimStart();
+        }
+      },
+      onFinal: function (said) {
+        if (!said) return;
+        if (input) {
+          // In conversation mode, replace with what was said (clean turn)
+          if (voice && voice.conversation) {
+            input.value = said;
+          } else if (!input.value || input.value.trim().length < said.length) {
+            input.value = said;
+          }
+        }
+        // Hands-free: auto-send final utterance
+        if (voice && voice.conversation && !busy && !autoSendArmed) {
+          autoSendArmed = true;
+          setTimeout(function () {
+            autoSendArmed = false;
+            send();
+          }, 180);
         }
       },
     });
-    micBtn.addEventListener("click", function (e) {
-      e.preventDefault();
-      if (!stt) return;
-      stt.toggle();
-    });
+
+    if (micBtn) {
+      micBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (!voice) return;
+        // One-shot dictation; if Talk mode is on, toggle still works
+        voice.toggleListen();
+      });
+    }
+
+    if (talkBtn) {
+      talkBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (!voice) return;
+        const on = !voice.conversation;
+        voice.setConversation(on);
+        setTalkUi(on);
+        try {
+          localStorage.setItem("vanessa_talk_mode", on ? "1" : "0");
+        } catch (err) {}
+        if (on) {
+          // Conversation implies speaking replies
+          if (!speakReplies) {
+            speakReplies = true;
+            try {
+              localStorage.setItem("vanessa_speak_replies", "1");
+            } catch (err2) {}
+            setSpeakUi();
+          }
+          setOpen(true);
+          appendMsg("sys", "Talk mode on — speak naturally. I’ll reply out loud.");
+          setVoiceStatus("listening", "Listening");
+          voice.startListen();
+        } else {
+          voice.stopListen();
+          setVoiceStatus("idle", "Idle");
+          appendMsg("sys", "Talk mode off.");
+        }
+      });
+    }
+
+    if (speakToggle) {
+      speakToggle.addEventListener("click", function (e) {
+        e.preventDefault();
+        speakReplies = !speakReplies;
+        try {
+          localStorage.setItem("vanessa_speak_replies", speakReplies ? "1" : "0");
+        } catch (err) {}
+        setSpeakUi();
+        if (!speakReplies && voice) voice.stopSpeak();
+        appendMsg("sys", speakReplies ? "I’ll speak my replies." : "Voice replies muted.");
+      });
+    }
+
+    setSpeakUi();
+  }
+
+  function maybeSpeak(reply) {
+    if (!speakReplies || !voice || !voice.ttsSupported) return;
+    // Skip pure system-y / handoff blocks for short spoken summary already cleaned in voice layer
+    voice.speak(reply);
   }
 
   function setOpen(open) {
@@ -173,7 +503,13 @@
       localStorage.setItem("vanessa_open", open ? "1" : "0");
     } catch (e) {}
     if (open && input) setTimeout(function () { input.focus(); }, 50);
-    if (!open && stt && stt.listening) stt.stop();
+    if (!open && voice) {
+      // Keep conversation preference but stop mics/speech when closed
+      voice.stopListen();
+      voice.stopSpeak();
+      setMicUi(false);
+      if (!(voice && voice.conversation)) setVoiceStatus("idle", "Idle");
+    }
   }
 
   function clearShot() {
@@ -289,8 +625,16 @@
     if (localStorage.getItem("vanessa_open") === "1") setOpen(true);
   } catch (e) {}
 
-  setupSpeech();
+  setupAvatarPicker();
+  setupVoice();
   updateChrome();
+
+  // Restore talk mode if user left it on (don't auto-start mic until they open / click — privacy)
+  try {
+    if (localStorage.getItem("vanessa_talk_mode") === "1" && voice) {
+      setTalkUi(false); // visual off until they hit Talk again this session
+    }
+  } catch (e) {}
 
   if (shotBtn) {
     shotBtn.addEventListener("click", function (e) {
@@ -324,22 +668,33 @@
 
   async function send() {
     setErr("");
-    if (stt && stt.listening) stt.stop();
-    const text = (input && input.value || "").trim();
+    if (busy) return;
+    if (voice && voice.listening) voice.stopListen();
+    if (voice) voice.stopSpeak();
+
+    const text = ((input && input.value) || "").trim();
     const shot = pendingShot;
     if (!text && !shot) return;
+
+    busy = true;
+    setVoiceStatus("thinking", "Thinking");
 
     const displayText = text || "(page snapshot — see attached image)";
     appendMsg("user", displayText + (shot ? "  [+snapshot]" : ""));
     histories[agent].push({ role: "user", content: displayText });
     if (input) input.value = "";
-    sttBase = "";
     if (sendBtn) {
       sendBtn.disabled = true;
       sendBtn.textContent = "…";
     }
 
     const who = agent === "mira" ? "Mira" : "Vanessa";
+    const voiceHint =
+      speakReplies || (voice && voice.conversation)
+        ? "\n[VOICE MODE] Reply for speech: short spoken sentences (2–5), natural and conversational. " +
+          "Put any [PASS_TO_SAL] block AFTER a brief spoken reply for Nick. Avoid long bullet lists when talking."
+        : "";
+
     const messageForApi =
       displayText +
       "\n\n---\n[Page context for " +
@@ -347,6 +702,7 @@
       " / Sal]\n" +
       PAGE_CTX +
       (shot ? "\n[SNAPSHOT attached — use as ground truth for UI]" : "") +
+      voiceHint +
       "\nIf Nick wants a UI/code change on this page, emit [PASS_TO_SAL] with a precise brief." +
       "\nNote: Ashley (customers) and Sal (coding UI) live on the Support page only.";
 
@@ -355,7 +711,6 @@
       message: messageForApi,
       history: histories[agent].slice(-12),
     };
-    // Model switch only applies to Vanessa
     if (agent === "vanessa") {
       payload.model_tier = modelTier;
     }
@@ -409,21 +764,37 @@
           appendMsg("sys", "Passed to Sal.");
         }
       }
+
+      // Speak her reply (conversation loop re-listens after TTS ends)
+      maybeSpeak(reply);
     } catch (ex) {
       var msg = ex.message || "Network error";
       setErr(msg);
-      appendMsg(
-        "bot",
+      const fail =
         "Couldn't complete that: " +
-          msg +
-          "\n\nTip: type if mic fails. Snapshot optional. Ashley/Sal are on /studios/support."
-      );
+        msg +
+        "\n\nTip: use Talk mode in Chrome/Edge, or type. Snapshot optional. Ashley/Sal are on /studios/support.";
+      appendMsg("bot", fail);
+      maybeSpeak("Sorry boss — that failed. " + msg);
     } finally {
+      busy = false;
       if (sendBtn) {
         sendBtn.disabled = false;
         sendBtn.textContent = "Send";
       }
       if (input) input.focus();
+      // If not speaking (TTS off), re-listen immediately in conversation mode
+      if (voice && voice.conversation && !(speakReplies && voice.ttsSupported)) {
+        setTimeout(function () {
+          if (voice && voice.conversation && !busy) voice.startListen();
+        }, 400);
+        setVoiceStatus("listening", "Listening");
+      } else if (!(speakReplies && voice && voice.ttsSupported)) {
+        setVoiceStatus(
+          voice && voice.conversation ? "listening" : "idle",
+          voice && voice.conversation ? "Listening" : "Idle"
+        );
+      }
     }
   }
 })();

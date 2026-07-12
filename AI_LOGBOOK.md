@@ -1,3 +1,13 @@
+## 2026-07-12 · Grok · Vanessa speech PA (Talk + Speak) + portrait + live ship
+
+- **Why nothing worked:** changes only local — live still v6; `vanessa_voice.js` 404.
+- Browser speech: STT + TTS conversation loop (`static/js/vanessa_voice.js`).
+- Popup: **Talk** (hands-free listen→reply→listen), **Speak** toggle, status bars, animations.
+- Portrait: click face to set picture (localStorage); optional defaults under `static/assets/companions/`.
+- Vanessa instructions: short spoken replies when [VOICE MODE].
+- Files: `vanessa_voice.js`, `vanessa_popup.js|css|html`, `app.py`, percfectai-site `index.html` bootstrap.
+- Deployed: Render (`origin/main`) + Vercel (`python3 deploy.py`)
+
 ## 2026-07-12 · Grok · Sal reliability + reports for Grok Build
 
 - Sal default model → grok-4.3 (not multi-agent unless env); tools off by default; fallbacks.
