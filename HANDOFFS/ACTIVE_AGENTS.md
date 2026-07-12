@@ -44,13 +44,17 @@ When smoke done:
 
 ## Current claims
 
-### 2026-07-12 · Agent: Grok (FrontStreet) · Lane: Frontend
-- Scope: Photos/Videos page chrome cleanup — kill Try one of these + hero wallet/buy clutter
-- Will touch: `templates/percfectstudios.html` only (markup/CSS/copy)
-- Branch: main
-- Deploy: NO until Nick says
-- Status: IN PROGRESS
-- Does NOT touch: keys, jobs, gen handlers, credit math
+### 2026-07-12 · Agent: Grok · Lane: Photos · SHIPPED
+- Scope: Three-column Photos board Nick liked (freeze thrash)
+- Deploy: yes `f827f65` → origin/main (Render)
+- Status: DONE · wait ~60s Render · hard refresh
+- Test: https://percfectai.com/percfectstudios/photos
+- Does NOT thrash further unless Nick lists 2–3 exact tweaks
+
+### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render · Photos ship
+- Nick approved: yes ("just launch that for now")
+- What shipping: Photos 3-col · split 4/6/8 · batch 5/10
+- Status: UNLOCKED · smoke: pending
 
 ### 2026-07-12 · Agent: Grok (Photos) · Lane: Photos
 - Scope: Fix finished notices + gallery empty after gen/batch (library 404)

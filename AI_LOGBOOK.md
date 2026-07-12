@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Photos · SHIP live three-column board
+
+- Nick: "I love it" → ship freeze (no more thrash until he lists 2–3 exact tweaks)
+- Shipped: 3-col board, title-only hero, vertical refs 1/2/3, split ×4/6/8, batch ×5/×10, server split prompts
+- Commit: `f827f65` → origin/main (Render)
+- Test: https://percfectai.com/percfectstudios/photos (hard refresh)
+
+
 ## 2026-07-12 · Grok · Lane: Arena · Fix player pick (verified before ship)
 
 - Player pick bug: multi-select + autoDone:false + onChange without mergeChar → empty/? slots
