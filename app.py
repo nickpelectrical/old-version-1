@@ -1872,13 +1872,21 @@ def _create_preview(image_bytes: bytes) -> bytes:
 
 
 def _site_base_url() -> str:
+    """Public origin for Stripe return URLs (must be percfectai.com, not Render)."""
     env = (os.getenv("SITE_URL") or "").strip().rstrip("/")
     if env:
         return env
     try:
-        return request.url_root.rstrip("/")
+        host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+        proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip()
+        if host and "onrender.com" not in host.lower():
+            return f"{proto}://{host}".rstrip("/")
+        # Direct Render hit or missing forward headers → public brand domain
+        if host and "percfectai.com" in host.lower():
+            return f"{proto}://{host}".rstrip("/")
     except RuntimeError:
-        return "https://percfectai.com"
+        pass
+    return "https://percfectai.com"
 
 
 def _rehost_preview_url(storage_path: str) -> str:
@@ -2717,9 +2725,273 @@ def home_legacy():
 
 @app.route("/proto/cards")
 @app.route("/prototype/cards")
+@app.route("/studios/trading-cards")
 def proto_trading_cards():
-    """Brand-new trading-card prototype (baseball cards, drag/flip, back = desc + 3 abilities)."""
+    """GTA-style trading cards for roster · P👑 Percfect mark · gendered stats.
+
+    Guys: Power · Swag · Speed
+    Girls: Power · Style · Seduction
+    """
     return render_template("proto_trading_cards.html")
+
+
+# Trading card art prompt — GTA loading-screen feel, NEVER Rockstar R logo
+TRADING_CARD_STYLE = (
+    "GTA V loading-screen art style, bold black outlines, gritty stylized realism, "
+    "video game character select portrait, saturated cinematic lighting, "
+    "mature adult proportions, highly detailed, masterpiece"
+)
+TRADING_CARD_LOGO_RULE = (
+    "In the top-left corner place a small original Percfect brand mark only: "
+    "a bold capital letter P with a tiny crown above it (P with crown). "
+    "Do NOT draw Rockstar Games, the Rockstar R logo, or any Rockstar trademark."
+)
+TRADING_CARD_COST = 2  # 1 gen + 1 identity ref
+
+
+def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
+    """Deterministic 60–99 stats from seed. Guys vs girls sheet."""
+    import hashlib
+
+    g = (gender or "").strip().lower()
+    is_f = g in ("female", "f", "woman", "girl", "she")
+    keys = (
+        ["Power", "Style", "Seduction"]
+        if is_f
+        else ["Power", "Swag", "Speed"]
+    )
+    out = {}
+    for i, k in enumerate(keys):
+        h = hashlib.sha256(f"{seed}|{k}|{i}".encode()).hexdigest()
+        out[k] = 60 + (int(h[:8], 16) % 40)  # 60–99
+    return out
+
+
+def _trading_card_prompt(name: str, gender: str, stats: dict, desc: str = "") -> str:
+    g = (gender or "").strip().lower()
+    is_f = g in ("female", "f", "woman", "girl", "she")
+    sheet = "female character trading card" if is_f else "male character trading card"
+    stat_line = " · ".join(f"{k} {v}" for k, v in (stats or {}).items())
+    extra = (desc or "").strip()
+    if len(extra) > 180:
+        extra = extra[:180]
+    bits = [
+        f"Create a vertical {sheet} illustration of the EXACT same person in the reference photo "
+        f"(lock face and identity).",
+        f"Name plate: {name or 'Unknown'}.",
+        f"Stat bar labels: {stat_line}." if stat_line else "",
+        TRADING_CARD_STYLE,
+        TRADING_CARD_LOGO_RULE,
+        "Trading card composition (about 2:3 portrait), bold name banner at bottom, "
+        "three stat readouts under the name, urban night / loading-screen vibe, "
+        "no real-world celebrity likeness beyond the reference identity.",
+    ]
+    if extra:
+        bits.append(f"Vibe notes: {extra}")
+    return " ".join(b for b in bits if b)
+
+
+@app.route("/studios/percfectcharacter/trading-card", methods=["POST"])
+@login_required
+def character_trading_card():
+    """Generate GTA-style trading card art for one roster character (async job)."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today,is_admin"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    is_admin = bool(current_user.is_admin or user_data.get("is_admin"))
+
+    char_id = (request.form.get("character_id") or request.form.get("char_id") or "").strip()
+    if not char_id:
+        return jsonify({"error": "character_id required."}), 400
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", current_user.id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
+    if not char:
+        return jsonify({"error": "Character not found on your roster."}), 404
+    try:
+        ser = _serialize_character(char)
+    except Exception:
+        ser = {
+            "id": char.get("id"),
+            "name": char.get("name"),
+            "gender": char.get("gender"),
+            "primary_image_url": char.get("primary_image_url"),
+            "prompt": char.get("prompt") or "",
+        }
+    src = (
+        ser.get("primary_image_url")
+        or (ser.get("images") or [None])[0]
+        or char.get("primary_image_url")
+        or ""
+    )
+    if not src:
+        return jsonify({"error": "Character needs a portrait image first."}), 400
+
+    name = (ser.get("name") or char.get("name") or "Unknown").strip()
+    gender = (ser.get("gender") or char.get("gender") or "").strip().lower()
+    stats = _trading_card_stats_for_gender(gender, f"{cid}|{name}")
+    # Client may override stats (JSON)
+    raw_stats = request.form.get("stats") or ""
+    if raw_stats:
+        try:
+            import json as _json
+            override = _json.loads(raw_stats)
+            if isinstance(override, dict) and override:
+                stats = {str(k)[:20]: max(1, min(99, int(v))) for k, v in override.items()}
+        except Exception:
+            pass
+
+    cost = TRADING_CARD_COST
+    bal = _user_credits(user_data)
+    if not is_admin and bal < cost:
+        return jsonify({
+            "error": f"Trading card needs {cost} credits (GTA art + identity ref) — you have {bal}."
+        }), 402
+
+    desc = user_facing_character_prompt(ser.get("prompt") or char.get("prompt") or "")
+    full_prompt = _trading_card_prompt(name, gender, stats, desc)
+    # Rehost if needed
+    src = (_rehost_refs_for_job([src]) or [src])[0]
+
+    payload = {
+        "char_id": cid,
+        "name": name,
+        "gender": gender,
+        "source_image": src,
+        "full_prompt": full_prompt,
+        "stats": stats,
+        "cost": cost,
+        "is_admin": is_admin,
+        "aspect_ratio": "3:4",  # xAI-supported portrait (card-like)
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "trading_card", payload)))
+
+
+@app.route("/studios/percfectcharacter/trading-cards/generate-all", methods=["POST"])
+@login_required
+def character_trading_cards_generate_all():
+    """Enqueue GTA trading-card jobs for every roster character with a portrait.
+
+    Returns list of job_ids (client polls each). Charges per card when each job completes.
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today,is_admin"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    is_admin = bool(current_user.is_admin or user_data.get("is_admin"))
+
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("*")
+            .eq("user_id", current_user.id)
+            .order("created_at", desc=True)
+            .limit(80)
+            .execute()
+        )
+    except Exception as e:
+        return jsonify({"error": f"Could not load roster: {e}"}), 500
+
+    rows = cres.data or []
+    jobs = []
+    skipped = []
+    need = 0
+    planned = []
+
+    for char in rows:
+        try:
+            ser = _serialize_character(char)
+        except Exception:
+            ser = {
+                "id": char.get("id"),
+                "name": char.get("name"),
+                "gender": char.get("gender"),
+                "primary_image_url": char.get("primary_image_url"),
+                "images": char.get("images") or [],
+                "prompt": char.get("prompt") or "",
+            }
+        src = (
+            ser.get("primary_image_url")
+            or (ser.get("images") or [None])[0]
+            or char.get("primary_image_url")
+            or ""
+        )
+        if not src:
+            skipped.append({"id": ser.get("id"), "reason": "no portrait"})
+            continue
+        name = (ser.get("name") or "Unknown").strip()
+        gender = (ser.get("gender") or "").strip().lower()
+        cid = ser.get("id") or char.get("id")
+        stats = _trading_card_stats_for_gender(gender, f"{cid}|{name}")
+        desc = user_facing_character_prompt(ser.get("prompt") or "")
+        full_prompt = _trading_card_prompt(name, gender, stats, desc)
+        planned.append({
+            "char_id": cid,
+            "name": name,
+            "gender": gender,
+            "source_image": src,
+            "full_prompt": full_prompt,
+            "stats": stats,
+        })
+        need += TRADING_CARD_COST
+
+    bal = _user_credits(user_data)
+    if not is_admin and planned and bal < TRADING_CARD_COST:
+        return jsonify({
+            "error": f"Need at least {TRADING_CARD_COST} credits per card — you have {bal}.",
+            "need_for_all": need,
+            "count": len(planned),
+        }), 402
+
+    if not is_admin and planned and bal < need:
+        # Still allow partial: enqueue as many as credits cover
+        max_n = max(1, bal // TRADING_CARD_COST)
+        planned = planned[:max_n]
+
+    for p in planned:
+        src = (_rehost_refs_for_job([p["source_image"]]) or [p["source_image"]])[0]
+        payload = {
+            "char_id": p["char_id"],
+            "name": p["name"],
+            "gender": p["gender"],
+            "source_image": src,
+            "full_prompt": p["full_prompt"],
+            "stats": p["stats"],
+            "cost": TRADING_CARD_COST,
+            "is_admin": is_admin,
+            "aspect_ratio": "3:4",
+        }
+        jid = enqueue(studio_jobs, current_user.id, "trading_card", payload)
+        jobs.append({
+            "job_id": jid,
+            "char_id": p["char_id"],
+            "name": p["name"],
+            "stats": p["stats"],
+            "status": "queued",
+        })
+
+    return jsonify({
+        "ok": True,
+        "jobs": jobs,
+        "skipped": skipped,
+        "cost_each": TRADING_CARD_COST,
+        "enqueued": len(jobs),
+        "message": f"Queued {len(jobs)} GTA trading card(s) · {TRADING_CARD_COST} credits each when done.",
+    })
 
 
 @app.route("/proto/princesses")

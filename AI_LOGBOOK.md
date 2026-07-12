@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Backend · SHIP buy-credits Stripe + Subscribe rewrite
+
+- Subscribe was 404 on percfectai.com: missing Vercel rewrites for `/create-subscription-checkout` + embedded checkout (route already on Render).
+- Studio: `_site_base_url` prefers public host (not onrender); checkout try/except; sub metadata for renewals; promo ladder sync on buy-credits.
+- Homepage: vercel.json rewrites → deploy.py
+- Deployed: yes (this ship)
+
+
+## 2026-07-12 · Grok · Lane: Characters · GTA trading cards + gendered stats
+
+- **Product:** `/proto/cards` + `/studios/trading-cards` — roster as GTA loading-screen style cards
+- **Brand mark:** Percfect **P👑** (not Rockstar R)
+- **Stats locked:**
+  - Guys: **Power · Swag · Speed** (display order)
+  - Girls: **Power · Style · Seduction**
+- **Generate:** `POST …/trading-card` (one) + `…/trading-cards/generate-all` · job kind `trading_card` · **2 credits** each (Imagine + identity ref, image keys only)
+- **UI:** loads roster, deterministic 60–99 stats, flip cards, per-card + generate-all GTA art
+- Files: `templates/proto_trading_cards.html`, `app.py` (routes + prompts), `studio_task_handlers.py` (`handle_trading_card`), `static/js/studio_jobs.js` (deadline kind)
+- Interacts with: Photos style path unchanged (`GTA V` chip still on `/percfectstudios/photos`)
+- Deployed: **no** (needs Nick: `git push origin main` Studio + `python3 deploy.py` homepage for `/proto/cards` rewrite)
+- Smoke local: handler registered; stats unit OK
+- Smoke live: Photos GTA V chip **PASS**; live `trading_card` handler not yet (pre-push); `/proto/cards` 404 on percfectai.com until rewrite + Render ship
+
 ## 2026-07-12 · FrontStreet + Backend · Coupons that actually make sense
 
 - **Problem:** old freebies were nonsense (16 / 35 / 65 / 60, dual image+video leftovers, public listing).
