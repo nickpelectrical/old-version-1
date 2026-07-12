@@ -39,8 +39,8 @@
 
   // Optional site defaults (drop files into static/assets/companions/)
   const DEFAULT_AVATARS = {
-    vanessa: "/static/assets/companions/vanessa.jpg",
-    mira: "/static/assets/companions/mira.jpg",
+    vanessa: "/static/assets/companions/vanessa.jpg?v=face-1",
+    mira: "/static/assets/companions/mira.jpg?v=face-1",
   };
 
   const CHAT_URLS = [
