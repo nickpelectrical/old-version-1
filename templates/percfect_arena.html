@@ -8,7 +8,7 @@
   <div class="container">
     <div class="hero-badge"><span class="badge-dot"></span>&nbsp;THE COLOSSEUM · sand · stone · your fighters</div>
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT ARENA</h1>
-    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Options marked <strong>18+</strong> cost +{{ adult_extra|default(15) }} credits on top of video seconds.</p>
+    <p class="hero-sub">Pick fighters + a location — they show on the <strong>stage</strong> below. Options marked <strong>18+</strong> cost +{{ x18_extra|default(15) }} credits on top of video seconds.</p>
     <div class="hero-credits">
       {% if user %}
         <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
@@ -118,33 +118,24 @@
   {% endfor %}
 </div>
 
-{# ── 18+ options (same +N on video seconds) ── #}
+{# ── 18+ options only (no "adult" labeling) ── #}
 <div class="container mb-4" id="arena-18plus">
-  <div class="adult-section">
-    <div class="adult-section-head">
-      <div>
-        <p class="adult-badge">18+</p>
-        <h2 class="adult-title">18+ options</h2>
-        <p class="adult-sub">
-          Same extras as regular scenes — labeled <strong>18+</strong> ·
-          <strong>+{{ adult_extra }} credits</strong> on top of video seconds.
-        </p>
-      </div>
-    </div>
+  <div class="x18-section">
+    <p class="section-label">18+ <span class="section-step-hint">+{{ x18_extra }} credits on video seconds</span></p>
 
-    <p class="cat-label adult-cat">🎲 Surprise me</p>
+    <p class="cat-label x18-cat">🎲 Surprise me</p>
     <div class="action-grid action-grid-compact">
-      <button type="button" class="action-chip action-chip-sm action-chip-lewd" id="action-lewd" data-adult="1" data-extra="{{ adult_extra }}" onclick="selectAction('lewd')">
+      <button type="button" class="action-chip action-chip-sm action-chip-x18" id="action-lewd" data-x18="1" data-extra="{{ x18_extra }}" onclick="selectAction('lewd')">
         <span class="action-emoji">🎲</span>
         <span>Lewd random</span>
         <span class="chip-price">18+</span>
       </button>
     </div>
 
-    <p class="cat-label adult-cat">More</p>
+    <p class="cat-label x18-cat">More</p>
     <div class="action-grid action-grid-compact">
       {% for key, a in other_actions.items() %}
-      <button type="button" class="action-chip action-chip-sm action-chip-adult" id="action-{{ key }}" data-adult="1" data-extra="{{ adult_extra }}" onclick="selectAction('{{ key }}')">
+      <button type="button" class="action-chip action-chip-sm action-chip-x18" id="action-{{ key }}" data-x18="1" data-extra="{{ x18_extra }}" onclick="selectAction('{{ key }}')">
         <span class="action-emoji">{{ a.emoji }}</span>
         <span>{{ a.label }}</span>
         <span class="chip-price">18+</span>
@@ -721,37 +712,29 @@
 .loc-swatch-club, .arena-stage-bg[data-key="club"] { background: radial-gradient(circle at 30% 40%,#a0f,#208 40%,#050510); }
 .loc-swatch-rooftop, .arena-stage-bg[data-key="rooftop"] { background: linear-gradient(180deg,#0a0a20,#1a1040 40%,#0a0a12 70%); }
 
-/* 18+ adult catalog */
-.adult-section {
+/* 18+ section — no "adult" labels */
+.x18-section {
   border:1px solid rgba(232,93,138,.45); border-radius:18px; padding:1.15rem 1.2rem 1.25rem;
   background:linear-gradient(160deg, rgba(80,20,40,.45) 0%, rgba(22,12,16,.95) 45%, var(--bg-2) 100%);
   box-shadow:0 12px 40px rgba(80,10,30,.35), inset 0 1px 0 rgba(255,120,160,.12);
 }
-.adult-badge {
-  display:inline-block; margin:0 0 .35rem; font-family:var(--font-mono); font-size:.68rem; font-weight:800;
-  letter-spacing:.12em; text-transform:uppercase; color:#fecdd3;
-  background:rgba(232,93,138,.2); border:1px solid rgba(232,93,138,.45); border-radius:99px; padding:.25rem .7rem;
-}
-.adult-title { margin:0 0 .35rem; font-size:1.35rem; font-weight:900; letter-spacing:-.03em; color:#fff5f7; }
-.adult-sub { margin:0 0 .85rem; font-size:.88rem; color:#e8b4c0; line-height:1.45; max-width:40rem; }
-.adult-cat { color:#fda4af !important; }
-.adult-foot { margin:.85rem 0 0; font-size:.75rem; color:#c4a0a8; }
+.x18-cat { color:#fda4af !important; }
 .chip-price {
   font-family:var(--font-mono); font-size:.65rem; font-weight:800; color:#1a1008;
   background:linear-gradient(135deg,#fbbf24,#f43f5e); border-radius:99px; padding:.12rem .4rem; margin-left:.15rem;
 }
-.action-chip-adult { border-color:rgba(232,93,138,.4) !important; }
-.action-chip-adult.selected, .action-chip-lewd.selected {
+.action-chip-x18 { border-color:rgba(232,93,138,.4) !important; }
+.action-chip-x18.selected {
   border-color:#e85d8a !important; background:linear-gradient(135deg,#e85d8a,#9f1239) !important; color:#fff !important;
 }
-.action-chip-adult.selected .chip-price, .action-chip-lewd.selected .chip-price { background:#fff; color:#9f1239; }
+.action-chip-x18.selected .chip-price { background:#fff; color:#9f1239; }
 </style>
 
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const VIDEO_RATE = {{ video_rate|default(6) }};
-const ADULT_EXTRA = {{ adult_extra|default(15) }};
-const ADULT_KEYS = new Set({{ (adult_action_keys if adult_action_keys is defined else [])|tojson }});
+const X18_EXTRA = {{ x18_extra|default(15) }};
+const X18_KEYS = new Set({{ (x18_action_keys if x18_action_keys is defined else [])|tojson }});
 const BG_META = {
 {% for b in backgrounds %}
   {{ b.key|tojson }}: { key: {{ b.key|tojson }}, label: {{ b.label|tojson }}, scene: {{ b.scene|tojson }}, image: {{ (b.image_url or '')|tojson }} }{% if not loop.last %},{% endif %}
@@ -1137,16 +1120,16 @@ function paintStageFighters(){
     if(n === 0) status.textContent = 'TAP PLAYER 1 OR 2 · pick fighters';
     else if(n === 1) status.textContent = 'PLAYER 1 IN · tap Player 2 slot';
     else if(!selectedAction) status.textContent = 'PLAYER 1  VS  PLAYER 2 · pick a scene';
-    else if(adultSurcharge(selectedAction)) status.textContent = '18+ · FIGHT READY';
+    else if(x18Surcharge(selectedAction)) status.textContent = '18+ · FIGHT READY';
     else status.textContent = 'LIVE · FIGHT READY';
   }
   startArenaDust();
 }
 
-function adultSurcharge(key){
+function x18Surcharge(key){
   if(!key) return 0;
-  // One price for all 18+ (catalog + Lewd random)
-  if(key === 'lewd' || ADULT_KEYS.has(key)) return ADULT_EXTRA;
+  // One price for all 18+ options
+  if(key === 'lewd' || X18_KEYS.has(key)) return X18_EXTRA;
   return 0;
 }
 
@@ -1222,7 +1205,7 @@ function paintStage(){
           label = s.textContent || label; break;
         }
       }
-      actEl.textContent = (adultSurcharge(selectedAction) ? '18+ · ' : '') + String(label).trim();
+      actEl.textContent = (x18Surcharge(selectedAction) ? '18+ · ' : '') + String(label).trim();
     }
   }
   const stage = document.getElementById('arena-stage');
@@ -1405,10 +1388,10 @@ function updateCost(){
   }
   if(!selectedAction){ note.textContent='Pick a chip below the fighters, or write a custom interaction at the top'; return; }
   const base = selectedDuration * VIDEO_RATE;
-  const adult = adultSurcharge(selectedAction);
-  const total = base + adult;
+  const x18 = x18Surcharge(selectedAction);
+  const total = base + x18;
   let extra = '';
-  if(adult) extra = ` · +${adult} 18+`;
+  if(x18) extra = ` · +${x18} 18+`;
   else if(selectedAction === 'custom') extra = ' · custom';
   note.innerHTML = `Ready · <strong>${total} credits</strong> (${selectedDuration}s × ${VIDEO_RATE}/s${extra})`;
 }

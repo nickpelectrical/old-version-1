@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · strip adult labels — only 18+
+
+- UI/CSS: no adult-badge / Adult catalog / Lewd scenes title
+- Chips badge **18+** only; surcharge still +15
+- Files: templates/percfect_arena.html, app.py template args
+
 ## 2026-07-12 · Grok · Arena label is just 18+
 
 - Options show badge **18+** only (no “adult scene / adult catalog” wording).
