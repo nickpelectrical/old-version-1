@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · legal: pre-moderated + fan-art characters disclaimer
+
+- Footer + About / Terms / Disclaimer: generation is **pre-moderated by xAI**.
+- Characters: **fan-art style only**; **not** representing any specific real person or specific copyrighted character.
+- Files: base.html, legal.html · push origin
+
 ## 2026-07-12 · Grok · legal footer + About/Terms/Privacy/Disclaimer
 
 - Footer site-wide (base.html): About, Terms, Privacy, Disclaimer, Support, Email + short AI/moderation note.
