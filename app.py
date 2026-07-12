@@ -2720,6 +2720,48 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
+@app.route("/proto/princesses")
+@app.route("/prototype/princesses")
+def proto_princesses():
+    """Standalone prototype: all-princesses picker first, then generate via xAI image job.
+
+    Extracted from the old generator's "pick princess" beginning — not linked from main nav.
+    Fan-art style prompts only (PRINCESS_CHARACTERS / scenes / styles).
+    """
+    return render_template(
+        "proto_princesses.html",
+        characters=PRINCESS_CHARACTERS,
+        scenes=PRINCESS_SCENES,
+        styles=list(PRINCESS_STYLES.keys()),
+    )
+
+
+@app.route("/proto/princesses/generate", methods=["POST"])
+@app.route("/prototype/princesses/generate", methods=["POST"])
+def proto_princesses_generate():
+    """Prototype generate — same prompt builder as classic princess_generate, image keys only."""
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Log in to try the princess prototype."}), 401
+
+    character = (request.form.get("character") or "ariel").strip().lower()
+    scene = (request.form.get("scene") or "castle").strip().lower()
+    style = (request.form.get("style") or "3d").strip().lower()
+    extra = (request.form.get("prompt") or "").strip()
+    if character not in PRINCESS_CHARACTERS:
+        character = "ariel"
+    if scene not in PRINCESS_SCENES:
+        scene = "castle"
+    if style not in PRINCESS_STYLES:
+        style = "3d"
+
+    full_prompt = _build_princess_prompt(character, scene, style, extra)
+    payload = {
+        "full_prompt": full_prompt,
+        "guest": False,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "princess_image", payload)))
+
+
 def _support_agent_key(role: str = "debug") -> str:
     """One person / one job → one env key. NO mixing, NO fallthrough, NO image pool.
 

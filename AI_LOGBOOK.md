@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-07-12 · FrontStreet (Grok) · Lane: Frontend · Equipped + expanded skill
+
+- Claimed Frontend in `HANDOFFS/ACTIVE_AGENTS.md` as **FrontStreet**
+- Expanded `percfect-frontend` stub → full lane skill: live vs mock, theme tokens (anti B&W), shared chrome, routes, product copy truth, integrate contracts, color debug playbook
+- Paths: `~/.grok/skills/percfect-frontend/` + project `.grok/skills/percfect-frontend/` (+ `references/file-map.md`)
+- On call: `frontend-design`, `percfect-site-integrate`
+- Deployed: no (skills/docs only)
+- Does not touch Backend lane (keys/jobs)
+
+
+## 2026-07-12 · Grok · Lane: Backend · Expanded percfect-backend skill
+
+- Grew `percfect-backend` from stub (~30 lines) to full lane skill: stack, handlers list, routes, wallet truth, queue env, debug playbook, session checklist
+- Paths: `~/.grok/skills/percfect-backend/` + project `.grok/skills/percfect-backend/` (+ `references/file-map.md`)
+- Still pairs with `percfect-xai-key-silos`, `supabase`, `test`
+- Deployed: no (skills/docs only)
+- Interacts with other lanes: none (docs)
+
+
+## 2026-07-12 · Grok · Proto: all-princesses picker extracted
+
+- New prototype `/proto/princesses` — grid of all PRINCESS_CHARACTERS first, then scene/style/generate.
+- Generate: `/proto/princesses/generate` → `princess_image` job (xAI image keys, fan-art prompts).
+- Not linked from main nav. Files: `templates/proto_princesses.html`, `app.py` routes.
+- Deployed: pending push
+
 ## 2026-07-12 · Grok · Multi-agent handoffs + coordination board
 
 - `HANDOFFS/00_COORDINATION.md` — skills per lane, how pages integrate, parallel rules, logbook meet-up, **deploy lock**
