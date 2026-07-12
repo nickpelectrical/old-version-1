@@ -1,7 +1,11 @@
 """xAI API key pool — one key per concurrent generation slot.
 
-Prefer keys that unlock image+video (and chat) models. Restricted keys only
-have *some* models, which made generate-image / generate-video flaky.
+With many keys, sequential jobs used to ALWAYS use keys[0] (slot = active-1
+when only one job runs). That made multi-key setups feel slower once a
+"preferred" key sat in front of the pool. We round-robin instead so all keys
+share load.
+
+Put your 7 image/video-capable keys in XAI_API_KEYS (comma-separated).
 """
 
 from __future__ import annotations
@@ -14,36 +18,48 @@ from typing import List
 _current: ContextVar[str | None] = ContextVar("xai_api_key", default=None)
 _keys_cache: List[str] | None = None
 _keys_lock = threading.Lock()
+_rr_lock = threading.Lock()
+_rr_index = 0
+
+
+def _split_keys(raw: str) -> List[str]:
+    if not raw:
+        return []
+    # commas and newlines both ok
+    parts: List[str] = []
+    for chunk in raw.replace("\n", ",").split(","):
+        k = chunk.strip()
+        if k and k not in parts:
+            parts.append(k)
+    return parts
 
 
 def load_xai_keys() -> List[str]:
-    """Load generation keys. Full/all-models keys first, then the multi-key pool."""
+    """Load generation keys for image/video (and other studio jobs).
+
+    Order of sources (all keys enter the pool; RR picks among them):
+      1. XAI_API_KEYS — your multi-key pool (e.g. 7 keys)
+      2. XAI_ALL_MODELS_KEY / XAI_FULL_API_KEY — optional extras (comma ok)
+      3. XAI_API_KEY — single fallback
+    """
     global _keys_cache
     with _keys_lock:
         if _keys_cache is not None:
             return _keys_cache
         keys: List[str] = []
 
-        def _add(k: str) -> None:
-            k = (k or "").strip()
-            if k and k not in keys:
-                keys.append(k)
+        def _add_many(raw: str) -> None:
+            for k in _split_keys(raw):
+                if k not in keys:
+                    keys.append(k)
 
-        # Full access first — image + video + chat models
-        for env in (
-            "XAI_ALL_MODELS_KEY",
-            "XAI_FULL_API_KEY",
-            "XAI_IMAGE_VIDEO_KEY",
-            "XAI_GENERATE_API_KEY",
-        ):
-            _add(os.getenv(env) or "")
-
-        multi = (os.getenv("XAI_API_KEYS") or "").strip()
-        if multi:
-            for part in multi.split(","):
-                _add(part)
-
-        _add(os.getenv("XAI_API_KEY") or "")
+        # Multi-key pool first so all N keys are actually used
+        _add_many(os.getenv("XAI_API_KEYS") or "")
+        _add_many(os.getenv("XAI_ALL_MODELS_KEY") or "")
+        _add_many(os.getenv("XAI_FULL_API_KEY") or "")
+        _add_many(os.getenv("XAI_IMAGE_VIDEO_KEY") or "")
+        _add_many(os.getenv("XAI_GENERATE_API_KEY") or "")
+        _add_many(os.getenv("XAI_API_KEY") or "")
 
         _keys_cache = keys
         return keys
@@ -51,9 +67,11 @@ def load_xai_keys() -> List[str]:
 
 def reload_xai_keys() -> List[str]:
     """Clear cache (tests / after env change)."""
-    global _keys_cache
+    global _keys_cache, _rr_index
     with _keys_lock:
         _keys_cache = None
+    with _rr_lock:
+        _rr_index = 0
     return load_xai_keys()
 
 
@@ -67,20 +85,31 @@ def max_concurrent_jobs() -> int:
     else:
         cap = 5
     if keys:
+        # One parallel gen per key by default (best rate-limit behavior)
         return min(cap, len(keys))
     return cap
 
 
-def key_for_slot(slot: int) -> str:
+def next_key() -> str:
+    """Round-robin across the whole pool (works for sequential + concurrent)."""
+    global _rr_index
     keys = load_xai_keys()
     if not keys:
         fallback = (os.getenv("XAI_API_KEY") or "").strip()
         if not fallback:
             raise RuntimeError(
-                "No XAI API keys configured (set XAI_ALL_MODELS_KEY, XAI_API_KEY, or XAI_API_KEYS)."
+                "No XAI API keys configured (set XAI_API_KEYS or XAI_API_KEY)."
             )
         return fallback
-    return keys[slot % len(keys)]
+    with _rr_lock:
+        k = keys[_rr_index % len(keys)]
+        _rr_index += 1
+        return k
+
+
+def key_for_slot(slot: int) -> str:
+    """Back-compat: prefer round-robin so slot 0 is not always the same key."""
+    return next_key()
 
 
 def use_key(key: str):
@@ -95,13 +124,14 @@ def get_api_key() -> str:
     k = _current.get()
     if k:
         return k
-    keys = load_xai_keys()
-    if keys:
-        return keys[0]
-    fallback = (os.getenv("XAI_API_KEY") or "").strip()
-    if not fallback:
-        raise RuntimeError("No XAI API keys configured.")
-    return fallback
+    # No active job context — still RR so scripts don't pin one key
+    try:
+        return next_key()
+    except RuntimeError:
+        fallback = (os.getenv("XAI_API_KEY") or "").strip()
+        if not fallback:
+            raise
+        return fallback
 
 
 def xai_headers() -> dict:
@@ -112,17 +142,13 @@ def xai_headers() -> dict:
 
 
 def image_model_ids() -> List[str]:
-    """Image gen/edit model ids — **fast first**.
-
-    Default is only ``grok-imagine-image`` (quick). Quality is a last-resort
-    fallback if the key rejects the fast model, not every request.
-    """
+    """Image gen/edit model ids — fast first."""
     models: List[str] = []
     for m in (
         (os.getenv("XAI_IMAGE_MODEL") or "").strip(),
-        "grok-imagine-image",  # default fast path
+        "grok-imagine-image",
         (os.getenv("XAI_IMAGE_MODEL_QUALITY") or "").strip(),
-        "grok-imagine-image-quality",  # only if fast model unavailable on key
+        "grok-imagine-image-quality",
     ):
         if m and m not in models:
             models.append(m)

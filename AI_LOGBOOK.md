@@ -1,3 +1,11 @@
+## 2026-07-12 · Grok · Multi-key round-robin (was always key #0)
+
+- Bug: sequential photo gens always used `keys[0]` (slot=active-1). With 7 keys,
+  only the first key ran → rate limits / wrong key → felt much slower than before.
+- Fix: `next_key()` round-robins across the full `XAI_API_KEYS` pool.
+- Batch parallel fills each use their own key from the pool.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Faster photo gen (fail-fast models)
 
 - Why slow: tried every image model with long timeouts on every error (incl. filter).

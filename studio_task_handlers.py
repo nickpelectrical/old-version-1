@@ -136,17 +136,28 @@ def handle_batch(user_id: int, payload: dict) -> dict:
         except Exception:
             urls = []
 
-    # Fill remainder (or full path with refs): parallel singles, capped workers
+    # Fill remainder (or full path with refs): parallel singles, each on its own key
     need = batch_n - len(urls)
     if need > 0:
+        from xai_keys import next_key, reset_key, use_key
+
         def _one(_i):
+            tok = None
             try:
+                # Spread batch load across the key pool (was: one key for all 10)
+                tok = use_key(next_key())
                 r = _generate_photo_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio)
                 data = (r or {}).get("data") or []
                 u = data[0].get("url") if data else None
                 return a._persist_image(u) if u else None
             except Exception:
                 return None
+            finally:
+                if tok is not None:
+                    try:
+                        reset_key(tok)
+                    except Exception:
+                        pass
 
         workers = min(need, 5 if refs else 8)
         with ThreadPoolExecutor(max_workers=workers) as ex:

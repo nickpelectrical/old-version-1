@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
-from xai_keys import key_for_slot, max_concurrent_jobs, reset_key, use_key
+from xai_keys import key_for_slot, max_concurrent_jobs, next_key, reset_key, use_key
 
 PREFIX = "studio-gen"
 MAX_CONCURRENT = max_concurrent_jobs()
@@ -285,7 +285,8 @@ class StudioJobRunner:
                         self._waiting -= 1
                         self._active += 1
                         slot = self._active - 1
-                    key_token = use_key(key_for_slot(slot))
+                    # Round-robin across ALL keys (not always keys[0] for sequential gens)
+                    key_token = use_key(next_key())
                     if use_pg:
                         try:
                             self.supabase.table("generation_jobs").update({
@@ -341,7 +342,7 @@ class StudioJobRunner:
         key_token = None
         with self.app.app_context():
             try:
-                key_token = use_key(key_for_slot(slot))
+                key_token = use_key(next_key())
                 try:
                     self.supabase.table("generation_jobs").update({"key_slot": slot}).eq("id", job_id).execute()
                 except Exception:
