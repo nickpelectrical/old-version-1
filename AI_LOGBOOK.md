@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-07-12 · Grok · Multi-agent handoffs + coordination board
+
+- `HANDOFFS/00_COORDINATION.md` — skills per lane, how pages integrate, parallel rules, logbook meet-up, **deploy lock**
+- `HANDOFFS/ACTIVE_AGENTS.md` — live claims
+- Day files `01`–`08`: Photos, Characters/cards, Arena, Motion, Frontend, Backend, Support, Homepage
+- Skills: arena, characters, frontend, backend, support-agency, motion-studio (+ earlier keys/photos/vanessa)
+- `SKILLS_FOR_THIS_CODEBASE.txt` rewritten as master index
+- Deployed: no (docs/skills only)
+
 ## 2026-07-12 · Grok · Three new agent skills (keys / photos / Vanessa)
 
 - Created user + project skills:

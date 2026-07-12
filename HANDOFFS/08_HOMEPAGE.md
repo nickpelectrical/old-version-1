@@ -1,0 +1,45 @@
+# DAY HANDOFF — HOMEPAGE / MARKETING ONLY
+
+**You own:** `~/percfectai-site` marketing homepage on Vercel.  
+**You do NOT own:** Flask Studio code (unless Nick explicitly dual-scopes).
+
+---
+
+## Skills
+
+- `/percfect-site-integrate`
+- `/deploy` / Vercel-related only as needed
+- `/frontend-design`
+
+---
+
+## How it works
+
+- Static (or site-specific) marketing at percfectai.com/
+- Studio is **proxied / linked** — generation does not live in this repo
+- **Deploy: `python3 deploy.py`** — git push alone does **not** ship
+
+## Files
+
+- `~/percfectai-site/**` only
+- CTAs must hit real Studio paths: `/percfectstudios`, `/percfectstudios/photos`, `/studios/percfectcharacter`, login/register
+
+## Integration
+
+| Studio lane | You do |
+|-------------|--------|
+| All | Link correctly; don’t invent dead URLs |
+| Credits/marketing copy | Match product truth (credits, not free unless true) |
+
+## Parallel
+
+- Claim lane Homepage in ACTIVE_AGENTS
+- Deploy lock before `deploy.py`
+- Don’t push Studio Render while holding homepage deploy without Nick
+
+## Smoke
+
+```bash
+curl -s -o /dev/null -w "%{http_code}" https://percfectai.com/
+# Click CTAs to Studio login/photos/characters
+```

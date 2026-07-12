@@ -1,238 +1,140 @@
 ================================================================================
-  SKILLS HE NEEDS TO KNOW THE CODE — PercfectAI / percfectstudios
-  Written: 2026-07-12
+  PERCFECT — SKILLS + HANDOFFS + MULTI-AGENT RULES
+  Updated: 2026-07-12
 ================================================================================
 
-Also read first (not skills, but required):
-  - AI_START_HERE.md
-  - AI_LOGBOOK.md  (permanent MAP at top)
-  - SESSION_HANDOFF_2026-07-12.md
+MASTER COORDINATION (read first if multiple agents):
+  HANDOFFS/00_COORDINATION.md
+  HANDOFFS/ACTIVE_AGENTS.md     (claim lane + deploy lock)
+  HANDOFFS/00_INDEX.md
 
-Skill files live under:
-  ~/.grok/skills/<name>/SKILL.md
-  ~/percfectstudios/.grok/skills/test/SKILL.md
-  ~/percfectstudios/.agents/skills/supabase*/SKILL.md
+DAY HANDOFFS (one agent → one file):
+  HANDOFFS/01_PHOTOS.md
+  HANDOFFS/02_CHARACTERS.md      (hero + baseball cards)
+  HANDOFFS/03_ARENA.md
+  HANDOFFS/04_MOTION.md
+  HANDOFFS/05_FRONTEND.md
+  HANDOFFS/06_BACKEND.md
+  HANDOFFS/07_SUPPORT_AGENCY.md
+  HANDOFFS/08_HOMEPAGE.md
 
-
---------------------------------------------------------------------------------
-1. MUST KNOW (core product + ship)
---------------------------------------------------------------------------------
-
-percfect-site-integrate
-  Dual repo: Studio (Render / percfectstudios) vs homepage (Vercel / percfectai-site).
-  Wrong repo or wrong deploy = "nothing works."
-
-deploy
-  How work gets live; wire front/back without thrashing.
-
-test
-  Repo skill: .grok/skills/test
-  Smoke every route/feature after changes.
-
-supabase
-  Users, credits, jobs, storage, generations.
-
-supabase-postgres-best-practices
-  Postgres performance / query patterns for Supabase.
-
-frontend-design
-  Studio templates/JS (photos, hub, Vanessa UI) without wrecking layout.
-
-imagine
-  xAI image tools / Imagine mental model (refs, edits, generation).
-
-percfect-xai-key-silos   *** CREATED 2026-07-12 ***
-  IMAGE vs chat (Vanessa/Mira/Sal/Ashley) vs TTS. NEVER MIX.
-  Path: ~/.grok/skills/percfect-xai-key-silos/  and  .grok/skills/percfect-xai-key-silos/
-  Slash: /percfect-xai-key-silos
-
-percfect-studio-photos   *** CREATED 2026-07-12 ***
-  Real Photos UI, async gen/batch, 📸 refs, credits, Imagine path.
-  Path: ~/.grok/skills/percfect-studio-photos/  and  .grok/skills/percfect-studio-photos/
-  Slash: /percfect-studio-photos
-
-percfect-vanessa-support *** CREATED 2026-07-12 ***
-  Vanessa/Mira/Sal/Ashley, mic STT, Ara TTS, admin-only gates.
-  Path: ~/.grok/skills/percfect-vanessa-support/  and  .grok/skills/percfect-vanessa-support/
-  Slash: /percfect-vanessa-support
+Also: AI_START_HERE.md · AI_LOGBOOK.md (MAP) · SESSION_HANDOFF_2026-07-12.md
 
 
 --------------------------------------------------------------------------------
-2. STUDIO FEATURES (by area)
+LANE → SKILLS → HOW IT WORKS → PAGE
 --------------------------------------------------------------------------------
 
-percfect-image-rehost
-  Capture → blur → Supabase → public URLs, paywall previews.
+PHOTOS
+  Skills: percfect-studio-photos, percfect-xai-key-silos, imagine, test
+  Page:   /percfectstudios/photos
+  How:    prompt/refs → async job → Imagine → Supabase URL → poll studio_jobs.js
+  Meet:   logbook + ACTIVE_AGENTS lane Photos
 
-percfect-princess-studio
-  Princess generator paywall on percfectai.com.
+CHARACTERS + BASEBALL CARDS
+  Skills: percfect-characters, percfect-xai-key-silos, frontend-design
+  Page:   /studios/percfectcharacter · proto trading cards
+  How:    generate/refine/restyle/spin → roster versions → cards (front + 3 abilities)
+  Meet:   logbook + ACTIVE_AGENTS lane Characters
 
-percfect-private-princess-deploy
-  Private Perchance path (percfectslutstudios style).
+ARENA
+  Skills: percfect-arena, percfect-xai-key-silos
+  Page:   /studios/percfectcharacter/arena
+  How:    roster + action chip + stage/street → scene gen (+ adult surcharge)
+  Meet:   logbook + ACTIVE_AGENTS lane Arena
 
-perchance-txt-img-backend
-  Wire Perchance generators into Flask backend.
+MOTION
+  Skills: percfect-motion-studio, percfect-motion-detect, percfect-character-mapping,
+          percfect-skeletal-align, percfect-3d-stage, percfect-stage-overlay, percfect-spatial-diy
+  Page:   /studios/percfectmotion
+  How:    analyze motion → map/retarget characters → stage/grid
+  Meet:   logbook + ACTIVE_AGENTS lane Motion
 
-perchance-txt-img-generator
-  Build/customize Perchance text-to-image generators.
+FRONTEND
+  Skills: percfect-frontend, frontend-design, percfect-site-integrate (if mocks)
+  Page:   shared chrome all studios
+  How:    templates/CSS only; library bottom-right; Vanessa FAB bottom-left
+  Meet:   logbook + ACTIVE_AGENTS lane Frontend
 
-perchance-website-batch-previews
-  Batch 6 blurred previews + credit unlock.
+BACKEND
+  Skills: percfect-backend, percfect-xai-key-silos, supabase, test
+  Page:   APIs/jobs (task-handlers)
+  How:    routes → enqueue → handlers → keys → persist
+  Meet:   logbook + ACTIVE_AGENTS lane Backend · owns app.py carefully
 
-percfect-batch-capture
-  Remote login + batch capture images onto the site.
+SUPPORT AGENCY
+  Skills: percfect-vanessa-support, percfect-support-agency, percfect-xai-key-silos
+  Page:   /support · Vanessa FAB
+  How:    person chat keys + TTS key; browser STT; admin-only Vanessa/Mira
+  Meet:   logbook + ACTIVE_AGENTS lane Support
 
-
---------------------------------------------------------------------------------
-3. MOTION / CHARACTERS / ARENA
---------------------------------------------------------------------------------
-
-percfect-motion-detect
-  MediaPipe pose + segmentation, dual-character, color spotting.
-
-percfect-character-mapping
-  Place roster on stage, feet/scale anchors, motion_profile.
-
-percfect-skeletal-align
-  Pose retarget, limbs, feet/hip, jitter fixes.
-
-percfect-3d-stage
-  Real 3D stage (world floor, camera, grid) — not flat composite.
-
-percfect-stage-overlay
-  Semi-transparent green coordinate grid over video.
-
-percfect-spatial-diy
-  Grids, homography, unproject, world transforms, DIY spatial math.
-
-
---------------------------------------------------------------------------------
-4. SIDE PRODUCTS
---------------------------------------------------------------------------------
-
-kodi-addon
-  Kodi / Fire Stick add-on packaging and site APIs.
-
-kodi-unofficial
-  Unofficial Kodi sideload, repos, Fire Stick install flows.
-
-canva-coedit
-  Canva mockups only — not core Flask.
-
-grokgpubuild
-  Remote GPU / heavy inference (e.g. Wan video) — not day-to-day Studio.
+HOMEPAGE
+  Skills: percfect-site-integrate, deploy, frontend-design
+  Page:   percfectai.com/  (repo percfectai-site)
+  How:    marketing + CTAs; deploy.py NOT git alone
+  Meet:   logbook + ACTIVE_AGENTS lane Homepage
 
 
 --------------------------------------------------------------------------------
-5. GENERAL ENGINEERING (helpful, not Percfect-specific)
+HOW THEY INTEGRATE (contracts)
 --------------------------------------------------------------------------------
 
-check-work
-  Verify diffs / builds after changes.
-
-review
-  Code review of local branch or PR.
-
-build-with-ai
-  New LLM features; stack guidance.
-
-help
-  Grok TUI, MCP, skills system.
-
-vercel-cli / vercel env-vars / deployments-cicd (and related Vercel skills)
-  Homepage / Vercel only — not the Render Studio app.
-
-xlsx / docx / pptx
-  Spreadsheets, Word, PowerPoint only if asked.
+Homepage  --links-->  Studio hub
+Studio pages share: base chrome, library, credits display, studio_jobs poll
+Photos + Characters share: 📸 emoji → <IMAGE_N> tags
+Characters roster  --feeds-->  Arena scenes + Motion placement
+All image gen  -->  XAI_API_KEYS only (xai_keys.py)
+All chat/TTS   -->  person keys + XAI_TTS_API_KEY (never image pool)
+All media      -->  Supabase previews + generations
+Wallet         -->  credit_wallet / users table (Backend owns math)
 
 
 --------------------------------------------------------------------------------
-6. WHAT HE DOES NOT NEED DAY-TO-DAY FOR STUDIO CODE
+PARALLEL AGENTS — DO NOT BREAK EACH OTHER
 --------------------------------------------------------------------------------
 
-- Full Vercel plugin suite (unless homepage work)
-- Office skills (xlsx/docx/pptx) for normal Studio work
-- Canva unless designing
-- GPU skill unless video training/inference
-
-NOTE: As of 2026-07-12 there ARE dedicated skills for keys / photos / Vanessa:
-  percfect-xai-key-silos, percfect-studio-photos, percfect-vanessa-support
-(Handoff + logbook MAP still required reading.)
-
-
---------------------------------------------------------------------------------
-7. MINIMAL STACK (if he only loads a few)
---------------------------------------------------------------------------------
-
-1. percfect-site-integrate     — map + dual host
-2. percfect-xai-key-silos      — never mix keys  (NEW)
-3. percfect-studio-photos      — photos gen path (NEW)
-4. percfect-vanessa-support    — voice/agents    (NEW)
-5. deploy                      — how to ship
-6. test                        — prove it works
-7. supabase                    — data / credits / jobs
-8. Area skill when needed:
-     motion → percfect-motion-detect (+ mapping / skeletal / 3d-stage)
-     princess → percfect-princess-studio / private deploy
-     previews → percfect-image-rehost / perchance-website-batch-previews
-     kodi → kodi-addon
-
-Plus always:
-  SESSION_HANDOFF_2026-07-12.md
-  AI_LOGBOOK.md (key silos MAP)
-  AI_START_HERE.md
-  SKILLS_FOR_THIS_CODEBASE.txt (this file)
+1. Claim lane in HANDOFFS/ACTIVE_AGENTS.md before editing
+2. Stay in lane files (see day handoff)
+3. Shared danger zones:
+     app.py          → Backend primary; others only their routes
+     base.html       → Frontend primary
+     xai_keys.py     → Backend only
+     studio_task_handlers → only your handle_* kinds
+4. Deploy LOCK in ACTIVE_AGENTS — only one Render or Vercel ship at a time
+5. Prefer one merge then one push (not 5 restarts)
+6. Log every change at top of AI_LOGBOOK.md
+7. Check others: read their logbook entry + git show + smoke THEIR url only
+8. Full site test skill after multi-lane merge, not every agent
 
 
 --------------------------------------------------------------------------------
-8. KEY SILOS (not a skill — must know from handoff)
+WHERE TO MEET UP
 --------------------------------------------------------------------------------
 
-IMAGE/VIDEO  → XAI_API_KEYS only          (xai_keys.py)
-Vanessa chat → XAI_VANESSA_API_KEY
-Mira chat    → XAI_MIRA_API_KEY
-Sal chat     → XAI_SAL_API_KEY or XAI_DEBUG_SUPPORT_API_KEY
-Ashley chat  → XAI_ASHLEY_API_KEY or XAI_USER_SUPPORT_API_KEY
-Voice TTS    → XAI_TTS_API_KEY only
-
-NEVER mix. Never put voice/chat keys in the image pool.
+  HANDOFFS/ACTIVE_AGENTS.md   = who is live + deploy lock
+  AI_LOGBOOK.md               = what changed (history)
+  HANDOFFS/00_COORDINATION.md = rules
+  Nick chat                   = scope + ship yes/no
+  GROK_AGENT_REPORTS.md       = agent failures (optional)
 
 
 --------------------------------------------------------------------------------
-9. DEPLOY REMINDER
+FULL SKILL NAME LIST (Percfect-related)
 --------------------------------------------------------------------------------
 
-Studio:    cd ~/percfectstudios && git push origin main     → Render
-Homepage:  cd ~/percfectai-site && python3 deploy.py        → Vercel
-           (git push alone does NOT deploy the homepage)
-
-
---------------------------------------------------------------------------------
-10. FULL FLAT LIST (all Percfect-related skill names)
---------------------------------------------------------------------------------
-
-MUST:
+LANE SKILLS (use with day handoffs):
+  percfect-studio-photos
+  percfect-characters
+  percfect-arena
+  percfect-motion-studio
+  percfect-frontend
+  percfect-backend
+  percfect-vanessa-support
+  percfect-support-agency
+  percfect-xai-key-silos
   percfect-site-integrate
-  deploy
-  test
-  supabase
-  supabase-postgres-best-practices
-  frontend-design
-  imagine
-  percfect-xai-key-silos          # NEW 2026-07-12 — never mix keys
-  percfect-studio-photos          # NEW 2026-07-12 — real photos product path
-  percfect-vanessa-support        # NEW 2026-07-12 — Vanessa/Mira/Sal/Ashley/TTS
 
-STUDIO FEATURES:
-  percfect-image-rehost
-  percfect-princess-studio
-  percfect-private-princess-deploy
-  perchance-txt-img-backend
-  perchance-txt-img-generator
-  perchance-website-batch-previews
-  percfect-batch-capture
-
-MOTION / CHARACTERS:
+MOTION DEEP:
   percfect-motion-detect
   percfect-character-mapping
   percfect-skeletal-align
@@ -240,18 +142,37 @@ MOTION / CHARACTERS:
   percfect-stage-overlay
   percfect-spatial-diy
 
-SIDE:
+OTHER PRODUCT:
+  percfect-image-rehost
+  percfect-princess-studio
+  percfect-private-princess-deploy
+  perchance-txt-img-backend
+  perchance-txt-img-generator
+  perchance-website-batch-previews
+  percfect-batch-capture
   kodi-addon
   kodi-unofficial
-  canva-coedit
-  grokgpubuild
 
 GENERAL:
-  check-work
-  review
-  build-with-ai
-  help
+  deploy, test, supabase, supabase-postgres-best-practices
+  frontend-design, imagine, check-work, review, help
+
+Locations:
+  ~/.grok/skills/<name>/SKILL.md
+  ~/percfectstudios/.grok/skills/<name>/SKILL.md  (repo copies)
+
+
+--------------------------------------------------------------------------------
+KEY SILOS (never mix)
+--------------------------------------------------------------------------------
+
+IMAGE/VIDEO  XAI_API_KEYS
+Vanessa      XAI_VANESSA_API_KEY
+Mira         XAI_MIRA_API_KEY
+Sal          XAI_SAL_API_KEY or XAI_DEBUG_SUPPORT_API_KEY
+Ashley       XAI_ASHLEY_API_KEY or XAI_USER_SUPPORT_API_KEY
+TTS          XAI_TTS_API_KEY
 
 ================================================================================
-End of file. Path: ~/percfectstudios/SKILLS_FOR_THIS_CODEBASE.txt
+End · path: ~/percfectstudios/SKILLS_FOR_THIS_CODEBASE.txt
 ================================================================================
