@@ -141,12 +141,15 @@ def xai_headers() -> dict:
 
 
 def image_model_ids() -> List[str]:
+    """Fast path first. Quality only if explicitly set — never auto-chain it after a
+    timeout (that was adding 60–75s and making one photo feel like 1–3 minutes).
+    """
     models: List[str] = []
     for m in (
         (os.getenv("XAI_IMAGE_MODEL") or "").strip(),
         "grok-imagine-image",
+        # Optional only — set XAI_IMAGE_MODEL_QUALITY on Render if you want a 2nd model
         (os.getenv("XAI_IMAGE_MODEL_QUALITY") or "").strip(),
-        "grok-imagine-image-quality",
     ):
         if m and m not in models:
             models.append(m)

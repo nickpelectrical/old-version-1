@@ -1204,24 +1204,29 @@ def composite_on_background(char_urls: list, bg_image: Image.Image) -> str:
 
 def generate_character_shots(prompt: str, image_url: str = None, count: int = 4) -> list:
     """Generate `count` character shots. Text mode tries a single n=count call and falls
-    back to looping; upload (edit) mode loops since edits don't reliably honor n."""
+    back to looping; upload (edit) mode loops since edits don't reliably honor n.
+
+    Uses media pool keys (get_api_key / next_key) — fail-fast image path.
+    """
+    from xai_keys import get_api_key, next_key
+
     urls = []
     if image_url:
         for _ in range(count):
             try:
-                r = generate_image_xai(prompt, image_url)
+                r = generate_image_xai(prompt, image_url, api_key=next_key())
                 urls.append(r["data"][0]["url"])
             except Exception:
                 break
     else:
         try:
-            r = generate_image_xai(prompt, None, n=count)
+            r = generate_image_xai(prompt, None, n=count, api_key=get_api_key())
             urls = [d["url"] for d in (r.get("data") or []) if d.get("url")]
         except Exception:
             urls = []
         while len(urls) < count:
             try:
-                r2 = generate_image_xai(prompt, None, n=1)
+                r2 = generate_image_xai(prompt, None, n=1, api_key=next_key())
                 urls.append(r2["data"][0]["url"])
             except Exception:
                 break
@@ -1962,7 +1967,8 @@ def _persist_image(src_url: str) -> str:
     if SUPABASE_URL and src_url.startswith(f"{SUPABASE_URL}/storage/"):
         return src_url  # already in our bucket
     try:
-        r = requests.get(src_url, timeout=60)
+        # Tight timeout — hung downloads were adding tens of seconds after a fast gen
+        r = requests.get(src_url, timeout=25)
         r.raise_for_status()
         ctype = r.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
         ext = "png" if "png" in ctype else ("webp" if "webp" in ctype else "jpg")
@@ -2015,7 +2021,7 @@ def _persist_video(src_url: str) -> str:
     if SUPABASE_URL and src_url.startswith(f"{SUPABASE_URL}/storage/"):
         return src_url  # already ours
     try:
-        r = requests.get(src_url, timeout=90)
+        r = requests.get(src_url, timeout=45)
         r.raise_for_status()
         path = f"vid/{uuid.uuid4().hex}.mp4"
         supabase.storage.from_("previews").upload(
@@ -2233,14 +2239,18 @@ def generate_image_xai(
                 "aspect_ratio": aspect_ratio,
             })
 
-        # Single image ~30–60s typical; don't hang 120s+ on every fallback
+        # Happy path is ~5s at xAI. Keep timeouts tight so one hung call cannot
+        # burn 75s + quality-model 60s (= 1–3 min user wait for one photo).
         if n > 1 and not urls:
-            timeout = 150
+            timeout = 90
+        elif urls:
+            timeout = 55 if mi == 0 else 40  # edit/ref path a bit slower
         else:
-            timeout = 75 if mi == 0 else 60
+            timeout = 40 if mi == 0 else 30
 
         status_code = None
         body = ""
+        timed_out = False
         for payload in attempts:
             resp = None
             try:
@@ -2249,7 +2259,9 @@ def generate_image_xai(
                 )
             except requests.Timeout:
                 last_err = f"xAI image timeout model={model}"
-                resp = None
+                timed_out = True
+                # One more payload shape only; do NOT climb the model ladder on timeout
+                # (that was stacking 75s+60s and felt like Render was "slow").
                 continue
             except requests.RequestException as e:
                 last_err = f"xAI image network error model={model}: {e}"
@@ -2273,8 +2285,12 @@ def generate_image_xai(
             if status_code not in (400, 422):
                 break
 
+        if timed_out and status_code is None:
+            # Fail fast — do not try quality model after a hang (saves 1–2 min)
+            raise Exception(last_err or "xAI image timeout")
+
         if last_err and status_code is None:
-            # timeouts/network — try next model
+            # network errors — only try next model if we still have one
             continue
 
         # multi-n not supported → stop model ladder, let batch handler parallel-fill
@@ -2340,10 +2356,101 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
     raise Exception("fal generation timed out")
 
 
-def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) -> dict:
+def _poll_xai_video_job(
+    job_id: str,
+    headers: dict,
+    *,
+    max_wait_sec: float = 480.0,
+    label: str = "video",
+) -> dict:
+    """Adaptive poll for xAI video jobs (GO-3).
+
+    Old path slept 5s every loop → up to 5s late noticing "done" and wasted wait
+    at the start. Now: 1s for first 20s, 2s until 90s, then 3s. Same key headers
+    for submit + poll (no extra next_key).
+    """
     import time
-    from xai_keys import xai_headers, video_model_ids
-    headers = xai_headers()
+
+    t0 = time.time()
+    last_err = ""
+    first = True
+    # Immediate first poll, then adaptive delay (never fixed 5s forever)
+    while True:
+        elapsed = time.time() - t0
+        if elapsed >= max_wait_sec:
+            break
+        if not first:
+            if elapsed < 20:
+                delay = 1.0
+            elif elapsed < 90:
+                delay = 2.0
+            else:
+                delay = 3.0
+            delay = min(delay, max(0.2, max_wait_sec - elapsed))
+            time.sleep(delay)
+        first = False
+        try:
+            poll = requests.get(
+                f"{XAI_BASE_URL}/videos/{job_id}",
+                headers=headers,
+                timeout=12,
+            )
+        except requests.RequestException as e:
+            last_err = f"poll network: {e}"
+            continue
+        if not poll.ok:
+            last_err = f"poll HTTP {poll.status_code}"
+            continue
+        result = poll.json() if poll.content else {}
+        status = (result.get("status") or result.get("state") or "").lower()
+        err_raw = result.get("error") or result.get("message") or result.get("detail")
+        if isinstance(err_raw, dict):
+            err_txt = str(err_raw.get("message") or err_raw.get("code") or err_raw)
+        else:
+            err_txt = str(err_raw or "").strip()
+
+        if status in ("done", "succeeded", "completed", "complete"):
+            try:
+                app.logger.info(
+                    "xAI %s done in %.1fs job=%s",
+                    label, time.time() - t0, str(job_id)[:16],
+                )
+            except Exception:
+                pass
+            return result
+        if status in ("failed", "cancelled", "canceled", "error"):
+            raise Exception(f"{label} generation {status}: {err_txt or result}")
+        if err_txt and status in ("", "none") and "pending" not in err_txt.lower():
+            raise Exception(f"{label} generation failed: {err_txt}")
+        if err_txt and any(
+            k in err_txt.lower()
+            for k in ("moderation", "rejected", "safety", "policy", "blocked")
+        ):
+            raise Exception(f"{label} generation failed: {err_txt}")
+        # pending / processing / queued — keep waiting
+
+    raise Exception(
+        f"{label} generation timed out after {int(max_wait_sec)}s."
+        + (f" ({last_err})" if last_err else "")
+    )
+
+
+def generate_video_xai(
+    prompt: str,
+    image_url: str = None,
+    duration: int = 6,
+    api_key: str = None,
+) -> dict:
+    """Image→video / text→video. GO-3 adaptive poll. Media keys only."""
+    from xai_keys import get_api_key, video_model_ids
+
+    key = (api_key or get_api_key() or "").strip()
+    if not key:
+        raise Exception("No xAI API key available for video generation.")
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
     safe_image = None
     if image_url:
         # xAI must HTTP-fetch this; relative /media and expired temp links fail (pack 360)
@@ -2364,14 +2471,19 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
             f"{XAI_BASE_URL}/videos/generations",
             json=payload,
             headers=headers,
-            timeout=30,
+            timeout=25,
         )
         if resp.ok:
             job = resp.json()
             break
         last_submit_err = f"xAI video error {resp.status_code} model={model}: {resp.text}"
-        # Try next model id if this key doesn't have that model
-        continue
+        # Only try next model id when this key clearly lacks that model
+        body = (resp.text or "").lower()
+        if resp.status_code in (404, 400, 403) and any(
+            k in body for k in ("model", "not found", "does not exist", "not available")
+        ):
+            continue
+        break
 
     if job is None:
         raise Exception(last_submit_err or "xAI video generation failed (no model worked).")
@@ -2381,41 +2493,7 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
         # Synchronous response with URL already
         return job
 
-    # Poll until complete (max 8 min — pack path runs after 3 angle gens; queue is slow)
-    last_err = ""
-    for _ in range(96):
-        time.sleep(5)
-        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=20)
-        if not poll.ok:
-            last_err = f"poll HTTP {poll.status_code}"
-            continue
-        result = poll.json() if poll.content else {}
-        status = (result.get("status") or "").lower()
-        err_raw = result.get("error") or result.get("message") or result.get("detail")
-        # xAI sometimes returns status=null + plain error string (content moderation)
-        if isinstance(err_raw, dict):
-            err_txt = str(err_raw.get("message") or err_raw.get("code") or err_raw)
-        else:
-            err_txt = str(err_raw or "").strip()
-
-        if status in ("done", "succeeded", "completed", "complete"):
-            return result
-        if status in ("failed", "cancelled", "canceled", "error"):
-            raise Exception(f"Video generation {status}: {err_txt or result}")
-        if err_txt and status in ("", "none") and "pending" not in err_txt.lower():
-            # e.g. "Generated video rejected by content moderation."
-            raise Exception(f"Video generation failed: {err_txt}")
-        if err_txt and any(
-            k in err_txt.lower()
-            for k in ("moderation", "rejected", "safety", "policy", "blocked")
-        ):
-            raise Exception(f"Video generation failed: {err_txt}")
-        # pending / processing / queued — keep waiting
-
-    raise Exception(
-        "Video generation timed out after 8 minutes."
-        + (f" ({last_err})" if last_err else "")
-    )
+    return _poll_xai_video_job(job_id, headers, max_wait_sec=480.0, label="video")
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
@@ -2423,16 +2501,27 @@ def generate_video_xai(prompt: str, image_url: str = None, duration: int = 6) ->
 EXTEND_SECONDS = 6
 
 
-def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS) -> dict:
+def extend_video_xai(
+    prompt: str,
+    video_url: str,
+    duration: int = EXTEND_SECONDS,
+    api_key: str = None,
+) -> dict:
     """Continue an existing video from its last frame via xAI's native extend.
 
     Schema confirmed against POST /videos/extensions:
         {"model": "grok-imagine-video", "prompt": ..., "video": {"url": ...}, "duration": N}
-    Polls the same way as generate_video_xai. Tries video model id fallbacks.
+    GO-3 adaptive poll. Media keys only.
     """
-    import time
-    from xai_keys import xai_headers, video_model_ids
-    headers = xai_headers()
+    from xai_keys import get_api_key, video_model_ids
+
+    key = (api_key or get_api_key() or "").strip()
+    if not key:
+        raise Exception("No xAI API key available for video extend.")
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
     last_err = None
     job = None
     for model in video_model_ids():
@@ -2446,12 +2535,18 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
             f"{XAI_BASE_URL}/videos/extensions",
             json=payload,
             headers=headers,
-            timeout=30,
+            timeout=25,
         )
         if resp.ok:
             job = resp.json()
             break
         last_err = f"xAI extend error {resp.status_code} model={model}: {resp.text}"
+        body = (resp.text or "").lower()
+        if resp.status_code in (404, 400, 403) and any(
+            k in body for k in ("model", "not found", "does not exist", "not available")
+        ):
+            continue
+        break
     if job is None:
         raise Exception(last_err or "xAI extend failed (no model worked).")
 
@@ -2459,19 +2554,7 @@ def extend_video_xai(prompt: str, video_url: str, duration: int = EXTEND_SECONDS
     if not job_id:
         return job  # already-complete synchronous response
 
-    for _ in range(60):  # up to 5 min
-        time.sleep(5)
-        poll = requests.get(f"{XAI_BASE_URL}/videos/{job_id}", headers=headers, timeout=15)
-        if not poll.ok:
-            continue
-        result = poll.json()
-        status = result.get("status", "")
-        if status in ("done", "succeeded"):
-            return result
-        if status in ("failed", "cancelled"):
-            raise Exception(f"Video extend {status}: {result.get('error', '')}")
-
-    raise Exception("Video extension timed out after 5 minutes.")
+    return _poll_xai_video_job(job_id, headers, max_wait_sec=300.0, label="extend")
 
 
 # ── Auth Routes ───────────────────────────────────────────
@@ -5198,18 +5281,42 @@ def studio_generation_job(job_id: str):
 
 @app.route("/percfectstudios/task-handlers", methods=["GET"])
 def studio_task_handlers_list():
-    """Registered backend generation task kinds (for ops/debug)."""
+    """Registered backend generation task kinds (for ops/debug).
+
+    key_count / slots refer to the IMAGE/VIDEO pool only (XAI_API_KEYS).
+    Chat agents (Vanessa/Mira/Sal/Ashley) and TTS use separate envs and are
+    not task-handler kinds — they never share this pool.
+    """
     from studio_task_handlers import kinds
     from xai_keys import load_xai_keys
     registered = kinds()
     keys = load_xai_keys()
-    slots = min(studio_jobs.max_slots, len(keys) if keys else studio_jobs.max_slots)
+    # Capacity (not "currently busy") — min of configured concurrency and media keys
+    capacity = min(studio_jobs.max_slots, len(keys) if keys else studio_jobs.max_slots)
+    try:
+        live = studio_jobs._stats() if hasattr(studio_jobs, "_stats") else {}
+    except Exception:
+        live = {}
     return jsonify({
         "handlers": registered,
         "handler_count": len(registered),
         "max_slots": studio_jobs.max_slots,
-        "active_slots": slots,
+        # Legacy field name: means concurrent capacity, not in-flight count
+        "active_slots": capacity,
+        "slot_capacity": capacity,
         "key_count": len(keys),
+        "key_pool": "image_video",
+        "key_env": "XAI_API_KEYS",
+        "silos": {
+            "image_video": "XAI_API_KEYS (this key_count)",
+            "chat_agents": "XAI_VANESSA / XAI_MIRA / XAI_SAL|DEBUG / XAI_ASHLEY|USER_SUPPORT",
+            "tts": "XAI_TTS_API_KEY",
+        },
+        "jobs_live": live or None,
+        "note": (
+            "handler_count is how many job kinds exist; key_count is how many "
+            "media keys can run image/video gens in parallel. Chat keys are separate."
+        ),
     })
 
 

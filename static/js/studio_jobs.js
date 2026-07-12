@@ -3,8 +3,11 @@
  * Website uses SESSION cookies only (never X-API-Key / "API key required").
  */
 (function (global) {
-  const POLL_MS = 600; // snappier UI while image jobs finish
-  const DEADLINE_IMAGE_MS = 180000; // allow batch n=10 without false timeout
+  // Generation optimization: snappier browser poll so UI notices "done" ASAP
+  const POLL_MS_IMAGE = 400;
+  const POLL_MS_VIDEO = 800;
+  const POLL_MS = POLL_MS_IMAGE;
+  const DEADLINE_IMAGE_MS = 120000; // fail-fast server should finish well under this
   const DEADLINE_VIDEO_MS = 600000;
 
   function deadlineForKind(kind) {
@@ -13,14 +16,50 @@
       kind === 'image' ||
       kind === 'batch' ||
       kind === 'character_one' ||
+      kind === 'character_finalize' ||
+      kind === 'character_refine' ||
       kind === 'api_image' ||
       kind === 'picture_logo' ||
-      kind === 'trading_card'
+      kind === 'trading_card' ||
+      kind === 'princess_image' ||
+      kind === 'motion_save_background'
     ) {
-      // batch of 10 can take longer than a single image
-      return kind === 'batch' ? Math.max(DEADLINE_IMAGE_MS, 300000) : DEADLINE_IMAGE_MS;
+      // batch / multi-angle builds can take longer than a single image
+      if (kind === 'batch' || kind === 'character_finalize' || kind === 'character_restyle') {
+        return Math.max(DEADLINE_IMAGE_MS, 240000);
+      }
+      return DEADLINE_IMAGE_MS;
+    }
+    // Motion extract / retarget can be long (local MediaPipe + optional gen)
+    if (
+      kind === 'motion_retarget' ||
+      kind === 'motion_build_character' ||
+      kind === 'motion_build_character_preview'
+    ) {
+      return DEADLINE_VIDEO_MS;
     }
     return DEADLINE_VIDEO_MS;
+  }
+
+  function pollIntervalForKind(kind) {
+    if (
+      kind === 'video' ||
+      kind === 'extend' ||
+      kind === 'spin' ||
+      kind === 'arena' ||
+      kind === 'fight' ||
+      kind === 'api_video' ||
+      kind === 'character_restyle' ||
+      kind === 'character_split_version' ||
+      kind === 'character_finalize' ||
+      kind === 'motion_retarget' ||
+      kind === 'motion_build_character' ||
+      kind === 'motion_build_character_preview' ||
+      kind === 'motion_save_background'
+    ) {
+      return POLL_MS_VIDEO;
+    }
+    return POLL_MS_IMAGE;
   }
 
   /** Flatten job.result onto the poll payload so callers can use data.character / data.url. */
@@ -48,7 +87,7 @@
   const api = {};
 
   api.pollStudioJob = async function pollStudioJob(jobId, opts) {
-    const interval = (opts && opts.intervalMs) || POLL_MS;
+    let interval = (opts && opts.intervalMs) || POLL_MS;
     const onProgress = opts && opts.onProgress;
     let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
     let deadlineSet = !!(opts && opts.deadlineMs);
@@ -118,6 +157,9 @@
       if (!deadlineSet && data.kind) {
         deadline = Date.now() + deadlineForKind(data.kind);
         deadlineSet = true;
+        if (!(opts && opts.intervalMs)) {
+          interval = pollIntervalForKind(data.kind);
+        }
       }
       if (onProgress) onProgress(data, queueLabel(data));
       // Accept common terminal statuses

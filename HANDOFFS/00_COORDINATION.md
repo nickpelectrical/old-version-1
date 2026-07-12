@@ -21,7 +21,7 @@ Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 | **Arena** | `03_ARENA.md` | `percfect-arena`, `percfect-xai-key-silos` | `/studios/percfectcharacter/arena` | `percfect_arena.html`, arena handlers |
 | **Motion** | `04_MOTION.md` | `percfect-motion-detect`, `percfect-character-mapping`, `percfect-skeletal-align`, `percfect-3d-stage`, `percfect-stage-overlay` | `/studios/percfectmotion` | `percfectmotion.html`, `motion_analyzer/` |
 | **Frontend chrome** | `05_FRONTEND.md` | `percfect-frontend`, `frontend-design`, `percfect-site-integrate` | All studio chrome | `base.html`, CSS, library/Vanessa **position only** |
-| **Backend** | `06_BACKEND.md` | `percfect-backend`, `percfect-xai-key-silos`, `supabase`, `test` | APIs/jobs (no UI thrash) | `app.py` routes, `studio_jobs*`, `credit_wallet.py`, `xai_keys.py` |
+| **Backend** | `06_BACKEND.md` | `percfect-backend`, `percfect-xai-key-silos`, **`percfect-generation-optimization` (GO scale)**, `supabase`, `test` | APIs/jobs (no UI thrash) | `app.py` routes, `studio_jobs*`, `credit_wallet.py`, `xai_keys.py` |
 | **Support agency** | `07_SUPPORT_AGENCY.md` | `percfect-vanessa-support`, `percfect-xai-key-silos` | `/support`, Vanessa FAB | support routes, `vanessa_*.js`, TTS |
 | **Homepage** | `08_HOMEPAGE.md` | `percfect-site-integrate`, `deploy`, `frontend-design` | `percfectai.com/` | `~/percfectai-site` only |
 
@@ -30,6 +30,7 @@ Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 - Never mix keys (image ≠ chat ≠ TTS)
 - Log at end of session
 - Deploy only with Nick + **deploy lock** (below)
+- **Gen speed:** any xAI image/video work uses **GO scale** in `HANDOFFS/06_BACKEND.md` + `/percfect-generation-optimization` (Photos/Characters/Arena/Backend; Motion only for `motion_save_background` fill)
 
 ---
 

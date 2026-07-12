@@ -32,6 +32,21 @@ def _app():
     return app_module
 
 
+def _job_media_key() -> str:
+    """Media key for this job thread (studio_jobs binds one via use_key).
+
+    Prefer this for single-shot gens so we never double next_key().
+    """
+    from xai_keys import get_api_key
+    return get_api_key()
+
+
+def _fresh_media_key() -> str:
+    """New media key for parallel workers (ThreadPool has no ContextVar)."""
+    from xai_keys import next_key
+    return next_key()
+
+
 # ── Studio ────────────────────────────────────────────────────
 
 def _photo_source_images(payload: dict) -> list:
@@ -72,11 +87,15 @@ def handle_image(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    # Explicit key (same as batch) — never rely only on ContextVar in threads
-    from xai_keys import next_key
+    # Explicit key for the HTTP call. Prefer get_api_key() so we reuse the key
+    # already bound by studio_jobs (use_key(next_key())) — do NOT call next_key()
+    # again here or we double-advance the round-robin and skip a media key.
+    import time as _time
+    t0 = _time.time()
     result = _generate_photo_xai(
-        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=next_key()
+        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key()
     )
+    t_xai = _time.time() - t0
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
@@ -85,7 +104,19 @@ def handle_image(user_id: int, payload: dict) -> dict:
             "You were NOT charged a credit. Try rephrasing your prompt."
         )
 
+    t1 = _time.time()
     image_url = a._persist_image(image_url)
+    t_persist = _time.time() - t1
+    try:
+        log = getattr(a, "app", None)
+        log = getattr(log, "logger", None) or getattr(a, "logger", None)
+        if log:
+            log.info(
+                "handle_image timing user=%s refs=%s xai=%.1fs persist=%.1fs total=%.1fs",
+                user_id, len(refs or []), t_xai, t_persist, _time.time() - t0,
+            )
+    except Exception:
+        pass
 
     try:
         from credit_wallet import photo_generate_cost
@@ -111,8 +142,9 @@ def handle_image(user_id: int, payload: dict) -> dict:
 def handle_batch(user_id: int, payload: dict) -> dict:
     """Batch of N images — true multi-key parallel (one key per in-flight image).
 
-    With 7 keys, up to 7 images generate at once. ContextVar keys are NOT used
-    (unsafe in thread pools); each call gets an explicit api_key=next_key().
+    ThreadPoolExecutor workers do NOT inherit the job's ContextVar key, so each
+    wave image must call next_key() itself. That is intentional (not double-burn
+    of the same request) — only the single unused job-bound key is skipped.
     """
     a = _app()
     batch_n = max(1, min(10, int(payload.get("batch_n") or 10)))
@@ -127,8 +159,8 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     from xai_keys import load_xai_keys, next_key
 
     pool = load_xai_keys()
-    # Run as many as we have keys (and need) — this is why multi-key should be fast
-    workers = max(1, min(batch_n, len(pool) if pool else 1, 10))
+    # Full parallel: one worker per image, up to key pool size (15 keys → batch 10 in 1 wave)
+    workers = max(1, min(batch_n, len(pool) if pool else 1))
 
     urls = []
 
@@ -145,10 +177,10 @@ def handle_batch(user_id: int, payload: dict) -> dict:
             return None
 
     # Wave-based: keep filling until batch_n or we burn retries.
-    # More attempts so transient key/filter failures don't leave users at ~5/10.
+    # Stop empty waves faster so bad prompts don't burn minutes.
     remaining = batch_n
     attempts = 0
-    max_attempts = batch_n * 4
+    max_attempts = batch_n * 3
     empty_waves = 0
     while remaining > 0 and attempts < max_attempts:
         wave = min(workers, remaining, max_attempts - attempts)
@@ -168,10 +200,10 @@ def handle_batch(user_id: int, payload: dict) -> dict:
             break
         if got == 0:
             empty_waves += 1
-            # Two full empty waves → prompt/key likely dead; stop burning
-            if empty_waves >= 2 and not urls:
+            # One full empty wave with nothing → stop (prompt/filter/key dead)
+            if empty_waves >= 1 and not urls:
                 break
-            if empty_waves >= 3:
+            if empty_waves >= 2:
                 break
         else:
             empty_waves = 0
@@ -208,7 +240,8 @@ def handle_video(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.generate_video_xai(prompt, image_url, duration)
+    # Reuse job-bound media key (no double next_key)
+    result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
@@ -241,7 +274,7 @@ def handle_extend(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.extend_video_xai(prompt, video_url, secs)
+    result = a.extend_video_xai(prompt, video_url, secs, api_key=_job_media_key())
     new_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
@@ -276,7 +309,7 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.generate_video_xai(prompt, composite, duration)
+    result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
@@ -567,13 +600,22 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     if not is_admin and bal < 1:
         raise Exception("Filling a background needs 1 credit.")
 
+    import time as _time
+
+    t0 = _time.time()
     tmp = Path(tempfile.mkdtemp(prefix="motion_bg_still_"))
     vid_path = tmp / "background.mp4"
-    r = requests.get(bg_url, timeout=180)
+    # Same speed bar as Photos: don't hang 180s downloading plate video
+    r = requests.get(bg_url, timeout=45, stream=True)
     r.raise_for_status()
-    vid_path.write_bytes(r.content)
+    with open(vid_path, "wb") as vf:
+        for chunk in r.iter_content(chunk_size=256 * 1024):
+            if chunk:
+                vf.write(chunk)
+    t_dl = _time.time() - t0
 
     # 3 stills from start / mid / end (best scene in each third; best-first order)
+    t1 = _time.time()
     try:
         if hasattr(mea, "background_seed_triple_jpegs"):
             seed_blobs = mea.background_seed_triple_jpegs(str(vid_path))
@@ -583,6 +625,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
             seed_blobs = [mea.background_still_jpeg(str(vid_path))]
     except Exception as e:
         raise Exception(f"Could not pull background stills from the extract: {e}") from e
+    t_still = _time.time() - t1
 
     seed_urls = []
     for i, jpeg in enumerate(seed_blobs):
@@ -599,14 +642,30 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         "people were removed. Complete empty background, no people, match original scene."
     )
     try:
-        # Multi-ref when we have 2–3 timed plates (same photo fill system)
+        # GO image path: same as Photos — job media key + fail-fast generate_image_xai
+        mk = _job_media_key()
+        t2 = _time.time()
         if len(seed_urls) > 1:
             filled_raw = a.generate_image_xai(
-                fill_prompt, image_urls=seed_urls, aspect_ratio="1:1",
+                fill_prompt, image_urls=seed_urls, aspect_ratio="1:1", api_key=mk,
             )["data"][0]["url"]
         else:
-            filled_raw = a.generate_image_xai(fill_prompt, seed_url)["data"][0]["url"]
+            filled_raw = a.generate_image_xai(
+                fill_prompt, seed_url, api_key=mk,
+            )["data"][0]["url"]
+        t_xai = _time.time() - t2
+        t3 = _time.time()
         image_url = a._persist_image(filled_raw)
+        t_persist = _time.time() - t3
+        try:
+            log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+            if log:
+                log.info(
+                    "motion_save_background timing user=%s seeds=%s dl=%.1fs still=%.1fs xai=%.1fs persist=%.1fs total=%.1fs",
+                    user_id, len(seed_urls), t_dl, t_still, t_xai, t_persist, _time.time() - t0,
+                )
+        except Exception:
+            pass
     except Exception as e:
         raise Exception(
             f"Background fill failed: {e}. You were NOT charged."
@@ -934,20 +993,28 @@ def handle_spin(user_id: int, payload: dict) -> dict:
             xai_err = f"DIY spin failed: {e}"
 
     if not video_url:
+        key = _job_media_key()
         result = None
         try:
-            result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, image_url, duration)
-        except Exception as e1:
-            # Softer wording retry — xAI often content-moderates the first spin
-            soft = (
-                "Slow product turntable of the same stylized game character figure, "
-                "white studio backdrop, smooth 360 degree spin, character select UI style, "
-                "keep outfit and face identical to reference, no text."
+            result = a.generate_video_xai(
+                a.CHARACTER_SPIN_PROMPT, image_url, duration, api_key=key
             )
-            try:
-                result = a.generate_video_xai(soft, image_url, duration)
-            except Exception as e2:
-                xai_err = str(e2) or str(e1)
+        except Exception as e1:
+            # Soft re-prompt ONLY on moderation — other errors skip a full 2nd video wait
+            msg1 = str(e1).lower()
+            if any(k in msg1 for k in ("moderat", "rejected", "safety", "policy", "blocked")):
+                soft = (
+                    "Slow product turntable of the same stylized game character figure, "
+                    "white studio backdrop, smooth 360 degree spin, character select UI style, "
+                    "keep outfit and face identical to reference, no text."
+                )
+                try:
+                    result = a.generate_video_xai(soft, image_url, duration, api_key=key)
+                except Exception as e2:
+                    xai_err = str(e2) or str(e1)
+                    result = None
+            else:
+                xai_err = str(e1)
                 result = None
 
         if result:
@@ -1041,7 +1108,9 @@ def handle_fight(user_id: int, payload: dict) -> dict:
         raise Exception("Couldn't load both characters.")
 
     composite = a.composite_characters(primaries)
-    result = a.generate_video_xai(a.character_action_prompt("fight"), composite, duration)
+    result = a.generate_video_xai(
+        a.character_action_prompt("fight"), composite, duration, api_key=_job_media_key()
+    )
     video_url = (result.get("video") or {}).get("url") or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
     if not video_url:
@@ -1080,7 +1149,7 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
     if bal < cost:
         raise Exception(f"Not enough credits. You have {bal}, need {cost}.")
 
-    result = a.generate_video_xai(prompt, image_url, duration)
+    result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
@@ -1195,9 +1264,10 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
 
         last_err = None
         url = None
+        mk = _job_media_key()
         for ref in web_refs:
             try:
-                r = a.generate_image_xai(prompt, ref.get("url"))
+                r = a.generate_image_xai(prompt, ref.get("url"), api_key=mk)
                 data = (r or {}).get("data") or []
                 if not data or not data[0].get("url"):
                     raise Exception("xAI returned no image for this reference.")
@@ -1207,10 +1277,13 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 break
             except Exception as e:
                 last_err = e
-                a.app.logger.warning(
-                    "super_accuracy gen failed on ref %s: %s",
-                    (ref.get("source_url") or "")[:80], e,
-                )
+                try:
+                    a.app.logger.warning(
+                        "super_accuracy gen failed on ref %s: %s",
+                        (ref.get("source_url") or "")[:80], e,
+                    )
+                except Exception:
+                    pass
                 continue
         if not url:
             raise Exception(
@@ -1223,13 +1296,16 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         has_img = bool(source_image or source_images)
         n = len(source_images) if source_images else (1 if source_image else 0)
         prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
+        mk = _job_media_key()
         if source_images and len(source_images) > 1:
             r = a.generate_image_xai(
-                prompt, image_urls=source_images, aspect_ratio="1:1"
+                prompt, image_urls=source_images, aspect_ratio="1:1", api_key=mk
             )
         else:
             r = a.generate_image_xai(
-                prompt, source_image or (source_images[0] if source_images else None)
+                prompt,
+                source_image or (source_images[0] if source_images else None),
+                api_key=mk,
             )
         data = (r or {}).get("data") or []
         if not data or not data[0].get("url"):
@@ -1297,7 +1373,10 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     extras = a.CHARACTER_POSES[1:]
 
     def _make_shot(desc):
-        rr = a.generate_image_xai(a.pose_edit_prompt(desc), primary)
+        # Parallel workers: fresh media key each (no ContextVar across threads)
+        rr = a.generate_image_xai(
+            a.pose_edit_prompt(desc), primary, api_key=_fresh_media_key()
+        )
         data = (rr or {}).get("data") or []
         if not data or not data[0].get("url"):
             raise Exception("pose gen returned no image")
@@ -1392,7 +1471,7 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
         "this change, full body, plain white background, consistent face, outfit, colors and "
         "proportions, clean 3D animated style."
     )
-    r = a.generate_image_xai(edit_prompt, images[slot])
+    r = a.generate_image_xai(edit_prompt, images[slot], api_key=_job_media_key())
     data = (r or {}).get("data") or []
     if not data or not data[0].get("url"):
         raise Exception("Refine returned no image. You were NOT charged.")
@@ -1494,7 +1573,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     )
     pose_extra = f", same Version look: {change}"
 
-    r0 = a.generate_image_xai(front_prompt, src)
+    r0 = a.generate_image_xai(front_prompt, src, api_key=_job_media_key())
     data0 = (r0 or {}).get("data") or []
     if not data0 or not data0[0].get("url"):
         raise Exception("Version front shot failed. You were NOT charged.")
@@ -1503,7 +1582,9 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
 
     def _mk(desc):
         desc_with = f"{desc}{pose_extra}"
-        rr = a.generate_image_xai(a.pose_edit_prompt(desc_with), new_front)
+        rr = a.generate_image_xai(
+            a.pose_edit_prompt(desc_with), new_front, api_key=_fresh_media_key()
+        )
         d = (rr or {}).get("data") or []
         if not d or not d[0].get("url"):
             raise Exception("pose gen returned no image")
@@ -1686,7 +1767,9 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
     spin_url = None
     spin_err = None
     try:
-        result = a.generate_video_xai(a.CHARACTER_SPIN_PROMPT, primary, 6)
+        result = a.generate_video_xai(
+            a.CHARACTER_SPIN_PROMPT, primary, 6, api_key=_job_media_key()
+        )
         spin_url = (
             (result.get("video") or {}).get("url")
             or result.get("url")
@@ -1699,7 +1782,10 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
             ).eq("id", new_id).eq("user_id", user_id).execute()
     except Exception as e:
         spin_err = str(e)[:200]
-        a.app.logger.warning("split-version spin failed for %s: %s", new_id, e)
+        try:
+            a.app.logger.warning("split-version spin failed for %s: %s", new_id, e)
+        except Exception:
+            pass
 
     if not is_admin:
         if not a._apply_spend(
@@ -1749,7 +1835,7 @@ def handle_princess_image(user_id: int, payload: dict) -> dict:
     full_prompt = payload["full_prompt"]
     guest = bool(payload.get("guest"))
 
-    result = a.generate_image_xai(full_prompt)
+    result = a.generate_image_xai(full_prompt, api_key=_job_media_key())
     image_url = result["data"][0]["url"]
     image_url = a._persist_image(image_url)
 
@@ -1787,7 +1873,7 @@ def handle_picture_logo(user_id: int, payload: dict) -> dict:
     if not is_admin and credit_balance(user_data) < 1:
         raise Exception(f"You need 1 credit — you have {credit_balance(user_data)}.")
 
-    result = a.generate_image_xai(prompt)
+    result = a.generate_image_xai(prompt, api_key=_job_media_key())
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
@@ -1812,7 +1898,6 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
     Cost: 2 credits (1 gen + 1 ref identity) unless admin.
     """
     from credit_wallet import credit_balance, photo_generate_cost
-    from xai_keys import next_key
 
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -1871,12 +1956,13 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
             gender = (row.get("gender") or "").strip().lower()
 
     # Multi-ref: character first, then Percfect P👑 logo
+    # Reuse job-bound key — avoid double next_key with studio_jobs.
     result = _generate_photo_xai(
         a,
         full_prompt,
         refs or [source],
         aspect_ratio=payload.get("aspect_ratio") or "3:4",
-        api_key=next_key(),
+        api_key=_job_media_key(),
     )
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None

@@ -9,8 +9,43 @@
 
 - `/percfect-backend` (if present)
 - `/percfect-xai-key-silos` **required**
+- `/percfect-generation-optimization` **required for any gen speed work**
 - `/supabase`
 - `/test` after multi-handler changes
+
+---
+
+## Generation Optimization (GO scale)
+
+**Source of truth also in skill:** `.grok/skills/percfect-generation-optimization/SKILL.md`  
+**Slash:** `/percfect-generation-optimization`
+
+Every agent that touches image/video gen must move work **up** this scale. Report level in ACTIVE_AGENTS / logbook.
+
+| Level | Name | Requirement | Target (queue empty, healthy media keys) |
+|-------|------|-------------|------------------------------------------|
+| **GO-0** | Broken / baseline | Slow, double `next_key`, stacked timeouts | Fix first |
+| **GO-1** | Fail-fast image | Tight timeouts; no auto quality-after-timeout; filter aborts | One photo **≤20s** end-to-end |
+| **GO-2** | Key-parallel | Job binds one key; single-shot `_job_media_key` / `get_api_key`; parallel workers `next_key` | Batch 10 ≈ one parallel wave |
+| **GO-3** | Video snappy poll | Adaptive poll (immediate → 1s → 2s → 3s); same key submit+poll | Notice “done” within **~1–3s** of xAI finish |
+| **GO-4** | Multi-step parallel | Independent character/pose gens parallel across keys | Pack not fully sequential |
+| **GO-5** | All xAI surfaces | Photos, video, extend, arena, fight, spin, characters, trading card, princess, logo, **motion_save_background fill** all on GO-1–4 | Ops: timing logs + `task-handlers` media-only |
+
+### What must use GO (xAI)
+
+`image` · `batch` · `video` · `extend` · `arena` · `fight` · `spin` · `character_*` (gen/refine/restyle/split) · `trading_card` · `princess_image` · `picture_logo` · `api_video` · **`motion_save_background`** (Imagine fill only)
+
+### What is GO-N/A (no xAI)
+
+`motion_build_character` · `motion_build_character_preview` · `motion_retarget` · `character_adjust` · `api_image` (fal)
+
+### Code anchors
+
+- Helpers: `studio_task_handlers._job_media_key` / `_fresh_media_key`
+- Image: `app.generate_image_xai` · Video: `app._poll_xai_video_job`
+- Browser: `static/js/studio_jobs.js` (`?v=gen-opt-1`)
+
+**Do not** mix chat/TTS keys into `XAI_API_KEYS`. Deploy only with Nick yes + deploy lock.
 
 ---
 

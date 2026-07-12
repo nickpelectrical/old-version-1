@@ -4,6 +4,47 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Backend · GO scale in skill + handoffs; motion BG fill opt
+
+- **GO scale (GO-0…GO-5)** written into skill `percfect-generation-optimization` AND `HANDOFFS/06_BACKEND.md`
+- Also linked from `HANDOFFS/00_COORDINATION.md` and `HANDOFFS/04_MOTION.md` (motion fill = GO-1+2; extract = GO-N/A)
+- **motion_save_background:** stream download timeout 45s (was 180), timing logs, same `_job_media_key` + fail-fast `generate_image_xai` as Photos
+- Deploy: NO until Nick yes
+
+## 2026-07-12 · Grok · Lane: Backend · Gen-opt full surface audit (motion + extend + all)
+
+- Audited all **22** handlers; helpers `_job_media_key` / `_fresh_media_key`
+- Wired explicit media keys on: motion_save_background, character_*, princess, logo, all video kinds including **extend**
+- Parallel character poses use fresh keys per thread (true multi-key)
+- Motion extract/retarget/adjust = no xAI (local only) — N/A for key opt
+- `studio_jobs.js` deadlines/intervals cover motion + finalize + restyle
+- Deploy: **NO** until Nick yes
+
+## 2026-07-12 · Grok · Lane: Backend · Generation Optimization (skill + code)
+
+- Skill: `.grok/skills/percfect-generation-optimization/SKILL.md` (`/percfect-generation-optimization`)
+- **Image:** fail-fast timeouts; no auto quality ladder; key reuse; timing logs
+- **Video/Arena/360/Fight/Extend:** adaptive poll; explicit keys; spin soft-retry only on moderation
+- **Batch / persist / browser poll** optimized
+- Deploy: **NO** until Nick yes
+
+## 2026-07-12 · Grok · Lane: Backend · One photo 1–3 min wait (not “Render drawing slow”)
+
+- Pure xAI image on the 15 keys: **~5s**. Keys OK.
+- Root cause of 1–3 min feel: `generate_image_xai` timeout ladder — 75s hang then auto-try `grok-imagine-image-quality` another 60s; client deadline 180s.
+- Fix: tighter timeouts (40/55s), **no timeout → quality model climb**, quality model only if `XAI_IMAGE_MODEL_QUALITY` env set; timing logs on `handle_image`.
+- Files: `app.py` `generate_image_xai`, `xai_keys.image_model_ids`, `studio_task_handlers.handle_image`
+- Deploy: NO until Nick yes. After ship, one photo should land ~10–20s when queue empty.
+
+## 2026-07-12 · Grok · Lane: Backend · Keys ↔ task handlers double-burn fix
+
+- **Problem:** Job runner always `use_key(next_key())`, then `handle_image` / `trading_card` called `next_key()` again → every single photo skipped one media key in the round-robin (batch still correctly uses one key per parallel worker).
+- **Fix:** image + trading_card use `get_api_key()` (reuse job-bound key). Batch keeps per-worker `next_key()` (ThreadPool does not inherit ContextVar).
+- **Ops clarity:** `GET /task-handlers` now documents silos, `key_pool=image_video`, `slot_capacity`, and that handler_count ≠ key_count.
+- Live (pre-deploy): key_count **15**, handlers **22** — expected (15 media keys; chat is not this pool).
+- Files: `studio_task_handlers.py`, `app.py` (`studio_task_handlers_list`)
+- Deploy: **NO** until Nick yes
+
 ## 2026-07-12 · Grok · Lane: Photos · SHIP live three-column board
 
 - Nick: "I love it" → ship freeze (no more thrash until he lists 2–3 exact tweaks)

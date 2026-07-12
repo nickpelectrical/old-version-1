@@ -16,6 +16,7 @@
    - `/percfect-3d-stage` — real 3D stage
    - `/percfect-stage-overlay` — green grid overlay
    - `/percfect-spatial-diy` — geometry math
+   - `/percfect-generation-optimization` — **only** for `motion_save_background` Imagine fill (GO scale)
 
 ---
 
@@ -27,6 +28,15 @@
 | Template | **`templates/percfectmotion.html`** |
 | Analyzer | `motion_analyzer/` (Python service / client pieces) |
 | Job kinds | `motion_retarget`, `motion_build_character`, `motion_build_character_preview`, `motion_save_background`, … |
+
+## xAI vs local (GO scale)
+
+| Job | xAI? | GO |
+|-----|------|-----|
+| `motion_build_*`, `motion_retarget` | **No** — local extract / MediaPipe | **GO-N/A** |
+| `motion_save_background` | **Yes** — fill-in plate via `generate_image_xai` | **GO-1 + GO-2** same as Photos (`_job_media_key`, fail-fast) |
+
+Full GO scale table: `HANDOFFS/06_BACKEND.md` + skill `percfect-generation-optimization`.
 
 ## Your files (prefer stay here)
 
