@@ -2687,82 +2687,67 @@ def proto_trading_cards():
 
 
 def _support_agent_key(role: str = "debug") -> str:
-    """Grok key for support / speech agents — **dedicated keys only**.
+    """Each speech agent uses **ITS OWN** dedicated key only.
 
-    Do NOT pull from XAI_API_KEYS (image/video shuffle pool). Nick assigns a
-    separate key per speech model (Vanessa, Mira, Sal, Ashley, TTS). Image gens
-    use the multi-key pool in xai_keys.next_key() — leave those alone.
+    Never:
+      - borrow another speech agent's key
+      - pull from XAI_API_KEYS (image/video shuffle pool)
+
+    Env map (set each on Render):
+      Ashley  → XAI_USER_SUPPORT_API_KEY
+      Vanessa → XAI_VANESSA_API_KEY
+      Mira    → XAI_MIRA_API_KEY
+      Sal     → XAI_DEBUG_SUPPORT_API_KEY
+      TTS/Ara → XAI_TTS_API_KEY
     """
     role = (role or "debug").strip().lower()
 
-    def _one(env: str) -> str:
+    def _own(env: str) -> str:
         k = (os.getenv(env) or "").strip()
-        # Dedicated speech keys are single values; never use a comma-list as one token
-        if k and "," in k:
+        if not k:
+            return ""
+        # Single key only — never treat a comma-list as one credential
+        if "," in k:
             k = k.split(",")[0].strip()
         return k
 
-    if role in ("user", "front", "customer", "help", "ashley"):
-        for env in (
-            "XAI_USER_SUPPORT_API_KEY",
-            "XAI_FRONT_SUPPORT_API_KEY",
-            "GROK_USER_SUPPORT_API_KEY",
-        ):
-            k = _one(env)
-            if k:
-                return k
-        return _one("XAI_API_KEY")
+    # Exact own-key only (no fallthrough to another persona)
+    own = {
+        "user": "XAI_USER_SUPPORT_API_KEY",
+        "front": "XAI_USER_SUPPORT_API_KEY",
+        "customer": "XAI_USER_SUPPORT_API_KEY",
+        "help": "XAI_USER_SUPPORT_API_KEY",
+        "ashley": "XAI_USER_SUPPORT_API_KEY",
+        "vanessa": "XAI_VANESSA_API_KEY",
+        "nessa": "XAI_VANESSA_API_KEY",
+        "admin_companion": "XAI_VANESSA_API_KEY",
+        "mira": "XAI_MIRA_API_KEY",
+        "tts": "XAI_TTS_API_KEY",
+        "debug": "XAI_DEBUG_SUPPORT_API_KEY",
+        "admin": "XAI_DEBUG_SUPPORT_API_KEY",
+        "architect": "XAI_DEBUG_SUPPORT_API_KEY",
+        "multi": "XAI_DEBUG_SUPPORT_API_KEY",
+        "sal": "XAI_DEBUG_SUPPORT_API_KEY",
+    }.get(role)
 
-    if role in ("vanessa", "nessa", "admin_companion"):
-        for env in (
-            "XAI_VANESSA_API_KEY",
-            "XAI_ADMIN_COMPANION_API_KEY",
-            "XAI_MIRA_API_KEY",  # last-resort companion only
-        ):
-            k = _one(env)
-            if k:
-                return k
-        return _one("XAI_API_KEY")
+    if own:
+        k = _own(own)
+        if k:
+            return k
+        # Aliases that are still *that* agent (not another persona)
+        if role in ("user", "front", "customer", "help", "ashley"):
+            return _own("XAI_FRONT_SUPPORT_API_KEY") or _own("GROK_USER_SUPPORT_API_KEY")
+        if role in ("debug", "admin", "architect", "multi", "sal"):
+            return (
+                _own("XAI_SUPPORT_API_KEY")
+                or _own("GROK_SUPPORT_API_KEY")
+                or _own("SUPPORT_XAI_API_KEY")
+                or _own("XAI_ADMIN_MULTIAGENT_API_KEY")
+            )
+        # Vanessa / Mira / TTS: no steal from each other — empty if unset
+        return ""
 
-    if role in ("mira",):
-        for env in (
-            "XAI_MIRA_API_KEY",
-            "XAI_VANESSA_API_KEY",
-            "XAI_ADMIN_COMPANION_API_KEY",
-        ):
-            k = _one(env)
-            if k:
-                return k
-        return _one("XAI_API_KEY")
-
-    if role in ("tts",):
-        # Ara/Eve TTS — own key if set, else Vanessa's dedicated key (not image pool)
-        for env in (
-            "XAI_TTS_API_KEY",
-            "XAI_VANESSA_API_KEY",
-            "XAI_MIRA_API_KEY",
-            "XAI_ADMIN_COMPANION_API_KEY",
-        ):
-            k = _one(env)
-            if k:
-                return k
-        return _one("XAI_API_KEY")
-
-    # Sal / debug — dedicated admin speech key, never image shuffle pool
-    if role in ("debug", "admin", "architect", "multi", "sal"):
-        for env in (
-            "XAI_DEBUG_SUPPORT_API_KEY",
-            "XAI_SUPPORT_API_KEY",
-            "GROK_SUPPORT_API_KEY",
-            "SUPPORT_XAI_API_KEY",
-            "XAI_ADMIN_MULTIAGENT_API_KEY",
-        ):
-            k = _one(env)
-            if k:
-                return k
-        return _one("XAI_API_KEY")
-
-    return _one("XAI_API_KEY")
+    return ""
 
 
 @app.route("/support")
@@ -3539,10 +3524,12 @@ def support_companion_tts():
     if voice_id not in ("ara", "eve", "leo", "rex", "sal"):
         voice_id = default_voice
 
-    # Dedicated speech/TTS key only — never steal from XAI_API_KEYS image pool
+    # TTS has ITS OWN key (XAI_TTS_API_KEY) — never image pool, never Vanessa/Mira borrow
     api_key = _support_agent_key("tts")
     if not api_key:
-        return jsonify({"error": "TTS key not configured (set XAI_TTS_API_KEY or XAI_VANESSA_API_KEY)."}), 503
+        return jsonify({
+            "error": "TTS key not configured — set XAI_TTS_API_KEY (its own key for Ara/Eve).",
+        }), 503
 
     try:
         import requests as _req

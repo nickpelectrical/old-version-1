@@ -1,3 +1,13 @@
+## 2026-07-12 · Grok · Each speech agent ITS OWN key only
+
+- Vanessa → XAI_VANESSA_API_KEY only
+- Mira → XAI_MIRA_API_KEY only
+- TTS/Ara → XAI_TTS_API_KEY only
+- Sal → XAI_DEBUG_SUPPORT_API_KEY only
+- Ashley → XAI_USER_SUPPORT_API_KEY only
+- No fallthrough between personas; image pool untouched
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Speech keys stay dedicated; image pool only shuffles
 
 - Nick assigns a **separate key per speech model** (Vanessa/Mira/Sal/TTS).
