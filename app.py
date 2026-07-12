@@ -2687,19 +2687,17 @@ def proto_trading_cards():
 
 
 def _support_agent_key(role: str = "debug") -> str:
-    """CHAT keys only — never voice keys, never image keys.
+    """One person / one job → one env key. NO mixing, NO fallthrough, NO image pool.
 
-    THREE SILOS (do not mix — xAI rejects wrong capability on wrong key):
-      CHAT  → Vanessa / Mira / Sal / Ashley  (text Responses / short chat)
-      VOICE → XAI_TTS_API_KEY only (Ara/Eve TTS — no chat, no image)
-      IMAGE → XAI_API_KEYS pool in xai_keys.py (no chat, no voice)
+    Named after the people (set these on Render exactly):
 
-    Env map:
-      Ashley  → XAI_USER_SUPPORT_API_KEY   (chat)
-      Vanessa → XAI_VANESSA_API_KEY        (chat)
-      Mira    → XAI_MIRA_API_KEY           (chat)
-      Sal     → XAI_DEBUG_SUPPORT_API_KEY  (chat)
-      TTS     → XAI_TTS_API_KEY            (voice only — use role=tts)
+      Vanessa (chat)  → XAI_VANESSA_API_KEY
+      Mira (chat)     → XAI_MIRA_API_KEY
+      Sal (chat)      → XAI_DEBUG_SUPPORT_API_KEY   (or XAI_SAL_API_KEY)
+      Ashley (chat)   → XAI_USER_SUPPORT_API_KEY    (or XAI_ASHLEY_API_KEY)
+      Ara voice/TTS   → XAI_TTS_API_KEY
+
+    Image/video only  → XAI_API_KEYS  (separate pool — never used here)
     """
     role = (role or "debug").strip().lower()
 
@@ -2707,48 +2705,22 @@ def _support_agent_key(role: str = "debug") -> str:
         k = (os.getenv(env) or "").strip()
         if not k:
             return ""
+        # Never treat a comma-list as one key
         if "," in k:
             k = k.split(",")[0].strip()
         return k
 
-    # role → exactly one chat (or tts) env — no fallthrough to other silos
-    own = {
-        "user": "XAI_USER_SUPPORT_API_KEY",
-        "front": "XAI_USER_SUPPORT_API_KEY",
-        "customer": "XAI_USER_SUPPORT_API_KEY",
-        "help": "XAI_USER_SUPPORT_API_KEY",
-        "ashley": "XAI_USER_SUPPORT_API_KEY",
-        "vanessa": "XAI_VANESSA_API_KEY",
-        "nessa": "XAI_VANESSA_API_KEY",
-        "admin_companion": "XAI_VANESSA_API_KEY",
-        "mira": "XAI_MIRA_API_KEY",
-        "tts": "XAI_TTS_API_KEY",  # VOICE silo — never used for chat
-        "debug": "XAI_DEBUG_SUPPORT_API_KEY",
-        "admin": "XAI_DEBUG_SUPPORT_API_KEY",
-        "architect": "XAI_DEBUG_SUPPORT_API_KEY",
-        "multi": "XAI_DEBUG_SUPPORT_API_KEY",
-        "sal": "XAI_DEBUG_SUPPORT_API_KEY",
-    }.get(role)
-
-    if not own:
-        return ""
-
-    k = _own(own)
-    if k:
-        return k
-
-    # Same-silo aliases only (still CHAT, never TTS, never XAI_API_KEYS)
-    if role in ("user", "front", "customer", "help", "ashley"):
-        return _own("XAI_FRONT_SUPPORT_API_KEY") or _own("GROK_USER_SUPPORT_API_KEY") or ""
+    # Prefer person-named envs, then legacy names that still mean ONLY that person
+    if role in ("vanessa", "nessa", "admin_companion"):
+        return _own("XAI_VANESSA_API_KEY") or ""
+    if role in ("mira",):
+        return _own("XAI_MIRA_API_KEY") or ""
+    if role in ("tts",):
+        return _own("XAI_TTS_API_KEY") or ""
     if role in ("debug", "admin", "architect", "multi", "sal"):
-        return (
-            _own("XAI_SUPPORT_API_KEY")
-            or _own("GROK_SUPPORT_API_KEY")
-            or _own("SUPPORT_XAI_API_KEY")
-            or _own("XAI_ADMIN_MULTIAGENT_API_KEY")
-            or ""
-        )
-    # vanessa / mira / tts: empty if unset — do NOT use image or each other
+        return _own("XAI_SAL_API_KEY") or _own("XAI_DEBUG_SUPPORT_API_KEY") or ""
+    if role in ("user", "front", "customer", "help", "ashley"):
+        return _own("XAI_ASHLEY_API_KEY") or _own("XAI_USER_SUPPORT_API_KEY") or ""
     return ""
 
 

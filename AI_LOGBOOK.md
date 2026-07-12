@@ -1,3 +1,9 @@
+## 2026-07-12 · Grok · Person-named keys only — zero mix
+
+- Vanessa/Mira/Sal/Ashley/TTS each bind to ONE env. No aliases across people.
+- Image: XAI_API_KEYS only. Never used for chat/voice.
+- Deployed: Render
+
 ## 2026-07-12 · Grok · Keys: original=image only; 4 new=chat only
 
 - Image pool = XAI_API_KEYS only (no chat, no TTS, no ALL_MODELS fallback).
