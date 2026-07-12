@@ -2071,6 +2071,51 @@ def _apply_style(prompt: str, style: str) -> str:
     return ", ".join(p for p in parts if p)
 
 
+def _parse_split_n(raw) -> int:
+    """Allowed multi-panel splits: 4, 6, or 8. Else 0 (off)."""
+    try:
+        n = int(raw or 0)
+    except (TypeError, ValueError):
+        return 0
+    return n if n in (4, 6, 8) else 0
+
+
+def _apply_split_screen_prompt(prompt: str, split_n: int) -> str:
+    """Build a strong multi-panel split-screen prompt for Imagine.
+
+    One image containing N equal panels (not N separate images).
+    Used by Photos Advanced ×4 / ×6 / ×8.
+    """
+    n = _parse_split_n(split_n)
+    user = (prompt or "").strip()
+    if not user or not n:
+        return user
+
+    words = {4: "four", 6: "six", 8: "eight"}
+    layouts = {
+        4: "a clean 2×2 grid of four equal panels",
+        6: "a clean 2×3 grid of six equal panels",
+        8: "a clean 2×4 grid of eight equal panels",
+    }
+    w = words[n]
+    layout = layouts[n]
+    # Avoid double-wrapping if the client already prepended a split phrase
+    low = user.lower()
+    if "split screen" in low or f"{w}-way" in low or f"{w} way" in low:
+        base = user
+    else:
+        base = user
+
+    return (
+        f"Create a single multi-panel image: {layout} ({w}-way split screen). "
+        f"Each panel is a distinct frame of the same scene/story, equal size, sharp panel borders, "
+        f"no overlapping panels, no collage mess, cinematic composition across all panels. "
+        f"Subject and action: {base}. "
+        f"High detail, coherent lighting and character identity across every panel, "
+        f"professional storyboard / multi-action split-screen still"
+    )
+
+
 def generate_image_xai(
     prompt: str,
     image_url: str = None,
@@ -5111,11 +5156,14 @@ def generate_image():
 
     prompt = request.form.get("prompt", "").strip()
     style = request.form.get("style", "")
+    split_n = _parse_split_n(request.form.get("split_n") or request.form.get("split"))
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
+    # Split-screen first (4/6/8 panels in ONE image), then style + ref tags
+    split_prompt = _apply_split_screen_prompt(prompt, split_n)
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
-    full_prompt = _normalize_image_ref_tags(_apply_style(prompt, style))
+    full_prompt = _normalize_image_ref_tags(_apply_style(split_prompt, style))
     ref_images = _rehost_refs_for_job(_get_form_reference_images(MAX_REFERENCE_PHOTOS))
     source_image = ref_images[0] if ref_images else None
     cost = photo_generate_cost(len(ref_images))
@@ -5133,6 +5181,7 @@ def generate_image():
         "cost": cost,
         "is_admin": current_user.is_admin,
         "aspect_ratio": _photo_aspect_ratio_from_request(),
+        "split_n": split_n,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "image", payload)))
 
@@ -5168,8 +5217,12 @@ def studio_task_handlers_list():
 @app.route("/percfectstudios/generate-batch", methods=["POST"])
 @login_required
 def generate_batch():
-    """Queue a 10-image batch — returns immediately; poll generation-job for results."""
-    BATCH_N = 10
+    """Queue a batch of separate images (5 or 10). Poll generation-job for results."""
+    try:
+        raw_n = int(request.form.get("batch_n") or request.form.get("count") or 10)
+    except (TypeError, ValueError):
+        raw_n = 10
+    batch_n = 5 if raw_n == 5 else 10
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
@@ -5179,8 +5232,8 @@ def generate_batch():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
     bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < BATCH_N:
-        return jsonify({"error": f"A batch of {BATCH_N} needs {BATCH_N} credits — you have "
+    if not current_user.is_admin and bal < batch_n:
+        return jsonify({"error": f"A batch of {batch_n} needs {batch_n} credits — you have "
                                  f"{bal}. Buy credits or redeem a coupon code."}), 402
 
     # 📸1️⃣ → <IMAGE_1> etc. (same as single generate)
@@ -5196,7 +5249,7 @@ def generate_batch():
         "full_prompt": full_prompt,
         "source_images": ref_images,
         "source_image": source_image,
-        "batch_n": BATCH_N,
+        "batch_n": batch_n,
         "is_admin": current_user.is_admin,
         "aspect_ratio": _photo_aspect_ratio_from_request(),
     }

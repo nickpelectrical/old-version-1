@@ -5,101 +5,68 @@
 
 {% block content %}
 
-<!-- ── Hero ─────────────────────────────────────────────── -->
+<!-- ── Hero: title only (big + colorful). Credits live in the top nav. ── -->
 <div class="studio-hero">
   <div class="container">
-    <div class="hero-badge">
-      <span class="badge-dot"></span>
-      {% if mode == 'videos' %}
-      PERCFECT VIDEOS &nbsp;·&nbsp; text-to-video · animate · extend
-      {% else %}
-      PERCFECT PHOTOS &nbsp;·&nbsp; powered by xAI Aurora
-      {% endif %}
-    </div>
     {% if mode == 'videos' %}
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT VIDEOS</h1>
-    <p class="hero-sub">Describe a clip, animate a still, or extend an MP4. Full video studio on this page.</p>
     {% else %}
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT PHOTOS</h1>
-    <p class="hero-sub">Prompt, style, image-to-image, and batch of 10. Full photo studio on this page.</p>
     {% endif %}
-
-    <div class="hero-credits">
-      {% if user %}
-        {% if mode != 'videos' %}
-        <span class="credit-badge"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> image credits</span>
-        {% endif %}
-        {% if mode == 'videos' %}
-        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
-        {% else %}
-        <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">{{ user.video_credits }}</span> video credits</span>
-        {% endif %}
-        <a href="/buy-credits" class="btn-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">+ Buy credits</a>
-        <a href="/percfectstudios" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">All studios</a>
-        {% if mode == 'photos' %}
-        <a href="/percfectstudios/videos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT VIDEOS</a>
-        {% else %}
-        <a href="/percfectstudios/photos" class="btn-outline-accent" style="padding:0.45rem 1.2rem;font-size:0.85rem;">→ PERCFECT PHOTOS</a>
-        {% endif %}
-      {% else %}
-        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Sign up free · 10 credits · no card needed</span>
-      {% endif %}
-    </div>
+    {# Hidden balance hooks for gen cost math (not shown on page) #}
+    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
+    <span id="vid-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.video_credits }}{% else %}0{% endif %}</span>
   </div>
 </div>
 
-<!-- ── Inspiration prompts ───────────────────────────────── -->
+{% if mode == 'videos' %}
+<!-- ── Inspiration prompts (videos only) ───────────────── -->
 <div class="container mb-5">
   <p class="section-label">Try one of these</p>
   <div class="prompt-pills" id="prompt-pills">
-    {% if mode == 'photos' %}
-    <button class="prompt-pill" onclick="usePill(this,'img')">Neon samurai in rain, cinematic</button>
-    <button class="prompt-pill" onclick="usePill(this,'img')">Floating island at sunset, fantasy art</button>
-    <button class="prompt-pill" onclick="usePill(this,'img')">Close-up of a robot eye, 8K photorealistic</button>
-    <button class="prompt-pill" onclick="usePill(this,'img')">Underwater city, bioluminescent glow</button>
-    <button class="prompt-pill" onclick="usePill(this,'img')">Cozy cabin in snowstorm, warm light</button>
-    {% else %}
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Dragon soaring over mountains at dawn</button>
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Timelapse of a galaxy forming</button>
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Ocean waves crashing in slow motion</button>
     <button class="prompt-pill vid-pill" onclick="usePill(this,'vid')">Neon city drive in the rain, cinematic</button>
-    {% endif %}
   </div>
 </div>
+{% endif %}
 
 <!-- ── Generator panels ──────────────────────────────────── -->
 <div class="container mb-5">
   <div class="row g-4">
 
     {% if mode == 'photos' %}
-    <!-- Image panel — refs same UX as Characters (📸1–3) -->
+    {# 3 columns: LEFT prompt · CENTER refs 1·2·3 horizontal · RIGHT advanced · results bare underneath #}
     <div class="col-12">
-      <div class="studio-panel" id="img-panel">
-        <div class="panel-label">🖼&nbsp; PERCFECT PHOTOS</div>
+      <div class="photos-board" id="img-panel">
 
-        {# Same as Characters: 3 equal boxes first, then description #}
-        <div class="mb-3" id="photo-refs-block">
-          <label class="form-label">Reference photos <span class="form-hint">optional · same as Characters · +1 credit each</span></label>
-          <button type="button" class="btn-outline-accent btn-sm" style="width:100%;margin-bottom:.5rem;padding:.65rem" onclick="openStudioPhotoPicker()">
-            📚 Pick photo / character / background from library
+        <div class="photos-col photos-col-prompt" id="photo-prompt-wrap">
+          <textarea class="form-control photos-prompt" id="img-prompt" rows="4"
+            placeholder="Describe / paste…"
+            aria-label="Prompt"></textarea>
+          <button class="generate-btn photos-gen-btn" id="img-btn" onclick="generateImage()">
+            <span id="img-btn-text">Generate <span id="img-cost-label">(1)</span></span>
+            <span id="img-btn-spinner" style="display:none">Generating…</span>
           </button>
-          <div class="ref-box ref-box-3" id="img-ref-slots" data-lib-drop="image">
+          <div id="img-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
+          <div id="batch-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
+          <div id="batch-error" class="gen-error" style="display:none"></div>
+          <div id="img-error" class="gen-error" style="display:none"></div>
+        </div>
+
+        {# Middle: refs stacked vertically 1 / 2 / 3 #}
+        <div class="photos-col photos-col-refs" id="photo-refs-block">
+          <div class="ref-box ref-box-stack" id="img-ref-slots" data-lib-drop="image" aria-label="References">
             <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(0);}"></div>
             <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(1);}"></div>
             <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(2);}"></div>
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
-          <p class="form-hint" style="margin-top:.35rem">Paste/drop → fills 📸1 then 📸2 then 📸3. <strong>Click a filled pic</strong> when you want to reference it in the prompt — drops 2 emojis (e.g. 📸1️⃣) at your cursor. Max 3.</p>
         </div>
 
-        <div class="mb-3" id="photo-prompt-wrap">
-          <label class="form-label" for="img-prompt">Describe your image</label>
-          <textarea class="form-control" id="img-prompt" rows="3"
-            placeholder="Type your scene… click a filled ref pic to drop 📸1️⃣ / 📸2️⃣ / 📸3️⃣ at the cursor"></textarea>
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label">Style</label>
+        <div class="photos-col photos-col-adv" id="photo-advanced">
+          <button type="button" class="btn-outline-accent btn-sm photos-lib-btn" onclick="openStudioPhotoPicker()">📚</button>
           <div class="style-chips" id="img-style-chips">
             <span class="style-chip active" onclick="toggleStyle(this,'img')">None</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">GTA V</span>
@@ -108,66 +75,51 @@
             <span class="style-chip" onclick="toggleStyle(this,'img')">Realistic</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Anime</span>
           </div>
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label">Size / shape</label>
           <div class="style-chips" id="img-size-chips" role="group" aria-label="Image size">
-            <span class="style-chip active" data-aspect="1:1" onclick="togglePhotoSize(this)">Square 1:1</span>
-            <span class="style-chip" data-aspect="9:16" onclick="togglePhotoSize(this)">Portrait 9:16</span>
-            <span class="style-chip" data-aspect="3:4" onclick="togglePhotoSize(this)">Portrait 3:4</span>
-            <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">Landscape 16:9</span>
-            <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">Landscape 4:3</span>
+            <span class="style-chip active" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
+            <span class="style-chip" data-aspect="9:16" onclick="togglePhotoSize(this)">9:16</span>
+            <span class="style-chip" data-aspect="3:4" onclick="togglePhotoSize(this)">3:4</span>
+            <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">16:9</span>
+            <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">4:3</span>
           </div>
-          <p class="form-hint" style="margin-top:.35rem">Default square. Landscape only if you pick it.</p>
+          {# Split: 4 · 6 · 8 lined up (one multi-panel image via prompt wrap) #}
+          <div class="style-chips photos-split-chips" id="img-split-chips" role="group" aria-label="Split screen">
+            <span class="style-chip" data-split="4" onclick="togglePhotoSplit(this)">×4</span>
+            <span class="style-chip" data-split="6" onclick="togglePhotoSplit(this)">×6</span>
+            <span class="style-chip" data-split="8" onclick="togglePhotoSplit(this)">×8</span>
+          </div>
+          {# Batch: ×5 and ×10 side by side (separate images) #}
+          <div class="photos-batch-row">
+            <button type="button" class="photos-batch-sm" data-batch="5" onclick="runPhotoBatch(5)">×5</button>
+            <button type="button" class="photos-batch-sm" data-batch="10" onclick="runPhotoBatch(10)">×10</button>
+          </div>
+          <button type="button" id="batch-btn" style="display:none" aria-hidden="true">
+            <span id="batch-btn-text">Batch</span>
+            <span id="batch-btn-spinner" style="display:none">Batch…</span>
+          </button>
         </div>
 
-        <!-- legacy hidden hooks for paste helpers -->
         <div id="img-drop-zone" style="display:none" aria-hidden="true"></div>
         <input type="hidden" id="img-image-url" value="" />
 
-        <label class="six-toggle"><input type="checkbox" id="img-sixway" /> <span>🔲 6-way split screen</span><span class="six-hint">wraps as "multi-action, six-way split screen depicting …"</span></label>
-
-        <button class="generate-btn" id="img-btn" onclick="generateImage()">
-          <span id="img-btn-text">✦ Generate image <span id="img-cost-label">(1 credit)</span></span>
-          <span id="img-btn-spinner" style="display:none">Generating…</span>
-        </button>
-        <button class="generate-btn generate-btn-batch" id="batch-btn" onclick="generateBatch()">
-          <span id="batch-btn-text">✦✦ Generate 10 (batch · faster)</span>
-          <span id="batch-btn-spinner" style="display:none">Batch of 10…</span>
-        </button>
-        <p class="credit-note">1 base + 1 per ref (max 3 → 4) · batch = 10 credits (+ refs once) · <a href="#" onclick="openAuthModal('signup');return false;" {% if user %}style="display:none"{% endif %}>Sign up to get started</a></p>
-
-        <div id="img-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
-        <div id="batch-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
-        <div id="batch-error" class="gen-error" style="display:none"></div>
-
-        <div class="output-area" id="img-output-area">
-          <div class="output-placeholder" id="img-placeholder">
-            <div class="placeholder-grid">
-              <div class="ph-tile" style="background:linear-gradient(135deg,#1a0a3e,#3d1a6e)"></div>
-              <div class="ph-tile" style="background:linear-gradient(135deg,#0a1a2e,#1a3d6e)"></div>
-              <div class="ph-tile" style="background:linear-gradient(135deg,#1a2e0a,#3d6e1a)"></div>
-              <div class="ph-tile" style="background:linear-gradient(135deg,#2e0a1a,#6e1a3d)"></div>
-            </div>
-            <p class="ph-text">Your image will appear here</p>
-          </div>
+        {# Results: no frame box — images just appear underneath #}
+        <div class="photos-results" id="img-output-area">
+          <div class="output-placeholder" id="img-placeholder" style="display:none"></div>
           <div class="loading-overlay" id="img-loading">
             <div class="spinner"></div>
-            <p id="img-progress-label">Generating your image…</p>
-            <small id="img-progress-sub">Usually 5–30 seconds · stay on this page</small>
+            <p id="img-progress-label">Generating…</p>
+            <small id="img-progress-sub"></small>
           </div>
-          <img id="img-result" src="" alt="" />
-          <div id="batch-result-grid" class="batch-grid" style="display:none" aria-label="Batch results"></div>
+          <img id="img-result" class="photos-result-one" src="" alt="" />
+          <div id="batch-result-grid" class="photos-result-stack" style="display:none" aria-label="Batch results"></div>
         </div>
 
-        <div id="img-actions" style="display:none" class="output-actions">
+        <div id="img-actions" style="display:none" class="output-actions photos-actions">
           <a id="img-download" href="#" onclick="downloadFile(this.dataset.url,'percfect-image.jpg');return false;" class="btn-outline-accent btn-sm">↓ Download</a>
           <button type="button" class="btn-outline-accent btn-sm" onclick="editImageFromResult()">✎ Edit</button>
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('img-result').src,'image',document.getElementById('img-prompt').value)">𝕏 Post to X</button>
           <button onclick="sendToVideoFromResult()" class="btn-accent btn-sm">▶ Animate</button>
         </div>
-        <div id="img-error" class="gen-error" style="display:none"></div>
       </div>
     </div>
     {% endif %}{# photos image panel #}
@@ -294,50 +246,6 @@
   </div>
 </div>
 
-{% if mode == 'photos' %}
-<!-- ── Free Preview Generator ─────────────────────────── -->
-<div class="container mb-6">
-  <p class="section-label" style="margin-bottom:1rem;">Preview Generator <span style="font-size:0.75rem;background:rgba(124,110,247,0.15);color:var(--accent);border:1px solid rgba(124,110,247,0.3);border-radius:99px;padding:2px 10px;vertical-align:middle;margin-left:8px;">Preview it · 1 credit to download</span></p>
-  <div class="studio-panel" id="free-preview-panel" style="max-width:680px;margin:0 auto;">
-    <div class="panel-label">✦&nbsp; AI Image Generator</div>
-
-    <div class="mb-3">
-      <label class="form-label">Describe your image</label>
-      <textarea class="form-control" id="pch-prompt" rows="3"
-        placeholder="A beautiful princess in a glowing enchanted forest, cinematic lighting…"></textarea>
-    </div>
-
-    <button class="generate-btn" id="pch-btn" onclick="freePreviewGenerate()" style="width:100%">
-      <span id="pch-btn-text">✦ Generate Preview</span>
-      <span id="pch-btn-spinner" style="display:none">Generating… (~10s)</span>
-    </button>
-    <p class="credit-note">Preview it • 1 credit to download full quality</p>
-
-    <!-- Preview result area -->
-    <div id="pch-result" style="display:none;margin-top:1.25rem;">
-      <div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--border-2);">
-        <img id="pch-preview-img" src="" alt="Preview" style="width:100%;display:block;" />
-        <div style="position:absolute;inset:0;background:rgba(0,0,0,0.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.75rem;">
-          <div style="font-size:0.85rem;color:rgba(255,255,255,0.8);letter-spacing:0.05em;">BLURRED PREVIEW</div>
-          <button onclick="freePreviewUnlock()" id="pch-unlock-btn"
-            style="background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:none;border-radius:10px;padding:0.65rem 1.5rem;font-size:0.95rem;font-weight:700;cursor:pointer;letter-spacing:0.01em;">
-            🔓 Unlock Full Image — 1 Credit
-          </button>
-        </div>
-      </div>
-      <div id="pch-unlocked-area" style="display:none;margin-top:0.75rem;text-align:center;">
-        <img id="pch-full-img" src="" alt="Full image" style="width:100%;border-radius:14px;border:1px solid var(--border-2);" />
-        <a id="pch-download-btn" href="#" download="percfect-image.jpg"
-          class="btn-outline-accent btn-sm" style="display:inline-block;margin-top:0.75rem;">↓ Download Full Image</a>
-      </div>
-    </div>
-
-    <div id="pch-error" class="gen-error" style="display:none"></div>
-  </div>
-</div>
-
-{% endif %}{# free preview photos only #}
-
 <!-- ── Saved library ───────────────────────────────────── -->
 <div class="container mb-6" id="gallery-section" style="display:{% if user %}block{% else %}none{% endif %}">
   <p class="section-label">{% if mode == 'videos' %}Your PERCFECT VIDEOS{% else %}Your PERCFECT PHOTOS{% endif %}</p>
@@ -368,9 +276,10 @@
 {% block scripts %}
 <style>
 /* ── Studios-specific overrides ─────────────────────── */
+/* Title only — big colorful + glow, board sits tight under it */
 .studio-hero {
   text-align: center;
-  padding: 4rem 1rem 2.5rem;
+  padding: 2.25rem 1rem 0.85rem;
   position: relative;
 }
 .studio-hero::before {
@@ -380,29 +289,19 @@
   background:radial-gradient(circle,rgba(124,92,252,.14) 0%,transparent 65%);
   pointer-events:none;
 }
-.hero-badge {
-  display:inline-flex;align-items:center;gap:.5rem;
-  background:rgba(124,92,252,.1);border:1px solid rgba(124,92,252,.25);
-  border-radius:99px;padding:.3rem 1rem;margin-bottom:1.5rem;
-  font-family:var(--font-mono);font-size:.72rem;color:var(--accent-3);letter-spacing:.06em;
-}
-.badge-dot {
-  width:6px;height:6px;border-radius:50%;background:var(--accent-2);
-  display:inline-block;
-}
-.badge-dot.pulse { animation:pulse 2s ease-in-out infinite; }
-@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
 .studio-hero h1 {
   font-size:clamp(2.2rem,6vw,4rem);font-weight:900;
-  letter-spacing:-.05em;line-height:1.05;margin-bottom:1rem;
+  letter-spacing:-.05em;line-height:1.05;margin:0;
+  position: relative;
 }
 .hero-grad {
   background:linear-gradient(135deg,#fff 0%,var(--accent-3) 40%,var(--accent) 100%);
   -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
 }
-.hero-sub { color:var(--text-muted);font-size:1rem;max-width:480px;margin:0 auto 1.75rem; }
-.hero-credits { display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.75rem; }
-.free-badge { border-color:rgba(124,92,252,.4)!important;color:var(--accent-2)!important; }
+.visually-hidden {
+  position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+}
 
 .section-label {
   font-family:var(--font-mono);font-size:.7rem;font-weight:700;
@@ -410,35 +309,265 @@
   margin-bottom:.9rem;
 }
 
-/* Multi-ref grids — same pattern as Characters */
+/* Photos board tight under title */
+body.theme-photos .container.mb-5 {
+  margin-bottom: 1rem !important;
+  margin-top: 0;
+}
+body.theme-photos .row.g-4 {
+  --bs-gutter-y: 0.5rem;
+}
+
+/* ── Three equal columns: prompt | refs 1/2/3 stack | advanced ── */
+.photos-board {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-areas:
+    "prompt refs adv"
+    "results results results"
+    "actions actions actions";
+  gap: 1rem;
+  align-items: stretch;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.photos-col-prompt {
+  grid-area: prompt;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100%;
+}
+.photos-col-refs {
+  grid-area: refs;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.photos-col-adv {
+  grid-area: adv;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  height: 100%;
+  padding: 0.85rem;
+  border: 1px solid var(--border-2);
+  border-radius: 14px;
+  background: var(--bg-3);
+  box-sizing: border-box;
+}
+.photos-results { grid-area: results; }
+.photos-actions { grid-area: actions; }
+
+/* Tall prompt — same column width as refs & advanced */
+.photos-prompt,
+textarea.photos-prompt.form-control {
+  flex: 1 1 auto;
+  min-height: 16rem !important;
+  width: 100%;
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+  border-radius: 14px !important;
+  padding: 1rem 1.1rem !important;
+  background: var(--bg-3) !important;
+  border: 1px solid var(--border-2) !important;
+  color: var(--text) !important;
+}
+.photos-prompt:focus,
+textarea.photos-prompt.form-control:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.2) !important;
+}
+.photos-gen-btn {
+  width: 100%;
+  margin-top: 0.65rem;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+.photos-lib-btn {
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem !important;
+}
+.photos-col-adv .style-chips { margin: 0; }
+/* Split ×4 / ×6 / ×8 — equal small chips in one row */
+.photos-split-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  width: 100%;
+}
+.photos-split-chips .style-chip {
+  flex: 1 1 0;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.42rem 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  min-width: 0;
+}
+.photos-split-chips .style-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+/* Batch ×5 · ×10 — smaller equal buttons */
+.photos-batch-row {
+  display: flex;
+  gap: 0.4rem;
+  width: 100%;
+  margin-top: auto;
+}
+.photos-batch-sm {
+  flex: 1 1 0;
+  border: none;
+  border-radius: 10px;
+  padding: 0.48rem 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: var(--font-main);
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, #a855f7, #7c3aed);
+  box-shadow: 0 3px 14px rgba(124, 58, 237, 0.28);
+}
+.photos-batch-sm:hover { filter: brightness(1.06); }
+.photos-batch-sm:disabled { opacity: 0.55; cursor: wait; }
+
+/* Middle: full column width, 1 / 2 / 3 stacked */
 .ref-box {
-  display:grid; gap:0; border:2px dashed var(--border-2); border-radius:12px;
-  background:var(--bg-3); overflow:hidden;
+  display: grid; gap: 0; border: 2px dashed var(--border-2); border-radius: 14px;
+  background: var(--bg-3); overflow: hidden;
 }
-.ref-box-3 { grid-template-columns:repeat(3,1fr); }
+.ref-box-3 { grid-template-columns: repeat(3, 1fr); }
+.ref-box-stack {
+  grid-template-columns: 1fr;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 16rem;
+}
+.ref-box-stack .ref-cell {
+  border-right: none !important;
+  border-bottom: 1px solid var(--border);
+  aspect-ratio: auto;
+  min-height: 5.25rem;
+  flex: 1;
+}
+.ref-box-stack .ref-cell:last-child { border-bottom: none; }
 .ref-cell {
-  position:relative; aspect-ratio:1; min-height:0; cursor:pointer;
-  border-right:1px solid var(--border); outline:none; transition:background .15s;
+  position: relative; aspect-ratio: 1; min-height: 0; cursor: pointer;
+  border-right: 1px solid var(--border); outline: none; transition: background .15s;
 }
-.ref-box-3 .ref-cell:nth-child(3n) { border-right:none; }
-.ref-cell:hover, .ref-cell:focus-visible { background:rgba(124,92,252,.08); }
+.ref-box-3 .ref-cell:nth-child(3n) { border-right: none; }
+.ref-cell:hover, .ref-cell:focus-visible { background: rgba(124,92,252,.08); }
 .ref-cell.drag-over, .ref-cell.paste-flash {
-  background:rgba(0,255,136,.1); box-shadow:inset 0 0 0 2px rgba(0,255,136,.55);
+  background: rgba(0,255,136,.1); box-shadow: inset 0 0 0 2px rgba(0,255,136,.55);
 }
-.ref-cell.filled { background:transparent; }
+.ref-cell.filled { background: transparent; }
 .ref-cell-inner {
-  position:absolute; inset:0; display:flex; flex-direction:column;
-  align-items:center; justify-content:center; text-align:center; padding:.35rem; gap:.1rem;
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; padding: .35rem; gap: .1rem;
 }
-.ref-cell-inner img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-.ref-cell-mark { font-size:clamp(.85rem,2.8vw,1.2rem); line-height:1.1; user-select:none; z-index:1; }
-.ref-cell-cr { font-size:.52rem; font-weight:700; font-family:var(--font-mono); color:var(--text-muted); z-index:1; }
+.ref-cell-inner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ref-cell-mark { font-size: clamp(.85rem, 2.8vw, 1.2rem); line-height: 1.1; user-select: none; z-index: 1; }
+.ref-cell-cr { font-size: .52rem; font-weight: 700; font-family: var(--font-mono); color: var(--text-muted); z-index: 1; }
 .ref-cell-x {
-  position:absolute; top:4px; right:4px; z-index:3; width:22px; height:22px; border:none;
-  border-radius:50%; background:rgba(0,0,0,.65); color:#fff; font-size:14px; line-height:1;
-  cursor:pointer; display:none; align-items:center; justify-content:center;
+  position: absolute; top: 4px; right: 4px; z-index: 3; width: 22px; height: 22px; border: none;
+  border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 14px; line-height: 1;
+  cursor: pointer; display: none; align-items: center; justify-content: center;
 }
-.ref-cell.filled .ref-cell-x { display:flex; }
+.ref-cell.filled .ref-cell-x { display: flex; }
+
+/* Bare results under the 3 columns — no card frame */
+.photos-results {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  text-align: center;
+}
+.photos-results .loading-overlay {
+  position: relative;
+  inset: auto;
+  min-height: 120px;
+  border-radius: 12px;
+  background: rgba(13, 13, 24, 0.55);
+}
+.photos-result-one {
+  display: none;
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  margin: 0.5rem auto 0;
+  border-radius: 8px;
+}
+.photos-result-stack {
+  display: none;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 900px;
+  margin: 0.5rem auto 0;
+}
+.photos-result-stack.is-on { display: flex !important; }
+.photos-result-stack .batch-tile {
+  position: relative;
+  aspect-ratio: auto;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  display: block;
+}
+.photos-result-stack .batch-tile img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+.photos-result-stack .batch-tile-anim {
+  position: absolute; right: 10px; bottom: 10px;
+}
+
+/*
+ * iPhone / narrow: must stack VERTICALLY (wide 3-col only works in a browser).
+ * prompt → refs 1·2·3 horizontal → advanced → results (scroll the page)
+ */
+@media (max-width: 800px) {
+  .photos-board {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "prompt"
+      "refs"
+      "adv"
+      "results"
+      "actions";
+    gap: 0.75rem;
+  }
+  .photos-col-refs,
+  .photos-col-adv,
+  .photos-col-prompt {
+    width: 100%;
+  }
+  .ref-box-stack {
+    width: 100%;
+    min-height: 12rem;
+  }
+  .photos-result-one,
+  .photos-result-stack {
+    max-width: 100%;
+  }
+  .photos-prompt,
+  textarea.photos-prompt.form-control {
+    min-height: 10rem !important;
+  }
+}
 
 /* Drop zone (extend still uses single zone) */
 #drop-zone,#img-drop-zone {
@@ -815,12 +944,11 @@ function ensureAnimatePrompt() {
 /* ── Auth callback ─────────────────────────────── */
 function onAuthSuccess(data) {
   window.LOGGED_IN = true;
-  document.querySelectorAll('.hero-credits').forEach(el => {
-    el.innerHTML = `
-      <span class="credit-badge"><span class="dot"></span><span id="img-credits">${data.picture_credits}</span> image credits</span>
-      <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span><span id="vid-credits">${data.video_credits}</span> video credits</span>
-      <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>`;
-  });
+  // Wallet is in the site nav — only sync hidden hooks for cost math
+  const imgC = document.getElementById('img-credits');
+  const vidC = document.getElementById('vid-credits');
+  if (imgC && data && data.picture_credits != null) imgC.textContent = data.picture_credits;
+  if (vidC && data && data.video_credits != null) vidC.textContent = data.video_credits;
   document.querySelectorAll('.credit-note a').forEach(a => a.style.display='none');
   if (window._pendingGenerate) { window._pendingGenerate(); window._pendingGenerate = null; }
   loadGallery();
@@ -875,15 +1003,32 @@ document.addEventListener('keydown', e => {
 /* ── Generate image ────────────────────────────── */
 function generateImage() { requireAuth(_generateImage); }
 function generateVideo() { requireAuth(_generateVideo); }
-function generateBatch() { requireAuth(_generateBatch); }
+function generateBatch() { requireAuth(() => _generateBatch(10)); }
+function runPhotoBatch(n) {
+  const count = (n === 5 || n === 10) ? n : 10;
+  requireAuth(() => _generateBatch(count));
+}
 
-// Apply the optional "6-way split screen" wrapper to the raw prompt.
-function effectivePrompt() {
-  const p = document.getElementById('img-prompt').value.trim();
-  if (p && document.getElementById('img-sixway') && document.getElementById('img-sixway').checked) {
-    return 'Create a multi-action, six-way split screen depicting ' + p;
+/** Split ×4 / ×6 / ×8 — one multi-panel image (prompt wrap). Off if none active. */
+function photoSplitN() {
+  const a = document.querySelector('#img-split-chips .style-chip.active');
+  if (!a) return 0;
+  const n = parseInt(a.getAttribute('data-split'), 10);
+  return (n === 4 || n === 6 || n === 8) ? n : 0;
+}
+function togglePhotoSplit(el) {
+  if (!el) return;
+  // Click active again → off
+  if (el.classList.contains('active')) {
+    el.classList.remove('active');
+  } else {
+    document.querySelectorAll('#img-split-chips .style-chip').forEach((c) => c.classList.remove('active'));
+    el.classList.add('active');
   }
-  return p;
+}
+// Raw user prompt only — server applies split_n + style (no double-wrap)
+function rawPhotoPrompt() {
+  return (document.getElementById('img-prompt')?.value || '').trim();
 }
 
 function showImgResult(url) {
@@ -893,11 +1038,12 @@ function showImgResult(url) {
   const grid = document.getElementById('batch-result-grid');
   if (grid) {
     grid.style.display = 'none';
+    grid.classList.remove('is-on');
     grid.innerHTML = '';
   }
   if (ph) ph.style.display = 'none';
   if (!img) return;
-  // Show immediately (do not wait for onload — cache can skip the event)
+  // Big single image — no frame, just on the page
   img.onload = null;
   img.onerror = null;
   img.src = url;
@@ -921,7 +1067,14 @@ function showBatchResults(urls) {
   }
   if (!grid) return;
   grid.innerHTML = '';
-  grid.style.display = list.length ? 'grid' : 'none';
+  // Stack full-width images down the page (scroll if many)
+  if (list.length) {
+    grid.classList.add('is-on');
+    grid.style.display = 'flex';
+  } else {
+    grid.classList.remove('is-on');
+    grid.style.display = 'none';
+  }
   list.forEach((url, i) => {
     const tile = document.createElement('button');
     tile.type = 'button';
@@ -933,7 +1086,6 @@ function showBatchResults(urls) {
     im.loading = 'lazy';
     tile.appendChild(im);
     tile.onclick = () => {
-      showImgResult(url);
       openImagePreview(url, 'percfect-batch-' + (i + 1) + '.jpg');
     };
     grid.appendChild(tile);
@@ -954,14 +1106,16 @@ function setImgProgress(label, sub) {
 }
 
 async function _generateImage() {
-  const prompt = effectivePrompt();
+  const prompt = rawPhotoPrompt();
   if (!prompt) { showError('img','Please describe what you want to generate.'); return; }
   setLoading('img', true);
-  setImgProgress('Starting…', 'Stay on this page — you’ll see Finished when it’s done');
+  const sn = photoSplitN();
+  setImgProgress(sn ? ('Generating ×' + sn + ' split…') : 'Generating…', '');
   hideToast('img-toast');
   hideToast('batch-toast');
   const fd = new FormData();
   fd.append('prompt', prompt);
+  fd.append('split_n', String(sn || 0));
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
   appendStudioRefs(fd, photoRefs);
@@ -1307,20 +1461,24 @@ function paintLibrary() {
   updateLibraryToolbar();
 }
 
-async function _generateBatch() {
-  const prompt = effectivePrompt();
+async function _generateBatch(batchN) {
+  const nWanted = (batchN === 5 || batchN === 10) ? batchN : 10;
+  // Separate images — do not apply split-screen wrap
+  const prompt = (document.getElementById('img-prompt')?.value || '').trim();
   if (!prompt) { showBatchError('Please describe what you want to generate.'); return; }
-  const batchBtn = document.getElementById('batch-btn'), imgBtn = document.getElementById('img-btn');
-  batchBtn.disabled = true; imgBtn.disabled = true;
-  document.getElementById('batch-btn-text').style.display = 'none';
-  document.getElementById('batch-btn-spinner').style.display = '';
-  document.getElementById('batch-error').style.display = 'none';
+  const imgBtn = document.getElementById('img-btn');
+  const batchBtns = document.querySelectorAll('.photos-batch-sm');
+  if (imgBtn) imgBtn.disabled = true;
+  batchBtns.forEach((b) => { b.disabled = true; });
+  const errEl = document.getElementById('batch-error');
+  if (errEl) errEl.style.display = 'none';
   hideToast('batch-toast');
   hideToast('img-toast');
   setLoading('img', true);
-  setImgProgress('Batch of 10 — starting…', 'This can take 1–3 minutes · stay on this page');
+  setImgProgress('Batch ×' + nWanted + '…', '');
   const fd = new FormData();
   fd.append('prompt', prompt);
+  fd.append('batch_n', String(nWanted));
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
   appendStudioRefs(fd, photoRefs);
@@ -1337,9 +1495,7 @@ async function _generateBatch() {
         kind: 'batch',
         deadlineMs: 360000,
         onProgress: (_d, label) => {
-          setImgProgress(label || 'Rendering batch…', 'Batch of 10 in progress — you’ll see Finished when done');
-          const spin = document.getElementById('batch-btn-spinner');
-          if (spin) spin.textContent = label || 'Batch of 10…';
+          setImgProgress(label || 'Batch…', '×' + nWanted);
         },
       });
     } catch (e) {
@@ -1349,7 +1505,7 @@ async function _generateBatch() {
     }
     const urls = data.urls || data.images || (data.result && data.result.urls) || [];
     const made = data.made != null ? data.made : urls.length;
-    const failed = data.failed != null ? data.failed : Math.max(0, 10 - made);
+    const failed = data.failed != null ? data.failed : Math.max(0, nWanted - made);
     const charged = data.charged != null ? data.charged : made;
     if (!urls.length) {
       showBatchError('Batch finished with 0 images. You were not charged for empties. Try again.');
@@ -1359,26 +1515,22 @@ async function _generateBatch() {
     showBatchResults(urls);
     const el = document.getElementById('img-credits');
     if (el) {
-      const n = parseInt(el.textContent, 10);
-      if (!isNaN(n)) el.textContent = Math.max(0, n - charged);
+      const bal = parseInt(el.textContent, 10);
+      if (!isNaN(bal)) el.textContent = Math.max(0, bal - charged);
     }
     await loadGallery();
     const msg =
-      '✓ Finished — ' + made + ' of 10 ready on this page' +
-      (failed ? ' · ' + failed + ' filtered (not charged)' : '') +
-      ' · ' + charged + ' credit' + (charged === 1 ? '' : 's') + ' used';
+      '✓ ' + made + '/' + nWanted +
+      (failed ? ' · ' + failed + ' skipped' : '') +
+      ' · ' + charged + ' cr';
     showBatchToast(msg);
-    showToast('img-toast', msg, 14000);
-    document.getElementById('img-output-area')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showToast('img-toast', msg, 12000);
   } catch (e) {
     showBatchError('Network error — please try again.');
   } finally {
     setLoading('img', false);
-    batchBtn.disabled = false;
-    imgBtn.disabled = false;
-    document.getElementById('batch-btn-text').style.display = '';
-    document.getElementById('batch-btn-spinner').style.display = 'none';
-    document.getElementById('batch-btn-spinner').textContent = 'Batch of 10…';
+    if (imgBtn) imgBtn.disabled = false;
+    batchBtns.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -1865,81 +2017,7 @@ loadGallery();
   setTimeout(() => document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth' }), 300);
 })();
 
-// ── Free preview generator ───────────────────────────────
-let _pchGenId = null;
 
-async function freePreviewGenerate() {
-  const prompt = document.getElementById('pch-prompt').value.trim();
-  if (!prompt) { document.getElementById('pch-prompt').focus(); return; }
-
-  {% if not user %}
-  openAuthModal('signup'); return;
-  {% endif %}
-
-  const btn = document.getElementById('pch-btn');
-  document.getElementById('pch-btn-text').style.display = 'none';
-  document.getElementById('pch-btn-spinner').style.display = '';
-  btn.disabled = true;
-  document.getElementById('pch-result').style.display = 'none';
-  document.getElementById('pch-unlocked-area').style.display = 'none';
-  document.getElementById('pch-error').style.display = 'none';
-
-  try {
-    const fd = new FormData();
-    fd.append('prompt', prompt);
-    const res = await fetch('/percfectstudios/percper-generate', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Generation failed.');
-
-    _pchGenId = data.generation_id;
-    document.getElementById('pch-preview-img').src = data.preview_url;
-    document.getElementById('pch-result').style.display = '';
-    document.getElementById('pch-unlock-btn').style.display = '';
-    document.getElementById('pch-unlocked-area').style.display = 'none';
-  } catch (e) {
-    document.getElementById('pch-error').textContent = e.message;
-    document.getElementById('pch-error').style.display = '';
-  } finally {
-    document.getElementById('pch-btn-text').style.display = '';
-    document.getElementById('pch-btn-spinner').style.display = 'none';
-    btn.disabled = false;
-  }
-}
-
-async function freePreviewUnlock() {
-  if (!_pchGenId) return;
-  const unlockBtn = document.getElementById('pch-unlock-btn');
-  unlockBtn.disabled = true;
-  unlockBtn.textContent = 'Unlocking…';
-
-  try {
-    const fd = new FormData();
-    fd.append('generation_id', _pchGenId);
-    const res = await fetch('/percfectstudios/preview-unlock', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 402) {
-        unlockBtn.disabled = false;
-        unlockBtn.textContent = '🔓 Unlock Full Image — 1 Credit';
-        window.location.href = '/buy-credits';
-        return;
-      }
-      throw new Error(data.error || 'Unlock failed.');
-    }
-
-    // Show full image and download link
-    const fullImg = document.getElementById('pch-full-img');
-    fullImg.src = data.url;
-    document.getElementById('pch-download-btn').href = data.url;
-    document.getElementById('pch-unlocked-area').style.display = '';
-    unlockBtn.style.display = 'none';
-  } catch (e) {
-    document.getElementById('pch-error').textContent = e.message;
-    document.getElementById('pch-error').style.display = '';
-    unlockBtn.disabled = false;
-    unlockBtn.textContent = '🔓 Unlock Full Image — 1 Credit';
-  }
-}
 document.addEventListener("DOMContentLoaded", () => { try { applyAnimateHandoff(); } catch(_e){} });
 </script>
 {% endblock %}

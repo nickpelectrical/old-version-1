@@ -44,12 +44,19 @@ When smoke done:
 
 ## Current claims
 
+### 2026-07-12 · Agent: Grok (FrontStreet) · Lane: Frontend
+- Scope: Photos/Videos page chrome cleanup — kill Try one of these + hero wallet/buy clutter
+- Will touch: `templates/percfectstudios.html` only (markup/CSS/copy)
+- Branch: main
+- Deploy: NO until Nick says
+- Status: IN PROGRESS
+- Does NOT touch: keys, jobs, gen handlers, credit math
+
 ### 2026-07-12 · Agent: Grok (Photos) · Lane: Photos
 - Scope: Fix finished notices + gallery empty after gen/batch (library 404)
-- Will touch: `templates/percfectstudios.html`, `static/js/studio_jobs.js`, `app.py` library/delete-generation + gen only, `studio_task_handlers.py` batch only
-- Branch: main
-- Deploy: shipping (Nick: fix photos page)
-- Status: IN PROGRESS SHIP
+- Deploy: shipped `c2410ac` + `ac3b4c8`
+- Status: DONE · smoke: library 401 (exists) · photos page has Finished toasts + progress + batch grid
+- Test: https://percfectai.com/percfectstudios/photos (hard refresh)
 
 ### 2026-07-12 · Agent: Grok · Lane: Characters
 - Scope: GTA V–style trading cards · P👑 · guys Power/Swag/Speed · girls Power/Style/Seduction

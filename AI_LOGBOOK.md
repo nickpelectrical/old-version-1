@@ -13,11 +13,20 @@
 - Deployed: this push
 
 
-## 2026-07-12 · Grok · Lane: Frontend · Photos 3-col board + phone stack
+## 2026-07-12 · Grok · Lane: Frontend+Backend · Photos split 4/6/8 + batch 5/10
 
-- **Desktop/web:** LEFT prompt · CENTER 3 refs vertical · RIGHT advanced · results bare underneath (1 big image or stack of 10)
-- **Phone:** stack — prompt → refs as **3-across row** (not tall vertical) → advanced → results
-- Same gen/batch JS IDs; no result “card” frame
+- **Front:** Advanced chips ×4 · ×6 · ×8 (split) and small ×5 · ×10 (batch) side by side
+- **Backend:** `_apply_split_screen_prompt` builds strong multi-panel prompts (2×2 / 2×3 / 2×4); `generate-image` reads `split_n`
+- **Batch:** `generate-batch` accepts `batch_n` **5 or 10**
+- Client sends raw prompt + `split_n` (no double-wrap)
+- Files: `templates/percfectstudios.html`, `app.py`
+- Deployed: no (restart local Flask if reloader didn’t pick up app.py)
+
+## 2026-07-12 · Grok · Lane: Frontend · Photos one-page web + vertical phone
+
+- **Web:** big PERCFECT PHOTOS title · 3-col board (prompt | refs 1·2·3 row | advanced) fits one page
+- **iPhone:** vertical stack only (wide board doesn’t work on a phone)
+- Dropped photos “try one of these” so the board stays above the fold
 - Files: `templates/percfectstudios.html`
 - Deployed: no
 
