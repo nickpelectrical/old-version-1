@@ -1,3 +1,31 @@
+## 2026-07-12 · Grok · Vanessa page snapshot (screenshot button)
+
+- Vanessa popup: camera button snapshots current page (html2canvas), preview, attach on Send.
+- Backend: admin/vanessa support_chat accepts image data URL; multimodal Responses input.
+- Snapshot forwarded on Vanessa PASS_TO_SAL to Sal.
+- Deployed: no
+
+## 2026-07-12 · Grok · Speech-to-text for Vanessa + support agents
+
+- `static/js/speech_to_text.js` — Web Speech API helper (Chrome/Edge).
+- Vanessa popup: mic button, interim+final transcript into input, then Send as usual.
+- Support page: mic on Ashley + Sal textareas.
+- Deployed: no
+
+## 2026-07-12 · Grok · Sal upgraded for Vanessa/Ashley + local site brain
+
+- Sal instructions rebuilt: team lanes (Ashley escalate, Vanessa PASS_TO_SAL, Grok Build hands).
+- `sal_site_knowledge.py` injects AI_START_HERE + AI_LOGBOOK + file/route map into every Sal call.
+- Vanessa prompt: stay in lane, trust Sal for BUILD_TASK coding.
+- Deployed: no
+
+## 2026-07-12 · Grok · Vanessa admin corner popup → Sal coding handoff
+
+- Vanessa: admin-only floating FAB on every Studio page (base + live hub/photos/videos/chars/landing).
+- Chat posts to /studios/support/chat agent=vanessa; page URL attached; [PASS_TO_SAL] briefs Sal + optional build queue.
+- Files: partials/vanessa_popup.html, static/css|js/vanessa_popup.*, app.py (role/model/instructions/context_processor).
+- Customers never see her (is_admin only). Deployed: no
+
 ## 2026-07-12 · Grok · Ashley→Sal escalation inbox (Sal can see bugs)
 
 - Root cause: Ashley escalate called Sal once in background; Sal chat had no memory/inbox.

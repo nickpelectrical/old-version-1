@@ -1,0 +1,40 @@
+{# Admin-only floating Vanessa. Include only when is_admin / show_vanessa. #}
+{% if is_admin or show_vanessa %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vanessa_popup.css') }}?v=vanessa-3" />
+<div id="vanessa-root" aria-live="polite">
+  <div id="vanessa-panel" role="dialog" aria-label="Vanessa admin companion">
+    <div id="vanessa-head">
+      <div>
+        <h2>Vanessa <span>· you only</span></h2>
+        <p>Talk / type / snapshot this page → she briefs Sal</p>
+      </div>
+      <button type="button" id="vanessa-close" aria-label="Close">×</button>
+    </div>
+    <div id="vanessa-log">
+      <div class="v-msg bot">Hey boss — I'm Vanessa. Snapshot the page so I can see what you see, then talk or type. I'll brief Sal to code it.</div>
+      <div class="v-msg sys">Page: {{ request.path if request is defined else '' }} · Mic + snapshot: Chrome/Edge best</div>
+    </div>
+    <div id="vanessa-shot-preview" class="vanessa-shot-preview" hidden>
+      <img id="vanessa-shot-img" alt="Page snapshot preview" />
+      <button type="button" id="vanessa-shot-clear" class="vanessa-shot-clear" title="Remove snapshot">×</button>
+      <span id="vanessa-shot-label">Snapshot ready — send with your next message</span>
+    </div>
+    <p id="vanessa-err"></p>
+    <form id="vanessa-form">
+      <textarea id="vanessa-input" rows="2" maxlength="4000"
+        placeholder="{% if vanessa_agent_ready %}Snapshot + say what's wrong…{% else %}Set XAI_VANESSA_API_KEY (or admin key) on Render{% endif %}"
+        {% if vanessa_agent_ready is defined and not vanessa_agent_ready %}disabled{% endif %}></textarea>
+      <button type="button" id="vanessa-shot" class="vanessa-shot" title="Snapshot this page" aria-label="Snapshot this page">📷</button>
+      <button type="button" id="vanessa-mic" class="vanessa-mic" title="Speech to text" aria-label="Start speech to text" aria-pressed="false">🎤</button>
+      <button type="submit" id="vanessa-send" {% if vanessa_agent_ready is defined and not vanessa_agent_ready %}disabled{% endif %}>Send</button>
+    </form>
+  </div>
+  <button type="button" id="vanessa-fab" title="Vanessa (admin)" aria-label="Open Vanessa">
+    V
+    <span class="v-dot" aria-hidden="true"></span>
+  </button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/speech_to_text.js') }}?v=stt-1"></script>
+<script src="{{ url_for('static', filename='js/vanessa_popup.js') }}?v=vanessa-3"></script>
+{% endif %}

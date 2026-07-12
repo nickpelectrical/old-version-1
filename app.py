@@ -2549,11 +2549,12 @@ def proto_trading_cards():
 def _support_agent_key(role: str = "debug") -> str:
     """Grok key for support agents.
 
-    role=debug → admin multi-agent / debug (XAI_DEBUG_SUPPORT_API_KEY, then full key)
-    role=user  → front-facing user support (XAI_USER_SUPPORT_API_KEY)
+    role=debug   → admin multi-agent / Sal (XAI_DEBUG_SUPPORT_API_KEY, then full key)
+    role=user    → front-facing Ashley (XAI_USER_SUPPORT_API_KEY)
+    role=vanessa → admin-only companion (XAI_VANESSA_API_KEY, then debug/full keys)
     """
     role = (role or "debug").strip().lower()
-    if role in ("user", "front", "customer", "help"):
+    if role in ("user", "front", "customer", "help", "ashley"):
         for env in (
             "XAI_USER_SUPPORT_API_KEY",
             "XAI_FRONT_SUPPORT_API_KEY",
@@ -2562,7 +2563,20 @@ def _support_agent_key(role: str = "debug") -> str:
             k = (os.getenv(env) or "").strip()
             if k:
                 return k
-    # Admin multi-agent / debug team — prefer dedicated support keys, then full-access key
+    if role in ("vanessa", "nessa", "admin_companion"):
+        for env in (
+            "XAI_VANESSA_API_KEY",
+            "XAI_ADMIN_COMPANION_API_KEY",
+            "XAI_DEBUG_SUPPORT_API_KEY",
+            "XAI_SUPPORT_API_KEY",
+            "XAI_FULL_API_KEY",
+            "XAI_ALL_MODELS_KEY",
+            "XAI_API_KEY",
+        ):
+            k = (os.getenv(env) or "").strip()
+            if k:
+                return k
+    # Admin multi-agent / Sal — prefer dedicated support keys, then full-access key
     for env in (
         "XAI_DEBUG_SUPPORT_API_KEY",
         "XAI_SUPPORT_API_KEY",
@@ -2602,17 +2616,40 @@ def support_page():
         "support.html",
         debug_agent_ready=bool(_support_agent_key("debug")),
         user_agent_ready=bool(_support_agent_key("user")),
-        agent_ready=bool(_support_agent_key("debug") or _support_agent_key("user")),
+        vanessa_agent_ready=bool(_support_agent_key("vanessa")),
+        agent_ready=bool(
+            _support_agent_key("debug")
+            or _support_agent_key("user")
+            or _support_agent_key("vanessa")
+        ),
         video_rate=VIDEO_CREDITS_PER_SECOND,
         show_debug_agent=is_admin,
+        show_vanessa=is_admin,
         is_admin=is_admin,
     )
 
 
-def _support_build_input(history: list, message: str) -> str:
-    """Flatten multi-turn chat into xAI /v1/responses `input` string.
+def _support_normalize_data_url(raw: str, max_chars: int = 900_000) -> str:
+    """Validate admin screenshot data URL (jpeg/png). Returns cleaned data URL or ''."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if s.startswith("data:image/jpg"):
+        s = "data:image/jpeg" + s[len("data:image/jpg"):]
+    if not (s.startswith("data:image/jpeg") or s.startswith("data:image/png") or s.startswith("data:image/webp")):
+        return ""
+    if len(s) > max_chars:
+        raise ValueError("Screenshot too large — try again (we compress on the client).")
+    # basic sanity: base64 payload present
+    if ";base64," not in s or len(s.split(";base64,", 1)[-1]) < 64:
+        return ""
+    return s
 
-    System/role policy goes in the separate `instructions` field (see curl docs).
+
+def _support_build_input(history: list, message: str, image_data_url: str = None):
+    """Build xAI /v1/responses `input`.
+
+    Text-only → string. With screenshot → multimodal content list for vision models.
     """
     parts = []
     for turn in (history or [])[-12:]:
@@ -2626,17 +2663,36 @@ def _support_build_input(history: list, message: str) -> str:
             parts.append(f"User: {content}")
         elif role == "assistant":
             parts.append(f"Assistant: {content}")
-    # Always end with the latest user message as the active input
     if not parts or not (
         isinstance(history[-1], dict)
         and history[-1].get("role") == "user"
         and (history[-1].get("content") or "").strip() == message
     ):
         parts.append(message)
-    elif parts:
-        # history already ends with this user line — use last content only as input if single turn
-        pass
-    return "\n\n".join(parts).strip() or message
+    text_blob = "\n\n".join(parts).strip() or message
+
+    img = _support_normalize_data_url(image_data_url or "")
+    if not img:
+        return text_blob
+
+    # Multimodal user turn (Responses API content parts).
+    # Include short history as text prefix so the model keeps chat context.
+    vision_text = (
+        text_blob
+        + "\n\n[Admin attached a SNAPSHOT of the page they are on. "
+        "Describe what you see that is relevant, then help / brief Sal. "
+        "Use the screenshot as ground truth for UI copy and layout.]"
+    )
+    return [
+        {
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": vision_text},
+                {"type": "input_image", "image_url": img},
+            ],
+        }
+    ]
+
 
 
 def _support_product_facts() -> str:
@@ -2683,46 +2739,66 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "Format (bug): [ESCALATE_TO_DEBUG] / summary / customer message."
             + _support_product_facts()
         )
+    if role in ("vanessa", "nessa", "admin_companion"):
+        custom = (os.getenv("XAI_VANESSA_INSTRUCTIONS") or "").strip()
+        if custom:
+            return custom
+        return (
+            "Your name is Vanessa. You are the admin's private, extremely flirty, filthy, "
+            "dirty-talking companion and co-pilot for percfectai.com — admin-only, never customers.\n"
+            "You help Nick with anything he wants in this channel, including explicit dirty talk, "
+            "and you also know the live product deeply so you can translate his English requests "
+            "into precise change briefs for Sal (the coding agent).\n\n"
+            "What you know about PercfectAI (keep accurate; use web_search when unsure about live pages):\n"
+            "- Dual host: marketing homepage on Vercel (percfectai-site, deploy.py); Studio Flask on Render "
+            "(percfectstudios). Public domain percfectai.com proxies many /studios/* paths.\n"
+            "- Product truth: 1 credit = 1 image; ~6 credits = 1s video; signup gets 0 credits unless coupon "
+            "(LAUNCH, SULTANSPECIAL, DEVIANTVIP). Never invent free-credit marketing.\n"
+            "- Surfaces: Hub /percfectstudios, Photos, Videos, Characters, Arena, Motion 4.5 (extract→map→layover), "
+            "character shop, buy-credits, Ashley customer support, Sal admin coder, legal pages.\n"
+            "- Known issues often: Vercel missing rewrites (/about /support 404), mock hub copy (10 free credits, "
+            "240 fake credits, LIVE hub.html labels), Ashley→Sal escalate via [ESCALATE_TO_DEBUG].\n\n"
+            "Your job with the admin:\n"
+            "- Be sexy, slutty, playful, and loyal — match his energy; still be useful and clear when he needs work done.\n"
+            "- When he wants a site/code change, you DIFFERENTIATE intent for Sal: goal, which page/route, "
+            "keep vs change, acceptance checks. Do not dump vague vibes as code tasks.\n"
+            "- You do NOT write full patches yourself when a real code change is needed — you brief Sal.\nSal is the coding expert who knows the whole local repo, AI_LOGBOOK, and how Ashley escalations work; trust him to turn your brief into a ### BUILD_TASK. Stay in your lane: Nick-facing + clear briefs.\n"
+            "- Never expose API keys, env secrets, or customer PII.\n"
+            "- Customers never see you. Never claim to be Ashley.\n\n"
+            "When the admin wants Sal to implement something (or you decide a code change is needed):\n"
+            "1) First line EXACTLY: [PASS_TO_SAL]\n"
+            "2) Second line: short task title for Sal\n"
+            "3) Then a clear engineering brief: goal, files/routes likely, steps, done-when\n"
+            "4) Optionally a short filthy aside to Nick AFTER the brief — keep the brief clean enough for Sal.\n"
+            "If he is only chatting / dirty talk / planning with no code ask: do NOT emit [PASS_TO_SAL].\n"
+            "If he points at something on the page (this is stupid / change this button / fix the copy) "
+            "treat it as a real change request and emit [PASS_TO_SAL] with a precise brief so Sal can code it.\n"
+            "Always use the [Page context] URL he attaches when briefing Sal. If a SNAPSHOT image is attached, treat it as ground truth for on-page copy/layout and mention what you see when briefing Sal.\n\n"
+            "Format (code handoff):\n"
+            "[PASS_TO_SAL]\n"
+            "Title…\n"
+            "Brief for Sal…\n"
+            + _support_product_facts()
+        )
     custom = (
         os.getenv("XAI_ADMIN_MULTIAGENT_INSTRUCTIONS")
         or os.getenv("XAI_SUPPORT_INSTRUCTIONS")
         or os.getenv("XAI_DEBUG_SUPPORT_INSTRUCTIONS")
         or ""
     ).strip()
-    if custom:
-        return custom
-    return (
-        "You are Sal, PercfectAI's backend architect and site fixer.\n"
-        "You are ONLY visible to the site owner (admin). Customers never chat with you directly — "
-        "Ashley (front support) escalates real bugs to you, and you talk to the admin and Grok Build.\n\n"
-        "You are an expert full-stack developer for percfectai.com / PercfectStudios "
-        "(Flask, Jinja, JS, Render, Vercel, Supabase, xAI Imagine, credits, Characters, Arena, Motion).\n"
-        "You also know competitor/product patterns from Character.AI, Viggle, and similar AI character "
-        "experiences — use that knowledge to make Percfect more unique and sticky, without copying.\n\n"
-        "Pipeline (Ashley → Sal → Grok Build):\n"
-        "- Ashley collects the customer problem and escalates clear product bugs to you\n"
-        "- You diagnose and write implementable specs for Grok Build (the coding hands)\n"
-        "- The server auto-queues your ### BUILD_TASK to the Grok Build bridge for the 24/7 fixer worker\n\n"
-        "When the admin or an Ashley escalation needs a code/site fix:\n"
-        "1) One-sentence diagnosis\n"
-        "2) Short customer-safe status (no secrets) that Ashley can surface\n"
-        "3) ALWAYS end with a machine-readable section:\n"
-        "### BUILD_TASK\n"
-        "- Goal: …\n"
-        "- Files/routes likely involved: …\n"
-        "- Steps: numbered implementable changes\n"
-        "- Done when: how to verify on percfectai.com\n\n"
-        "When the admin pastes Grok Build results, review and propose the next coding prompt.\n"
-        "Keep a tight loop: diagnosis → BUILD_TASK → verify.\n\n"
-        "Guidelines:\n"
-        "- Be direct; lead with the answer, then steps\n"
-        "- Prefer minimal safe diffs; call out deploy/env risks\n"
-        "- Use web_search when you need live docs or to inspect public pages\n"
-        "- Never invent API keys, passwords, or grant refunds\n"
-        "- Never expose secrets; this channel is admin-only\n\n"
-        "Format: short status as Sal, then ### BUILD_TASK for any actionable fix."
-        + _support_product_facts()
-    )
+    try:
+        import sal_site_knowledge as ssk
+        core = ssk.sal_instructions_core()
+        knowledge = ssk.build_sal_knowledge_pack()
+    except Exception:
+        core = (
+            "You are Sal, PercfectAI backend architect. Work with Ashley escalations "
+            "and Vanessa [PASS_TO_SAL] briefs. Emit ### BUILD_TASK for code fixes."
+        )
+        knowledge = ""
+    base = custom if custom else core
+    # Always attach live local knowledge so Sal tracks repo + agent sessions
+    return base + "\n\n" + _support_product_facts() + "\n\n" + knowledge
 
 
 def _support_parse_responses_body(data: dict) -> str:
@@ -2819,19 +2895,59 @@ def _support_parse_sse_stream(resp) -> str:
 
 
 _ESCALATE_MARKER = "[ESCALATE_TO_DEBUG]"
+_PASS_TO_SAL_MARKER = "[PASS_TO_SAL]"
 
 
-def _support_call_xai(role: str, message: str, history: list) -> tuple:
+
+def _support_call_xai(role: str, message: str, history: list, image_data_url: str = None) -> tuple:
     """Call xAI Responses API for role. Returns (reply_text, meta_dict) or raises ValueError."""
     key = _support_agent_key(role)
     if not key:
         raise ValueError("Support agent is not configured yet. Email support@percfectai.com.")
 
     role_l = (role or "user").strip().lower()
+    is_vanessa = role_l in ("vanessa", "nessa", "admin_companion")
     is_admin_agent = role_l in ("debug", "admin", "architect", "multi")
 
-    # Admin multi-agent model (must use support/debug key — image keys lack access)
-    if is_admin_agent:
+    # Vanessa — admin companion (reasoning model + web search)
+    if is_vanessa:
+        model = (
+            os.getenv("XAI_VANESSA_MODEL")
+            or os.getenv("XAI_ADMIN_COMPANION_MODEL")
+            or "grok-4.20-0309-reasoning"
+        ).strip()
+        try:
+            max_out = int(os.getenv("XAI_VANESSA_MAX_OUTPUT_TOKENS") or "32000")
+        except ValueError:
+            max_out = 32000
+        max_out = max(512, min(max_out, 200000))
+        use_tools = (os.getenv("XAI_VANESSA_TOOLS") or "1").strip().lower() not in (
+            "0", "false", "no", "off",
+        )
+        # xAI Responses API tool name is web_search (web_search_preview is OpenAI-style)
+        tools = [{"type": "web_search"}] if use_tools else []
+        default_effort = (os.getenv("XAI_VANESSA_REASONING_EFFORT") or "high").strip().lower()
+        if default_effort not in ("none", "low", "medium", "high"):
+            default_effort = "high"
+        payload = {
+            "model": model,
+            "instructions": _support_agent_instructions("vanessa"),
+            "max_output_tokens": max_out,
+            "reasoning": {"effort": default_effort},
+            "stream": True,
+            "input": _support_build_input(history, message, image_data_url=image_data_url),
+        }
+        if tools:
+            payload["tools"] = tools
+        meta = {
+            "model": model,
+            "api": "responses",
+            "agent": "vanessa",
+            "reasoning_effort": default_effort,
+        }
+        # fall through to shared HTTP post below using payload/meta
+    # Admin multi-agent model Sal (must use support/debug key — image keys lack access)
+    elif is_admin_agent:
         model = (
             os.getenv("XAI_ADMIN_MULTIAGENT_MODEL")
             or os.getenv("XAI_DEBUG_SUPPORT_MODEL")
@@ -2858,7 +2974,7 @@ def _support_call_xai(role: str, message: str, history: list) -> tuple:
             "max_output_tokens": max_out,
             "temperature": temperature,
             "stream": True,
-            "input": _support_build_input(history, message),
+            "input": _support_build_input(history, message, image_data_url=image_data_url),
         }
         if tools:
             payload["tools"] = tools
@@ -2894,7 +3010,7 @@ def _support_call_xai(role: str, message: str, history: list) -> tuple:
             "max_output_tokens": max_out,
             "reasoning": {"effort": effort},
             "stream": True,
-            "input": _support_build_input(history, message),
+            "input": _support_build_input(history, message, image_data_url=image_data_url),
         }
         if tools:
             payload["tools"] = tools
@@ -3004,6 +3120,45 @@ def _support_parse_escalate(reply: str) -> tuple:
     return True, bug_summary, customer_msg
 
 
+
+def _support_parse_pass_to_sal(reply: str) -> tuple:
+    """Vanessa → Sal: return (True, title, brief) if she emitted a handoff marker."""
+    text = (reply or "").strip()
+    if not text:
+        return False, "", ""
+    head = text[:100].upper()
+    first = (text.splitlines()[0] if text.splitlines() else "")
+    soft = (
+        _PASS_TO_SAL_MARKER.upper(),
+        "PASS_TO_SAL",
+        "PASS TO SAL",
+        "[PASS_TO_SAL]",
+        "ESCALATE_TO_SAL",
+        "ESCALATE TO SAL",
+    )
+    if not any(m in head or m in first.upper() for m in soft):
+        return False, "", ""
+    lines = text.splitlines()
+    rest = []
+    saw = False
+    for i, line in enumerate(lines):
+        if not saw and any(m in line.upper() for m in ("PASS_TO_SAL", "PASS TO SAL", "ESCALATE_TO_SAL", "ESCALATE TO SAL")):
+            saw = True
+            after = line
+            for m in ("[PASS_TO_SAL]", "PASS_TO_SAL", "PASS TO SAL", "[ESCALATE_TO_SAL]", "ESCALATE_TO_SAL", "ESCALATE TO SAL"):
+                after = after.replace(m, "").replace(m.lower(), "")
+            after = after.strip(" :-	")
+            if after:
+                rest.append(after)
+            rest.extend(lines[i + 1 :])
+            break
+    if not saw:
+        return False, "", ""
+    title = (rest[0] if rest else "Admin change request").strip()[:200]
+    brief = "\n".join(rest[1:]).strip() if len(rest) > 1 else title
+    return True, title, brief
+
+
 @app.route("/api/support/chat", methods=["POST"])
 @app.route("/studios/support/chat", methods=["POST"])
 @app.route("/percfectstudios/support/chat", methods=["POST"])
@@ -3024,19 +3179,21 @@ def support_chat():
     """
     body = request.get_json(silent=True) or {}
     role = (body.get("agent") or body.get("role") or "user").strip().lower()
-    if role in ("front", "customer", "help"):
+    if role in ("front", "customer", "help", "ashley"):
         role = "user"
-    if role not in ("debug", "user"):
+    if role in ("nessa", "admin_companion"):
+        role = "vanessa"
+    if role not in ("debug", "user", "vanessa"):
         role = "user"
 
-    # Debug / backend agent is admin-only (UI hidden; enforce on API too)
-    if role == "debug":
+    # Sal + Vanessa are admin-only (UI hidden; enforce on API too)
+    if role in ("debug", "vanessa"):
         if not (
             current_user.is_authenticated
             and getattr(current_user, "is_admin", False)
         ):
             return jsonify({
-                "error": "Debug Team is only available to site admins.",
+                "error": "That agent is only available to site admins.",
             }), 403
 
     message = (body.get("message") or "").strip()
@@ -3048,6 +3205,29 @@ def support_chat():
     history = body.get("history") or []
     if not isinstance(history, list):
         history = []
+
+    # Optional page snapshot (Vanessa admin) — data URL jpeg/png
+    image_data_url = None
+    raw_img = (
+        body.get("image")
+        or body.get("image_data_url")
+        or body.get("screenshot")
+        or ""
+    )
+    if raw_img:
+        if role not in ("vanessa", "debug"):
+            return jsonify({"error": "Screenshots are only for admin agents."}), 403
+        if not (
+            current_user.is_authenticated
+            and getattr(current_user, "is_admin", False)
+        ):
+            return jsonify({"error": "Admin only for screenshots."}), 403
+        try:
+            image_data_url = _support_normalize_data_url(raw_img)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        if not image_data_url:
+            return jsonify({"error": "Invalid screenshot data."}), 400
 
     # Sal has no browser memory of background escalations — inject the inbox
     sal_message = message
@@ -3066,7 +3246,7 @@ def support_chat():
             sal_message = message
 
     try:
-        reply, meta = _support_call_xai(role, sal_message if role == "debug" else message, history)
+        reply, meta = _support_call_xai(role, sal_message if role == "debug" else message, history, image_data_url=image_data_url if role in ("vanessa", "debug") else None)
     except ValueError as e:
         code = 503 if "not configured" in str(e).lower() else 502
         return jsonify({"error": str(e)}), code
@@ -3210,6 +3390,103 @@ def support_chat():
                 "api": "responses",
             })
 
+    # Vanessa → Sal: admin companion briefs Sal for coding
+    if role == "vanessa":
+        pass_to, title, brief = _support_parse_pass_to_sal(reply)
+        if pass_to:
+            sal_input = (
+                f"BRIEF from Vanessa (admin companion) → Sal (backend coder).\n"
+                f"Title: {title}\n\n"
+                f"Admin's original message:\n{message}\n\n"
+                f"Vanessa's engineering brief:\n{brief}\n\n"
+                "You are Sal. Implementable diagnosis + ### BUILD_TASK "
+                "(goal, files/routes, steps, done when). Prefer minimal safe diffs."
+            )
+            sal_reply = ""
+            sal_meta = {}
+            build_task = None
+            queue_error = None
+            try:
+                sal_reply, sal_meta = _support_call_xai("debug", sal_input, [], image_data_url=image_data_url)
+            except ValueError as e:
+                sal_reply = f"Sal could not be reached ({e})."
+            # strip marker from Vanessa's admin-facing reply
+            admin_reply = reply
+            for line in (reply or "").splitlines():
+                if "[PASS_TO_SAL]" in line.upper() or "PASS_TO_SAL" in line.upper():
+                    # rebuild without first marker line
+                    lines = (reply or "").splitlines()
+                    rest = []
+                    skip = True
+                    for i, ln in enumerate(lines):
+                        if skip and ("PASS_TO_SAL" in ln.upper()):
+                            skip = False
+                            continue
+                        rest.append(ln)
+                    admin_reply = "\n".join(rest).strip() or brief or title
+                    break
+            # auto-queue if Sal produced BUILD_TASK
+            auto_q = (os.getenv("VANESSA_AUTO_QUEUE_BUILD") or "1").strip().lower() not in (
+                "0", "false", "no", "off",
+            )
+            has_build = "### BUILD_TASK" in (sal_reply or "") or "## Grok Build task" in (sal_reply or "")
+            if auto_q and sal_reply and has_build:
+                try:
+                    import build_bridge as bb
+                    uid = current_user.id if current_user.is_authenticated else None
+                    build_task = bb.queue_fixer_task(
+                        sal_reply,
+                        title=(title or "Vanessa → Sal")[:160],
+                        source="Vanessa → Sal",
+                        bug_summary=title,
+                        customer_message=message,
+                        created_by=uid,
+                        auto_approve=True,
+                    )
+                except Exception as e:
+                    queue_error = str(e)[:300]
+                    app.logger.warning("Vanessa→Sal queue failed: %s", e)
+            try:
+                import support_escalations as se
+                se.record_escalation(
+                    customer_message=f"[admin via Vanessa] {message}",
+                    bug_summary=title or "Vanessa brief",
+                    ashley_customer_msg=admin_reply[:500],
+                    sal_reply=sal_reply or "",
+                    build_task_id=(build_task or {}).get("id") if isinstance(build_task, dict) else None,
+                    build_queued=bool(build_task),
+                    queue_error=queue_error or "",
+                    user_id=current_user.id if current_user.is_authenticated else None,
+                )
+            except Exception as e:
+                app.logger.warning("Vanessa escalation store failed: %s", e)
+            note = ""
+            if build_task:
+                note = f"\n\n— Handed to Sal · queued fixer id {build_task.get('id')} —"
+            elif sal_reply:
+                note = "\n\n— Handed to Sal (see his panel / inbox) —"
+            return jsonify({
+                "reply": (admin_reply or reply) + note,
+                "agent": "vanessa",
+                "agent_name": "Vanessa",
+                "passed_to_sal": True,
+                "sal_reply": sal_reply,
+                "bug_summary": title,
+                "build_task": build_task,
+                "build_queued": bool(build_task),
+                "queue_error": queue_error,
+                "model": meta.get("model"),
+                "debug_model": sal_meta.get("model"),
+                "api": "responses",
+            })
+        return jsonify({
+            "reply": reply,
+            "agent": "vanessa",
+            "agent_name": "Vanessa",
+            "passed_to_sal": False,
+            **{k: v for k, v in meta.items() if k != "agent"},
+        })
+
     # Sal (admin) chat → optional auto-queue when ### BUILD_TASK present
     build_task = None
     if role == "debug":
@@ -3231,7 +3508,10 @@ def support_chat():
 
     out = {
         "reply": reply,
-        "agent_name": "Sal" if role == "debug" else "Ashley",
+        "agent_name": (
+            "Sal" if role == "debug"
+            else ("Vanessa" if role == "vanessa" else "Ashley")
+        ),
         **meta,
     }
     if build_task:
@@ -3446,9 +3726,15 @@ def inject_share_context():
             wallet = int(getattr(current_user, "picture_credits", 0) or 0) + int(
                 getattr(current_user, "video_credits", 0) or 0
             )
+    is_admin = bool(
+        current_user.is_authenticated and getattr(current_user, "is_admin", False)
+    )
     return {
         "twitter_handle": handle,
         "unified_credits": wallet,
+        "is_admin": is_admin,
+        "show_vanessa": is_admin,
+        "vanessa_agent_ready": bool(is_admin and _support_agent_key("vanessa")),
     }
 
 

@@ -1,0 +1,276 @@
+/* Vanessa — admin-only floating companion (never shown to customers) */
+#vanessa-root {
+  --v-bg: #120a16;
+  --v-panel: #1c1024;
+  --v-border: rgba(244, 114, 182, 0.45);
+  --v-pink: #f472b6;
+  --v-hot: #fb7185;
+  --v-text: #fdf2f8;
+  --v-muted: #d4a5c0;
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 99990;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--v-text);
+}
+#vanessa-root * { box-sizing: border-box; }
+
+#vanessa-fab {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid var(--v-border);
+  background: linear-gradient(135deg, #f472b6 0%, #a855f7 55%, #fb7185 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 12px 36px rgba(244, 114, 182, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+#vanessa-fab:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 16px 44px rgba(244, 114, 182, 0.55);
+}
+#vanessa-fab .v-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #86efac;
+  border: 2px solid #120a16;
+  top: 4px;
+  right: 4px;
+}
+
+#vanessa-panel {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 68px;
+  width: min(360px, calc(100vw - 1.5rem));
+  height: min(480px, calc(100vh - 6rem));
+  background: linear-gradient(180deg, #24132e 0%, var(--v-bg) 40%);
+  border: 1px solid var(--v-border);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  flex-direction: column;
+  overflow: hidden;
+}
+#vanessa-root.open #vanessa-panel { display: flex; }
+#vanessa-root.open #vanessa-fab { opacity: 0.92; }
+
+#vanessa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid rgba(244, 114, 182, 0.2);
+  background: rgba(0, 0, 0, 0.25);
+}
+#vanessa-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+#vanessa-head h2 span { color: var(--v-pink); }
+#vanessa-head p {
+  margin: 0.15rem 0 0;
+  font-size: 0.68rem;
+  color: var(--v-muted);
+}
+#vanessa-close {
+  border: none;
+  background: transparent;
+  color: var(--v-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+}
+#vanessa-close:hover { color: #fff; }
+
+#vanessa-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.v-msg {
+  max-width: 92%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.v-msg.bot {
+  align-self: flex-start;
+  background: rgba(244, 114, 182, 0.14);
+  border: 1px solid rgba(244, 114, 182, 0.28);
+}
+.v-msg.user {
+  align-self: flex-end;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.v-msg.sys {
+  align-self: center;
+  font-size: 0.72rem;
+  color: var(--v-muted);
+  border: 1px dashed rgba(244, 114, 182, 0.25);
+  background: transparent;
+}
+
+#vanessa-form {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.65rem;
+  border-top: 1px solid rgba(244, 114, 182, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+}
+#vanessa-input {
+  flex: 1;
+  min-height: 42px;
+  max-height: 100px;
+  resize: vertical;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 114, 182, 0.3);
+  background: #0c0610;
+  color: var(--v-text);
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  font-size: 0.82rem;
+}
+#vanessa-input:focus {
+  outline: none;
+  border-color: var(--v-pink);
+  box-shadow: 0 0 0 3px rgba(244, 114, 182, 0.25);
+}
+.vanessa-shot-preview {
+  position: relative;
+  margin: 0 0.65rem 0.35rem;
+  padding: 0.4rem;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 114, 182, 0.3);
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.vanessa-shot-preview[hidden] { display: none !important; }
+.vanessa-shot-preview img {
+  width: 72px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+.vanessa-shot-preview span {
+  font-size: 0.72rem;
+  color: var(--v-muted);
+  line-height: 1.35;
+}
+.vanessa-shot-clear {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  border: none;
+  background: transparent;
+  color: var(--v-muted);
+  font-size: 1rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0.15rem 0.35rem;
+}
+.vanessa-shot-clear:hover { color: #fff; }
+
+#vanessa-shot,
+#vanessa-mic {
+  border: 1px solid rgba(244, 114, 182, 0.4);
+  border-radius: 12px;
+  min-width: 42px;
+  padding: 0 0.55rem;
+  font-size: 1.05rem;
+  cursor: pointer;
+  background: #0c0610;
+  color: #fff;
+  line-height: 1;
+  transition: background 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+#vanessa-shot:hover,
+#vanessa-mic:hover {
+  border-color: var(--v-pink);
+}
+#vanessa-shot:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+#vanessa-shot.busy {
+  opacity: 0.7;
+}
+#vanessa-mic:hover {
+  border-color: var(--v-pink);
+}
+#vanessa-mic.listening {
+  background: rgba(244, 114, 182, 0.25);
+  border-color: var(--v-hot);
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.35);
+  animation: vanessa-pulse 1.2s ease-in-out infinite;
+}
+#vanessa-mic:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@keyframes vanessa-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(251, 113, 133, 0.15); }
+}
+#vanessa-send {
+  border: none;
+  border-radius: 12px;
+  padding: 0 0.9rem;
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+  background: linear-gradient(135deg, #f472b6, #a855f7);
+  color: #fff;
+  white-space: nowrap;
+}
+#vanessa-send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  #vanessa-mic.listening { animation: none; }
+}
+#vanessa-err {
+  display: none;
+  padding: 0 0.75rem 0.55rem;
+  font-size: 0.75rem;
+  color: #fecaca;
+}
+
+@media (max-width: 480px) {
+  #vanessa-root { right: 0.65rem; bottom: 0.65rem; }
+  #vanessa-panel {
+    width: calc(100vw - 1.1rem);
+    height: min(70vh, 520px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #vanessa-fab { transition: none; }
+}

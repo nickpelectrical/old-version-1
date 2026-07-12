@@ -78,8 +78,9 @@
 
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'user')">
           <textarea id="user-agent-input" class="form-control" rows="2" maxlength="4000"
-            placeholder="{% if user_agent_ready %}e.g. How do credits work?{% else %}Ashley key not set{% endif %}"
+            placeholder="{% if user_agent_ready %}e.g. How do credits work? (or use 🎤){% else %}Ashley key not set{% endif %}"
             {% if not user_agent_ready %}disabled{% endif %}></textarea>
+          <button type="button" class="btn btn-secondary agent-mic" id="user-agent-mic" title="Speech to text" aria-label="Speech to text">🎤</button>
           <button type="submit" class="btn btn-accent agent-send" id="user-agent-send" {% if not user_agent_ready %}disabled{% endif %}>Send</button>
         </form>
         <p id="user-agent-err" class="gen-error" style="display:none;margin-top:.5rem"></p>
@@ -115,8 +116,9 @@
         </div>
         <form class="agent-form" onsubmit="return sendAgentMsg(event, 'debug')">
           <textarea id="debug-agent-input" class="form-control" rows="3" maxlength="4000"
-            placeholder="{% if debug_agent_ready %}e.g. Arena spin hangs after upload — diagnose + BUILD_TASK…{% else %}Set XAI_DEBUG_SUPPORT_API_KEY{% endif %}"
+            placeholder="{% if debug_agent_ready %}e.g. Arena spin hangs… (or use 🎤){% else %}Set XAI_DEBUG_SUPPORT_API_KEY{% endif %}"
             {% if not debug_agent_ready %}disabled{% endif %}></textarea>
+          <button type="button" class="btn btn-secondary agent-mic" id="debug-agent-mic" title="Speech to text" aria-label="Speech to text">🎤</button>
           <button type="submit" class="btn btn-accent agent-send" id="debug-agent-send" {% if not debug_agent_ready %}disabled{% endif %}>Send</button>
         </form>
         <div class="bridge-actions">
@@ -419,4 +421,64 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 {% endif %}
 </script>
+
+<script src="{{ url_for('static', filename='js/speech_to_text.js') }}?v=stt-1"></script>
+<script>
+(function () {
+  function wireMic(agent) {
+    var mic = document.getElementById(agent + '-agent-mic');
+    var input = document.getElementById(agent + '-agent-input');
+    if (!mic || !input || !window.PercfectSTT) return;
+    if (!PercfectSTT.supported) {
+      mic.disabled = true;
+      mic.title = 'Speech not supported — use Chrome/Edge';
+      return;
+    }
+    var base = '';
+    var stt = PercfectSTT.create({
+      continuous: true,
+      interimResults: true,
+      lang: 'en-US',
+      onStart: function () {
+        mic.classList.add('listening');
+        base = input.value || '';
+        if (base && !/\s$/.test(base)) base += ' ';
+      },
+      onEnd: function () { mic.classList.remove('listening'); },
+      onError: function (msg) {
+        mic.classList.remove('listening');
+        var err = document.getElementById(agent + '-agent-err');
+        if (err) { err.textContent = msg; err.style.display = 'block'; }
+      },
+      onText: function (parts) {
+        var fin = parts.final || '';
+        var mid = parts.interim || '';
+        if (fin) {
+          base = (base + fin).replace(/\s+/g, ' ');
+          if (base && !/\s$/.test(base)) base += ' ';
+          input.value = base.trimStart();
+        } else if (mid) {
+          input.value = (base + mid).trimStart();
+        }
+      }
+    });
+    mic.addEventListener('click', function (e) {
+      e.preventDefault();
+      stt.toggle();
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    wireMic('user');
+    wireMic('debug');
+  });
+})();
+</script>
+<style>
+.agent-mic.listening {
+  border-color: rgba(248,113,113,.6) !important;
+  box-shadow: 0 0 0 3px rgba(248,113,113,.25);
+}
+.agent-form .agent-mic { flex-shrink: 0; min-width: 2.5rem; }
+</style>
+
 {% endblock %}
