@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dual-Agent Fight Board · PROTOTYPE</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #06080f;
+      --panel: #0e1220;
+      --border: rgba(0, 255, 136, 0.22);
+      --accent: #00ff88;
+      --accent-2: #7c5cfc;
+      --warn: #ffb84d;
+      --hot: #ff5c7a;
+      --text: #f0f4ff;
+      --muted: #8b9bb8;
+      --mono: "Space Mono", ui-monospace, monospace;
+      --font: Inter, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 255, 136, 0.12), transparent 55%),
+        radial-gradient(ellipse 40% 30% at 100% 80%, rgba(124, 92, 252, 0.1), transparent 50%),
+        var(--bg);
+    }
+    .proto-banner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding: 0.55rem 1rem;
+      background: linear-gradient(90deg, rgba(255, 80, 80, 0.15), rgba(255, 180, 0, 0.12));
+      border-bottom: 1px solid rgba(255, 140, 0, 0.35);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--warn);
+    }
+    .proto-banner strong { color: #fff; }
+    header {
+      text-align: center;
+      padding: 1.1rem 1rem 0.35rem;
+    }
+    header h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 3.5vw, 2rem);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #fff 30%, var(--accent) 70%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    header p {
+      margin: 0.4rem auto 0;
+      max-width: 640px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 260px 1fr 300px;
+      gap: 0.85rem;
+      padding: 0.85rem;
+      max-width: 1480px;
+      margin: 0 auto 1.5rem;
+      min-height: calc(100vh - 140px);
+    }
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      min-height: 0;
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 0.68rem;
+      font-family: var(--mono);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .panel h2.hot { color: var(--hot); }
+    .panel h2.bridge { color: #8ecbff; }
+    .hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.45;
+      margin: 0;
+    }
+    .token {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.45rem 0.55rem;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.03);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .token:hover { border-color: rgba(0, 255, 136, 0.35); background: rgba(0, 255, 136, 0.06); }
+    .token.selected { border-color: var(--accent); background: rgba(0, 255, 136, 0.12); }
+    .token.fighter-a { box-shadow: inset 3px 0 0 #5ad0ff; }
+    .token.fighter-b { box-shadow: inset 3px 0 0 var(--hot); }
+    .token img {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #111;
+    }
+    .token .meta { flex: 1; min-width: 0; }
+    .token .meta span { display: block; font-size: 0.8rem; font-weight: 700; }
+    .token .meta small { color: var(--muted); font-family: var(--mono); font-size: 0.62rem; }
+    .board-wrap {
+      position: relative;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: #0a1020;
+      overflow: hidden;
+      min-height: min(68vh, 620px);
+      height: min(68vh, 620px);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5), inset 0 0 60px rgba(0, 255, 136, 0.04);
+    }
+    #board-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: min(68vh, 620px);
+      cursor: grab;
+      background: #0a1528;
+    }
+    #boot-error {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      padding: 1.25rem;
+      background: rgba(8, 10, 18, 0.92);
+      color: #ffb84d;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow: auto;
+    }
+    #boot-error.show { display: block; }
+    #board-canvas:active { cursor: grabbing; }
+    .hud {
+      position: absolute;
+      left: 0.75rem;
+      bottom: 0.75rem;
+      right: 0.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+      pointer-events: none;
+    }
+    .hud > * { pointer-events: auto; }
+    .chip {
+      font-family: var(--mono);
+      font-size: 0.62rem;
+      padding: 0.32rem 0.55rem;
+      border-radius: 99px;
+      background: rgba(0, 0, 0, 0.7);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+    .chip.warn { color: var(--warn); border-color: rgba(255, 184, 77, 0.4); }
+    .chip.hot { color: var(--hot); border-color: rgba(255, 92, 122, 0.4); }
+    .btn {
+      font-family: var(--font);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.42rem 0.8rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(0, 255, 136, 0.1);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn:hover { background: rgba(0, 255, 136, 0.2); }
+    .btn.primary { background: var(--accent); color: #041008; border-color: var(--accent); }
+    .btn.hot { background: rgba(255, 92, 122, 0.18); border-color: rgba(255, 92, 122, 0.45); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .slot {
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 0.55rem 0.65rem;
+      background: rgba(0, 0, 0, 0.25);
+    }
+    .slot label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.58rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    .slot select, .slot input[type="range"] {
+      width: 100%;
+      background: #0a0e18;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.35rem 0.45rem;
+      font-size: 0.78rem;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+    }
+    .stat-card {
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.45rem 0.5rem;
+      background: rgba(0, 0, 0, 0.28);
+      font-size: 0.68rem;
+    }
+    .stat-card b { display: block; font-size: 0.78rem; margin-bottom: 0.2rem; }
+    .stat-card .bar {
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      margin: 0.15rem 0 0.12rem;
+      overflow: hidden;
+    }
+    .stat-card .bar i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    }
+    .chat {
+      flex: 1;
+      min-height: 140px;
+      max-height: 220px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      padding: 0.35rem;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .bubble {
+      font-size: 0.75rem;
+      line-height: 1.4;
+      padding: 0.45rem 0.55rem;
+      border-radius: 10px;
+      max-width: 95%;
+    }
+    .bubble.bridge {
+      align-self: flex-start;
+      background: rgba(100, 160, 255, 0.12);
+      border: 1px solid rgba(100, 160, 255, 0.25);
+    }
+    .bubble.fight {
+      align-self: flex-start;
+      background: rgba(255, 92, 122, 0.1);
+      border: 1px solid rgba(255, 92, 122, 0.28);
+    }
+    .bubble.you {
+      align-self: flex-end;
+      background: rgba(0, 255, 136, 0.1);
+      border: 1px solid rgba(0, 255, 136, 0.28);
+    }
+    .bubble .who {
+      font-family: var(--mono);
+      font-size: 0.58rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.15rem;
+    }
+    .cmd-log {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      line-height: 1.45;
+      max-height: 160px;
+      overflow: auto;
+      color: var(--muted);
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 8px;
+      padding: 0.45rem;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      white-space: pre-wrap;
+    }
+    .cmd-log .hit { color: var(--hot); }
+    .cmd-log .ud { color: var(--warn); font-weight: 700; }
+    .cmd-log .ok { color: var(--accent); }
+    .row-btns { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .range-row span { font-family: var(--mono); color: var(--warn); min-width: 2.5rem; }
+  </style>
+</head>
+<body>
+  <div class="proto-banner">
+    <strong>Prototype only</strong>
+    · not wired to live site
+    · dual-agent fight board
+    · Poyo GLB slot ready
+  </div>
+  <header>
+    <h1>Dual-Agent Fight Board</h1>
+    <p>
+      <b>Bridge</b> talks human. <b>Fight brain</b> (designated slot — swap later) fills stats,
+      runs commands, and once in a while fires <b>underdog factor</b> even when the sheet says no.
+      Scroll zoom · drag orbit · same stage DNA as the last 3D game board.
+    </p>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT: roster + designation -->
+    <aside class="panel">
+      <h2>Roster</h2>
+      <p class="hint">Click to pick Fighter A (cyan), then Fighter B (hot). Then Run fight.</p>
+      <div id="roster"></div>
+
+      <h2 style="margin-top:0.35rem">Bay crew (in-world)</h2>
+      <p class="hint">They customize fighters for real. They don’t know this is a prototype.</p>
+      <div class="slot" id="seat-bridge">
+        <label>Rook Calder · floor producer</label>
+        <div class="hint" id="seat-bridge-status">Bridge · talking to you</div>
+      </div>
+      <div class="slot" id="seat-fight">
+        <label>Vex Moreno · fight booker</label>
+        <div class="hint" id="seat-fight-status">Sheets + underdog windows</div>
+      </div>
+      <div class="slot" id="seat-motion">
+        <label>Moss Okonkwo · mocap tech</label>
+        <div class="hint" id="seat-motion-status">Feet / grid (on call)</div>
+      </div>
+      <div id="crew-status" class="hint" style="font-family:var(--mono);font-size:0.62rem"></div>
+      <!-- hidden selects for script compat -->
+      <select id="agent-bridge" hidden><option value="Rook Calder" selected>Rook</option></select>
+      <select id="agent-fight" hidden><option value="Vex Moreno" selected>Vex</option></select>
+
+      <h2 style="margin-top:0.35rem">Underdog chance</h2>
+      <div class="range-row">
+        <input type="range" id="ud-chance" min="0" max="40" value="12" />
+        <span id="ud-chance-val">12%</span>
+      </div>
+      <p class="hint">Even if stats crush one side — this % can still flip the night.</p>
+
+      <div class="row-btns">
+        <button type="button" class="btn primary" id="btn-fight">⚔ Vex books the card</button>
+        <button type="button" class="btn" id="btn-stats">Vex fills sheets</button>
+        <button type="button" class="btn hot" id="btn-force-ud">Force underdog window</button>
+        <button type="button" class="btn" id="btn-call-vex">Call Vex (live)</button>
+        <button type="button" class="btn" id="btn-call-moss">Call Moss</button>
+      </div>
+    </aside>
+
+    <!-- CENTER: 3D board -->
+    <main class="board-wrap">
+      <canvas id="board-canvas"></canvas>
+      <div id="boot-error"></div>
+      <div class="hud">
+        <span class="chip" id="hud-cell">Tile —</span>
+        <span class="chip" id="hud-world">world (0, 0)</span>
+        <span class="chip warn" id="hud-fight">Idle</span>
+        <span class="chip hot" id="hud-ud">Underdog: —</span>
+        <button type="button" class="btn" id="btn-reset">Reset camera</button>
+        <button type="button" class="btn" id="btn-clear">Clear board</button>
+        <label class="btn" style="display:inline-block;cursor:pointer">
+          Load GLB (Poyo)
+          <input type="file" id="glb-file" accept=".glb" style="display:none" />
+        </label>
+      </div>
+    </main>
+
+    <!-- RIGHT: bridge chat + stats + commands -->
+    <aside class="panel">
+      <h2 class="bridge">Rook · floor</h2>
+      <div class="chat" id="chat"></div>
+      <div class="row-btns">
+        <button type="button" class="btn" data-quick="fight">“Book the fight”</button>
+        <button type="button" class="btn" data-quick="stats">“Cut their sheets”</button>
+        <button type="button" class="btn" data-quick="explain">“What just happened?”</button>
+      </div>
+
+      <h2 class="hot">Vex · scouting sheets</h2>
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card"><b>—</b><small class="hint">Pick two fighters</small></div>
+      </div>
+
+      <h2>Command tape</h2>
+      <div class="cmd-log" id="cmd-log">// waiting for fight_sim commands…</div>
+      <p class="hint" id="mesh-status">Center ring ready · scroll zoom · drag orbit</p>
+    </aside>
+  </div>
+
+  <script type="module">
+    function showBootError(err) {
+      const el = document.getElementById('boot-error');
+      if (!el) return;
+      const msg = err && (err.stack || err.message || String(err));
+      el.classList.add('show');
+      el.textContent =
+        'Board failed to start.\n\n' +
+        'Open this exact URL (not the .glb file, not file://):\n' +
+        'http://127.0.0.1:8765/frontend_previews/dual-agent-fight-proto.html\n\n' +
+        msg;
+      console.error(err);
+    }
+
+    let THREE, OrbitControls, GLTFLoader;
+    try {
+      THREE = await import('three');
+      ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+      ({ GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'));
+    } catch (e) {
+      showBootError(e);
+      throw e;
+    }
+
+    // ── Board constants (from last 3D game-board proto) ─────────────────────
+    const BOARD = 9;
+    const TILE = 1;
+    const CENTER = Math.floor(BOARD / 2);
+    const RING_R = 1.35;
+    const GRID_COLOR = 0x00ff88;
+    const GRID_SUB = 0x003322;
+    const TILE_IDLE = 0x141a28;
+    const TILE_RING = 0x1a2838;
+    const TILE_HOVER = 0x243850;
+    const TILE_PLACED = 0x1e3040;
+
+    // Absolute /static paths so this works on /proto/… and file preview servers
+    const ROSTER = [
+      { id: 'hero_a', name: 'Hero A', front: '/static/assets/homepage/2.jpg' },
+      { id: 'hero_b', name: 'Hero B', front: '/static/assets/homepage/1.jpg' },
+      { id: 'hero_c', name: 'Hero C', front: '/static/assets/homepage/3.jpg' },
+      { id: 'hero_d', name: 'Hero D', front: '/static/assets/homepage/4.jpg' },
+    ];
+
+    const STAT_KEYS = ['power', 'speed', 'durability', 'technique', 'luck', 'crowd'];
+
+    // ── Designated-role fight brain (in-program; swappable label only) ──────
+    function hashSeed(...parts) {
+      const s = parts.join('|');
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function mulberry32(a) {
+      return function () {
+        let t = (a += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function clampStat(n) {
+      return Math.max(20, Math.min(99, Math.round(n)));
+    }
+
+    function fillStats(fighterId, name, seed) {
+      const rng = mulberry32(hashSeed('stats', fighterId, String(seed ?? 0)));
+      const arch = hashSeed('arch', fighterId) % 4;
+      const bases = [
+        { power: 72, speed: 55, durability: 70, technique: 60, luck: 50, crowd: 55 },
+        { power: 55, speed: 80, durability: 48, technique: 68, luck: 55, crowd: 50 },
+        { power: 62, speed: 62, durability: 62, technique: 78, luck: 48, crowd: 58 },
+        { power: 68, speed: 68, durability: 55, technique: 55, luck: 70, crowd: 72 },
+      ];
+      const notes = [
+        'Heavier frame → power/durability up',
+        'Lighter frame → speed up, power mid',
+        'Clean form → technique lead',
+        'Showman → luck/crowd live',
+      ];
+      const base = bases[arch];
+      const stats = {};
+      for (const k of STAT_KEYS) stats[k] = clampStat(base[k] + Math.floor(rng() * 17) - 8);
+      const total = STAT_KEYS.reduce((s, k) => s + stats[k], 0);
+      return {
+        fighter_id: fighterId,
+        name: name || fighterId,
+        ...stats,
+        total,
+        source: 'inferred',
+        notes: notes[arch],
+        agent: document.getElementById('agent-fight').value,
+        role: 'fight_sim',
+      };
+    }
+
+    function rollUnderdog(fav, dog, chance, seed, fightId) {
+      const rng = mulberry32(hashSeed('underdog', fightId, fav.fighter_id, dog.fighter_id, String(seed ?? 0)));
+      const roll = rng();
+      const effects = ['stagger_favorite', 'counter_window_underdog', 'ring_edge_slip', 'crowd_surge', 'miracle_hit'];
+      const fired = roll < chance;
+      return {
+        fired,
+        roll: Math.round(roll * 10000) / 10000,
+        chance,
+        favorite_id: fav.fighter_id,
+        underdog_id: dog.fighter_id,
+        effect: fired ? effects[Math.floor(rng() * effects.length)] : null,
+        window_beats: fired ? 2 + Math.floor(rng() * 3) : 0,
+      };
+    }
+
+    function planFight(a, b, { seed = Date.now(), underdogChance = 0.12, forceUnderdog = false } = {}) {
+      const fightId = `${a.fighter_id}_vs_${b.fighter_id}`;
+      const rng = mulberry32(hashSeed('fight', fightId, String(seed)));
+      const fav = a.total >= b.total ? a : b;
+      const dog = a.total >= b.total ? b : a;
+      let ud = rollUnderdog(fav, dog, underdogChance, seed, fightId);
+      if (forceUnderdog && !ud.fired) {
+        ud = { ...ud, fired: true, effect: 'miracle_hit', window_beats: 3, roll: 0, chance: underdogChance };
+      }
+
+      const commands = [
+        { op: 'clear_ring' },
+        { op: 'fill_stats', fighter: a.fighter_id, stats: a },
+        { op: 'fill_stats', fighter: b.fighter_id, stats: b },
+        { op: 'place', piece: a.fighter_id, tile: [3, 4], zone: 'ring' },
+        { op: 'place', piece: b.fighter_id, tile: [5, 4], zone: 'ring' },
+        { op: 'camera', zoom: 0.92, orbit_yaw: Math.floor(rng() * 51) - 25 },
+        { op: 'announce', text: `${a.name} vs ${b.name}` },
+      ];
+
+      const aScore = a.power * 0.35 + a.speed * 0.25 + a.technique * 0.25 + a.luck * 0.15;
+      const bScore = b.power * 0.35 + b.speed * 0.25 + b.technique * 0.25 + b.luck * 0.15;
+      const aP = aScore / Math.max(1, aScore + bScore);
+      const moves = ['jab', 'cross', 'kick', 'shove', 'feint', 'grab'];
+      const udAt = ud.fired ? 2 + Math.floor(rng() * 3) : -1;
+
+      let winnerId = fav.fighter_id;
+      if (ud.fired && (ud.effect === 'miracle_hit' || ud.effect === 'crowd_surge')) {
+        winnerId = dog.fighter_id;
+      } else if (!ud.fired) {
+        winnerId = aP >= 0.5 ? a.fighter_id : b.fighter_id;
+        if (rng() < 0.05) winnerId = winnerId === a.fighter_id ? b.fighter_id : a.fighter_id;
+      }
+
+      for (let i = 0; i < 6; i++) {
+        if (i === udAt && ud.fired) {
+          commands.push({
+            op: 'underdog_factor',
+            fired: true,
+            effect: ud.effect,
+            underdog: ud.underdog_id,
+            favorite: ud.favorite_id,
+            window_beats: ud.window_beats,
+            roll: ud.roll,
+            chance: ud.chance,
+          });
+          const move = ud.effect === 'counter_window_underdog' ? 'counter' : moves[Math.floor(rng() * moves.length)];
+          commands.push({
+            op: 'strike',
+            actor: ud.underdog_id,
+            target: ud.favorite_id,
+            move,
+            power: 70 + Math.floor(rng() * 26),
+          });
+          if (ud.effect === 'stagger_favorite') commands.push({ op: 'stagger', piece: ud.favorite_id, beats: 1 });
+          if (ud.effect === 'ring_edge_slip') {
+            commands.push({ op: 'nudge', piece: ud.favorite_id, dx: rng() < 0.5 ? -1 : 1, dz: 0 });
+          }
+          if (ud.effect === 'crowd_surge') commands.push({ op: 'camera', zoom: 0.78, punch_in: true });
+          continue;
+        }
+        let actor = rng() < aP ? a.fighter_id : b.fighter_id;
+        if (i === 0) actor = a.speed >= b.speed ? a.fighter_id : b.fighter_id;
+        const target = actor === a.fighter_id ? b.fighter_id : a.fighter_id;
+        const sheet = actor === a.fighter_id ? a : b;
+        const power = clampStat((40 + Math.floor(rng() * 36)) * (0.7 + sheet.power / 200));
+        commands.push({
+          op: 'strike',
+          actor,
+          target,
+          move: moves[Math.floor(rng() * moves.length)],
+          power,
+        });
+      }
+
+      let method = 'decision';
+      if (ud.fired && winnerId === dog.fighter_id) method = 'underdog_upset';
+      else if (ud.fired) method = 'underdog_window';
+      commands.push({
+        op: 'finish',
+        winner: winnerId,
+        method,
+      });
+      commands.push({ op: 'announce', text: `Winner: ${winnerId}` });
+
+      return {
+        role: 'fight_sim',
+        agent: document.getElementById('agent-fight').value,
+        fight_id: fightId,
+        seed,
+        fighters: [a, b],
+        favorite_id: fav.fighter_id,
+        underdog: ud,
+        winner_id: winnerId,
+        commands,
+      };
+    }
+
+    // ── Bridge (readable) ───────────────────────────────────────────────────
+    const chatEl = document.getElementById('chat');
+    function say(who, text, cls) {
+      const d = document.createElement('div');
+      d.className = `bubble ${cls}`;
+      d.innerHTML = `<div class="who">${who}</div>${text}`;
+      chatEl.appendChild(d);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function bridgeExplain(plan) {
+      if (!plan) {
+        say('Rook', "Bay's live. Pick two talent, I'll get Vex on the book.", 'bridge');
+        return;
+      }
+      const [a, b] = plan.fighters || [];
+      const total = (f) => f.total ?? (['power','speed','durability','technique','luck','crowd'].reduce((s,k)=>s+(f[k]||0),0));
+      let t = `Vex cut the sheets — <b>${a?.name}</b> (Σ${total(a)}) vs <b>${b?.name}</b> (Σ${total(b)}). Favorite on paper: <b>${plan.favorite_id}</b>. `;
+      const ud = plan.underdog || {};
+      if (ud.fired) {
+        t += `House window opened — <b>${ud.effect}</b>. `;
+      } else {
+        t += `Underdog stayed cold. Sheet carried. `;
+      }
+      t += `Walkout: <b>${plan.winner_id}</b>.`;
+      if (plan.booker_note) t += ` Vex: “${plan.booker_note}”`;
+      say('Rook', t, 'bridge');
+    }
+
+    async function callSeat(seat, message, mode = 'talk') {
+      try {
+        const res = await fetch(`/api/lab/agent/${seat}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, mode }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.statusText);
+        const who = data.codename || seat;
+        say(who, (data.reply || '').replace(/\n/g, '<br>'), seat === 'fight_sim' ? 'fight' : seat === 'motion_guy' ? 'fight' : 'bridge');
+        return data;
+      } catch (e) {
+        say('Rook', `Comms glitch to ${seat}: ${e.message}. Running local bay logic.`, 'bridge');
+        return null;
+      }
+    }
+
+    async function refreshCrewStatus() {
+      try {
+        const res = await fetch('/api/lab/agents');
+        if (!res.ok) return;
+        const data = await res.json();
+        const seats = data.seats || {};
+        const line = (role, el) => {
+          const s = seats[role];
+          if (!s || !el) return;
+          el.textContent = s.configured
+            ? `On comms · key ${s.key_env}`
+            : 'No dedicated line — local only';
+        };
+        line('bridge', document.getElementById('seat-bridge-status'));
+        line('fight_sim', document.getElementById('seat-fight-status'));
+        line('motion_guy', document.getElementById('seat-motion-status'));
+        const cs = document.getElementById('crew-status');
+        if (cs) {
+          cs.textContent = data.immersion || 'In-world bay crew';
+        }
+      } catch (_) { /* static server without Flask */ }
+    }
+
+    // ── Three.js stage ──────────────────────────────────────────────────────
+    const canvas = document.getElementById('board-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setClearColor(0x0a1528, 1);
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a1528);
+    scene.fog = new THREE.Fog(0x0a1528, 18, 40);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
+    camera.position.set(6, 7.5, 8);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(0, 0.4, 0);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minDistance = 5;
+    controls.maxDistance = 18;
+    controls.update();
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const key = new THREE.DirectionalLight(0xffffff, 1.05);
+    key.position.set(5, 12, 6);
+    key.castShadow = true;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x66ffcc, 0.45);
+    rim.position.set(-6, 4, -4);
+    scene.add(rim);
+    const hemi = new THREE.HemisphereLight(0x88aaff, 0x223311, 0.45);
+    scene.add(hemi);
+
+    const boardGroup = new THREE.Group();
+    scene.add(boardGroup);
+
+    const extent = BOARD * TILE;
+    const grid = new THREE.GridHelper(extent, BOARD, GRID_COLOR, GRID_SUB);
+    grid.material.opacity = 0.42;
+    grid.material.transparent = true;
+    grid.position.y = 0.02;
+    boardGroup.add(grid);
+    const axes = new THREE.AxesHelper(2.5);
+    axes.position.y = 0.03;
+    boardGroup.add(axes);
+
+    const tiles = [];
+    const figures = new Map(); // pieceId -> mesh
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let hoveredTile = null;
+    let meshRoot = null;
+
+    const centerGroup = new THREE.Group();
+    boardGroup.add(centerGroup);
+    const ringGeo = new THREE.TorusGeometry(RING_R, 0.04, 8, 64);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: GRID_COLOR,
+      emissive: 0x003322,
+      transparent: true,
+      opacity: 0.75,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.06;
+    centerGroup.add(ring);
+
+    function boardToWorld(gx, gz) {
+      const ox = -(BOARD - 1) * TILE * 0.5;
+      return new THREE.Vector3(ox + gx * TILE, 0, ox + gz * TILE);
+    }
+
+    function isRingCell(gx, gz) {
+      return Math.abs(gx - CENTER) <= 1 && Math.abs(gz - CENTER) <= 1;
+    }
+
+    function makeTile(gx, gz) {
+      const isRing = isRingCell(gx, gz);
+      const geo = new THREE.BoxGeometry(TILE * 0.92, isRing ? 0.14 : 0.1, TILE * 0.92);
+      const mat = new THREE.MeshStandardMaterial({
+        color: isRing ? TILE_RING : TILE_IDLE,
+        metalness: 0.2,
+        roughness: 0.65,
+        emissive: isRing ? 0x001a10 : 0x000000,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const pos = boardToWorld(gx, gz);
+      mesh.position.set(pos.x, isRing ? 0.07 : 0.05, pos.z);
+      mesh.userData = { gx, gz, isRing, type: 'tile' };
+      mesh.receiveShadow = true;
+      boardGroup.add(mesh);
+      tiles.push(mesh);
+    }
+    for (let gz = 0; gz < BOARD; gz++) {
+      for (let gx = 0; gx < BOARD; gx++) makeTile(gx, gz);
+    }
+
+    const rosterTextures = {};
+    let pickPhase = 'a';
+    let fighterA = null;
+    let fighterB = null;
+    let lastPlan = null;
+    let running = false;
+
+    function loadTex(url) {
+      return new Promise((resolve, reject) => {
+        new THREE.TextureLoader().load(
+          url,
+          (t) => {
+            t.colorSpace = THREE.SRGBColorSpace;
+            resolve(t);
+          },
+          undefined,
+          reject,
+        );
+      });
+    }
+
+    async function initRoster() {
+      const el = document.getElementById('roster');
+      for (const ch of ROSTER) {
+        try {
+          rosterTextures[ch.id] = await loadTex(ch.front);
+        } catch {
+          rosterTextures[ch.id] = null;
+        }
+        const div = document.createElement('div');
+        div.className = 'token';
+        div.dataset.id = ch.id;
+        div.innerHTML = `<img src="${ch.front}" alt="" /><div class="meta"><span>${ch.name}</span><small>${ch.id}</small></div>`;
+        div.onclick = () => {
+          if (pickPhase === 'a') {
+            fighterA = ch.id;
+            pickPhase = 'b';
+            say('you', `Fighter A = ${ch.name}`, 'you');
+          } else {
+            if (ch.id === fighterA) return;
+            fighterB = ch.id;
+            pickPhase = 'a';
+            say('you', `Fighter B = ${ch.name}`, 'you');
+          }
+          document.querySelectorAll('.token').forEach((t) => {
+            t.classList.toggle('fighter-a', t.dataset.id === fighterA);
+            t.classList.toggle('fighter-b', t.dataset.id === fighterB);
+            t.classList.toggle('selected', t.dataset.id === fighterA || t.dataset.id === fighterB);
+          });
+          renderStatsPreview();
+        };
+        el.appendChild(div);
+      }
+    }
+
+    function pieceColor(id) {
+      if (id === fighterA) return 0x5ad0ff;
+      if (id === fighterB) return 0xff5c7a;
+      return 0x00ff88;
+    }
+
+    function ensureFigure(pieceId) {
+      if (figures.has(pieceId)) return figures.get(pieceId);
+      const ch = ROSTER.find((r) => r.id === pieceId);
+      const tex = rosterTextures[pieceId];
+      const geo = new THREE.PlaneGeometry(0.7, 1.35);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex || null,
+        color: tex ? 0xffffff : pieceColor(pieceId),
+        transparent: true,
+        side: THREE.DoubleSide,
+      });
+      const fig = new THREE.Mesh(geo, mat);
+      fig.position.y = 0.75;
+      fig.userData = { pieceId, hp: 100, stagger: 0 };
+      // glow ring under feet
+      const foot = new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.36, 24),
+        new THREE.MeshBasicMaterial({ color: pieceColor(pieceId), transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+      );
+      foot.rotation.x = -Math.PI / 2;
+      foot.position.y = 0.08;
+      const group = new THREE.Group();
+      group.add(fig);
+      group.add(foot);
+      group.userData = fig.userData;
+      boardGroup.add(group);
+      figures.set(pieceId, group);
+      return group;
+    }
+
+    function placePiece(pieceId, gx, gz) {
+      const g = ensureFigure(pieceId);
+      const pos = boardToWorld(gx, gz);
+      g.position.set(pos.x, 0, pos.z);
+      g.userData.gx = gx;
+      g.userData.gz = gz;
+    }
+
+    function clearRingFigures() {
+      for (const [, g] of figures) boardGroup.remove(g);
+      figures.clear();
+    }
+
+    function logCmd(line, cls = '') {
+      const el = document.getElementById('cmd-log');
+      const span = cls ? `<span class="${cls}">${line}</span>` : line;
+      if (el.textContent.startsWith('//')) el.innerHTML = '';
+      el.innerHTML += (el.innerHTML ? '\n' : '') + span;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function renderStatsCards(fighters) {
+      const grid = document.getElementById('stats-grid');
+      grid.innerHTML = '';
+      for (const f of fighters) {
+        const card = document.createElement('div');
+        card.className = 'stat-card';
+        let bars = STAT_KEYS.map(
+          (k) =>
+            `<div>${k} ${f[k]}<div class="bar"><i style="width:${f[k]}%"></i></div></div>`,
+        ).join('');
+        card.innerHTML = `<b>${f.name}</b><small style="color:var(--muted)">${f.notes}</small><div style="margin-top:0.35rem">${bars}</div><div style="margin-top:0.3rem;font-family:var(--mono);color:var(--accent)">Σ ${f.total}</div>`;
+        grid.appendChild(card);
+      }
+    }
+
+    function renderStatsPreview() {
+      if (!fighterA || !fighterB) return;
+      const seed = 1;
+      const a = fillStats(fighterA, ROSTER.find((r) => r.id === fighterA)?.name, seed);
+      const b = fillStats(fighterB, ROSTER.find((r) => r.id === fighterB)?.name, seed);
+      renderStatsCards([a, b]);
+    }
+
+    function sleep(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    async function runCommands(plan) {
+      running = true;
+      document.getElementById('btn-fight').disabled = true;
+      document.getElementById('cmd-log').textContent = '';
+      document.getElementById('hud-fight').textContent = 'Fight live';
+      document.getElementById('hud-ud').textContent = plan.underdog.fired
+        ? `Underdog: ${plan.underdog.effect}`
+        : 'Underdog: cold';
+      document.getElementById('hud-ud').classList.toggle('hot', plan.underdog.fired);
+
+      const fightAgent = plan.agent;
+      say(fightAgent, `Plan ready · ${plan.commands.length} commands · seed ${plan.seed}`, 'fight');
+
+      for (const c of plan.commands) {
+        const line = JSON.stringify(c);
+        if (c.op === 'underdog_factor') logCmd('⚡ ' + line, 'ud');
+        else if (c.op === 'strike') logCmd('→ ' + line, 'hit');
+        else if (c.op === 'finish') logCmd('★ ' + line, 'ok');
+        else logCmd(line);
+
+        if (c.op === 'clear_ring') clearRingFigures();
+        if (c.op === 'fill_stats') {
+          /* already rendered */
+        }
+        if (c.op === 'place') placePiece(c.piece, c.tile[0], c.tile[1]);
+        if (c.op === 'nudge') {
+          const g = figures.get(c.piece);
+          if (g) {
+            const gx = Math.max(0, Math.min(BOARD - 1, (g.userData.gx || 4) + (c.dx || 0)));
+            const gz = Math.max(0, Math.min(BOARD - 1, (g.userData.gz || 4) + (c.dz || 0)));
+            placePiece(c.piece, gx, gz);
+          }
+        }
+        if (c.op === 'strike') {
+          const actor = figures.get(c.actor);
+          const target = figures.get(c.target);
+          if (actor) {
+            const baseY = actor.position.y;
+            actor.position.y = baseY + 0.15;
+            actor.scale.setScalar(1.08);
+            await sleep(120);
+            actor.position.y = baseY;
+            actor.scale.setScalar(1);
+          }
+          if (target) {
+            target.rotation.z = c.actor === fighterA ? 0.2 : -0.2;
+            await sleep(100);
+            target.rotation.z = 0;
+            target.userData.hp = Math.max(0, (target.userData.hp || 100) - Math.round(c.power / 8));
+          }
+          document.getElementById('hud-fight').textContent = `${c.actor} ${c.move} → ${c.target} (${c.power})`;
+        }
+        if (c.op === 'stagger') {
+          const g = figures.get(c.piece);
+          if (g) {
+            g.rotation.z = 0.35;
+            await sleep(200);
+            g.rotation.z = 0;
+          }
+        }
+        if (c.op === 'camera') {
+          if (c.orbit_yaw != null) {
+            const rad = (c.orbit_yaw * Math.PI) / 180;
+            const r = camera.position.distanceTo(controls.target);
+            camera.position.x = controls.target.x + Math.sin(rad) * r * 0.7;
+            camera.position.z = controls.target.z + Math.cos(rad) * r * 0.7;
+          }
+          if (c.zoom != null) {
+            const dir = camera.position.clone().sub(controls.target).normalize();
+            const dist = THREE.MathUtils.lerp(controls.minDistance, controls.maxDistance, 1 - c.zoom);
+            camera.position.copy(controls.target).add(dir.multiplyScalar(dist));
+          }
+          controls.update();
+        }
+        if (c.op === 'underdog_factor') {
+          say(
+            fightAgent,
+            `UNDERDOG FACTOR · ${c.effect} · ${c.underdog} gets the window (${c.window_beats} beats)`,
+            'fight',
+          );
+          document.getElementById('hud-ud').textContent = `Underdog: ${c.effect}`;
+          // pulse ring
+          ringMat.emissive.setHex(0x664400);
+          await sleep(280);
+          ringMat.emissive.setHex(0x003322);
+        }
+        if (c.op === 'announce') {
+          document.getElementById('hud-fight').textContent = c.text;
+        }
+        if (c.op === 'finish') {
+          document.getElementById('hud-fight').textContent = `Winner ${c.winner} · ${c.method}`;
+          const w = figures.get(c.winner);
+          if (w) {
+            for (let i = 0; i < 4; i++) {
+              w.scale.setScalar(1.12);
+              await sleep(80);
+              w.scale.setScalar(1);
+              await sleep(80);
+            }
+          }
+        }
+        await sleep(c.op === 'strike' ? 380 : 220);
+      }
+
+      bridgeExplain(plan);
+      running = false;
+      document.getElementById('btn-fight').disabled = false;
+    }
+
+    async function startFight({ forceUnderdog = false } = {}) {
+      if (running) return;
+      if (!fighterA || !fighterB) {
+        say('Rook', "Need two bodies first — A then B.", 'bridge');
+        return;
+      }
+      const chance = Number(document.getElementById('ud-chance').value) / 100;
+      const seed = Date.now() % 100000;
+      const aName = ROSTER.find((r) => r.id === fighterA)?.name;
+      const bName = ROSTER.find((r) => r.id === fighterB)?.name;
+      say('Rook', `Pulling Vex for ${aName} vs ${bName}…`, 'bridge');
+
+      let plan = null;
+      // Prefer live Vex via Flask
+      try {
+        const res = await fetch('/api/lab/vex/book', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            a: fighterA,
+            b: fighterB,
+            a_name: aName,
+            b_name: bName,
+            underdog_chance: chance,
+            force_underdog: forceUnderdog,
+            seed,
+          }),
+        });
+        if (res.ok) {
+          plan = await res.json();
+          // normalize totals for UI
+          if (Array.isArray(plan.fighters)) {
+            plan.fighters = plan.fighters.map((f) => ({
+              ...f,
+              total: f.total ?? ['power','speed','durability','technique','luck','crowd'].reduce((s,k)=>s+(Number(f[k])||0),0),
+            }));
+          }
+        }
+      } catch (_) { /* fall through */ }
+
+      if (!plan || !plan.commands) {
+        const a = fillStats(fighterA, aName, seed);
+        const b = fillStats(fighterB, bName, seed);
+        plan = planFight(a, b, { seed, underdogChance: chance, forceUnderdog });
+        plan.agent = 'Vex Moreno';
+        plan.booker_note = 'Local book — Vex line was dark.';
+      }
+
+      if (plan.fighters) renderStatsCards(plan.fighters);
+      lastPlan = plan;
+      say('Vex', plan.booker_note || "Book's out. Ring crew — run it.", 'fight');
+      await runCommands(plan);
+    }
+
+    // ── UI wiring ───────────────────────────────────────────────────────────
+    document.getElementById('ud-chance').oninput = (e) => {
+      document.getElementById('ud-chance-val').textContent = `${e.target.value}%`;
+    };
+
+    document.getElementById('btn-fight').onclick = () => startFight();
+    document.getElementById('btn-force-ud').onclick = () => startFight({ forceUnderdog: true });
+    document.getElementById('btn-stats').onclick = () => {
+      if (!fighterA || !fighterB) {
+        say('Rook', 'Need two fighters before Vex cuts sheets.', 'bridge');
+        return;
+      }
+      const seed = 7;
+      const a = fillStats(fighterA, ROSTER.find((r) => r.id === fighterA)?.name, seed);
+      const b = fillStats(fighterB, ROSTER.find((r) => r.id === fighterB)?.name, seed);
+      renderStatsCards([a, b]);
+      say('Vex', `Sheets cut. ${a.name} Σ${a.total} — ${a.notes}. ${b.name} Σ${b.total} — ${b.notes}.`, 'fight');
+      say(
+        'Rook',
+        `Scouting's up. Favorite follows the totals; house underdog window still sits at ${document.getElementById('ud-chance').value}%.`,
+        'bridge',
+      );
+    };
+    document.getElementById('btn-call-vex')?.addEventListener('click', () => {
+      const a = fighterA ? ROSTER.find((r) => r.id === fighterA)?.name : 'whoever';
+      const b = fighterB ? ROSTER.find((r) => r.id === fighterB)?.name : 'the other corner';
+      say('you', `Vex — customize ${a} and ${b} for me.`, 'you');
+      callSeat(
+        'fight_sim',
+        `Nick wants these two customized for the card: ${a} vs ${b}. Talk scouting — attitude, sheet, who you'd favor. Stay in the bay.`,
+        'talk',
+      );
+    });
+    document.getElementById('btn-call-moss')?.addEventListener('click', () => {
+      say('you', 'Moss — check feet on the ring.', 'you');
+      callSeat(
+        'motion_guy',
+        'Nick wants the character planted on the stage ring. Talk feet lock, scale, and anything floating. Customize placement language only.',
+        'talk',
+      );
+    });
+
+    document.querySelectorAll('[data-quick]').forEach((btn) => {
+      btn.onclick = () => {
+        const q = btn.dataset.quick;
+        if (q === 'fight') {
+          say('you', 'Make them fight', 'you');
+          startFight();
+        } else if (q === 'stats') {
+          say('you', 'Fill their stats', 'you');
+          document.getElementById('btn-stats').click();
+        } else if (q === 'explain') {
+          say('you', 'What just happened?', 'you');
+          bridgeExplain(lastPlan);
+        }
+      };
+    });
+
+    document.getElementById('btn-reset').onclick = () => {
+      camera.position.set(6, 7.5, 8);
+      controls.target.set(0, 0.4, 0);
+      controls.update();
+    };
+    document.getElementById('btn-clear').onclick = () => {
+      clearRingFigures();
+      document.getElementById('hud-fight').textContent = 'Idle';
+      document.getElementById('hud-ud').textContent = 'Underdog: —';
+    };
+
+    function resize() {
+      const wrap = canvas.parentElement;
+      const w = Math.max(320, canvas.clientWidth || wrap?.clientWidth || 800);
+      const h = Math.max(280, canvas.clientHeight || wrap?.clientHeight || 480);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    resize();
+    new ResizeObserver(resize).observe(canvas.parentElement || canvas);
+    window.addEventListener('resize', resize);
+
+    function pickTile(ev) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      return raycaster.intersectObjects(tiles, false)[0]?.object || null;
+    }
+
+    canvas.addEventListener('pointermove', (ev) => {
+      const t = pickTile(ev);
+      if (hoveredTile && hoveredTile !== t) {
+        const wasRing = hoveredTile.userData.isRing;
+        hoveredTile.material.color.setHex(wasRing ? TILE_RING : TILE_IDLE);
+      }
+      hoveredTile = t;
+      if (t) {
+        if (!t.userData.isRing) t.material.color.setHex(TILE_HOVER);
+        const pos = boardToWorld(t.userData.gx, t.userData.gz);
+        document.getElementById('hud-cell').textContent = `Tile ${t.userData.gx},${t.userData.gz}${t.userData.isRing ? ' · RING' : ''}`;
+        document.getElementById('hud-world').textContent = `world (${pos.x.toFixed(1)}, ${pos.z.toFixed(1)})`;
+      }
+    });
+
+    // GLB / Poyo hook
+    function fitMeshToStage(root) {
+      const box = new THREE.Box3().setFromObject(root);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const scale = 1.85 / Math.max(0.001, size.y);
+      root.scale.setScalar(scale);
+      root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    }
+
+    async function loadGlb(url) {
+      if (meshRoot) {
+        centerGroup.remove(meshRoot);
+        meshRoot = null;
+      }
+      document.getElementById('mesh-status').textContent = 'Loading GLB…';
+      const gltf = await new GLTFLoader().loadAsync(url);
+      meshRoot = gltf.scene;
+      fitMeshToStage(meshRoot);
+      meshRoot.position.y = 0;
+      // park off-center so fighters keep the ring
+      meshRoot.position.x = 3.2;
+      centerGroup.add(meshRoot);
+      document.getElementById('mesh-status').textContent = `Poyo/GLB loaded · ${url.split('/').pop()}`;
+    }
+
+    document.getElementById('glb-file').onchange = async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        await loadGlb(URL.createObjectURL(file));
+      } catch (e) {
+        document.getElementById('mesh-status').textContent = `GLB failed: ${e.message || e}`;
+      }
+    };
+
+    /** Meshy-6 / Poyo outputs land here after poyo_meshy_character_test.py */
+    const DEFAULT_MESHY_GLBS = [
+      '/static/prototypes/meshy6_character.glb',
+      '../output/blender_characters/Unnamed_Character_4/character_meshy.glb',
+      '../output/blender_characters/Unnamed_Character_4/character.glb',
+      '../output/blender_characters/Unnamed_Character_3/character.glb',
+    ];
+
+    async function tryAutoLoadGlb() {
+      const params = new URLSearchParams(location.search);
+      const fromQuery = params.get('glb');
+      const candidates = fromQuery ? [fromQuery, ...DEFAULT_MESHY_GLBS] : DEFAULT_MESHY_GLBS;
+      for (const url of candidates) {
+        try {
+          await loadGlb(url);
+          say(
+            document.getElementById('agent-bridge').value,
+            `Loaded mesh <code>${url.split('/').pop()}</code> (Meshy-6 / Poyo path).`,
+            'bridge',
+          );
+          return;
+        } catch (_) {
+          /* try next */
+        }
+      }
+      document.getElementById('mesh-status').textContent =
+        'No GLB yet · run Meshy-6: python3 scripts/poyo_meshy_character_test.py --quality amazing';
+    }
+
+    let last = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      ring.rotation.z += dt * 0.15;
+      if (meshRoot) meshRoot.rotation.y += dt * 0.35;
+      // billboards face camera
+      for (const [, g] of figures) {
+        const face = g.children[0];
+        if (face) face.quaternion.copy(camera.quaternion);
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Paint the board IMMEDIATELY — never wait on 12MB GLB (that caused the black screen).
+    try {
+      resize();
+      animate(performance.now());
+      document.getElementById('hud-fight').textContent = 'Board live · scroll to zoom';
+    } catch (e) {
+      showBootError(e);
+    }
+
+    initRoster()
+      .then(() => {
+        say(
+          'Rook',
+          "Bay's live. Green grid should be up — scroll zoom, drag orbit. Pick talent A then B. Vex cuts sheets and books; Moss is on call for feet. Mesh loads in the background.",
+          'bridge',
+        );
+        refreshCrewStatus();
+        tryAutoLoadGlb().catch((e) => {
+          document.getElementById('mesh-status').textContent =
+            `Mesh later: ${e.message || e} · board still works`;
+        });
+      })
+      .catch((e) => showBootError(e));
+  </script>
+  <script>
+    // file:// warning
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', () => {
+        const el = document.getElementById('boot-error');
+        if (el) {
+          el.classList.add('show');
+          el.textContent =
+            'You opened this as a local file (file://).\n\n' +
+            'That breaks the 3D board.\n\n' +
+            'In Chrome/Safari go to:\n' +
+            'http://127.0.0.1:8765/frontend_previews/dual-agent-fight-proto.html';
+        }
+      });
+    }
+  </script>
+</body>
+</html>

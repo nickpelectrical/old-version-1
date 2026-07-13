@@ -196,6 +196,32 @@
   <div class="gallery-grid" id="gallery-grid"></div>
 </div>
 
+{# ── PROTOTYPE lab (bottom only — does not replace extract / layover) ── #}
+<div class="container mb-6" id="section-dual-agent-lab">
+  <p class="section-label">Lab · 3D stage board <span style="color:var(--accent-2);font-weight:600">(prototype · scroll to bottom)</span></p>
+  <div class="motion-lab-banner">
+    <strong>This is the stage you asked to see.</strong>
+    Green grid · orbit · zoom · roster / fight lab. Main Motion pipeline (upload → layover) is unchanged above.
+  </div>
+  <div class="motion-lab-actions">
+    <a class="btn-outline-accent btn-sm" href="/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb" target="_blank" rel="noopener">Open full board ↗</a>
+    <a class="btn-outline-accent btn-sm" href="/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb" target="_blank" rel="noopener">Open stage full screen ↗</a>
+    <button type="button" class="btn-outline-accent btn-sm" id="btn-toggle-lab-iframe">Hide board</button>
+  </div>
+  {# Expanded by default so Nick sees the stage without hunting for a button #}
+  <div id="motion-lab-frame-wrap" class="motion-lab-frame-wrap">
+    <iframe
+      id="motion-lab-iframe"
+      title="Dual-agent 3D stage board prototype"
+      class="motion-lab-iframe"
+      src="/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb"
+      loading="eager"
+      referrerpolicy="no-referrer"
+      allow="fullscreen"
+    ></iframe>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
@@ -223,6 +249,24 @@
 .pipe-step.active .pipe-n, .pipe-step.done .pipe-n { background:#00c853; color:#041; }
 .pipe-arrow { color:#00ff88; font-weight:800; opacity:.45; font-size:.85rem; }
 .section-label { font-family:var(--font-mono); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--text-muted); margin-bottom:.9rem; }
+.motion-lab-banner {
+  font-size:.88rem; line-height:1.5; color:var(--text-muted);
+  padding:.85rem 1rem; margin-bottom:.75rem; border-radius:12px;
+  border:1px solid rgba(255,180,0,.35);
+  background:linear-gradient(90deg,rgba(255,80,80,.1),rgba(255,180,0,.08));
+}
+.motion-lab-banner strong { color:#ffb84d; }
+.motion-lab-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:.75rem; }
+.motion-lab-frame-wrap {
+  border-radius:16px; overflow:hidden;
+  border:1px solid rgba(0,255,136,.28);
+  background:#05070d;
+  min-height:520px;
+  box-shadow:0 16px 48px rgba(0,0,0,.35);
+}
+.motion-lab-iframe {
+  display:block; width:100%; height:min(72vh,720px); border:0; background:#0a1528;
+}
 .subhead { font-weight:800; font-size:.92rem; margin:0 0 .5rem; color:#86efac; }
 .meta-line { font-family:var(--font-mono); font-size:.75rem; color:var(--text-muted); margin:0 0 1rem; }
 .roster-empty { color:var(--text-muted); font-size:.9rem; padding:1.5rem; text-align:center; border:1px dashed var(--border-2); border-radius:var(--radius-lg); margin-bottom:1rem; }
@@ -1932,5 +1976,27 @@ updateRetargetCost();
 try { loadChars(); } catch (e) { console.warn('[motion] loadChars', e); }
 try { loadGallery(); } catch (e) { console.warn('[motion] loadGallery', e); }
 if(LOGGED_IN) { try { refreshCreditBadges(); } catch (e) {} }
+
+// 3D stage lab at bottom — open by default; toggle still works
+(function(){
+  const btn = document.getElementById('btn-toggle-lab-iframe');
+  const wrap = document.getElementById('motion-lab-frame-wrap');
+  const frame = document.getElementById('motion-lab-iframe');
+  if(!btn || !wrap || !frame) return;
+  const SRC = '/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb';
+  if(!frame.getAttribute('src')) frame.src = SRC;
+  btn.addEventListener('click', ()=>{
+    const open = wrap.hasAttribute('hidden');
+    if(open){
+      wrap.removeAttribute('hidden');
+      if(!frame.getAttribute('src')) frame.src = SRC;
+      btn.textContent = 'Hide board';
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      wrap.setAttribute('hidden','');
+      btn.textContent = 'Show board here';
+    }
+  });
+})();
 </script>
 {% endblock %}
