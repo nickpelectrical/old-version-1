@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photos · PercfectAI</title>
+  <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
+</head>
+<body class="theme-photos">
+  <div class="preview-banner">
+    <span>LIVE · photos.html</span>
+    <a href="/">All pages →</a>
+  </div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="logo" href="/">Percfect<span>AI</span></a>
+      <nav class="header-links" aria-label="Primary">
+        <a href="/percfectstudios">Studio</a>
+        <a href="/buy-credits">Credits</a>
+      </nav>
+      <div class="header-actions">
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> 240 credits</a>
+        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="studio-nav" aria-label="Studios">
+    <div class="studio-nav-inner">
+      <a href="/percfectstudios">Hub</a>
+      <a href="/percfectstudios/photos" aria-current="page">Photos</a>
+      <a href="/percfectstudios/videos">Videos</a>
+      <a href="/studios/percfectcharacter">Characters</a>
+      <a href="/studios/percfectcharacter/arena">Arena</a>
+      <a href="/studios/percfectmotion">Motion</a>
+    </div>
+  </nav>
+
+  <main class="container-wide">
+    <header class="page-head">
+      <h1>Photos</h1>
+      <p>Prompt, style, image-to-image, batch of 10. Full quality via generate or unlock.</p>
+    </header>
+
+    <div class="studio-layout">
+      <!-- Primary create column -->
+      <section class="panel glow-edge stack" aria-labelledby="create-photo">
+        <div class="bar-grad" aria-hidden="true"></div>
+        <h2 id="create-photo" class="sr-only">Create image</h2>
+
+        <div class="field">
+          <label for="photo-prompt">Describe your image</label>
+          <textarea id="photo-prompt" class="textarea" rows="4" placeholder="Neon samurai in rain, cinematic lighting…"></textarea>
+        </div>
+
+        <div class="field">
+          <span class="label" id="style-label">Style</span>
+          <div class="chip-row" role="group" aria-labelledby="style-label">
+            <button type="button" class="chip is-active" aria-pressed="true">None</button>
+            <button type="button" class="chip" aria-pressed="false">GTA V</button>
+            <button type="button" class="chip" aria-pressed="false">Concept Art</button>
+            <button type="button" class="chip" aria-pressed="false">3D Animation</button>
+            <button type="button" class="chip" aria-pressed="false">Realistic</button>
+            <button type="button" class="chip" aria-pressed="false">Anime</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Try one of these</span>
+          <div class="chip-row">
+            <button type="button" class="chip">Neon samurai in rain</button>
+            <button type="button" class="chip">Floating island at sunset</button>
+            <button type="button" class="chip">Robot eye, 8K photo</button>
+            <button type="button" class="chip">Underwater city</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Reference photos <span class="dim">optional · same as Characters · +1 credit each</span></span>
+          <button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-bottom:.5rem;">📚 Pick photo / character / background</button>
+          <div class="ref-slots" style="display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:2px dashed var(--border-2);border-radius:12px;overflow:hidden;background:var(--bg-3);">
+            <div class="ref-slot" style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--border);padding:.5rem;cursor:pointer;">
+              <span>1️⃣📸</span><span class="dim" style="font-size:.65rem;margin-top:.25rem;">+1 CR</span>
+            </div>
+            <div class="ref-slot" style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--border);padding:.5rem;cursor:pointer;">
+              <span>2️⃣📸</span><span class="dim" style="font-size:.65rem;margin-top:.25rem;">+1 CR</span>
+            </div>
+            <div class="ref-slot" style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:.5rem;cursor:pointer;">
+              <span>3️⃣📸</span><span class="dim" style="font-size:.65rem;margin-top:.25rem;">+1 CR</span>
+            </div>
+          </div>
+          <p class="field-hint">Drop / paste · max 3 · 1 base + 1 per ref (max 4 credits)</p>
+        </div>
+
+        <div class="row" style="margin-top:0.25rem;">
+          <button type="button" class="btn btn-primary">✦ Generate image <span class="cost">· 1 credit</span></button>
+          <button type="button" class="btn btn-secondary">✦✦ Batch of 10 <span class="cost">· 10</span></button>
+        </div>
+        <p class="field-hint">1 base + 1 per ref · batch = 10 (+ refs once). Sign up to generate.</p>
+
+        <details class="disclose">
+          <summary>Advanced options</summary>
+          <div class="disclose-body stack">
+            <label class="row" style="cursor:pointer;color:var(--text);">
+              <input type="checkbox" />
+              6-way split screen <span class="dim">(wraps prompt as multi-action grid)</span>
+            </label>
+            <div>
+              <label for="photo-url">Image URL</label>
+              <input id="photo-url" class="input" type="url" placeholder="https://…" />
+            </div>
+          </div>
+        </details>
+
+        <details class="disclose">
+          <summary>Preview unlock flow</summary>
+          <div class="disclose-body stack">
+            <p class="field-hint" style="margin:0;">Generate a blurred preview, then unlock full quality for 1 credit.</p>
+            <button type="button" class="btn btn-secondary btn-sm">✦ Generate preview (~10s)</button>
+            <button type="button" class="btn btn-primary btn-sm">🔓 Unlock full image · 1 credit</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- Result column -->
+      <section class="stack" aria-labelledby="result-photo">
+        <div class="panel">
+          <h2 id="result-photo" style="margin:0 0 0.75rem;font-size:1rem;">Result</h2>
+          <div class="media-frame wide">
+            <span>Your image appears here</span>
+            <span class="dim">5–15 seconds when generating</span>
+          </div>
+          <div class="action-bar">
+            <button type="button" class="btn btn-secondary btn-sm">↓ Download</button>
+            <button type="button" class="btn btn-ghost btn-sm">✎ Edit</button>
+            <button type="button" class="btn btn-ghost btn-sm">𝕏 Post</button>
+            <a class="btn btn-ghost btn-sm" href="/percfectstudios/videos">▶ Animate</a>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="lib-toolbar">
+            <h2 style="margin:0;font-size:1rem;">Your library</h2>
+            <div class="row">
+              <button type="button" class="btn btn-ghost btn-sm">Select all</button>
+              <button type="button" class="btn btn-ghost btn-sm">Clear</button>
+              <button type="button" class="btn btn-danger btn-sm">Delete selected</button>
+              <button type="button" class="btn btn-secondary btn-sm">↓ Download selected</button>
+            </div>
+          </div>
+          <div class="lib-grid">
+            <div class="lib-item empty">No saved pictures yet — generate one or run a batch of 10.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="spacer"></div>
+  </main>
+</body>
+</html>
