@@ -1307,12 +1307,12 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         except Exception as e:
             raise Exception(
                 str(e)
-                or 'Percfect Precision search failed (looks for a portrait of your prompt). '
+                or 'Percfect Precision search failed (looks for a picture of your prompt). '
                    'Regular Generate still works.'
             )
         if not web_refs:
             raise Exception(
-                f'Percfect Precision could not find a portrait of "{description[:80]}". '
+                f'Percfect Precision could not find a picture of "{description[:80]}". '
                 "Try a clearer name, or use regular Generate with your own photo."
             )
 

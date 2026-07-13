@@ -1055,21 +1055,21 @@ def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
 
 
 def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
-    """Search the web for a portrait of the user's prompt; rehost usable stills.
+    """Search the web for pictures of the prompt; rehost usable stills.
 
-    Think smarter / Super accuracy: named characters fail pure text regen, so we
-    search exactly:  a portrait of "{prompt}"
+    Percfect Precision / Super accuracy (history: b6b9ed4 + 49c7819 — this worked):
+    search Google/Bing for \"picture of {prompt}\" like the paste-ref workflow.
     First usable still becomes the image seed for rebuild.
     """
     text = (user_prompt or "").strip()
     if not text:
-        raise ValueError("Think smarter needs a text prompt to search for a portrait.")
+        raise ValueError("Percfect Precision needs a text prompt to search for a picture.")
     text = text[:200]
-    # Exact search string the product uses (quoted name for tighter image results)
-    portrait_q = f'a portrait of "{text}"'
+    # Original working queries (before 6694659 changed to "a portrait of")
     queries = [
-        portrait_q,
-        f"a portrait of {text}",  # unquoted fallback if quotes hurt some engines
+        f"picture of {text}",
+        f"{text} photo",
+        text,
     ]
     # Dedup URL candidates across queries
     url_query = []  # list of (query, url)

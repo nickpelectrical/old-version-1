@@ -1198,7 +1198,7 @@ function regenFront(){
   }
   generateOne();
 }
-/** Percfect Precision: web-search a portrait of "{prompt}", use first still as seed (5 credits flat). */
+/** Percfect Precision: web-search "picture of {prompt}", use first still as seed (5 credits flat). */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
   // Prefer review box if visible, else main prompt
@@ -1208,7 +1208,7 @@ async function _superAccuracyRegen(){
     ? 'review-err' : 'gen-err';
   if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
   if(!d){
-    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a portrait of that.');
+    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a picture of that.');
     document.getElementById('desc')?.focus();
     return;
   }
