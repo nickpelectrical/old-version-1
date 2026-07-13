@@ -47,6 +47,22 @@ def _fresh_media_key() -> str:
     return next_key()
 
 
+# Characters product: only 1:1 allowed (no Auto / 9:16 / etc.).
+CHARACTER_ASPECT = "1:1"
+
+
+def _generate_character_xai(a, prompt: str, image_url=None, image_urls=None, api_key=None):
+    """Character gens always force square 1:1 (only ratio in that app)."""
+    kw = {
+        "aspect_ratio": CHARACTER_ASPECT,
+        "force_aspect": True,
+        "api_key": api_key,
+    }
+    if image_urls:
+        return a.generate_image_xai(prompt, image_urls=image_urls, **kw)
+    return a.generate_image_xai(prompt, image_url, **kw)
+
+
 # ── Studio ────────────────────────────────────────────────────
 
 def _photo_source_images(payload: dict) -> list:
@@ -1273,7 +1289,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         mk = _job_media_key()
         for ref in web_refs:
             try:
-                r = a.generate_image_xai(prompt, ref.get("url"), api_key=mk)
+                r = _generate_character_xai(a, prompt, image_url=ref.get("url"), api_key=mk)
                 data = (r or {}).get("data") or []
                 if not data or not data[0].get("url"):
                     raise Exception("xAI returned no image for this reference.")
@@ -1303,16 +1319,16 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         n = len(source_images) if source_images else (1 if source_image else 0)
         prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
         mk = _job_media_key()
-        # With refs: never force 1:1 (stretches people). Match source like Photos Auto.
+        # Characters app: locked 1:1 only (force even with reference photos).
         if source_images and len(source_images) > 1:
-            r = a.generate_image_xai(
-                prompt, image_urls=source_images, aspect_ratio="auto", api_key=mk
+            r = _generate_character_xai(
+                a, prompt, image_urls=source_images, api_key=mk
             )
         else:
-            r = a.generate_image_xai(
+            r = _generate_character_xai(
+                a,
                 prompt,
-                source_image or (source_images[0] if source_images else None),
-                aspect_ratio="auto",
+                image_url=source_image or (source_images[0] if source_images else None),
                 api_key=mk,
             )
         data = (r or {}).get("data") or []
@@ -1382,8 +1398,9 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
 
     def _make_shot(desc):
         # Parallel workers: fresh media key each (no ContextVar across threads)
-        rr = a.generate_image_xai(
-            a.pose_edit_prompt(desc), primary, api_key=_fresh_media_key()
+        # Characters: always 1:1
+        rr = _generate_character_xai(
+            a, a.pose_edit_prompt(desc), image_url=primary, api_key=_fresh_media_key()
         )
         data = (rr or {}).get("data") or []
         if not data or not data[0].get("url"):
@@ -1479,7 +1496,9 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
         "this change, full body, plain white background, consistent face, outfit, colors and "
         "proportions, clean 3D animated style."
     )
-    r = a.generate_image_xai(edit_prompt, images[slot], api_key=_job_media_key())
+    r = _generate_character_xai(
+        a, edit_prompt, image_url=images[slot], api_key=_job_media_key()
+    )
     data = (r or {}).get("data") or []
     if not data or not data[0].get("url"):
         raise Exception("Refine returned no image. You were NOT charged.")
@@ -1581,7 +1600,9 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     )
     pose_extra = f", same Version look: {change}"
 
-    r0 = a.generate_image_xai(front_prompt, src, api_key=_job_media_key())
+    r0 = _generate_character_xai(
+        a, front_prompt, image_url=src, api_key=_job_media_key()
+    )
     data0 = (r0 or {}).get("data") or []
     if not data0 or not data0[0].get("url"):
         raise Exception("Version front shot failed. You were NOT charged.")
@@ -1590,8 +1611,11 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
 
     def _mk(desc):
         desc_with = f"{desc}{pose_extra}"
-        rr = a.generate_image_xai(
-            a.pose_edit_prompt(desc_with), new_front, api_key=_fresh_media_key()
+        rr = _generate_character_xai(
+            a,
+            a.pose_edit_prompt(desc_with),
+            image_url=new_front,
+            api_key=_fresh_media_key(),
         )
         d = (rr or {}).get("data") or []
         if not d or not d[0].get("url"):

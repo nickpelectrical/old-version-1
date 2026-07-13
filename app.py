@@ -166,17 +166,17 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 # Suffix appended to a user's text description (text → character image).
 CHARACTER_TEXT_SUFFIX = (
     ", full body view, casual standing pose, plain white background, "
-    "high quality 3D animated Pixar-style character, smooth shading, "
+    "square 1:1 frame, high quality 3D animated Pixar-style character, smooth shading, "
     "professional 3D render, clean character design"
 )
 
 # Prompt used when the user uploads a reference photo (image → character image).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Show full body, standing straight in casual pose. Keep the "
-    "exact face, hairstyle, clothing, colors, and proportions as the original character. "
-    "High detail, sharp lines, consistent lighting, no distortion. Full body, professional "
-    "character design like a modern animated video game render."
+    "pure white background in a square 1:1 frame. Show full body, standing straight in "
+    "casual pose. Keep the exact face, hairstyle, clothing, colors, and proportions as "
+    "the original character. High detail, sharp lines, consistent lighting, no distortion. "
+    "Full body, professional character design like a modern animated video game render."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
@@ -215,7 +215,7 @@ PRINCESS_STYLES = {
 CHARACTER_MULTI_REF_PROMPT = (
     "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
-    "background. Full body, standing straight, casual pose. "
+    "background in a square 1:1 frame. Full body, standing straight, casual pose. "
     "Combine identity from the references: prefer face/identity from <IMAGE_1>, "
     "and use later <IMAGE_N> tags for additional angles, outfit, or body detail when present. "
     "Do not invent a different person. High detail, sharp lines, consistent lighting, "
@@ -226,12 +226,12 @@ CHARACTER_MULTI_REF_PROMPT = (
 # prompt — named / real characters often get blocked on pure text regen).
 CHARACTER_SUPER_ACCURACY_PROMPT = (
     "Using the reference photo as the single source of truth, redraw this exact person "
-    "or character as a clean, high-quality 3D animated figure on a pure white background. "
-    "Full body, standing straight in a casual pose. Match the reference as closely as "
-    "possible: same face, same hairstyle, same skin tone, same body proportions, same "
-    "outfit and colors. Do not invent a different person or change the identity. "
-    "High detail, sharp lines, consistent lighting, professional video-game character "
-    "select render, no text, no watermark."
+    "or character as a clean, high-quality 3D animated figure on a pure white background "
+    "in a square 1:1 frame. Full body, standing straight in a casual pose. Match the "
+    "reference as closely as possible: same face, same hairstyle, same skin tone, same "
+    "body proportions, same outfit and colors. Do not invent a different person or change "
+    "the identity. High detail, sharp lines, consistent lighting, professional video-game "
+    "character select render, no text, no watermark."
 )
 
 # Prompt for the 360° character-select spin video.
@@ -610,8 +610,8 @@ def pose_edit_prompt(pose_desc: str) -> str:
     base = (
         "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
         f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
-        "clean high-quality 3D animated style, consistent lighting, no distortion. "
-        "Do not invent a different person or outfit."
+        "square 1:1 frame, clean high-quality 3D animated style, consistent lighting, "
+        "no distortion. Do not invent a different person or outfit."
     )
     # Extra guard so left/right do not collapse into the same facing.
     low = (pose_desc or "").lower()
@@ -2241,11 +2241,16 @@ def generate_image_xai(
     aspect_ratio: str = None,
     image_urls: list = None,
     api_key: str = None,
+    force_aspect: bool = False,
 ) -> dict:
     """Generate or edit via Grok Imagine (fast path first, fail fast).
 
     api_key: optional explicit key (thread-safe for batch multi-key parallel).
       If omitted, uses the job context / round-robin pool.
+
+    force_aspect: when True, always send aspect_ratio (even with reference images).
+      Characters product requires this for locked 1:1. Photos leave it False so
+      ref edits match the source photo aspect (no forced stretch).
 
     Speed rules:
       - Default model ``grok-imagine-image`` only (not quality on every request).
@@ -2261,9 +2266,8 @@ def generate_image_xai(
         "Content-Type": "application/json",
     }
     # Size chip → xAI aspect_ratio.
-    # CRITICAL: never send a forced ratio when reference images are present — that
-    # stretches people to fill the box. With refs, omit aspect_ratio so xAI follows
-    # the first input image (docs: single-edit matches source; multi defaults to first).
+    # Photos (default): with refs, omit aspect_ratio so xAI follows the first input.
+    # Characters: force_aspect=True + 1:1 always (only ratio allowed in that app).
     ar_raw = (aspect_ratio if aspect_ratio is not None else "auto")
     ar_raw = str(ar_raw).strip().lower() or "auto"
     _ar_map = {
@@ -2276,17 +2280,20 @@ def generate_image_xai(
     }
     ar_norm = _ar_map.get(ar_raw) or (ar_raw if ":" in ar_raw else "auto")
     use_auto = ar_norm == "auto"
+    if force_aspect and use_auto:
+        ar_norm = "1:1"
+        use_auto = False
     urls = []
     if image_urls:
         urls = [u for u in image_urls if u][:MAX_REFERENCE_PHOTOS]
     elif image_url:
         urls = [image_url]
 
-    # With refs + fixed size chip: only ask for composition via prompt, never API stretch
+    # Fixed frame + refs: compose into the box by padding, never warp the subject
     if urls and not use_auto and ar_norm:
         spoken = ar_norm.replace(":", " to ")
         no_stretch = (
-            f" Output frame may be composed for {spoken} ({ar_norm}) by padding the "
+            f" Output must be a {spoken} ({ar_norm}) frame — compose by padding the "
             f"background only — NEVER stretch, squash, or warp faces or bodies from the "
             f"reference photo(s)."
         )
@@ -2307,12 +2314,12 @@ def generate_image_xai(
     n = max(1, int(n or 1))
 
     def _with_aspect(payload: dict) -> dict:
-        """Set aspect_ratio only when it will not stretch reference subjects."""
+        """Apply aspect_ratio rules: Photos match refs; Characters force square."""
         payload.pop("aspect_ratio", None)
-        if urls:
-            # Ref / edit path: NEVER force aspect_ratio (causes stretch). Match source.
+        if urls and not force_aspect:
+            # Photos ref / edit path: omit so source aspect is kept
             return payload
-        # Text-only: Auto → auto; fixed chip → that ratio
+        # Text-only, or force_aspect (Characters locked 1:1)
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
