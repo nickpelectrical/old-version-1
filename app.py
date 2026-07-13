@@ -641,22 +641,27 @@ def _gender_word(gender: str) -> str:
 CHARACTER_POSES = [
     (
         "front",
-        "full front view, facing forward, character facing straightforward at the camera, "
-        "body and face square to the camera, looking straight at the viewer "
-        "(not three-quarter, not side profile, not looking away)",
+        "full front view, body and face square to the camera, looking straight at the viewer",
     ),
     (
         "left",
-        "facing left — full left-side profile, nose toward the left edge of the frame",
+        "strict LEFT-side orthographic profile: body turned 90 degrees, ONLY the left side "
+        "of the head and body visible, face looking toward the LEFT edge of the frame "
+        "(nose points left), right side of face completely hidden, pure silhouette profile "
+        "not three-quarter, not facing the same way as a right profile",
     ),
     (
         "right",
-        "facing right — full right-side profile, nose toward the right edge of the frame",
+        "strict RIGHT-side orthographic profile: body turned 90 degrees the OPPOSITE "
+        "direction from left, ONLY the right side of the head and body visible, face "
+        "looking toward the RIGHT edge of the frame (nose points right), left side of "
+        "face completely hidden, pure silhouette profile not three-quarter — mirror "
+        "opposite of a left profile so the two side shots face completely opposite ways",
     ),
     (
         "back",
-        "about-face position — full back view, turned completely around, "
-        "back of head and body to the camera, face not visible",
+        "full back view, turned 180 degrees facing directly away from the camera, "
+        "showing the back of the head and body, face not visible",
     ),
 ]
 
@@ -673,24 +678,14 @@ CHARACTER_SPIN_DURATION_SEC = 6
 
 
 def pose_edit_prompt(pose_desc: str) -> str:
-    """Image-edit for one angle from the approved front still (after Approve).
-
-    Reference image = the approved FRONT generated shot (NOT the user's original
-    upload photo). Pack path only generates left / right / back from that front.
-    """
-    low = (pose_desc or "").lower()
-    # Identity lock: the attached reference IS the approved front character still.
-    ref = (
-        "The reference image is the approved front photo of this character — use it as "
-        "the only identity source (not any earlier upload). "
-    )
-    # Plain language for the three pack angles
+    """Image-edit instruction for one ortho angle from the approved front still."""
     base = (
         "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
-        f"proportions — in a {pose_desc}. Full body, standing, same plain white background "
-        "as the reference, clean high-quality 3D animated style, consistent lighting, "
-        "no distortion. Do not invent a different person or outfit."
+        f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
+        "clean high-quality 3D animated style, consistent lighting, no distortion. "
+        "Do not invent a different person or outfit."
     )
+    low = (pose_desc or "").lower()
     if "left" in low and "right" not in low.split("left")[0]:
         base += (
             " CRITICAL: this is the LEFT profile only — character must face LEFT "
@@ -702,12 +697,7 @@ def pose_edit_prompt(pose_desc: str) -> str:
             "(nose to the right of the image), opposite of left. Not front, not left, "
             "not three-quarter."
         )
-    elif "front" in low or "forward" in low or "straightforward" in low:
-        base += (
-            " Full front view only — character facing forward at the camera. "
-            "Not three-quarter, not left, not right, not back."
-        )
-    return ref + base
+    return base
 
 
 def _normalize_image_ref_tags(text: str) -> str:
