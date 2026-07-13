@@ -6,81 +6,137 @@
   <title>PercfectAI — Create with AI</title>
   <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
   <style>
-    /* Homepage showcase — mock previews (swap for real gallery later) */
-    .show-grid {
+    /* Studio section — same clickable bento as /percfectstudios hub */
+    .home-studios {
+      max-width: 1100px;
+      margin: 1.75rem auto 0;
+      padding: 0 1rem 0.5rem;
+    }
+    .home-studios .studio-hero-mini {
+      text-align: center;
+      margin-bottom: 1rem;
+    }
+    .home-studios .studio-hero-mini h2 {
+      margin: 0 0 0.3rem;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+    .home-studios .studio-hero-mini p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+    .bento {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 0.65rem;
-      margin: 1.5rem auto 0;
-      max-width: 960px;
-      padding: 0 1rem;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      padding-bottom: 0.5rem;
     }
-    @media (min-width: 720px) {
-      .show-grid {
-        grid-template-columns: repeat(4, 1fr);
-        gap: 0.85rem;
-      }
+    @media (min-width: 640px) {
+      .bento { grid-template-columns: repeat(2, 1fr); }
+      .bento .featured { grid-column: span 2; min-height: 280px; }
     }
-    .show-tile {
+    @media (min-width: 960px) {
+      .bento { grid-template-columns: repeat(6, 1fr); }
+      .bento .featured { grid-column: span 4; min-height: 300px; }
+      .bento .span-2 { grid-column: span 2; }
+      .bento .span-3 { grid-column: span 3; }
+    }
+    a.studio-card {
       position: relative;
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      aspect-ratio: 16 / 9;
-      min-height: 120px;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      padding: 0.75rem;
+      min-height: 200px;
+      padding: 1.25rem;
+      border-radius: 20px;
+      border: 1px solid var(--border-2, rgba(255,255,255,0.1));
+      overflow: hidden;
+      text-decoration: none;
       color: #fff;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+      transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+      cursor: pointer;
       background: #0a0814;
     }
-    .show-tile.wide { grid-column: span 2; }
-    .show-tile img {
+    a.studio-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(192, 132, 252, 0.55);
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+      color: #fff;
+    }
+    a.studio-card:focus-visible {
+      outline: 2px solid #c084fc;
+      outline-offset: 3px;
+    }
+    a.studio-card img,
+    a.studio-card video {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
       object-position: center;
+      transition: transform 0.35s ease;
+      pointer-events: none;
     }
-    .show-tile::after {
+    a.studio-card video {
+      object-position: center top;
+      background: #0a0814;
+    }
+    a.studio-card:hover img,
+    a.studio-card:hover video { transform: scale(1.04); }
+    a.studio-card.featured video { object-fit: contain; background: #0c0a12; }
+    a.studio-card.motion-card video { object-fit: contain; background: #05080c; }
+    a.studio-card::after {
       content: '';
       position: absolute;
       inset: 0;
-      background: linear-gradient(180deg, transparent 40%, rgba(5, 4, 14, 0.88) 100%);
-      pointer-events: none;
+      background: linear-gradient(180deg, rgba(5, 4, 14, 0.15) 0%, rgba(5, 4, 14, 0.55) 45%, rgba(5, 4, 14, 0.92) 100%);
       z-index: 1;
+      pointer-events: none;
     }
-    .show-tile span.tag,
-    .show-tile strong,
-    .show-tile small {
-      position: relative;
-      z-index: 2;
-    }
-    .show-tile span.tag {
-      position: absolute;
-      top: 0.55rem;
-      left: 0.55rem;
-      z-index: 2;
+    a.studio-card > * { position: relative; z-index: 2; }
+    a.studio-card .pill {
+      align-self: flex-start;
+      margin-bottom: auto;
+      font-family: var(--mono, ui-monospace, monospace);
       font-size: 0.65rem;
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
-      padding: 0.2rem 0.45rem;
+      padding: 0.25rem 0.55rem;
       border-radius: 99px;
-      background: rgba(0, 0, 0, 0.55);
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       backdrop-filter: blur(8px);
     }
-    .show-tile strong {
-      font-size: 0.88rem;
-      font-weight: 700;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+    a.studio-card h3 {
+      margin: 0 0 0.3rem;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.5);
     }
-    .show-tile small {
+    a.studio-card p {
+      margin: 0 0 0.65rem;
+      font-size: 0.88rem;
+      color: rgba(255, 255, 255, 0.82);
+      max-width: 36ch;
+      line-height: 1.4;
+    }
+    a.studio-card .go {
+      font-family: var(--mono, ui-monospace, monospace);
       font-size: 0.72rem;
-      opacity: 0.9;
+      font-weight: 700;
+      color: #e9d5ff;
+      letter-spacing: 0.04em;
+    }
+    a.studio-card.dimmed { opacity: 0.95; }
+    a.studio-card.dimmed .pill {
+      border-color: rgba(52, 211, 153, 0.4);
+      color: #6ee7b7;
     }
 
     .self-demo {
@@ -274,17 +330,17 @@
 <body class="theme-chars">
   <div class="preview-banner">
     <span>LIVE · landing.html</span>
-    <a href="/">All pages →</a>
+    <a href="/percfectstudios">Studio →</a>
   </div>
 
   <header class="site-header">
     <div class="site-header-inner">
       <a class="logo" href="/">Percfect<span>AI</span></a>
       <nav class="header-links" aria-label="Primary">
-        <a href="#gallery">Previews</a>
+        <a href="#studios">Studios</a>
         <a href="#how">How it works</a>
         <a href="#pricing">Pricing</a>
-        <a href="/percfectstudios">Studio</a>
+        <a href="/percfectstudios">Studio hub</a>
       </nav>
       <div class="header-actions">
         <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
@@ -310,42 +366,67 @@
       </p>
     </section>
 
-    <!-- Gallery stills (videos later) -->
-    <section id="gallery" class="hero-show" aria-label="Sample creations">
-      <div class="show-grid">
-        <div class="show-tile wide">
-          <img src="assets/homepage/1.jpg" alt="Cinematic action" width="1400" height="787" loading="eager" />
-          <span class="tag">Cinematic</span>
-          <strong>Epic scenes from a prompt</strong>
-          <small>Photos studio · 1 credit each</small>
-        </div>
-        <div class="show-tile">
-          <img src="assets/homepage/2.jpg" alt="Character" width="1400" height="787" loading="lazy" />
-          <span class="tag">Characters</span>
-          <strong>360° roster ready</strong>
-          <small>Build from refs or yourself</small>
-        </div>
-        <div class="show-tile">
-          <img src="assets/homepage/3.jpg" alt="Style" width="1400" height="787" loading="lazy" />
-          <span class="tag">Style</span>
-          <strong>Any look you describe</strong>
-          <small>Fantasy · photoreal · more</small>
-        </div>
-        <div class="show-tile wide">
-          <img src="assets/homepage/4.jpg" alt="Arena world" width="1400" height="787" loading="lazy" />
-          <span class="tag">Arena · Photos</span>
-          <strong>Put them in a world</strong>
-          <small>Stages · action · your cast</small>
-        </div>
-        <div class="show-tile wide">
-          <img src="assets/homepage/5.jpg" alt="Characters" width="1400" height="787" loading="lazy" />
-          <span class="tag">Characters</span>
-          <strong>Bold characters, full detail</strong>
-          <small>4 angles + 360° pack</small>
-        </div>
+    <!-- Studio section: same clickable bento layout as Studio hub -->
+    <section id="studios" class="home-studios" aria-label="Open a studio">
+      <div class="studio-hero-mini">
+        <h2>Pick a studio</h2>
+        <p>Same layout as Studio hub — click any card to open that tool</p>
+      </div>
+      <div class="bento">
+        <a class="studio-card featured" href="/studios/percfectcharacter" role="button">
+          <video autoplay muted loop playsinline preload="metadata" poster="/assets/homepage/2.jpg" aria-hidden="true">
+            <source src="/assets/homepage/char-360.mp4" type="video/mp4" />
+          </video>
+          <span class="pill">Characters · 360°</span>
+          <h3>Build your perfect character</h3>
+          <p>Moving 360° pack · your photo as 📸1 · 4 angles</p>
+          <span class="go">Open Characters →</span>
+        </a>
+
+        <a class="studio-card span-2" href="/percfectstudios/photos" role="button">
+          <img src="/assets/homepage/1.jpg" alt="" width="1400" height="787" loading="lazy" />
+          <span class="pill">Photos</span>
+          <h3>Photos</h3>
+          <p>Prompt · styles · batch of 10</p>
+          <span class="go">Open Photos →</span>
+        </a>
+
+        <a class="studio-card span-3" href="/studios/percfectcharacter/arena" role="button">
+          <img src="/assets/homepage/4.jpg" alt="" width="1400" height="787" loading="lazy" />
+          <span class="pill">Arena</span>
+          <h3>Arena</h3>
+          <p>Cast · stage · action · premade cart</p>
+          <span class="go">Enter Arena →</span>
+        </a>
+
+        <a class="studio-card span-3" href="/percfectstudios/videos" role="button">
+          <img src="/assets/homepage/5.jpg" alt="" width="1400" height="787" loading="lazy" />
+          <span class="pill">Videos</span>
+          <h3>Videos</h3>
+          <p>Generate · animate · extend</p>
+          <span class="go">Open Videos →</span>
+        </a>
+
+        <a class="studio-card span-3" href="/dashboard" role="button">
+          <img src="/assets/homepage/3.jpg" alt="" width="1400" height="787" loading="lazy" />
+          <span class="pill">Dashboard</span>
+          <h3>Your dashboard</h3>
+          <p>Credits · recent gens · jump into any studio</p>
+          <span class="go">Open Dashboard →</span>
+        </a>
+
+        <a class="studio-card span-3 motion-card" href="/studios/percfectmotion" role="button">
+          <video autoplay muted loop playsinline preload="metadata" poster="/assets/homepage/spiderman.jpg" aria-hidden="true">
+            <source src="/assets/homepage/spiderman-spin.mp4" type="video/mp4" />
+          </video>
+          <span class="pill">Motion · spin</span>
+          <h3>Motion</h3>
+          <p>Spider-Man spin demo · extract · stage · layover</p>
+          <span class="go">Open Motion →</span>
+        </a>
       </div>
       <p class="muted" style="text-align:center;font-size:0.78rem;margin:0.85rem 0 0;">
-        Your work · made with PercfectAI
+        Or open the full <a href="/percfectstudios" style="color:var(--accent-3);font-weight:700;">Studio hub</a>
       </p>
     </section>
 
@@ -435,7 +516,7 @@
         <div class="self-arrow" aria-hidden="true">→</div>
         <div class="self-card">
           <div class="media-frame" style="position:relative;padding:0;overflow:hidden;border:none;">
-            <img src="assets/homepage/2.jpg" alt="Example character pack" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
+            <img src="/assets/homepage/2.jpg" alt="Example character pack" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
           </div>
           <h3>Your character</h3>
           <p>4 angles + 360° pack</p>
@@ -506,7 +587,7 @@
         </div>
       </div>
       <div class="arena-mock" style="max-width:720px;margin:0 auto 1.5rem;padding:0;overflow:hidden;display:block;min-height:0;aspect-ratio:16/9;">
-        <img src="assets/homepage/4.jpg" alt="Arena-style scene example" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        <img src="/assets/homepage/4.jpg" alt="Arena-style scene example" style="width:100%;height:100%;object-fit:cover;display:block;" />
       </div>
       <div class="explain-block">
         <div class="flow">
@@ -766,6 +847,105 @@
   </footer>
 
 
-{% include 'partials/vanessa_popup.html' %}
+<script>
+(function () {
+  /* Admin-only speech PA — only mounts if Render session says admin */
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.body.appendChild(s);
+    });
+  }
+  function loadCss(href) {
+    var l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = href;
+    document.head.appendChild(l);
+  }
+  function mount() {
+    if (document.getElementById("vanessa-root")) return;
+    loadCss("/static/css/vanessa_popup.css?v=vanessa-10");
+    var wrap = document.createElement("div");
+    wrap.innerHTML = [
+      '<div id="vanessa-root" aria-live="polite" data-vanessa-ready="1" data-mira-ready="1">',
+      '  <div id="vanessa-panel" role="dialog" aria-label="Admin companions">',
+      '    <div id="vanessa-head">',
+      '      <button type="button" id="vanessa-avatar-btn" class="vanessa-avatar-btn" title="Click to set a picture" aria-label="Set picture">',
+      '        <img id="vanessa-avatar" class="vanessa-avatar" alt="" hidden />',
+      '        <span id="vanessa-avatar-letter" class="vanessa-avatar-letter">V</span>',
+      '      </button>',
+      '      <div class="vanessa-head-text">',
+      '        <h2 id="vanessa-title">Vanessa <span>· you only</span></h2>',
+      '        <p id="vanessa-sub">Talk with me · I speak back · Ashley &amp; Sal on Support</p>',
+      '      </div>',
+      '      <button type="button" id="vanessa-close" aria-label="Close">×</button>',
+      '    </div>',
+      '    <input type="file" id="vanessa-avatar-file" accept="image/*" hidden />',
+      '    <div class="vanessa-agent-tabs" role="tablist">',
+      '      <button type="button" class="v-tab active" data-agent="vanessa" role="tab">Vanessa</button>',
+      '      <button type="button" class="v-tab" data-agent="mira" role="tab">Mira</button>',
+      '    </div>',
+      '    <div id="vanessa-tier-row" class="vanessa-tier-row">',
+      '      <span class="vanessa-tier-label">Model</span>',
+      '      <div class="vanessa-tier-switch">',
+      '        <button type="button" class="v-tier active" data-tier="fast">Fast</button>',
+      '        <button type="button" class="v-tier" data-tier="smart">Smart</button>',
+      '      </div></div>',
+      '    <p id="mira-tier-note" class="vanessa-tier-note" hidden>Mira · strong model</p>',
+      '    <div id="vanessa-voice-row" class="vanessa-voice-row">',
+      '      <button type="button" id="vanessa-talk" class="v-voice-btn" aria-pressed="false" title="Hands-free conversation">🎙 Talk</button>',
+      '      <button type="button" id="vanessa-speak-toggle" class="v-voice-btn active" aria-pressed="true" title="Speak replies">🔊 Speak</button>',
+      '      <span id="vanessa-voice-status" class="vanessa-voice-status">Idle</span>',
+      '    </div>',
+      '    <div id="vanessa-log">',
+      '      <div class="v-msg bot" data-seed="vanessa">Hey boss — hit Talk and just speak. Click my face to set a picture.</div>',
+      '      <div class="v-msg bot" data-seed="mira" hidden>Mira here — Talk mode works for me too.</div>',
+      '      <div class="v-msg sys">Page: /</div>',
+      '    </div>',
+      '    <div id="vanessa-shot-preview" class="vanessa-shot-preview" hidden>',
+      '      <img id="vanessa-shot-img" alt="" />',
+      '      <button type="button" id="vanessa-shot-clear" class="vanessa-shot-clear">×</button>',
+      '      <span id="vanessa-shot-label">Snapshot ready</span>',
+      '    </div>',
+      '    <p id="vanessa-err"></p>',
+      '    <form id="vanessa-form">',
+      '      <textarea id="vanessa-input" rows="2" maxlength="4000" placeholder="Talk to me, or type…"></textarea>',
+      '      <button type="button" id="vanessa-shot" class="vanessa-shot">📷</button>',
+      '      <button type="button" id="vanessa-mic" class="vanessa-mic">🎤</button>',
+      '      <button type="submit" id="vanessa-send">Send</button>',
+      '    </form>',
+      '  </div>',
+      '  <button type="button" id="vanessa-fab" title="Admin" aria-label="Admin">',
+      '    <img id="vanessa-fab-img" class="v-fab-img" alt="" hidden />',
+      '    <span id="vanessa-fab-letter" class="v-fab-letter">V</span>',
+      '    <span class="v-dot"></span>',
+      '  </button>',
+      '</div>'
+    ].join("");
+    document.body.appendChild(wrap.firstChild);
+    var chain = Promise.resolve();
+    if (typeof html2canvas !== "function") {
+      chain = loadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js");
+    }
+    chain
+      .then(function () { return loadScript("/static/js/vanessa_voice.js?v=voice-5"); })
+      .then(function () { return loadScript("/static/js/vanessa_popup.js?v=vanessa-13"); })
+      .catch(function () {});
+  }
+  fetch("/percfectstudios/session-info", {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.is_admin === true) mount();
+    })
+    .catch(function () {});
+})();
+</script>
+
 </body>
 </html>

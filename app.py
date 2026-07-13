@@ -3118,6 +3118,53 @@ def home_legacy():
     return render_template("index.html")
 
 
+# ── Former Vercel-served pages (percfectai.com now points straight at Render) ──
+@app.route("/tv")
+def site_tv():
+    return send_from_directory("static/site", "tv.html")
+
+
+@app.route("/app")
+def site_app():
+    return send_from_directory("static/site", "app.html")
+
+
+@app.route("/connect")
+def site_connect():
+    return send_from_directory("static/site", "connect.html")
+
+
+@app.route("/assets/<path:filename>")
+def site_assets(filename):
+    return send_from_directory("static/assets", filename)
+
+
+@app.route("/kodi")
+@app.route("/kodi/")
+def kodi_index():
+    return send_from_directory("static/kodi", "index.html")
+
+
+@app.route("/kodi/<path:filename>")
+def kodi_files(filename):
+    return send_from_directory("static/kodi", filename)
+
+
+@app.route("/k")
+def kodi_shortlink():
+    return send_from_directory("static/kodi", "repository.percfectai-1.0.11.zip")
+
+
+@app.route("/plugin.zip")
+@app.route("/repository.zip")
+@app.route("/repository.percfectai-1.0.7.zip")
+@app.route("/repository.percfectai-1.0.9.zip")
+@app.route("/repository.percfectai-1.0.11.zip")
+def kodi_zip_aliases():
+    name = request.path.lstrip("/")
+    return send_from_directory("static/kodi", name)
+
+
 @app.route("/proto/cards")
 @app.route("/prototype/cards")
 @app.route("/studios/trading-cards")
@@ -8436,6 +8483,53 @@ def analyze_motion_proxy():
         "motion_product": "4.5",
         "message": "Tracking started — poll /api/analyze-motion/status/<job_id>",
     }), 200
+
+
+def _default_stage_json():
+    """World-space 3D stage (green grid floor) — not a flat background composite."""
+    return {
+        "version": 1,
+        "type": "3d_stage",
+        "world": {
+            "up": [0, 1, 0],
+            "floor_y": 0,
+            "grid": {"spacing": 1.0, "extent_x": 10, "extent_z": 10, "show_axes": True},
+        },
+        "camera": {
+            "fov_deg": 50,
+            "position": [0, 1.6, 5],
+            "target": [0, 0, 0],
+            "near": 0.1,
+            "far": 100,
+        },
+        "floor_plane": {"normal": [0, 1, 0], "point": [0, 0, 0]},
+        "calibration_source": "green_grid",
+    }
+
+
+@app.route("/api/calibrate-stage", methods=["POST", "GET"])
+def calibrate_stage():
+    """Return stage.json for Three.js world-space grid. Optional job_id loads analyzer stage."""
+    job_id = (request.args.get("job_id") or "").strip()
+    if request.is_json:
+        body = request.get_json(silent=True) or {}
+        job_id = job_id or (body.get("job_id") or "").strip()
+    if job_id:
+        safe = re.sub(r"[^a-zA-Z0-9_-]", "", job_id)[:32]
+        job = _motion_job_load(job_id)
+        stage_url = None
+        if job and job.get("status") == "success":
+            stage_url = (job.get("result") or {}).get("stage")
+        if stage_url:
+            if not str(stage_url).startswith("http"):
+                stage_url = _motion_output_url(stage_url)
+            try:
+                r = requests.get(stage_url, timeout=60)
+                r.raise_for_status()
+                return jsonify(r.json())
+            except Exception:
+                pass
+    return jsonify(_default_stage_json())
 
 
 @app.route("/api/motion-data/<job_id>")

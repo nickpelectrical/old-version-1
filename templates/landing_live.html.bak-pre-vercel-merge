@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PercfectAI — Create with AI</title>
+  <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
+  <style>
+    /* Homepage showcase — mock previews (swap for real gallery later) */
+    .show-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.65rem;
+      margin: 1.5rem auto 0;
+      max-width: 960px;
+      padding: 0 1rem;
+    }
+    @media (min-width: 720px) {
+      .show-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.85rem;
+      }
+    }
+    .show-tile {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      aspect-ratio: 16 / 9;
+      min-height: 120px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 0.75rem;
+      color: #fff;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      background: #0a0814;
+    }
+    .show-tile.wide { grid-column: span 2; }
+    .show-tile img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+    .show-tile::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 40%, rgba(5, 4, 14, 0.88) 100%);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .show-tile span.tag,
+    .show-tile strong,
+    .show-tile small {
+      position: relative;
+      z-index: 2;
+    }
+    .show-tile span.tag {
+      position: absolute;
+      top: 0.55rem;
+      left: 0.55rem;
+      z-index: 2;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.45rem;
+      border-radius: 99px;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+    }
+    .show-tile strong {
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+    }
+    .show-tile small {
+      font-size: 0.72rem;
+      opacity: 0.9;
+    }
+
+    .self-demo {
+      display: grid;
+      gap: 1rem;
+      align-items: center;
+      margin-top: 1.5rem;
+    }
+    @media (min-width: 800px) {
+      .self-demo {
+        grid-template-columns: 1fr auto 1fr auto 1fr;
+      }
+    }
+    .self-card {
+      border-radius: 18px;
+      border: 1px solid var(--border-2);
+      background: var(--bg-2);
+      padding: 0.85rem;
+      text-align: center;
+    }
+    .self-card .media-frame {
+      margin-bottom: 0.65rem;
+      min-height: 160px;
+      aspect-ratio: 3/4;
+    }
+    .self-card h3 {
+      margin: 0 0 0.2rem;
+      font-size: 0.95rem;
+    }
+    .self-card p {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .self-arrow {
+      text-align: center;
+      font-size: 1.5rem;
+      color: var(--accent-3);
+      font-weight: 700;
+    }
+    @media (max-width: 799px) {
+      .self-arrow { transform: rotate(90deg); }
+    }
+    .selfie-mock {
+      background:
+        radial-gradient(circle at 50% 35%, rgba(255, 220, 200, 0.35), transparent 40%),
+        linear-gradient(180deg, #2a2038 0%, #1a1228 100%);
+      position: relative;
+    }
+    .selfie-mock::after {
+      content: 'YOU';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 1.5rem;
+      letter-spacing: 0.15em;
+      color: rgba(255, 255, 255, 0.25);
+    }
+    .char-mock {
+      background:
+        radial-gradient(circle at 50% 30%, rgba(236, 72, 153, 0.4), transparent 45%),
+        linear-gradient(160deg, #3b0764, #7c3aed 50%, #1e1b4b);
+    }
+    .char-mock::after {
+      content: 'AI YOU';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 1.15rem;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.35);
+    }
+    .arena-mock {
+      background:
+        linear-gradient(120deg, rgba(251, 191, 36, 0.35), transparent 40%),
+        linear-gradient(300deg, rgba(244, 63, 94, 0.4), transparent 45%),
+        linear-gradient(160deg, #1c1917, #431407);
+      min-height: 140px;
+      aspect-ratio: 16/10;
+      border-radius: 14px;
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      display: flex;
+      align-items: flex-end;
+      padding: 0.75rem;
+      color: #fef3c7;
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .hero-show {
+      max-width: 1000px;
+      margin: 1.75rem auto 0;
+      padding: 0 1rem;
+    }
+    .float-cta {
+      position: sticky;
+      bottom: 0;
+      z-index: 50;
+      display: flex;
+      justify-content: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      padding: 0.85rem 1rem;
+      background: linear-gradient(180deg, transparent, rgba(7, 6, 15, 0.92) 30%);
+      backdrop-filter: blur(8px);
+    }
+    .scroll-toc {
+      position: sticky;
+      top: calc(32px + var(--header-h));
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      justify-content: center;
+      padding: 0.65rem 1rem;
+      margin: 0;
+      background: rgba(7, 6, 15, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .scroll-toc a {
+      padding: 0.35rem 0.7rem;
+      border-radius: 99px;
+      border: 1px solid var(--border-2);
+      background: var(--bg-3);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .scroll-toc a:hover { color: var(--text); border-color: rgba(168, 85, 247, 0.45); }
+    .explain-block {
+      max-width: 640px;
+      margin-inline: auto;
+    }
+    /* Mini “page window” so each studio feels like a real screen */
+    .page-window {
+      max-width: 720px;
+      margin: 0 auto 1.5rem;
+      border-radius: 14px;
+      border: 1px solid var(--border-2);
+      background: var(--bg-2);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .page-window-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.5rem 0.75rem;
+      background: var(--bg-3);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--text-dim);
+    }
+    .page-window-bar i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #3f3f55;
+    }
+    .page-window-bar i:nth-child(1) { background: #f87171; }
+    .page-window-bar i:nth-child(2) { background: #fbbf24; }
+    .page-window-bar i:nth-child(3) { background: #34d399; }
+    .page-window-body {
+      padding: 1rem;
+      min-height: 120px;
+      display: grid;
+      gap: 0.5rem;
+    }
+    .page-window-body .fake-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .page-window-body .fake-box {
+      flex: 1;
+      min-height: 72px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-3);
+    }
+  </style>
+</head>
+<body class="theme-chars">
+  <div class="preview-banner">
+    <span>LIVE · landing.html</span>
+    <a href="/">All pages →</a>
+  </div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="logo" href="/">Percfect<span>AI</span></a>
+      <nav class="header-links" aria-label="Primary">
+        <a href="#gallery">Previews</a>
+        <a href="#how">How it works</a>
+        <a href="#pricing">Pricing</a>
+        <a href="/percfectstudios">Studio</a>
+      </nav>
+      <div class="header-actions">
+        <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+        <a class="btn btn-primary btn-sm" href="/register">Sign up now</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO: promise + immediate visual proof -->
+    <section class="hero" style="padding-bottom:1rem;">
+      <div class="badge"><span class="badge-dot"></span> See it before you sign up</div>
+      <h1>Your face. Your story.<br /><span class="hero-grad">Your world.</span></h1>
+      <p class="hero-sub">
+        Drop a photo of yourself — or anyone you invent. Build a 360° character, throw them in Arena, make photos &amp; video. Know what you’re getting.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="/register">Sign up now →</a>
+        <a class="btn btn-secondary btn-lg" href="#you">Put yourself in it</a>
+      </div>
+      <p class="muted" style="margin:0.85rem 0 0;font-size:0.9rem;font-weight:600;color:var(--accent-3);">
+        No credit card needed · <strong style="color:var(--text);">10 free credits</strong> on signup
+      </p>
+    </section>
+
+    <!-- Gallery stills (videos later) -->
+    <section id="gallery" class="hero-show" aria-label="Sample creations">
+      <div class="show-grid">
+        <div class="show-tile wide">
+          <img src="assets/homepage/1.jpg" alt="Cinematic action" width="1400" height="787" loading="eager" />
+          <span class="tag">Cinematic</span>
+          <strong>Epic scenes from a prompt</strong>
+          <small>Photos studio · 1 credit each</small>
+        </div>
+        <div class="show-tile">
+          <img src="assets/homepage/2.jpg" alt="Character" width="1400" height="787" loading="lazy" />
+          <span class="tag">Characters</span>
+          <strong>360° roster ready</strong>
+          <small>Build from refs or yourself</small>
+        </div>
+        <div class="show-tile">
+          <img src="assets/homepage/3.jpg" alt="Style" width="1400" height="787" loading="lazy" />
+          <span class="tag">Style</span>
+          <strong>Any look you describe</strong>
+          <small>Fantasy · photoreal · more</small>
+        </div>
+        <div class="show-tile wide">
+          <img src="assets/homepage/4.jpg" alt="Arena world" width="1400" height="787" loading="lazy" />
+          <span class="tag">Arena · Photos</span>
+          <strong>Put them in a world</strong>
+          <small>Stages · action · your cast</small>
+        </div>
+        <div class="show-tile wide">
+          <img src="assets/homepage/5.jpg" alt="Characters" width="1400" height="787" loading="lazy" />
+          <span class="tag">Characters</span>
+          <strong>Bold characters, full detail</strong>
+          <small>4 angles + 360° pack</small>
+        </div>
+      </div>
+      <p class="muted" style="text-align:center;font-size:0.78rem;margin:0.85rem 0 0;">
+        Your work · made with PercfectAI
+      </p>
+    </section>
+
+    <!-- Sticky jump nav for the scroll story -->
+    <nav class="scroll-toc" id="how" aria-label="On this page">
+      <a href="#characters">Characters</a>
+      <a href="#arena">Arena</a>
+      <a href="#photos">Photos</a>
+      <a href="#videos">Videos</a>
+      <a href="#motion">Motion</a>
+      <a href="#pricing">Pricing</a>
+    </nav>
+
+    <!-- Big picture -->
+    <section class="section container explain-block" id="overview" aria-labelledby="overview-title">
+      <h2 class="section-title" id="overview-title">How it all works</h2>
+      <p class="section-sub">Scroll the whole story. Every step explained before you sign up.</p>
+      <div class="flow">
+        <div class="flow-step">
+          <div class="flow-rail"><div class="flow-dot">1</div><div class="flow-line"></div></div>
+          <div class="flow-card">
+            <h3>Build a character</h3>
+            <p>Description + up to 3 reference photos → generate look → 4 angles + 360°.</p>
+          </div>
+        </div>
+        <div class="flow-arrow" aria-hidden="true">↓</div>
+        <div class="flow-step">
+          <div class="flow-rail"><div class="flow-dot tone-arena">2</div><div class="flow-line"></div></div>
+          <div class="flow-card">
+            <h3>Put them in Arena</h3>
+            <p>Cast 1–2 roster characters, pick a stage, describe the scene — or grab a premade from the little cart.</p>
+          </div>
+        </div>
+        <div class="flow-arrow" aria-hidden="true">↓</div>
+        <div class="flow-step">
+          <div class="flow-rail"><div class="flow-dot tone-photo">3</div><div class="flow-line"></div></div>
+          <div class="flow-card">
+            <h3>Photos &amp; video</h3>
+            <p>Still images, batches of 10, and clips — same credit wallet.</p>
+          </div>
+        </div>
+        <div class="flow-arrow" aria-hidden="true">↓</div>
+        <div class="flow-step">
+          <div class="flow-rail"><div class="flow-dot tone-motion">4</div></div>
+          <div class="flow-card">
+            <h3>Motion <span class="dim">(still in development)</span></h3>
+            <p>Upload a performance clip → extract motion → lay your character over it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHARACTERS full explanation -->
+    <section class="section container" id="characters" aria-labelledby="you-title">
+      <div class="explain-block">
+        <h2 class="section-title" id="you-title">Characters start with <span class="hero-grad">you</span></h2>
+        <p class="section-sub">
+          Paste or drop a photo of yourself (or invent someone). It becomes 📸1 — AI builds a matching character you can spin, cast in Arena, and animate.
+        </p>
+      </div>
+
+      <div class="page-window" aria-hidden="true">
+        <div class="page-window-bar"><i></i><i></i><i></i> percfectai.com/characters</div>
+        <div class="page-window-body">
+          <div class="fake-row">
+            <div class="fake-box" style="flex:1.2;background:linear-gradient(145deg,#2a1a40,#1a1028);"></div>
+            <div class="fake-box" style="display:grid;place-items:center;font-size:1.4rem;">📸1</div>
+            <div class="fake-box" style="display:grid;place-items:center;font-size:1.4rem;">📸2</div>
+            <div class="fake-box" style="display:grid;place-items:center;font-size:1.4rem;">📸3</div>
+          </div>
+          <div class="fake-box" style="min-height:40px;opacity:0.7;"></div>
+        </div>
+      </div>
+
+      <div class="self-demo">
+        <div class="self-card">
+          <div class="media-frame selfie-mock"></div>
+          <h3>Your photo</h3>
+          <p>Drop / paste into Description</p>
+        </div>
+        <div class="self-arrow" aria-hidden="true">→</div>
+        <div class="self-card">
+          <div class="media-frame" style="display:grid;place-items:center;font-size:2rem;">📸1</div>
+          <h3>Reference slot</h3>
+          <p>Up to 3 photos · +1 credit each</p>
+        </div>
+        <div class="self-arrow" aria-hidden="true">→</div>
+        <div class="self-card">
+          <div class="media-frame" style="position:relative;padding:0;overflow:hidden;border:none;">
+            <img src="assets/homepage/2.jpg" alt="Example character pack" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
+          </div>
+          <h3>Your character</h3>
+          <p>4 angles + 360° pack</p>
+        </div>
+      </div>
+
+      <div class="explain-block" style="margin-top:2rem;">
+        <h3 class="section-title" style="font-size:1.25rem;">Step by step</h3>
+        <div class="flow">
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-char">A</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Description</h3>
+              <p>Type what they look like. Ghost text says “paste / drop reference…” — it fades when you type.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-char">B</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>📸1 · 📸2 · 📸3</h3>
+              <p>Optional refs. Paste into description or drop on a box. Each photo adds 1 credit. Tap a filled photo to enlarge.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-char">C</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Generate (N credits)</h3>
+              <p>Cost shows on the button before you pay. <strong>Accuracy (5 credits)</strong> is optional when AI misses a real face.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-char">D</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>4 angles + 360°</h3>
+              <p>Full pack for Arena (and Motion later). Download the pack anytime.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-char">E</div></div>
+            <div class="flow-card">
+              <h3>Name / sex (optional)</h3>
+              <p>After the make only. Male · Female · Other (alien, AI, etc.). <strong>Never</strong> sent in the AI prompt — roster labels only. Skip if you want.</p>
+            </div>
+          </div>
+        </div>
+        <a class="btn btn-primary" href="/studios/percfectcharacter">Open Characters →</a>
+      </div>
+    </section>
+
+    <!-- ARENA full explanation -->
+    <section class="section container" id="arena" aria-labelledby="arena-title">
+      <div class="explain-block">
+        <h2 class="section-title" id="arena-title">Arena</h2>
+        <p class="section-sub">Two characters. One stage. Your action. Premade cart if you don’t want to build first.</p>
+      </div>
+      <div class="page-window" aria-hidden="true">
+        <div class="page-window-bar"><i></i><i></i><i></i> percfectai.com/arena</div>
+        <div class="page-window-body">
+          <div class="fake-row">
+            <div class="fake-box" style="aspect-ratio:3/4;min-height:90px;background:linear-gradient(160deg,#422006,#7c2d12);"></div>
+            <div class="fake-box" style="aspect-ratio:3/4;min-height:90px;background:linear-gradient(160deg,#1e1b4b,#5b21b6);"></div>
+            <div class="fake-box" style="flex:1.4;min-height:90px;background:linear-gradient(120deg,#78350f,#9a3412 40%,#1c1917);display:flex;align-items:flex-end;padding:0.5rem;font-size:0.7rem;color:#fef3c7;">Stage</div>
+          </div>
+        </div>
+      </div>
+      <div class="arena-mock" style="max-width:720px;margin:0 auto 1.5rem;padding:0;overflow:hidden;display:block;min-height:0;aspect-ratio:16/9;">
+        <img src="assets/homepage/4.jpg" alt="Arena-style scene example" style="width:100%;height:100%;object-fit:cover;display:block;" />
+      </div>
+      <div class="explain-block">
+        <div class="flow">
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-arena">1</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Cast A &amp; B</h3>
+              <p>Pick from your roster. Dual cast is optional — one character still works.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-arena">2</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Or choose premade</h3>
+              <p>Little 🛒 cart under cast (and bottom corner). Buys land on your roster for this scene. Not a main studio tab — only when you need a character fast.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-arena">3</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Stage + action</h3>
+              <p>Pick a background (studio, battle, neon city…). Describe what they do in the action box.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-arena">4</div></div>
+            <div class="flow-card">
+              <h3>Generate scene</h3>
+              <p>Download, send to video animate, or use later in Motion.</p>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <a class="btn btn-primary" href="/studios/percfectcharacter/arena">Open Arena →</a>
+          <a class="btn btn-ghost" href="/studios/character-shop">🛒 Premade</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHOTOS -->
+    <section class="section container" id="photos" aria-labelledby="photos-title">
+      <div class="explain-block">
+        <h2 class="section-title" id="photos-title">Photos</h2>
+        <p class="section-sub">Still images from a prompt — or image-to-image from library / character / background.</p>
+      </div>
+      <div class="page-window" aria-hidden="true">
+        <div class="page-window-bar"><i></i><i></i><i></i> percfectai.com/photos</div>
+        <div class="page-window-body">
+          <div class="fake-row">
+            <div class="fake-box" style="flex:1;min-height:100px;"></div>
+            <div class="fake-box" style="flex:1.2;min-height:100px;background:linear-gradient(145deg,#0c4a6e,#7c3aed);"></div>
+          </div>
+        </div>
+      </div>
+      <div class="explain-block">
+        <div class="flow">
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-photo">1</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Describe + style</h3>
+              <p>Plain English prompt. Optional styles (cinematic, anime, realistic…).</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-photo">2</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Generate or batch</h3>
+              <p><strong>1 credit</strong> per image. Batch of 10 = 10 credits (only successful images charge).</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-photo">3</div></div>
+            <div class="flow-card">
+              <h3>Library</h3>
+              <p>Save, download, delete, reuse as references. Preview unlock option when you want a peek first.</p>
+            </div>
+          </div>
+        </div>
+        <a class="btn btn-primary" href="/percfectstudios/photos">Open Photos →</a>
+      </div>
+    </section>
+
+    <!-- VIDEOS -->
+    <section class="section container" id="videos" aria-labelledby="videos-title">
+      <div class="explain-block">
+        <h2 class="section-title" id="videos-title">Videos</h2>
+        <p class="section-sub">Clips from text, animate a still, or extend what you already have.</p>
+      </div>
+      <div class="page-window" aria-hidden="true">
+        <div class="page-window-bar"><i></i><i></i><i></i> percfectai.com/videos</div>
+        <div class="page-window-body">
+          <div class="fake-box" style="min-height:110px;aspect-ratio:16/9;max-height:140px;background:linear-gradient(135deg,#4c0519,#f43f5e 50%,#fb923c);"></div>
+        </div>
+      </div>
+      <div class="explain-block">
+        <div class="flow">
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot" style="background:var(--grad-video);">1</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Describe a clip</h3>
+              <p>Or drop a still / character / background to animate.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot" style="background:var(--grad-video);">2</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Generate</h3>
+              <p>About <strong>6 credits per second</strong> of video. Wait ~60s — keep the tab open.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot" style="background:var(--grad-video);">3</div></div>
+            <div class="flow-card">
+              <h3>Extend</h3>
+              <p>Continue a clip or use library / character 360° as the source. ~6 credits per extend step.</p>
+            </div>
+          </div>
+        </div>
+        <a class="btn btn-primary" href="/percfectstudios/videos">Open Videos →</a>
+      </div>
+    </section>
+
+    <!-- MOTION last + in development + 3D stage teaser -->
+    <section class="section container" id="motion" aria-labelledby="motion-title">
+      <div class="explain-block">
+        <h2 class="section-title" id="motion-title">
+          Motion
+          <span class="dim" style="font-size:0.55em;font-weight:600;">(still in development)</span>
+        </h2>
+        <p class="section-sub">Last in the product — a real 3D grid stage where your character copies a performance clip.</p>
+      </div>
+
+      <!-- Mini 3D stage teaser (same idea as motion page) -->
+      <a href="/studios/percfectmotion" class="motion-stage-teaser" style="display:block;text-decoration:none;color:inherit;max-width:720px;margin:0 auto 1.5rem;border-radius:18px;border:1px solid rgba(52,211,153,0.35);overflow:hidden;background:#05080c;min-height:220px;position:relative;box-shadow:0 20px 50px rgba(0,0,0,0.4);">
+        <div style="position:absolute;inset:0;perspective:800px;overflow:hidden;">
+          <div style="position:absolute;left:50%;top:55%;width:150%;height:150%;transform:translate(-50%,-18%) rotateX(68deg);background-color:rgba(8,20,18,0.95);background-image:linear-gradient(rgba(52,211,153,0.25) 1px,transparent 1px),linear-gradient(90deg,rgba(52,211,153,0.25) 1px,transparent 1px);background-size:40px 40px;"></div>
+        </div>
+        <div style="position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:220px;padding:1.5rem;text-align:center;background:radial-gradient(ellipse at 50% 40%,transparent,rgba(5,8,12,0.55));">
+          <span style="font-family:var(--mono);font-size:0.7rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;border:1px solid rgba(52,211,153,0.45);padding:0.35rem 0.75rem;border-radius:99px;margin-bottom:0.75rem;">Coming soon · in development</span>
+          <strong style="font-size:1.35rem;color:#ecfdf5;">3D grid stage</strong>
+          <span class="muted" style="font-size:0.88rem;margin-top:0.35rem;">X · Y · Z floor · tap to open Motion page</span>
+        </div>
+      </a>
+
+      <div class="explain-block">
+        <div class="flow">
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-motion">1</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Upload clip</h3>
+              <p>Short performance video (best 6–15s, max ~45s).</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-motion">2</div><div class="flow-line"></div></div>
+            <div class="flow-card">
+              <h3>Extract on the grid</h3>
+              <p>Skeleton + stage map on the 3D coordinate floor. 1 person or dual track.</p>
+            </div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-step">
+            <div class="flow-rail"><div class="flow-dot tone-motion">3</div></div>
+            <div class="flow-card">
+              <h3>Your character moves</h3>
+              <p>Roster character laid over the performance on the stage. <strong>Coming soon.</strong></p>
+            </div>
+          </div>
+        </div>
+        <a class="btn btn-secondary" href="/studios/percfectmotion">Open Motion page →</a>
+      </div>
+    </section>
+
+    <section class="section container" id="pricing" aria-labelledby="pricing-title">
+      <h2 class="section-title" id="pricing-title">Pay for what you make</h2>
+      <p class="section-sub"><strong>1 credit = 1 image</strong> · <strong>6 credits ≈ 1s video</strong> · passes never expire</p>
+      <div class="price-grid">
+        <article class="price-card">
+          <span class="badge badge-muted">TRY</span>
+          <h3>Quick taste</h3>
+          <div class="amount">$7 <small>once</small></div>
+          <ul>
+            <li><strong>75 credits</strong></li>
+            <li>Images &amp; video</li>
+          </ul>
+          <a class="btn btn-secondary btn-block" href="/register">Sign up now</a>
+        </article>
+        <article class="price-card popular">
+          <span class="badge">POPULAR</span>
+          <h3>Session Pass</h3>
+          <div class="amount">$29 <small>once</small></div>
+          <ul>
+            <li><strong>400 credits</strong></li>
+            <li>~400 images or ~66s video</li>
+          </ul>
+          <a class="btn btn-primary btn-block" href="/register">Sign up now</a>
+        </article>
+        <article class="price-card">
+          <span class="badge badge-muted">POWER</span>
+          <h3>Weekend</h3>
+          <div class="amount">$59 <small>once</small></div>
+          <ul>
+            <li><strong>900 credits</strong></li>
+            <li>Download everything</li>
+          </ul>
+          <a class="btn btn-secondary btn-block" href="/register">Sign up now</a>
+        </article>
+      </div>
+      <p class="muted" style="text-align:center;margin:1rem 0 0;font-size:0.88rem;">
+        Account is free. <strong style="color:var(--accent-3);">No credit card needed</strong> ·
+        <strong style="color:var(--text);">10 free credits</strong> when you sign up. Buy more anytime.
+      </p>
+    </section>
+
+    <section class="section container" style="text-align:center;padding-bottom:5rem;">
+      <h2 class="section-title">Ready when you are</h2>
+      <p class="section-sub" style="margin-inline:auto;">
+        You just saw the whole product. <strong>Sign up now — no credit card needed.</strong>
+        Get <strong>10 free credits</strong> instantly (~10 images to try).
+      </p>
+      <div class="row" style="justify-content:center;">
+        <a class="btn btn-primary btn-lg" href="/register">Sign up now →</a>
+        <a class="btn btn-secondary btn-lg" href="/percfectstudios">Peek at Studio</a>
+      </div>
+      <p class="muted" style="margin:0.75rem 0 0;font-size:0.85rem;color:var(--accent-3);font-weight:600;">
+        No credit card needed · 10 free credits on signup
+      </p>
+    </section>
+  </main>
+
+  <div class="float-cta">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:0.25rem;">
+      <a class="btn btn-primary" href="/register">Sign up now</a>
+      <span style="font-size:0.7rem;color:var(--accent-3);font-weight:600;">No card · 10 free credits</span>
+    </div>
+    <a class="btn btn-secondary" href="#how">Scroll the guide</a>
+  </div>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>© 2026 PercfectAI · Built with xAI</span>
+      <div class="row">
+        <a href="#how">How it works</a>
+        <a href="/percfectstudios">Studio</a>
+        <a href="/login">Log in</a>
+        <a href="#pricing">Pricing</a>
+      </div>
+    </div>
+  </footer>
+
+
+{% include 'partials/vanessa_popup.html' %}
+</body>
+</html>
