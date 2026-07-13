@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Card Lab · PercfectAI</title>
+  <style>
+    :root {
+      --bg: #07060f;
+      --text: #f4f0ff;
+      --accent: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% -20%, #1d1430 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+    }
+    h1 { font-weight: 900; letter-spacing: -0.02em; margin: 0 0 0.25rem; }
+    p.sub { color: #a89bc4; margin: 0 0 1.5rem; font-size: 0.9rem; }
+
+    .stage { perspective: 1200px; }
+    .card {
+      position: relative;
+      width: min(340px, 88vw);
+      aspect-ratio: 3/4.3;
+      border-radius: 18px;
+      overflow: hidden;
+      transform-style: preserve-3d;
+      transition: transform 0.12s ease-out;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.6);
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    .card:active { cursor: grabbing; }
+
+    .card .bg {
+      position: absolute; inset: 0;
+      background-size: cover; background-position: center;
+      transform: translateZ(0);
+    }
+    .card canvas.char {
+      position: absolute;
+      left: 50%; bottom: 14%;
+      width: 88%;
+      height: auto;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .card .vignette {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(5,4,14,0.35) 0%, transparent 30%, transparent 55%, rgba(5,4,14,0.88) 100%);
+      pointer-events: none;
+    }
+
+    /* frame tiers */
+    .card::before {
+      content: '';
+      position: absolute; inset: 0;
+      border-radius: 18px;
+      padding: 3px;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .card.common::before { background: linear-gradient(180deg, #4b4560, #262035); }
+    .card.rare::before   { background: linear-gradient(160deg, #7c3aed, #ec4899, #7c3aed); }
+    .card.holo::before   {
+      background: conic-gradient(from var(--ang,0deg), #ff5ec4, #ffd75e, #5effa8, #5ec4ff, #b45eff, #ff5ec4);
+      animation: spinang 3.2s linear infinite;
+    }
+    @property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+    @keyframes spinang { to { --ang: 360deg; } }
+    .card.holo .holo-sheen {
+      position: absolute; inset: 0; z-index: 4; pointer-events: none;
+      background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.18) 45%, rgba(180,255,255,0.28) 50%, rgba(255,180,255,0.18) 55%, transparent 70%);
+      background-size: 240% 240%;
+      background-position: var(--shx,50%) 50%;
+      mix-blend-mode: screen;
+    }
+
+    .logo-corner {
+      position: absolute; top: 10px; left: 12px; z-index: 6;
+      font-weight: 900; font-size: 1.05rem; letter-spacing: -0.02em;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+    }
+    .logo-corner .p { color: #fff; }
+    .logo-corner .crown { font-size: 0.85em; }
+    .serial {
+      position: absolute; top: 12px; right: 12px; z-index: 6;
+      font-family: ui-monospace, monospace; font-size: 0.62rem; font-weight: 700;
+      color: rgba(255,255,255,0.85); text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+      letter-spacing: 0.08em;
+    }
+    .plate {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 6;
+      padding: 0.7rem 0.9rem 0.8rem;
+    }
+    .plate .name {
+      font-weight: 900; font-size: 1.25rem; letter-spacing: -0.02em;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+    }
+    .plate .rarity {
+      font-family: ui-monospace, monospace; font-size: 0.6rem; font-weight: 700;
+      letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent);
+    }
+    .stats { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    .stat { flex: 1; }
+    .stat .label {
+      font-family: ui-monospace, monospace; font-size: 0.55rem; font-weight: 700;
+      letter-spacing: 0.1em; text-transform: uppercase; color: #cbb8ff;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    }
+    .stat .bar {
+      height: 5px; border-radius: 3px; background: rgba(255,255,255,0.18);
+      overflow: hidden; margin-top: 3px;
+    }
+    .stat .bar > i {
+      display: block; height: 100%; border-radius: 3px;
+      background: linear-gradient(90deg, #a855f7, #ec4899);
+    }
+
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center;
+      margin-top: 1.5rem; max-width: 560px;
+    }
+    .controls button {
+      background: #171126; color: var(--text);
+      border: 1px solid rgba(192,132,252,0.35);
+      border-radius: 99px; padding: 0.45rem 0.95rem;
+      font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .controls button.active { background: #7c3aed; border-color: #7c3aed; }
+    .hint { color: #7d6f9e; font-size: 0.75rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Card Lab</h1>
+  <p class="sub">Drag the card to spin the character · move the mouse to tilt · zero generations used</p>
+
+  <div class="stage">
+    <div class="card holo" id="card">
+      <div class="bg" id="bg" style="background-image:url('/static/assets/homepage/4.jpg')"></div>
+      <canvas class="char" id="char" width="540" height="960"></canvas>
+      <div class="vignette"></div>
+      <div class="holo-sheen"></div>
+      <div class="logo-corner"><span class="p">Percfect<span style="color:var(--accent)">AI</span></span> <span class="crown">👑</span></div>
+      <div class="serial">Nº 0001 / 100</div>
+      <div class="plate">
+        <div class="rarity" id="rarityLabel">Holo · 1 of 100</div>
+        <div class="name">BEAST</div>
+        <div class="stats">
+          <div class="stat"><div class="label">Power</div><div class="bar"><i style="width:88%"></i></div></div>
+          <div class="stat"><div class="label">Swag</div><div class="bar"><i style="width:72%"></i></div></div>
+          <div class="stat"><div class="label">Speed</div><div class="bar"><i style="width:61%"></i></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" id="bgControls">
+    <button data-bg="/static/assets/homepage/4.jpg" class="active">Colosseum</button>
+    <button data-bg="/static/assets/homepage/3.jpg">Motion grid</button>
+    <button data-bg="/static/assets/homepage/photos-wall.jpg">Gallery wall</button>
+    <button data-bg="/static/assets/homepage/dashboard-hud.jpg">Neon HUD</button>
+    <button data-bg="/static/assets/homepage/shop-lineup.jpg">Showroom</button>
+  </div>
+  <div class="controls" id="tierControls">
+    <button data-tier="common">Common</button>
+    <button data-tier="rare">Rare</button>
+    <button data-tier="holo" class="active">Holo</button>
+  </div>
+  <p class="hint">Backgrounds are plain images — swap in any art, no generation cost. Character layer is the existing 360° spin video, white background keyed out live.</p>
+
+  <video id="spin" src="/static/assets/homepage/char-360.mp4" muted playsinline loop preload="auto" style="display:none"></video>
+
+  <script>
+    const card = document.getElementById('card');
+    const video = document.getElementById('spin');
+    const canvas = document.getElementById('char');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    // ── White-key compositor: draws the spin video with white made transparent
+    function drawFrame() {
+      if (video.readyState >= 2) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const f = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = f.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i+1], b = d[i+2];
+          const lum = (r + g + b) / 3;
+          const spread = Math.max(r, g, b) - Math.min(r, g, b);
+          if (lum > 216 && spread < 26) d[i+3] = 0;                    // pure white → transparent
+          else if (lum > 190 && spread < 26) d[i+3] = (216 - lum) * 9; // soft edge
+        }
+        ctx.putImageData(f, 0, 0);
+      }
+      requestAnimationFrame(drawFrame);
+    }
+    video.play().then(() => { video.pause(); video.currentTime = 0; drawFrame(); })
+      .catch(() => drawFrame());
+
+    // ── Drag to scrub the 360 spin
+    let dragging = false, lastX = 0;
+    card.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; card.setPointerCapture(e.pointerId); });
+    card.addEventListener('pointerup', () => dragging = false);
+    card.addEventListener('pointercancel', () => dragging = false);
+    card.addEventListener('pointermove', e => {
+      if (dragging && video.duration) {
+        const dx = e.clientX - lastX; lastX = e.clientX;
+        let t = video.currentTime + (dx / 260) * video.duration;
+        t = ((t % video.duration) + video.duration) % video.duration;
+        video.currentTime = t;
+      } else if (!dragging) {
+        // tilt with cursor
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width - 0.5;
+        const py = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `rotateY(${px * 16}deg) rotateX(${py * -14}deg)`;
+        card.style.setProperty('--shx', `${50 + px * 90}%`);
+      }
+    });
+    card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+
+    // ── Controls
+    document.getElementById('bgControls').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      document.querySelectorAll('#bgControls button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      document.getElementById('bg').style.backgroundImage = `url('${b.dataset.bg}')`;
+    });
+    const tierNames = { common: 'Common', rare: 'Rare · 1 of 500', holo: 'Holo · 1 of 100' };
+    document.getElementById('tierControls').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      document.querySelectorAll('#tierControls button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      card.className = 'card ' + b.dataset.tier;
+      document.getElementById('rarityLabel').textContent = tierNames[b.dataset.tier];
+    });
+  </script>
+</body>
+</html>

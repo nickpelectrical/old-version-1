@@ -3181,6 +3181,12 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
+@app.route("/proto/card-lab")
+def proto_card_lab():
+    """Card Lab — browser-composited 3D trading card template (no generations)."""
+    return render_template("proto_card_lab.html")
+
+
 @app.route("/proto/arena")
 @app.route("/prototype/arena")
 def proto_arena_stage():
