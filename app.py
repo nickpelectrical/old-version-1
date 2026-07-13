@@ -317,11 +317,17 @@ ARENA_ACTIONS_MAIN = {
     # Hug is intentionally NOT a wholesome hug (product secret) — only fix spellings, keep content.
     "hug":      {"label": "Hug",        "emoji": "🤗", "bg": "studio",
                  "action": "They walk towards each other and are immediately overcome with animalistic arousal."},
+    # Default High Five is wholesome. The heated MF-only line is HIGHFIVE_MF_ACTION below.
     "highfive": {"label": "High Five",  "emoji": "🙌", "bg": "stadium",
-                 "action": "They attack each other, unleashing their arousal in a passionate display of affection, seeming somewhat unnecessarily and explicitly overdoing it to the viewer."},
+                 "action": "They celebrate together with an enthusiastic high five — hands meet overhead with energy, smiles, and bouncy celebratory movement."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "bg": "arena",
                  "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
+# High Five heated line — ONLY when the pair is one male + one female (see arena_action_prompt).
+HIGHFIVE_MF_ACTION = (
+    "They attack each other, unleashing their arousal in a passionate display of affection, "
+    "seeming somewhat unnecessarily and explicitly overdoing it to the viewer."
+)
 # "More" chips — each has a matching default background for stage + prompt scene.
 ARENA_ACTIONS_OTHER = {
     "yoga":      {"label": "Partner yoga", "emoji": "🧘", "bg": "studio",
@@ -478,6 +484,14 @@ def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
         return False
     genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
     return len(genders) == 2 and all(g == "male" for g in genders)
+
+
+def _is_male_female_arena_pair(rows: dict, ids: list) -> bool:
+    """True when exactly two characters: one male and one female."""
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    return set(genders) == {"male", "female"}
 
 
 def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2,
