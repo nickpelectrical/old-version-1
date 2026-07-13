@@ -163,26 +163,20 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 
 # ── Percfect Characters ───────────────────────────────────
-# Suffix appended to a user's text description (text → character image).
+# Prompt text only — square 1:1 is API aspect_ratio + letterbox in studio_task_handlers.
 CHARACTER_TEXT_SUFFIX = (
-    ", full front view, facing forward, character facing straightforward at the camera, "
-    "complete full body head-to-toe, BOTH feet fully visible, standing casual pose, "
-    "plain white background, square 1:1 character-select frame, "
+    ", full body view, facing forward, casual standing pose, plain white background, "
     "high quality 3D animated Pixar-style character, smooth shading, "
-    "professional 3D render, clean character design, no cropped feet or head"
+    "professional 3D render, clean character design"
 )
 
-# Prompt used when the user uploads a reference photo (image → character image).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background in a square 1:1 character-select frame. Full front view, "
-    "facing forward — character facing straightforward at the camera (not three-quarter, "
-    "not side, not back). COMPLETE full body head-to-toe: entire figure from crown of "
-    "head to BOTH feet and shoes fully visible in frame with a little white margin — "
-    "NEVER crop feet, ankles, or the top of the head. Standing in a casual pose. "
-    "Keep the exact face, hairstyle, clothing, colors, and proportions as the original "
-    "character. High detail, sharp lines, consistent lighting, no distortion. "
-    "Professional character design like a modern animated video game render."
+    "pure white background. Full front view, facing forward. Show full body, standing "
+    "straight in casual pose. Keep the exact face, hairstyle, clothing, colors, and "
+    "proportions as the original character. High detail, sharp lines, consistent "
+    "lighting, no distortion. Full body, professional character design like a modern "
+    "animated video game render."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
@@ -222,8 +216,7 @@ PRINCESS_STYLES = {
 CHARACTER_MULTI_REF_PROMPT = (
     "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
-    "background in a square 1:1 frame. Full front view, facing forward — character facing "
-    "straightforward at the camera. Full body, casual standing pose. "
+    "background. Full body, casual standing pose. "
     "Combine identity from the references: prefer face/identity from <IMAGE_1>, "
     "and use later <IMAGE_N> tags for additional angles, outfit, or body detail when present. "
     "Do not invent a different person. High detail, sharp lines, consistent lighting, "
@@ -234,15 +227,12 @@ CHARACTER_MULTI_REF_PROMPT = (
 # web search only (a portrait of {name}), never injected into xAI (named IPs warp/block).
 CHARACTER_SUPER_ACCURACY_PROMPT = (
     "Using the reference photo as the single source of truth, redraw this exact person "
-    "or character as a clean, high-quality 3D animated figure on a pure white background "
-    "in a square 1:1 character-select frame. Full front view, facing forward — character "
-    "facing straightforward at the camera (not three-quarter, not side). COMPLETE full "
-    "body head-to-toe: crown of head and BOTH feet fully visible with white margin — "
-    "NEVER crop feet or head. Casual standing pose. Match the reference as closely as "
+    "or character as a clean, high-quality 3D animated figure on a pure white background. "
+    "Full body, standing straight in a casual pose. Match the reference as closely as "
     "possible: same face, same hairstyle, same skin tone, same body proportions, same "
-    "outfit and colors. Do not invent a different person or change the identity. Do not "
-    "name or title the character. High detail, sharp lines, consistent lighting, "
-    "professional video-game character select render, no text, no watermark."
+    "outfit and colors. Do not invent a different person or change the identity. "
+    "High detail, sharp lines, consistent lighting, professional video-game character "
+    "select render, no text, no watermark."
 )
 
 # Prompt for the 360° character-select spin video.
@@ -695,46 +685,29 @@ def pose_edit_prompt(pose_desc: str) -> str:
         "the only identity source (not any earlier upload). "
     )
     # Plain language for the three pack angles
-    if "left" in low and "right" not in low.split("left")[0] and "about-face" not in low:
-        return (
-            ref
-            + "Show the EXACT same character facing left. Same person — identical face, "
-            "hairstyle, outfit, colors and proportions. Full body, standing, same plain "
-            "white background as the approved front. Full left-side profile, nose toward "
-            "the left edge of the frame. Not front, not right, not three-quarter. Square "
-            "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
-        )
-    if "right" in low and "about-face" not in low:
-        return (
-            ref
-            + "Show the EXACT same character facing right. Same person — identical face, "
-            "hairstyle, outfit, colors and proportions. Full body, standing, same plain "
-            "white background as the approved front. Full right-side profile, nose toward "
-            "the right edge of the frame. Not front, not left, not three-quarter. Square "
-            "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
-        )
-    if "back" in low or "about-face" in low or "about face" in low:
-        return (
-            ref
-            + "Show the EXACT same character in an about-face position. Same person — "
-            "identical hair, outfit, colors and proportions. Full body, standing, same "
-            "plain white background as the approved front. Completely turned around — back "
-            "of head and body to the camera, face not visible. Not front, not side. Square "
-            "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
-        )
-    # Front / fallback (first gen, refine, outfit front)
     base = (
         "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
         f"proportions — in a {pose_desc}. Full body, standing, same plain white background "
-        "as the reference, square 1:1 frame, clean high-quality 3D animated style, "
-        "consistent lighting, no distortion. Do not invent a different person or outfit."
+        "as the reference, clean high-quality 3D animated style, consistent lighting, "
+        "no distortion. Do not invent a different person or outfit."
     )
-    if "front" in low or "forward" in low or "straightforward" in low:
+    if "left" in low and "right" not in low.split("left")[0]:
         base += (
-            " Full front view only — character facing forward / straightforward "
-            "at the camera. Not three-quarter, not left, not right, not back."
+            " CRITICAL: this is the LEFT profile only — character must face LEFT "
+            "(nose to the left of the image). Not front, not right, not three-quarter."
         )
-    return base
+    elif "right" in low:
+        base += (
+            " CRITICAL: this is the RIGHT profile only — character must face RIGHT "
+            "(nose to the right of the image), opposite of left. Not front, not left, "
+            "not three-quarter."
+        )
+    elif "front" in low or "forward" in low or "straightforward" in low:
+        base += (
+            " Full front view only — character facing forward at the camera. "
+            "Not three-quarter, not left, not right, not back."
+        )
+    return ref + base
 
 
 def _normalize_image_ref_tags(text: str) -> str:
@@ -870,12 +843,10 @@ def build_character_prompt(
     has_image: bool,
     num_refs: int = 0,
 ) -> str:
-    """Compose the image prompt from gender + photo(s) and/or text description.
+    """Compose the image prompt from photo(s) and/or text description.
 
-    Users never type tags — they only attach photos in the 3 boxes. We add
-    <IMAGE_N> addressing server-side for the model only.
+    Gender + 1:1 are code-only (roster + API). Never in prompt text.
     """
-    g = _gender_word(gender)
     # Strip anything techy a power-user might paste; keep plain description
     desc = _normalize_image_ref_tags((description or "").strip())
     # After normalize, strip tags back out of the *user* description so we
@@ -903,8 +874,6 @@ def build_character_prompt(
                 CHARACTER_IMAGE_PROMPT
                 + " Use <IMAGE_1> as the sole identity reference."
             )
-        if g:
-            prompt += f" The character is {g}."
         if user_desc:
             prompt += (
                 f" Also apply these user details (keep identity/face consistent with "
@@ -912,8 +881,6 @@ def build_character_prompt(
             )
         return prompt
     base = user_desc
-    if g:
-        base = f"{base}, a {g} character" if base else f"a {g} character"
     return (base or "a character") + CHARACTER_TEXT_SUFFIX
 
 

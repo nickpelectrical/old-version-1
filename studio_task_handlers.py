@@ -47,34 +47,18 @@ def _fresh_media_key() -> str:
     return next_key()
 
 
-# Characters product: ALWAYS 1:1 on the xAI call (character-select frame).
-# force_aspect=True with refs still forbids stretch (generate_image_xai pads-only language).
-# Letterbox after as a safety net if the model ignores aspect.
+# Square output: aspect_ratio=1:1 + letterbox here — never in prompt strings.
 CHARACTER_ASPECT = "1:1"
-_CHAR_SQUARE_GUARD = (
-    " Output MUST be a square 1:1 character-select frame. Show the COMPLETE figure "
-    "head-to-toe: crown of head and BOTH feet fully visible inside the frame, small "
-    "margin of pure white above the head and below the feet — NEVER crop feet, ankles, "
-    "or the top of the head. Compose by padding pure white background only — NEVER "
-    "stretch, squash, or warp face or body from the reference."
-)
 
 
 def _generate_character_xai(a, prompt: str, image_url=None, image_urls=None, api_key=None):
-    """Character gen → square 1:1 via xAI aspect_ratio + no-stretch + letterbox fallback.
-
-    Always sends aspect_ratio=1:1 (including ref/Precision seed edits). Stretch is blocked
-    by prompt guards in generate_image_xai when force_aspect is True with refs.
-    """
+    """Character gen — prompt is build_character_prompt only; 1:1 is API + letterbox."""
     refs = []
     if image_urls:
         refs = [u for u in image_urls if u]
     elif image_url:
         refs = [image_url]
     p = (prompt or "").rstrip()
-    if _CHAR_SQUARE_GUARD.strip() not in p:
-        p = p + _CHAR_SQUARE_GUARD
-
     kw = {
         "aspect_ratio": CHARACTER_ASPECT,
         "force_aspect": True,
@@ -1381,17 +1365,9 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 )
 
         # Identity from seed photo only — NEVER inject the typed name into xAI.
-        # Use SUPER_ACCURACY prompt (tighter match) + gender, not empty build_character_prompt.
-        g = ""
-        try:
-            g = a._gender_word(gender) if hasattr(a, "_gender_word") else ""
-        except Exception:
-            g = ""
         prompt = getattr(a, "CHARACTER_SUPER_ACCURACY_PROMPT", None) or a.build_character_prompt(
             "", gender, has_image=True, num_refs=1
         )
-        if g and f"The character is {g}" not in prompt:
-            prompt = prompt.rstrip() + f" The character is {g}."
 
         last_err = None
         url = None
@@ -1615,7 +1591,7 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
         f"Keep the EXACT same character identity and the same camera angle: {pose_desc}. "
         "Apply only the requested fix — do not invent a different person. Full body, "
         "plain white background, consistent face, outfit (except what the fix asks for), "
-        "colors and proportions, clean 3D animated style, square 1:1 frame."
+        "colors and proportions, clean 3D animated style."
     )
     r = _generate_character_xai(
         a, edit_prompt, image_url=images[slot], api_key=_job_media_key()
