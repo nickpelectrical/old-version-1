@@ -2127,14 +2127,29 @@ STYLE_PRESETS = {
 }
 
 
+def _photo_style_is_set(style: str) -> bool:
+    """True when a real style chip is selected (not None / blank)."""
+    s = (style or "").strip()
+    if not s or s.lower() == "none":
+        return False
+    return s in STYLE_PRESETS or bool(s)
+
+
 def _apply_style(prompt: str, style: str) -> str:
     """Wrap the user's prompt with the hidden style descriptor + base boost.
     'None' (or blank) = leave the prompt exactly as typed — no style, no boost —
-    so image-to-image edits respect the source instead of getting repainted."""
+    so image-to-image edits respect the source instead of getting repainted.
+
+    Empty prompt + a style chip is allowed: we seed a generic subject line then
+    append the preset (so Generate works with only a style selected).
+    """
     style = (style or "").strip()
     if not style or style.lower() == "none":
-        return prompt.strip()
-    parts = [prompt.strip()]
+        return (prompt or "").strip()
+    user = (prompt or "").strip()
+    if not user:
+        user = "Create a striking, highly detailed image"
+    parts = [user]
     desc = STYLE_PRESETS.get(style)
     if desc:
         parts.append(desc)
@@ -5335,19 +5350,30 @@ def generate_image():
     # Slot-stable refs first (need them to allow empty prompt remake)
     slots = _rehost_ref_slots(_get_form_reference_slots(MAX_REFERENCE_PHOTOS))
     has_refs = any(slots)
+    has_style = _photo_style_is_set(style)
 
-    # Empty prompt + refs → auto remake line (e.g. 1:1 without stretch)
+    # Empty prompt is OK when:
+    #  - refs attached → remake line (size-aware, no stretch), or
+    #  - a style chip is selected → style preset alone becomes the seed (via _apply_style)
     if not prompt:
         if has_refs:
             prompt = _photo_remake_prompt_for_aspect(aspect)
+        elif has_style:
+            prompt = ""  # _apply_style seeds "Create a striking…" + preset
         else:
-            return jsonify({"error": "Prompt is required."}), 400
+            return jsonify({
+                "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
+            }), 400
 
     # Split-screen first (4/6/8 panels in ONE image), then style + ref tags
     # Style is applied here server-side — does NOT rewrite the user's textarea.
-    split_prompt = _apply_split_screen_prompt(prompt, split_n)
+    split_prompt = _apply_split_screen_prompt(prompt, split_n) if prompt else ""
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
     tagged = _normalize_image_ref_tags(_apply_style(split_prompt, style))
+    if not (tagged or "").strip():
+        return jsonify({
+            "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
+        }), 400
     ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
     cost = photo_generate_cost(len(ref_images))
@@ -5438,11 +5464,7 @@ def generate_batch():
 
     prompt = request.form.get("prompt", "").strip()
     style = request.form.get("style", "")
-    if not prompt:
-        return jsonify({"error": "Prompt is required."}), 400
-
-    # Same ref alignment as single generate (slot-stable + IMAGE_N remap)
-    tagged = _normalize_image_ref_tags(_apply_style(prompt, style))
+    aspect = _photo_aspect_ratio_from_request()
     slots = _get_form_reference_slots(MAX_REFERENCE_PHOTOS)
     # Legacy single image_url form field → fill first empty slot
     if not any(slots):
@@ -5450,6 +5472,25 @@ def generate_batch():
         if raw:
             slots[0] = raw
     slots = _rehost_ref_slots(slots)
+    has_refs = any(slots)
+    has_style = _photo_style_is_set(style)
+
+    if not prompt:
+        if has_refs:
+            prompt = _photo_remake_prompt_for_aspect(aspect)
+        elif has_style:
+            prompt = ""  # style-only seed in _apply_style
+        else:
+            return jsonify({
+                "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
+            }), 400
+
+    # Same ref alignment as single generate (slot-stable + IMAGE_N remap)
+    tagged = _normalize_image_ref_tags(_apply_style(prompt, style))
+    if not (tagged or "").strip():
+        return jsonify({
+            "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
+        }), 400
     ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
 
@@ -5465,7 +5506,7 @@ def generate_batch():
         "source_image": source_image,
         "batch_n": batch_n,
         "is_admin": current_user.is_admin,
-        "aspect_ratio": _photo_aspect_ratio_from_request(),
+        "aspect_ratio": aspect,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "batch", payload)))
 

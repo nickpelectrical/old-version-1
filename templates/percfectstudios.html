@@ -1303,14 +1303,23 @@ function setImgProgress(label, sub) {
   if (s && sub != null) s.textContent = sub;
 }
 
+function photoActiveStyle() {
+  const style = document.querySelector('#img-style-chips .style-chip.active');
+  return style ? (style.textContent || '').trim() : 'None';
+}
+function photoStyleIsSet() {
+  const s = photoActiveStyle();
+  return s && s.toLowerCase() !== 'none';
+}
 async function _generateImage() {
   // Refs + empty box → fill remake line for current size (1:1, Auto, etc.)
   if (!rawPhotoPrompt() && photoRefCount() > 0) {
     photoSyncAutoRemakePrompt();
   }
   let prompt = rawPhotoPrompt();
-  if (!prompt && photoRefCount() <= 0) {
-    showError('img', 'Please describe what you want to generate.');
+  // Allow empty prompt if refs OR a style chip (not None) — server builds the real xAI text
+  if (!prompt && photoRefCount() <= 0 && !photoStyleIsSet()) {
+    showError('img', 'Add a prompt, pick a style (not None), or attach a reference photo.');
     return;
   }
   if (!prompt && photoRefCount() > 0) {
@@ -1322,11 +1331,11 @@ async function _generateImage() {
   hideToast('img-toast');
   hideToast('batch-toast');
   const fd = new FormData();
-  fd.append('prompt', prompt);
+  fd.append('prompt', prompt || '');
   fd.append('split_n', String(sn || 0));
   // Style: sent as form field only — server wraps prompt; does NOT change the textarea
-  const style = document.querySelector('#img-style-chips .style-chip.active');
-  if (style) fd.append('style', style.textContent.trim());
+  const styleName = photoActiveStyle();
+  if (styleName) fd.append('style', styleName);
   appendStudioRefs(fd, photoRefs);
   appendPhotoAspect(fd);
   try {
@@ -1681,10 +1690,17 @@ function paintLibrary() {
 async function _generateBatch(batchN) {
   const nWanted = (Number(batchN) === 5 || Number(batchN) === 10) ? Number(batchN) : 10;
   // Separate images — do not apply split-screen wrap
-  const prompt = (document.getElementById('img-prompt')?.value || '').trim();
-  if (!prompt) {
-    showBatchError('Please describe what you want to generate.');
-    showError('img', 'Please describe what you want to generate.');
+  if (!rawPhotoPrompt() && photoRefCount() > 0) {
+    photoSyncAutoRemakePrompt();
+  }
+  let prompt = (document.getElementById('img-prompt')?.value || '').trim();
+  if (!prompt && photoRefCount() > 0) {
+    prompt = photoRemakePrompt(photoAspectRatio());
+  }
+  if (!prompt && photoRefCount() <= 0 && !photoStyleIsSet()) {
+    const msg = 'Add a prompt, pick a style (not None), or attach a reference photo.';
+    showBatchError(msg);
+    showError('img', msg);
     return;
   }
   const imgBtn = document.getElementById('img-btn');
@@ -1700,10 +1716,10 @@ async function _generateBatch(batchN) {
   setLoading('img', true);
   setImgProgress('Batch ×' + nWanted + '…', nWanted + ' separate images');
   const fd = new FormData();
-  fd.append('prompt', prompt);
+  fd.append('prompt', prompt || '');
   fd.append('batch_n', String(nWanted));
-  const style = document.querySelector('#img-style-chips .style-chip.active');
-  if (style) fd.append('style', style.textContent.trim());
+  const styleName = photoActiveStyle();
+  if (styleName) fd.append('style', styleName);
   appendStudioRefs(fd, photoRefs);
   appendPhotoAspect(fd);
   try {
