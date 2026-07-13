@@ -7242,6 +7242,11 @@ def character_generate_one():
     elif not ref_images and not description:
         return jsonify({"error": "Upload photo(s) or describe your character."}), 400
 
+    # Precision may pass a seed already fetched (client inserted into ref slot)
+    seed_image_url = (request.form.get("seed_image_url") or "").strip()
+    search_query = (request.form.get("search_query") or "").strip()
+    source_page_image = (request.form.get("source_page_image") or "").strip()
+
     payload = {
         "source_image": source_image,
         "source_images": ref_images,
@@ -7251,8 +7256,34 @@ def character_generate_one():
         "super_accuracy": super_accuracy,
         "cost": cost,
         "ref_count": n_refs,
+        "seed_image_url": seed_image_url if super_accuracy else "",
+        "search_query": search_query if super_accuracy else "",
+        "source_page_image": source_page_image if super_accuracy else "",
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_one", payload)))
+
+
+@app.route("/studios/percfectcharacter/precision-seed", methods=["POST"])
+@login_required
+def character_precision_seed():
+    """Percfect Precision step 1: search \"picture of {prompt}\" → seed URL for ref slot.
+
+    No charge. Client inserts seed into the reference box, then auto-calls
+    generate-one with super_accuracy=1 (5 credits) using that seed.
+    """
+    description = request.form.get("description", "").strip()
+    if not description:
+        return jsonify({
+            "error": "Percfect Precision needs your character prompt text so we can search "
+                     "for a picture of it. Type a prompt, then try again.",
+        }), 400
+    payload = {
+        "description": description,
+        "is_admin": current_user.is_admin,
+    }
+    return jsonify(
+        async_payload(enqueue(studio_jobs, current_user.id, "character_precision_seed", payload))
+    )
 
 
 @app.route("/studios/percfectcharacter/finalize", methods=["POST"])

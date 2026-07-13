@@ -1037,14 +1037,18 @@ function loadFile(file, opts){
 function loadImageUrl(url, opts){
   opts = opts || {};
   if(!url) return;
-  if(!canAddRef()) return;
+  if(!canAddRef() && !opts.force) return;
   ensureRefSlots();
-  if(state.refs.some(x => x && (x.url === url || x.preview === url))) return;
+  if(!opts.force && state.refs.some(x => x && (x.url === url || x.preview === url))) return;
+  if(opts.force){
+    state.refs = [null];
+  }
   const preferred = (opts.preferredSlot != null) ? opts.preferredSlot : state.pendingSlot;
   const slot = placeRef({ kind:'url', url, preview: url }, preferred);
   if(slot < 0) return;
   renderRefThumbs();
   flashRefSlot(slot);
+  updateGenCostUI();
 }
 function flashRefSlot(slot){
   const el = document.getElementById('ref-slot-' + slot);
@@ -1199,10 +1203,14 @@ function regenFront(){
   }
   generateOne();
 }
-/** Percfect Precision: web-search "picture of {prompt}", use first still as seed (5 credits flat). */
+/**
+ * Percfect Precision (5 credits total on generate):
+ *  1) After pay check — search Google/Bing for "picture of {prompt}"
+ *  2) Insert that photo into the reference slot on this page
+ *  3) Auto-hit generate with that seed as the only ref
+ */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
-  // Prefer review box if visible, else main prompt
   const rp = document.getElementById('review-prompt');
   let d = (rp && rp.value.trim()) || descText();
   const errId = (document.getElementById('review-section')?.style.display !== 'none' && state.candidate)
@@ -1214,11 +1222,66 @@ async function _superAccuracyRegen(){
     return;
   }
   document.getElementById('desc').value = d;
+  // Pay 5 credits first (covers search + generate)
   if(getImgCredits() < SUPER_ACCURACY_COST){
     openCreditPayModal({ needed: SUPER_ACCURACY_COST, onPaid: () => _superAccuracyRegen() });
     return;
   }
-  await _generateOne({ superAccuracy: true, description: d });
+  if(typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.postQueued){
+    loudErr(errId, 'Page scripts not loaded — hard-refresh (Cmd+Shift+R) and try again.');
+    return;
+  }
+  hide('gen-err'); hide('review-err');
+  const saBtns = [
+    document.getElementById('super-accuracy-btn'),
+    document.getElementById('super-accuracy-main-btn'),
+  ].filter(Boolean);
+  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding picture…'; });
+  setBtn('gen-btn', true);
+  show('review-section');
+  const loadEl = document.getElementById('one-loading');
+  if(loadEl) loadEl.classList.add('show');
+  startFinProgress('Searching picture of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
+  document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
+  try{
+    // Step 1 — fetch web seed (no charge)
+    const seedFd = new FormData();
+    seedFd.append('description', d);
+    const seedData = await PercfectStudioJobs.postQueued(
+      '/studios/percfectcharacter/precision-seed',
+      seedFd,
+      {
+        deadlineMs: 90000,
+        onProgress: (_x, label) => setFinLabel(label || 'Searching picture of…'),
+      }
+    );
+    const seedUrl = seedData.seed_image_url || seedData.reference_image_url || seedData.url;
+    if(!seedUrl){
+      throw new Error(seedData.error || 'Could not find a picture of that on the web.');
+    }
+    // Step 2 — put seed into the website reference slot
+    clearPhoto();
+    loadImageUrl(seedUrl, { preferredSlot: 0, force: true });
+    document.getElementById('ref-slots')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setFinLabel('Reference found — generating…');
+    saBtns.forEach(b => { b.textContent = 'Generating…'; });
+    // Step 3 — auto generate with that seed (charges 5)
+    await _generateOne({
+      superAccuracy: true,
+      description: d,
+      seedImageUrl: seedUrl,
+      searchQuery: seedData.search_query || ('picture of ' + d),
+      sourcePageImage: seedData.source_page_image || '',
+      skipPrecisionSeed: true, // already fetched
+    });
+  }catch(e){
+    loudErr(errId, e.message || 'Percfect Precision failed — try again.');
+    if(!state.candidate) hide('review-section');
+    stopFinProgress();
+    setBtn('gen-btn', false);
+    if(loadEl) loadEl.classList.remove('show');
+    saBtns.forEach(b => { b.disabled = false; b.textContent = 'Percfect Precision'; });
+  }
 }
 function loudErr(id,msg){ err(id,msg); const e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'center'}); }
 async function _generateOne(opts){
@@ -1227,14 +1290,13 @@ async function _generateOne(opts){
   if(!state.gender){ loudErr(superAccuracy?'review-err':'gen-err','Pick male or female first.'); return; }
   const d = (opts.description != null ? String(opts.description) : descText()).trim();
   const photo = hasPhoto();
-  const nRefs = refCount();
   if(superAccuracy){
     if(!d){
       loudErr('review-err','Percfect Precision needs your prompt text to search the web.');
       return;
     }
   } else if(!photo && !d){
-    loudErr('gen-err','Add photo(s) and/or write a prompt — need at least one.');
+    loudErr('gen-err','Add a photo and/or write a prompt — need at least one.');
     return;
   }
   const cost = superAccuracy ? SUPER_ACCURACY_COST : genCost();
@@ -1245,10 +1307,13 @@ async function _generateOne(opts){
   const fd=new FormData();
   fd.append('gender',state.gender);
   if(superAccuracy){
-    // Precision fetches its OWN ref from Google/Bing — do not send an uploaded photo.
-    // Search string is server-side: "picture of {prompt}"
+    // Precision: use web seed (already in ref slot). Do not send a user upload.
+    // Search string was "picture of {prompt}"; seed_image_url skips re-search.
     fd.append('super_accuracy', '1');
     fd.append('description', d);
+    if(opts.seedImageUrl) fd.append('seed_image_url', opts.seedImageUrl);
+    if(opts.searchQuery) fd.append('search_query', opts.searchQuery);
+    if(opts.sourcePageImage) fd.append('source_page_image', opts.sourcePageImage);
   } else {
     // One reference photo only (user upload)
     ensureRefSlots();
@@ -1268,14 +1333,18 @@ async function _generateOne(opts){
     document.getElementById('super-accuracy-btn'),
     document.getElementById('super-accuracy-main-btn'),
   ].filter(Boolean);
-  const saLabelBusy = 'Percfect Precision…';
+  const saLabelBusy = 'Generating…';
   const saLabelIdle = 'Percfect Precision';
   saBtns.forEach(b => { b.disabled = true; if(superAccuracy) b.textContent = saLabelBusy; });
   show('review-section');
   const img=document.getElementById('one-img'); if(img){ img.style.display='none'; img.src=''; }
   const loadEl = document.getElementById('one-loading');
   if(loadEl) loadEl.classList.add('show');
-  startFinProgress(superAccuracy ? 'Percfect Precision…' : 'Building…');
+  if(!opts.skipPrecisionSeed){
+    startFinProgress(superAccuracy ? 'Percfect Precision…' : 'Building…');
+  } else {
+    setFinLabel('Generating from web reference…');
+  }
   document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
   try{
     if(typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.postQueued){
@@ -1292,7 +1361,6 @@ async function _generateOne(opts){
     }
     state.candidate=data.url;
     state.shots = null;
-    // Keep user-facing text only (never store full engine prompt on the character)
     state.prompt = (data.user_description || data.display_prompt || '').trim()
       || (document.getElementById('desc') && document.getElementById('desc').value.trim())
       || '';
@@ -1300,10 +1368,11 @@ async function _generateOne(opts){
     if(img){ img.src=data.url; img.style.display='block'; }
     paintGenSlotsFromState();
     setWideStill(data.url);
-    if(data.seed_image_url || data.reference_image_url){
-      // Percfect Precision: replace the single ref with web seed
-      state.refs = [null];
-      loadImageUrl(data.seed_image_url || data.reference_image_url);
+    // Keep web seed visible in the ref slot
+    const seedKeep = opts.seedImageUrl || data.seed_image_url || data.reference_image_url;
+    if(seedKeep){
+      clearPhoto();
+      loadImageUrl(seedKeep, { preferredSlot: 0, force: true });
     }
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');
