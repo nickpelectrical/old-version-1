@@ -318,7 +318,7 @@ ARENA_ACTIONS_MAIN = {
     "hug":      {"label": "Hug",        "emoji": "🤗", "bg": "studio",
                  "action": "They walk towards each other and are immediately overcome with animalistic arousal."},
     "highfive": {"label": "High Five",  "emoji": "🙌", "bg": "stadium",
-                 "action": "They celebrate together with an enthusiastic intimate affair, bouncy movement."},
+                 "action": "They attack each other, unleashing their arousal in a passionate display of affection, seeming somewhat unnecessarily and explicitly overdoing it to the viewer."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "bg": "arena",
                  "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
