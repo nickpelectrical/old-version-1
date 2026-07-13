@@ -2544,13 +2544,14 @@ def generate_image_xai(
                 "n": n,
             }))
 
-        # Happy path ~5s text; ref edits slower. Still fail-fast vs old 75+60 ladder.
+        # GO-1 fail-fast: happy path ~5–15s. Never stack 70s+70s on shapes/models.
+        # Text-only: 35s. Refs/edits: 45s. Multi-n: 55s. One timeout = fail (no 2nd wait).
         if n > 1 and not urls:
-            timeout = 90
+            timeout = 55
         elif urls:
-            timeout = 70 if mi == 0 else 45  # multi-ref / edit
-        else:
             timeout = 45 if mi == 0 else 30
+        else:
+            timeout = 35 if mi == 0 else 25
 
         status_code = None
         body = ""
@@ -2563,10 +2564,9 @@ def generate_image_xai(
                 )
             except requests.Timeout:
                 last_err = f"xAI image timeout model={model}"
-                timed_out = True
-                # One more payload shape only; do NOT climb the model ladder on timeout
-                # (that was stacking 75s+60s and felt like Render was "slow").
-                continue
+                # FAIL FAST — do not try another payload shape for another full timeout
+                # (that was stacking waits past 1 minute on a single photo).
+                raise Exception(last_err)
             except requests.RequestException as e:
                 last_err = f"xAI image network error model={model}: {e}"
                 resp = None
@@ -2585,12 +2585,11 @@ def generate_image_xai(
             if _is_content_block(body):
                 raise Exception(last_err)
 
-            # Try next payload shape on 400/422; otherwise stop shapes for this model
+            # Try next payload shape on 400/422 only (fast errors); otherwise stop
             if status_code not in (400, 422):
                 break
 
         if timed_out and status_code is None:
-            # Fail fast — do not try quality model after a hang (saves 1–2 min)
             raise Exception(last_err or "xAI image timeout")
 
         if last_err and status_code is None:
