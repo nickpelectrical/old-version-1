@@ -58,13 +58,11 @@
     <div class="chars-col chars-col-adv">
       <div class="mode-pane" id="upload-pane" style="margin:0;flex:1;display:flex;flex-direction:column;min-height:0">
         <div class="chars-main-ref" id="ref-slots" data-lib-drop="character-ref">
+          {# Characters: one reference photo only #}
           <div class="ref-cell chars-main-ref-cell" data-slot="0" id="ref-slot-0" tabindex="0" role="button" aria-label="Reference photo"
             onclick="pickRefSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickRefSlot(0);}">
             <div class="ref-cell-inner" id="ref-slot-body-0"></div>
           </div>
-          {# Extra slots kept for multi-ref API capacity but not shown #}
-          <div class="ref-cell" data-slot="1" id="ref-slot-1" style="display:none" aria-hidden="true"><div class="ref-cell-inner" id="ref-slot-body-1"></div></div>
-          <div class="ref-cell" data-slot="2" id="ref-slot-2" style="display:none" aria-hidden="true"><div class="ref-cell-inner" id="ref-slot-body-2"></div></div>
         </div>
         <input type="file" id="file" accept="image/*" style="display:none" onchange="handleFile(this)" />
         <div id="drop" class="lib-drop-zone" style="display:none" aria-hidden="true"></div>
@@ -662,17 +660,17 @@ let canDownload = {{ 'true' if user and user.has_purchased else 'false' }};
 const PACK_COST = {{ pack_cost|default(40) }};
 const REGEN_COST = 1;
 const SUPER_ACCURACY_COST = 5; /* Percfect Precision — flat 5, no per-ref surcharge */
-const MAX_REFS = 3;
+const MAX_REFS = 1; /* Characters: one reference photo only */
 const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
 const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
-/** refs: [{kind:'file'|'url', file?:File, url?:string, preview:string}] */
+/** refs: [{kind:'file'|'url', file?:File, url?:string, preview:string}] — length 1 */
 const state = {
   gender:null, mode:'describe',
-  refs:[null, null, null],
+  refs:[null],
   file:null, imageUrl:null, candidate:null, prompt:null, busy:false,
   pendingSlot: null,
 };
-function refSlots(){ return state.refs || [null, null, null]; }
+function refSlots(){ return state.refs || [null]; }
 function compactRefList(){ return refSlots().filter(Boolean); }
 function hasPhoto(){ return compactRefList().length > 0 || !!(state.file || state.imageUrl); }
 function refCount(){ return compactRefList().length; }
@@ -682,15 +680,15 @@ function firstEmptySlot(){
   return -1;
 }
 function genCost(){
-  // Regular Generate: 1 credit flat (refs free). Percfect Precision: 5 (separate path).
+  // Regular Generate: 1 credit flat (ref free). Percfect Precision: 5 (separate path).
   return 1;
 }
 function sourceMode(){ return hasPhoto() ? 'upload' : 'describe'; }
 function descText(){ return (document.getElementById('desc')?.value || '').trim(); }
-/** User-facing markers: 1️⃣📸 2️⃣📸 3️⃣📸 — remapped to packed image order for the API. */
-const REF_PIC_MARKERS = ['1️⃣📸', '2️⃣📸', '3️⃣📸'];
+/** Single ref marker (legacy emoji strip still cleaned from user text). */
+const REF_PIC_MARKERS = ['1️⃣📸'];
 function refPicMarker(slot){
-  return REF_PIC_MARKERS[Math.max(0, Math.min(MAX_REFS - 1, slot|0))] || '1️⃣📸';
+  return REF_PIC_MARKERS[0] || '1️⃣📸';
 }
 function descriptionForApi(raw){
   // Plain user text only — never send @Image / IMAGE_ tags to the model path as user copy
@@ -919,33 +917,21 @@ function setWideSpinVisible(){
 /** @deprecated mode toggle removed — photo + prompt always available together */
 function setMode(m){ state.mode = m === 'upload' ? 'upload' : 'describe'; }
 
-/* ── 3 reference slots · photo 1 main, 2–3 extras ── */
+/* ── One reference photo only ── */
 function ensureRefSlots(){
   if(!Array.isArray(state.refs) || state.refs.length !== MAX_REFS){
     const prev = compactRefList();
-    state.refs = [null, null, null];
+    state.refs = [null];
     prev.slice(0, MAX_REFS).forEach((r, i) => { state.refs[i] = r; });
   }
   return state.refs;
 }
 /**
- * Place a ref into the first free slot.
- * Dropping on 2️⃣ or 3️⃣ when 1️⃣ is empty always fills 1️⃣ first (same for gaps).
+ * Place the single reference. A second drop/paste replaces the first.
  */
 function placeRef(ref, preferredSlot){
   ensureRefSlots();
-  // Click/replace on a filled box → replace that box
-  if(preferredSlot != null && preferredSlot >= 0 && preferredSlot < MAX_REFS && state.refs[preferredSlot]){
-    state.refs[preferredSlot] = ref;
-    return preferredSlot;
-  }
-  const empty = firstEmptySlot();
-  if(empty < 0){
-    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos.');
-    return -1;
-  }
-  // Drop on empty 2 or 3 while 1 is empty → fill first free slot (left to right)
-  const slot = empty;
+  const slot = 0;
   state.refs[slot] = ref;
   return slot;
 }
@@ -988,16 +974,13 @@ function removeRef(i){
   renderRefThumbs();
 }
 function clearPhoto(){
-  state.refs = [null, null, null];
+  state.refs = [null];
   state.pendingSlot = null;
   renderRefThumbs();
   const fileEl=document.getElementById('file'); if(fileEl) fileEl.value='';
 }
 function canAddRef(){
-  if(refCount() >= MAX_REFS){
-    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos.');
-    return false;
-  }
+  // Single-ref product: always allow (placeRef replaces).
   return true;
 }
 function pickRefSlot(slot){
@@ -1264,16 +1247,13 @@ async function _generateOne(opts){
     fd.append('super_accuracy', '1');
     fd.append('description', d);
   } else {
-    // Multi-ref: dense list for the API; 1️⃣📸… remapped for backend
+    // One reference photo only
     ensureRefSlots();
-    let packIdx = 0;
-    for(let s = 0; s < MAX_REFS; s++){
-      const r = state.refs[s];
-      if(!r) continue;
-      if(r.kind === 'file' && r.file) fd.append('image_file_' + packIdx, r.file);
-      else if(r.url) fd.append('image_url_' + packIdx, r.url);
-      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_' + packIdx, r.preview);
-      packIdx += 1;
+    const r = state.refs[0];
+    if(r){
+      if(r.kind === 'file' && r.file) fd.append('image_file_0', r.file);
+      else if(r.url) fd.append('image_url_0', r.url);
+      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_0', r.preview);
     }
     const apiDesc = descriptionForApi(d);
     if(apiDesc) fd.append('description', apiDesc);
@@ -1318,8 +1298,8 @@ async function _generateOne(opts){
     paintGenSlotsFromState();
     setWideStill(data.url);
     if(data.seed_image_url || data.reference_image_url){
-      // Percfect Precision: replace refs with web seed
-      state.refs = [null, null, null];
+      // Percfect Precision: replace the single ref with web seed
+      state.refs = [null];
       loadImageUrl(data.seed_image_url || data.reference_image_url);
     }
     const rpw=document.getElementById('review-prompt-wrap');

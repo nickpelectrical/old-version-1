@@ -211,7 +211,8 @@ PRINCESS_STYLES = {
     "cinematic": "cinematic portrait photography, shallow depth of field, film grain, golden hour glow",
 }
 
-# Multi-ref: xAI addressing is <IMAGE_1>… (server-side only). Character UI allows 3 photos.
+# Legacy multi-ref (unused by Character page — Characters allow 1 ref only).
+# Kept for Motion/other callers that may still pass multiple seed frames.
 CHARACTER_MULTI_REF_PROMPT = (
     "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
@@ -7162,8 +7163,8 @@ def character_generate_one():
     """Step 1: generate a SINGLE shot for the user to approve.
 
     Percfect Precision (super_accuracy=1): **5 credits flat** — web-search portrait.
-    Regular Generate: **1 credit flat** (reference photos free — no +1 per ref).
-    Photos attach via the 3 boxes; image tags are added server-side only.
+    Regular Generate: **1 credit flat** (one reference photo free).
+    Characters allow **one** reference photo only (not multi-ref like Photos).
     """
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
@@ -7178,12 +7179,14 @@ def character_generate_one():
     description = request.form.get("description", "").strip()
     gender = request.form.get("gender", "").strip()
 
-    ref_images = [] if super_accuracy else _get_form_reference_images(MAX_REFERENCE_PHOTOS)
+    # Characters product: max 1 reference photo
+    ref_images = [] if super_accuracy else _get_form_reference_images(1)
     # Legacy single-field fallback
     if not ref_images and not super_accuracy:
         one = _get_form_image_url()
         if one:
             ref_images = [one]
+    ref_images = [u for u in (ref_images or []) if u][:1]
     source_image = ref_images[0] if ref_images else None
     n_refs = len(ref_images)
     cost = character_generate_cost(n_refs, super_accuracy=super_accuracy)

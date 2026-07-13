@@ -48,7 +48,7 @@
       <button type="button" class="help-btn" aria-label="Help" aria-expanded="false" data-help="hero">?</button>
       <div class="help-pop" id="help-hero" role="tooltip">
         <strong>How this works</strong>
-        <p>1) Add up to 3 reference photos and/or write a look prompt.</p>
+        <p>1) Add one reference photo and/or write a look prompt.</p>
         <p>2) Generate, then build 4 angles + 360°.</p>
         <p>3) Name &amp; sex are optional and never go into the AI prompt.</p>
       </div>
@@ -72,8 +72,8 @@
           <div class="help-pop" id="help-prompt" role="tooltip">
             <strong>Description</strong>
             <p>What they look like — face, outfit, vibe.</p>
-            <p>Paste or drop a photo / image URL → fills 📸1, then 📸2, then 📸3. Tap a filled box to enlarge.</p>
-            <p>Credits: 1 base + 1 per photo (max 4).</p>
+            <p>Paste or drop a photo / image URL → one reference box. Tap to enlarge or replace.</p>
+            <p>Credits: 1 flat (reference free).</p>
           </div>
           <label for="char-prompt">Description</label>
           <textarea id="char-prompt" class="textarea" rows="4" placeholder="paste / drop reference…"></textarea>
@@ -82,33 +82,19 @@
         <section class="ref-block help-box" aria-label="Reference photos">
           <button type="button" class="help-btn" aria-label="Help: references" aria-expanded="false" data-help="refs">?</button>
           <div class="help-pop" id="help-refs" role="tooltip">
-            <strong>📸1 · 📸2 · 📸3</strong>
-            <p>Drop or tap a box. Paste into Description also assigns the next free slot.</p>
-            <p>+1 credit per photo on Generate.</p>
+            <strong>One reference photo</strong>
+            <p>Drop or tap the box. Paste into Description also fills/replaces it.</p>
+            <p>1 credit flat (reference free).</p>
           </div>
-          <span class="ref-meta" id="ref-meta" style="position:absolute;left:0.85rem;top:0.65rem;font-size:0.68rem;">0/3</span>
+          <span class="ref-meta" id="ref-meta" style="position:absolute;left:0.85rem;top:0.65rem;font-size:0.68rem;">0/1</span>
 
           <div class="ref-slots" id="ref-slots">
-            <div class="ref-slot" data-i="0" role="button" tabindex="0" aria-label="Reference photo 1">
+            <div class="ref-slot" data-i="0" role="button" tabindex="0" aria-label="Reference photo">
               <span class="ref-empty">
                 <span class="ref-plus">+</span>
-                <span class="ref-num">📸1</span>
+                <span class="ref-num">📸</span>
               </span>
-              <button type="button" class="ref-clear" aria-label="Remove photo 1">×</button>
-            </div>
-            <div class="ref-slot" data-i="1" role="button" tabindex="0" aria-label="Reference photo 2">
-              <span class="ref-empty">
-                <span class="ref-plus">+</span>
-                <span class="ref-num">📸2</span>
-              </span>
-              <button type="button" class="ref-clear" aria-label="Remove photo 2">×</button>
-            </div>
-            <div class="ref-slot" data-i="2" role="button" tabindex="0" aria-label="Reference photo 3">
-              <span class="ref-empty">
-                <span class="ref-plus">+</span>
-                <span class="ref-num">📸3</span>
-              </span>
-              <button type="button" class="ref-clear" aria-label="Remove photo 3">×</button>
+              <button type="button" class="ref-clear" aria-label="Remove photo">×</button>
             </div>
           </div>
           <input type="file" id="ref-file" accept="image/*" hidden />
@@ -274,8 +260,9 @@
 
   <script>
     (function () {
-      const MARKERS = ['📸1', '📸2', '📸3'];
-      const slots = [null, null, null];
+      const MARKERS = ['📸'];
+      const MAX_REFS = 1;
+      const slots = [null];
       let pending = 0;
       let lbSlot = null;
       const file = document.getElementById('ref-file');
@@ -290,13 +277,13 @@
       const lbActions = document.getElementById('lightbox-actions');
 
       function firstEmpty() {
-        for (let i = 0; i < 3; i++) if (!slots[i]) return i;
+        for (let i = 0; i < MAX_REFS; i++) if (!slots[i]) return i;
         return -1;
       }
       function count() { return slots.filter(Boolean).length; }
       function cost() {
-        const n = count();
-        return n === 0 ? 1 : 1 + n;
+        // Characters: 1 credit flat (one ref free)
+        return 1;
       }
       function creditLabel(c) {
         return '(' + c + ' credit' + (c === 1 ? '' : 's') + ')';
@@ -327,7 +314,7 @@
             ? 'text only'
             : n + ' ref' + (n === 1 ? '' : 's') + ' · ' + paren;
         }
-        if (meta) meta.textContent = n + '/3';
+        if (meta) meta.textContent = n + '/1';
       }
 
       function openLightbox(src, opts) {
@@ -475,8 +462,8 @@
             slot = firstEmpty();
           }
           if (slot < 0) {
-            meta.textContent = 'Max 3 reference photos — clear one first';
-            return;
+            // One ref only — replace slot 0
+            slot = 0;
           }
           setSlot(slot, r.result, { insertMarker: true });
         };
@@ -512,12 +499,8 @@
         const text = (cd.getData && cd.getData('text')) || '';
         if (looksLikeImageUrl(text)) {
           e.preventDefault();
-          const slot = firstEmpty();
-          if (slot < 0) {
-            meta.textContent = 'Max 3 reference photos — clear one first';
-            return;
-          }
-          setSlot(slot, text.trim(), { insertMarker: true });
+          // One ref only — fill or replace slot 0
+          setSlot(0, text.trim(), { insertMarker: true });
         }
       }, true);
 
@@ -650,7 +633,7 @@
   const meta = $('ref-meta');
   function count(){ return refs.filter(Boolean).length; }
   function upd(){
-    if(meta) meta.textContent = count()+'/3';
+    if(meta) meta.textContent = count()+'/1';
     const g = $('gen-cost'); if(g) g.textContent = '('+(1+count())+' credit'+(1+count()===1?'':'s')+')';
   }
   document.querySelectorAll('.ref-slot').forEach(slot=>{

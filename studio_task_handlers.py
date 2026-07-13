@@ -1255,11 +1255,10 @@ def handle_api_image(user_id: int, payload: dict) -> dict:
 def handle_character_one(user_id: int, payload: dict) -> dict:
     """Regular generate-one OR Percfect Precision web-seed rebuild.
 
-    Regular: 1 credit flat (refs free). Percfect Precision: 5 credits flat.
-    Multi-ref uses @Image N addressing (Grok Imagine multi-reference rules).
+    Regular: 1 credit flat (one ref free). Percfect Precision: 5 credits flat.
+    Characters allow **one** reference photo only.
     """
     from credit_wallet import (
-        MAX_REFERENCE_PHOTOS,
         PERCFECT_PRECISION_COST,
         character_generate_cost,
         credit_balance,
@@ -1271,10 +1270,14 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     source_images = payload.get("source_images") or []
     if isinstance(source_images, str):
         source_images = [source_images]
-    source_images = [u for u in source_images if u][:MAX_REFERENCE_PHOTOS]
+    # Characters product: hard cap 1 reference
+    source_images = [u for u in source_images if u][:1]
     if not source_images and source_image:
         source_images = [source_image]
+    source_images = source_images[:1]
     if source_images and not source_image:
+        source_image = source_images[0]
+    elif source_images:
         source_image = source_images[0]
     description = payload.get("description") or ""
     gender = payload.get("gender") or ""
@@ -1357,18 +1360,13 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         n = len(source_images) if source_images else (1 if source_image else 0)
         prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
         mk = _job_media_key()
-        # Characters app: locked 1:1 only (force even with reference photos).
-        if source_images and len(source_images) > 1:
-            r = _generate_character_xai(
-                a, prompt, image_urls=source_images, api_key=mk
-            )
-        else:
-            r = _generate_character_xai(
-                a,
-                prompt,
-                image_url=source_image or (source_images[0] if source_images else None),
-                api_key=mk,
-            )
+        # Characters: one ref max; square via letterbox (no forced API stretch)
+        r = _generate_character_xai(
+            a,
+            prompt,
+            image_url=source_image or (source_images[0] if source_images else None),
+            api_key=mk,
+        )
         data = (r or {}).get("data") or []
         if not data or not data[0].get("url"):
             raise Exception(
