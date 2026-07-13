@@ -72,7 +72,8 @@
         <button type="button" class="chars-precision-btn" id="super-accuracy-main-btn" onclick="superAccuracyRegen()">Percfect Precision</button>
         <button type="button" class="chars-precision-q" id="precision-q" title="About Percfect Precision" aria-label="About Percfect Precision" onclick="toggleCharTip(event,'precision')">?</button>
         <div class="char-tip chars-precision-tip" id="tip-precision">
-          Having trouble landing your specific character? AI doesn’t like regenerating specific characters for copyright purposes, so it can sometimes botch your character. We get it more spot-on · <strong>+5 credits</strong>
+          No upload needed. We search the web for <em>picture of [your prompt]</em> (Google/Bing),
+          use that photo as the reference, and rebuild the character from it · <strong>5 credits</strong>
         </div>
       </div>
       {# Second hook for review path #}
@@ -1244,10 +1245,12 @@ async function _generateOne(opts){
   const fd=new FormData();
   fd.append('gender',state.gender);
   if(superAccuracy){
+    // Precision fetches its OWN ref from Google/Bing — do not send an uploaded photo.
+    // Search string is server-side: "picture of {prompt}"
     fd.append('super_accuracy', '1');
     fd.append('description', d);
   } else {
-    // One reference photo only
+    // One reference photo only (user upload)
     ensureRefSlots();
     const r = state.refs[0];
     if(r){
