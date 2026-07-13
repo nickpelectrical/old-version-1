@@ -1340,8 +1340,12 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
 
     search_meta = None
     if super_accuracy:
-        # Percfect Precision: ref comes from web (or client seed already inserted).
-        # Search string: a portrait of "{prompt}". Cost = 5 flat. No user upload.
+        # Percfect Precision:
+        #  1) Prompt box text is ONLY for Google/Bing: "a portrait of {text}"
+        #  2) First usable image → ref seed on the site
+        #  3) Auto-gen with NORMAL one-ref character prompt — identity from photo ONLY.
+        # NEVER put the typed name/prompt into the xAI generate string (named characters
+        # get warped/blocked). Cost = 5 flat. No user upload.
         preseed = (payload.get("seed_image_url") or "").strip()
         if preseed:
             web_refs = [{
@@ -1364,14 +1368,8 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                     "Try a clearer name, or use regular Generate with your own photo."
                 )
 
-        g = ""
-        try:
-            g = a._gender_word(gender) if hasattr(a, "_gender_word") else ""
-        except Exception:
-            g = ""
-        prompt = a.CHARACTER_SUPER_ACCURACY_PROMPT
-        if g:
-            prompt = prompt + f" The character is {g}."
+        # Normal ref-only character prompt — empty description so no name leaks to xAI
+        prompt = a.build_character_prompt("", gender, has_image=True, num_refs=1)
 
         last_err = None
         url = None

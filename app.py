@@ -226,8 +226,10 @@ CHARACTER_MULTI_REF_PROMPT = (
     "professional video-game character select render, no text, no watermark."
 )
 
-# Super accuracy: identity comes ONLY from the web-found photo (no name in the text
-# prompt — named / real characters often get blocked on pure text regen).
+# Super accuracy / Precision: gen uses the SAME one-ref character prompt as a normal
+# photo upload (CHARACTER_IMAGE_PROMPT via build_character_prompt("", …)).
+# The typed name is ONLY for Google "a portrait of {name}" — never injected into xAI
+# (named characters get warped/blocked). Kept for any legacy callers.
 CHARACTER_SUPER_ACCURACY_PROMPT = (
     "Using the reference photo as the single source of truth, redraw this exact person "
     "or character as a clean, high-quality 3D animated figure on a pure white background "
@@ -235,8 +237,9 @@ CHARACTER_SUPER_ACCURACY_PROMPT = (
     "straightforward at the camera (not three-quarter, not side). Full body, casual "
     "standing pose. Match the reference as closely as possible: same face, same hairstyle, "
     "same skin tone, same body proportions, same outfit and colors. Do not invent a "
-    "different person or change the identity. High detail, sharp lines, consistent lighting, "
-    "professional video-game character select render, no text, no watermark."
+    "different person or change the identity. Do not name or title the character. "
+    "High detail, sharp lines, consistent lighting, professional video-game character "
+    "select render, no text, no watermark."
 )
 
 # Prompt for the 360° character-select spin video.
@@ -3572,8 +3575,8 @@ def _support_product_facts() -> str:
         "\n\nPercfect product facts:\n"
         f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
         "- Characters: Generate 1 credit (one ref max); Percfect Precision 5 credits "
-        "searches a portrait of \"{prompt}\", puts seed in ref slot, auto-generates; "
-        "new Outfit 10 credits on same card.\n"
+        "searches a portrait of {prompt} (e.g. a portrait of super Mario), first result "
+        "is the ref seed, then auto-generates; new Outfit 10 credits on same card.\n"
         "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
         "Never invent API keys, passwords, or refunds."
     )
