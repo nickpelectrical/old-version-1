@@ -494,6 +494,20 @@ def _is_male_female_arena_pair(rows: dict, ids: list) -> bool:
     return set(genders) == {"male", "female"}
 
 
+def _is_highfive_heated_pair(rows: dict, ids: list) -> bool:
+    """High Five heated line: M+F or F+F only. Never male+male."""
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    if len(genders) != 2 or not all(genders):
+        return False
+    # Block male+male explicitly
+    if genders[0] == "male" and genders[1] == "male":
+        return False
+    # Allow male+female or female+female
+    return set(genders) <= {"male", "female"} and "female" in genders
+
+
 def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2,
                             custom_action: str = None) -> str:
     bg = scene.strip() if scene and scene.strip() else "on a clean background"
@@ -529,13 +543,19 @@ def character_action_prompt(action_key: str, scene: str = None, char_count: int 
 
 def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None,
                         custom_action: str = None) -> tuple:
-    """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION."""
-    if (action_key or "").strip().lower() == "custom":
+    """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION.
+
+    High Five heated line: male+female or female+female only — never male+male.
+    """
+    key = (action_key or "").strip().lower()
+    if key == "custom":
         n = len(ids or []) or 2
         prompt = character_action_prompt("custom", scene, char_count=n, custom_action=custom_action)
         return prompt, "custom"
+    bg = scene.strip() if scene and scene.strip() else "on a clean background"
+    if key == "highfive" and rows and ids and _is_highfive_heated_pair(rows, ids):
+        return _ACTION_BASE.format(action=HIGHFIVE_MF_ACTION, bg=bg), "highfive"
     if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
-        bg = scene.strip() if scene and scene.strip() else "on a clean background"
         return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
     picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
     return character_action_prompt(picked, scene), picked
