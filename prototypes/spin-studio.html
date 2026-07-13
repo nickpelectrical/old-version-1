@@ -43,7 +43,7 @@
     <button id="btn-bg">White background</button>
     <button id="btn-grid" class="active">Grid</button>
     <button id="btn-spin" class="active">Spinning</button>
-    <label>Speed <input type="range" id="speed" min="2" max="40" value="12" /></label>
+    <label>Speed <input type="range" id="speed" min="2" max="60" value="25" /></label>
     <label>Zoom <input type="range" id="zoom" min="25" max="90" value="50" /></label>
   </div>
 
@@ -102,7 +102,7 @@
     }).catch(e => { status.textContent = 'GLB failed: ' + (e.message || e); });
 
     // controls
-    let spinning = true, speedDegSec = 12;
+    let spinning = true, speedDegSec = 25;
     document.getElementById('btn-spin').onclick = (e) => {
       spinning = !spinning; e.target.classList.toggle('active', spinning);
       e.target.textContent = spinning ? 'Spinning' : 'Paused';
