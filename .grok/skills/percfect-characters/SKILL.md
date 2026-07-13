@@ -9,8 +9,8 @@ description: >
 
 # Percfect Characters (+ baseball / trading cards)
 
-**Canonical handoff (read first):** `HANDOFFS/02_CHARACTERS.md`  
-**As of:** 2026-07-12 — full feature list, change log, and code patterns live there.
+**Canonical handoff (full feature list + code):** `HANDOFFS/02_CHARACTERS.md`  
+**As of:** 2026-07-12 — every Characters feature, Precision secret sauce, credits, jobs, tip copy.
 
 ## Product path
 

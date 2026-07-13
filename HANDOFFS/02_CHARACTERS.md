@@ -1,280 +1,252 @@
 # DAY HANDOFF — CHARACTERS (+ baseball cards)
 
 **As of:** 2026-07-12  
-**HEAD (Characters work this session):** `f55be60` and earlier commits listed under Changes  
+**HEAD (session):** `8868af5` (tip) · Precision pipeline through `a1d92ad` / `ba18452` / `a389599`  
 **Lane:** Characters only — not Photos, Arena, Motion, homepage, support chat  
 
-**You own:** Characters hero page, roster, generate / Precision / approve pack / refine / outfit / spin, character shop, baseball/trading card presentation.  
-**You do NOT own:** Photos studio size chips, Arena scenes, Motion analyzer, homepage, Vanessa TTS.
+**You own:** Characters hero, roster, generate, Percfect Precision, approve pack, refine, outfit, spin, shop, trading cards.  
+**You do NOT own:** Photos multi-ref/size chips, Arena, Motion analyzer, homepage, Vanessa TTS.
+
+**Skill:** `/percfect-characters` · always `/percfect-xai-key-silos` for image gen.
 
 ---
 
-# PART 1 — WHAT EVERYTHING DOES (product + features)
+# PART 1 — FEATURE LIST (what everything does)
 
 ## 1.1 Product path
 
 | Item | Truth |
 |------|--------|
-| Main URL | `/studios/percfectcharacter` |
-| Template | **`templates/percfect_character.html`** (live product) |
-| Profile modal | `templates/partials/char_profile_modal.html` + `static/js/character_profile.js` |
+| URL | `/studios/percfectcharacter` |
+| Main UI | `templates/percfect_character.html` |
+| Profile | `templates/partials/char_profile_modal.html` + `static/js/character_profile.js` |
 | Shop | `templates/character_shop.html` |
-| Trading cards prototype | `templates/proto_trading_cards.html` |
-| Mock / secondary | `characters_live.html` (keep aligned if touched) |
-| Skills | `/percfect-characters` · always `/percfect-xai-key-silos` for gen |
+| Cards proto | `templates/proto_trading_cards.html` |
+| Secondary mock | `characters_live.html` |
 
-## 1.2 User flows (end-to-end)
+---
 
-### A. Start building (regular generate) — **1 credit flat**
-1. Pick **male / female** (required).  
-2. Optional: **one** reference photo only (drop / paste / library).  
-3. Optional: description text. Need **photo and/or text**.  
-4. **Start building** → job `character_one` (not Precision).  
-5. Output = **front** shot (facing forward). User can Approve or refine.
+## 1.2 Feature checklist (agents: know all of these)
 
-### B. Percfect Precision — **5 credits flat** (no upload required)
-**Purpose:** use a **name only to find a photo**, then generate like a normal one-ref character with **that photo only**. Never send the name to xAI.
+### Build page (hero)
 
-**Prompt box = Google only. xAI never sees it.**
+| # | Feature | What it does | Credits |
+|---|---------|--------------|---------|
+| 1 | **Gender M/F** | Required before gen / Precision | — |
+| 2 | **Character name** | Label for roster (not always in AI prompt) | — |
+| 3 | **Prompt / description box** | Regular gen: steers look. **Precision: only the character’s name** (for Google search; not for xAI) | — |
+| 4 | **One reference photo** | Max **1** upload/paste/library still. Optional for regular gen. | +0 (ref free) |
+| 5 | **Start building** | Regular generate → front shot, facing forward | **1** flat |
+| 6 | **Percfect Precision** | Secret-sauce closer match for specific characters | **5** flat |
+| 7 | **Precision ? tip** (user-facing) | Exact live copy — do not expose secret sauce | — |
+| 8 | **Approve / Make it a character?** | Keep approved front; build L / R / about-face + path to 360 | **40** pack |
+| 9 | **Optional refine** | Fix one wrong angle (user types fix only if needed) | per UI |
+| 10 | **360 spin** | Turntable video of character | per spin route |
+| 11 | **Roster** | Saved characters, open profile | — |
+| 12 | **Outfit (profile)** | New look on **same** player card (UI says Outfit, not Version) | **10** |
+| 13 | **Separate player card** | Clone active outfit → new roster entry + own 360 | **30** |
+| 14 | **Square 1:1** | Final stills square; letterbox white if needed; no stretch | — |
+| 15 | **object-fit contain** | Ref previews not stretched in UI | — |
 
-**Why:** Named characters in the image prompt cause xAI to warp/block. So:
-- Text box → **only** builds the Google query `a portrait of {text}`
-- Generate → **only** default one-ref character prompt + Google seed photo  
-- Generate request **must not** include prompt-box text (client strips it; backend forces empty description when seed is present)
+### Percfect Precision (full secret-sauce pipeline)
 
-**Flow (as of 2026-07-12):**
-1. User types name in prompt box (e.g. `super Mario`). Gender required.  
-2. Credit check / pay for **5 credits**.  
-3. **precision-seed:** Google/Bing `a portrait of super Mario` → first usable image. No charge.  
-4. Seed is **secret sauce** — imaginary/hidden ref only (`seed_image_url` in the job).  
-   **Never show** in the frontend reference box or explain the Google fetch to the user.  
-5. **generate-one** `super_accuracy=1` + `seed_image_url` only (no `description`).  
-   xAI gets: default `CHARACTER_IMAGE_PROMPT` + that photo. **Charge 5**.  
-6. User sees the **generated front** only (not the Google still).
+| Step | Who sees it | What happens |
+|------|-------------|--------------|
+| User types name | User | Prompt box: **only the character’s name** |
+| User tip (? button) | User | Vague marketing copy (below) — **no Google / seed details** |
+| Pay check | User | Need **5** credits (modal if short) |
+| Google/Bing search | **Secret sauce** | Query: **`a portrait of {name}`** e.g. `a portrait of super Mario` |
+| First image | **Secret sauce** | First usable result rehosted |
+| Hidden / imaginary ref | **Secret sauce** | Seed in memory / `seed_image_url` only — **never painted in UI ref box** |
+| Auto-generate | User sees **result only** | Default one-ref character prompt + Google photo. **Name never to xAI** |
+| Charge | Wallet | **5** on generate success |
 
-**Do not** send user upload on Precision.  
-**Do not** pass prompt-box text to generate-one / xAI.  
-**Do not** paint the Google seed into the visible ref UI (secret sauce).  
-**Do not** put engine/search wording in the user-facing tip — keep it vague.
+**Why no name in xAI prompt:** Named / celeb / IP characters get warped, blocked, or feature-shifted. Photo-only recreate ≈ **95% proven accuracy** path.
 
-### C. Approve → pack (L / R / about-face) + spin
-1. User clicks **Make it a character?** (pack cost, currently **40** including spin path).  
-2. **Front is NOT regenerated** — approved front is kept.  
-3. Server generates **only 3 angles** from `CHARACTER_POSES[1:]`: **left, right, back (about-face)**.  
-4. **Reference for those edits = approved front still only** (not the original upload).  
-5. Then 360 spin as separate job when requested.
+**Precision user tip (live — keep full sentences, no dash cuts):**
 
-### D. Optional refine
-Only if a shot is wrong. User types a **fix** (not required for facing forward — front facing is automatic on gen).  
-Refines one angle; optional re-spin.
+> Having trouble finding your character? AI doesn’t like re-creating specific characters. We try to help recreate you a more accurate match with a **95% proven accuracy**. Type **only the character’s name** in the prompt box. We do the rest 😉 · **5 credits**
 
-### E. New outfit (profile — user-facing name is **Outfit**, not “Version”)
-Same player card, new clothing/look. **10 credits**. Rebuilds front + L/R/back.  
-Internal IDs still `v1`, `v2`… UI says **Original** / outfit labels.  
-Prompt: *wearing this new outfit only: {user text}* + facing-forward front.
+### Regular generate vs Precision
 
-### F. Separate player card
-Clone active outfit to a new roster character + own 360. **30 credits**.
+| | Regular Start building | Percfect Precision |
+|--|------------------------|--------------------|
+| Prompt box | Optional look text (can go to xAI) | **Name only** → Google only |
+| User upload ref | Optional (1 max) | Not used |
+| Google seed | No | Yes, **hidden** |
+| xAI prompt | `build_character_prompt(desc, …)` | `build_character_prompt("", gender, has_image=True, num_refs=1)` only |
+| Credits | 1 | 5 |
 
-## 1.3 Rules (hard product law)
+### After Approve (pack)
 
-| Rule | Detail |
-|------|--------|
-| **Refs** | **One** reference photo max on Characters page |
-| **Square** | Final character stills are **1:1** — with refs: no forced API aspect (avoids stretch); letterbox pad white after |
-| **No CRITICAL** | Never put the word `CRITICAL` in image prompts |
-| **Front** | Full front view, facing forward, character facing straightforward at the camera |
-| **After approve** | L/R/about-face only; ref = **approved front** |
-| **Precision search** | Prompt box → Google only: `a portrait of {text}`; first result = ref |
-| **Precision generate** | **Normal ref-only character prompt**; **never** include name/prompt box in xAI call |
-| **Keys** | Image pool only (`XAI_API_KEYS`) — never chat/TTS keys |
-| **Credits** | Unified wallet; server is source of truth |
+| # | Feature | Detail |
+|---|---------|--------|
+| 1 | **Front** | **Not** regenerated — `state.candidate` / approved URL is front |
+| 2 | **Left** | “Same character facing left…”; ref = **approved front** |
+| 3 | **Right** | Facing right; ref = approved front |
+| 4 | **About-face (back)** | About-face position; ref = approved front |
+| 5 | **Background** | Same plain white as approved front |
+| 6 | **Never** | Original user upload as L/R/back ref; never force API stretch |
 
-## 1.4 Credits snapshot
+### Profile / roster
+
+| Feature | Detail |
+|---------|--------|
+| **Outfits** | User-facing name; internal `v1` / `v2`… OK |
+| **Original** | First look label |
+| **Outfit prompt to xAI** | *wearing this new outfit only: {text}* + facing-forward front |
+| **Shop / cards** | Premade shop + baseball card direction (proto) |
+
+---
+
+## 1.3 Hard rules
+
+1. **One** reference photo max on Characters (Photos may have 3 — different product).  
+2. Precision: prompt box → **`a portrait of {text}`** for Google only.  
+3. Precision: seed is **secret sauce** — never show in UI ref box.  
+4. Precision: xAI gets **default character prompt + seed photo only** — **never** the typed name.  
+5. Frontend generate step **does not send** `description` when Precision + seed.  
+6. Backend forces empty description for xAI when seed present.  
+7. Front gen: facing forward / straightforward.  
+8. After approve: L/R/about-face only; ref = approved front.  
+9. Square 1:1 finals; with refs do not force `aspect_ratio` on API (letterbox).  
+10. No word **CRITICAL** in image prompts.  
+11. Image keys only (`XAI_API_KEYS`).  
+12. User tip stays marketing-only — no Google/secret-sauce wording.
+
+---
+
+## 1.4 Credits
 
 | Action | Credits |
 |--------|---------|
-| Start building (regular) | **1** flat (ref free) |
-| Percfect Precision | **5** flat (search + gen) |
-| Pack approve (angles + path to spin) | **40** pack (see `CHARACTER_PACK_CREDIT_COST`) |
+| Start building | **1** (ref free) |
+| Percfect Precision | **5** |
+| Make it a character? (pack) | **40** (`CHARACTER_PACK_CREDIT_COST`) |
 | New outfit | **10** |
 | Separate player card + 360 | **30** |
-| Refine / re-spin bits | see UI + handlers |
 
-## 1.5 Job kinds (Characters)
+---
 
-| Job | Route / trigger |
-|-----|-----------------|
+## 1.5 Jobs / routes
+
+| Job | Route |
+|-----|--------|
 | `character_precision_seed` | `POST /studios/percfectcharacter/precision-seed` |
 | `character_one` | `POST /studios/percfectcharacter/generate-one` |
-| `character_finalize` | Approve pack — L/R/back |
-| `character_refine` | Fix one angle |
-| `character_restyle` | New outfit |
-| `character_split_version` | Separate player card |
-| spin | `generate-spin` / spin handlers |
+| `character_finalize` | finalize (L/R/back) |
+| `character_refine` | refine one angle |
+| `character_restyle` | new outfit |
+| `character_split_version` | separate player card |
+| spin | generate-spin / spin handlers |
 
-## 1.6 Changes made (this session — 2026-07-12)
+---
 
-| When / commit (approx) | What |
-|------------------------|------|
-| Stretch / upload | Pass-through refs when safe; no forced stretch on Photos edits; Characters letterbox square |
-| `3b199f3` / `9c3240c` | Character square without API stretch on refs; letterbox |
-| `6b04da5` | **One reference only** (UI + API hard cap) |
-| `9a58cad` / `3db69c7` | Front facing-forward wording; refine is **optional fix only** |
-| `718197f` | UI/engine: **Outfit** not “Version look” |
-| `1890c02` | L/R/about-face plain language prompts |
-| `da06141` | Pack refs = **approved front** only |
-| `06dc01a` | Removed `CRITICAL` from prompts |
-| `1dae53f` | Briefly tried `picture of` (early Super accuracy string) |
-| `1b132d5` / later | Precision: no upload — web seed; **Google query = a portrait of "{prompt}"** |
-| `f55be60` | Precision: **fetch → insert ref slot → auto-generate** after 5-credit pay check |
+## 1.6 Session changelog (2026-07-12)
 
-## 1.7 Files you may touch
+| Area | What shipped |
+|------|----------------|
+| Refs | One ref only; contain preview; pass-through upload when safe |
+| Square | Letterbox; no forced API aspect with refs |
+| Front wording | Facing forward / straightforward |
+| Pack | L/R/about-face plain language; ref = approved front |
+| Outfit | UI/engine “Outfit” not Version look |
+| No CRITICAL | Removed from pose prompts |
+| Precision search | `a portrait of {name}` (first hit) |
+| Precision gen | Photo-only default character prompt; name never to xAI |
+| Precision seed | **Hidden secret sauce** — not in UI ref box |
+| Precision tip | Having trouble… 95% proven accuracy… only the name… we do the rest 😉 |
 
-- `templates/percfect_character.html`
-- `templates/partials/char_profile_modal.html`
-- `static/js/character_profile.js`
-- `templates/characters_live.html` (secondary)
-- `templates/proto_trading_cards.html` / shop
-- `app.py` — **only** `/studios/percfectcharacter/*` + character prompt constants + `find_picture_of_*` / letterbox helpers used by characters
-- `studio_task_handlers.py` — `character_*` + `_generate_character_xai` only
-- `credit_wallet.py` — character costs only if needed
+---
 
-## 1.8 Do / Do NOT
+## 1.7 Files
 
-**Do:** hero UX, roster, outfits, Precision, pack angles, cards, credit UI aligned with server.  
-**Do NOT:** redesign Photos/Arena; mix keys; force multi-ref on Characters; put `CRITICAL` in prompts; use original upload as L/R/back ref after approve.
-
-## 1.9 Done checklist
-
-- [ ] Scope stayed Characters-only  
-- [ ] Logbook / this handoff still accurate  
-- [ ] Nick can test `/studios/percfectcharacter` (regular gen, Precision, approve L/R/back, outfit)  
+- `templates/percfect_character.html`  
+- `templates/partials/char_profile_modal.html`  
+- `static/js/character_profile.js`  
+- `app.py` — character routes, `CHARACTER_*`, `find_picture_of_references`, letterbox  
+- `studio_task_handlers.py` — `character_*`, `_generate_character_xai`  
+- `credit_wallet.py` — costs  
 
 ---
 
 # PART 2 — CODE AS OF 2026-07-12
 
-How to implement / where the truth lives. Snippets are the **live patterns** — full text is in the files.
-
-## 2.1 Routes (`app.py`)
-
-```
-POST /studios/percfectcharacter/precision-seed   → job character_precision_seed
-POST /studios/percfectcharacter/generate-one     → job character_one
-POST /studios/percfectcharacter/finalize         → job character_finalize
-POST /studios/percfectcharacter/restyle          → outfit (character_restyle)
-POST /studios/percfectcharacter/…                → refine / split / spin
-```
-
-**generate-one payload highlights:**
-- Regular: `image_file_0` or `image_url_0` (max 1), `description`, `gender`
-- Precision: `super_accuracy=1`, `description`, optional `seed_image_url` + `search_query` (skip re-search)
-
-## 2.2 Web search queries (Precision) — `find_picture_of_references`
+## 2.1 Precision search (`app.py` → `find_picture_of_references`)
 
 ```python
-# app.py — product Google/Bing query
-# User types "super Mario" → search: a portrait of super Mario
+# User types "super Mario" → Google/Bing:
 queries = [
     f"a portrait of {text}",
-    f'a portrait of "{text}"',  # quoted fallback
+    f'a portrait of "{text}"',  # fallback
 ]
-# First usable image result → rehost → ref slot → generate
-# Engines: Google CSE (if AIza key) → SerpAPI → Bing Images HTML
+# First usable image → rehost → seed_image_url (secret sauce)
+# Engines: Google CSE (if key) → SerpAPI → Bing
 ```
 
-## 2.3 Client Precision flow (`percfect_character.html`)
+## 2.2 Client Precision (`percfect_character.html`)
 
 ```javascript
-// After 5-credit pay check:
-// 1) precision-seed → seed_image_url
-// 2) clearPhoto(); loadImageUrl(seedUrl, { preferredSlot: 0, force: true });
-// 3) _generateOne({ superAccuracy: true, seedImageUrl, searchQuery, skipPrecisionSeed: true })
+// 1) Pay check 5 credits
+// 2) POST precision-seed with description = name only (Google)
+// 3) seedUrl = seed_image_url — DO NOT loadImageUrl / DO NOT show in ref box
+// 4) _generateOne({
+//      superAccuracy: true,
+//      seedImageUrl: seedUrl,
+//      searchQuery: 'a portrait of ' + name,
+//      // do NOT append description on generate FormData
+//    })
 // MAX_REFS = 1
 ```
 
-## 2.4 Square gen helper — `_generate_character_xai` (`studio_task_handlers.py`)
+## 2.3 Backend Precision gen (`character_one` when `super_accuracy`)
 
 ```python
-CHARACTER_ASPECT = "1:1"
-# With refs: force_aspect=False (no API stretch), then letterbox to square
-# Text-only: aspect_ratio=1:1 force_aspect=True
-# Always append square pad guard (never stretch subject)
+# description ignored for xAI when seed present
+prompt = build_character_prompt("", gender, has_image=True, num_refs=1)
+# image_url = Google seed only
+# never append typed name to prompt
 ```
 
-## 2.5 Engine prompts (`app.py` constants)
-
-**Text-only suffix:** full front view, facing forward, character facing straightforward…  
-**1 ref image:** `CHARACTER_IMAGE_PROMPT` (same facing-forward + white bg 3D)  
-**Precision rebuild:** same as normal 1-ref gen (`CHARACTER_IMAGE_PROMPT` / `build_character_prompt("", …)`).  
-  Typed name used **only** for Google search — **never** in the xAI prompt.  
-
-**Spin:** `CHARACTER_SPIN_PROMPT`  
-**Outfit restyle:** *wearing this new outfit only: {change}* + facing-forward front  
-
-**After approve — only L / R / about-face** (`pose_edit_prompt`):
+## 2.4 Regular gen
 
 ```python
-# Ref = approved front (not original upload)
-# "Show the EXACT same character facing left|facing right|in an about-face position"
-# "same plain white background as the approved front"
-# extras = CHARACTER_POSES[1:]  # skip front
+prompt = build_character_prompt(description, gender, has_img, num_refs=1)
+# optional image_file_0 / image_url_0
 ```
 
-**Front pose string (first gen only):**
-```
-full front view, facing forward, character facing straightforward at the camera, ...
-```
-
-## 2.6 Pack finalize (`character_finalize`)
+## 2.5 Square helper
 
 ```python
-primary = payload["primary_image_url"]  # approved front from client state.candidate
-extras = a.CHARACTER_POSES[1:]         # left, right, back only
-# each: _generate_character_xai(pose_edit_prompt(desc), image_url=primary)
-images = [primary] + left_right_back
+# _generate_character_xai:
+# refs → force_aspect=False, then letterbox to 1:1 white
+# no refs → aspect_ratio=1:1
 ```
 
-## 2.7 Job kinds to register
+## 2.6 Pack finalize
 
-Must appear in `studio_task_handlers.kinds()`:
-- `character_precision_seed`
-- `character_one`
-- `character_finalize`
-- `character_refine`
-- `character_restyle`
-- `character_split_version`
-- (+ spin as wired)
+```python
+primary = approved_front_url  # not original upload
+extras = CHARACTER_POSES[1:]  # left, right, about-face only
+# each edit uses primary as sole identity ref
+```
 
-## 2.8 Key file map (quick)
+## 2.7 Regression watchlist
 
-| Concern | Location |
-|---------|----------|
-| UI + Precision JS | `templates/percfect_character.html` |
-| Outfit UI labels | `char_profile_modal.html`, `character_profile.js` |
-| Prompts / poses / search | `app.py` (`CHARACTER_*`, `pose_edit_prompt`, `find_picture_of_references`) |
-| Jobs | `studio_task_handlers.py` |
-| Letterbox square | `app.py` `_letterbox_url_to_square` |
-| Costs | `credit_wallet.py` + pack constants in `app.py` |
-
-## 2.9 Regression watchlist
-
-1. **Never** change search away from `a portrait of {prompt}` without Nick.  
-2. **Precision gen: never put the typed name/prompt into xAI** — photo only (else warp/block).  
-3. **Never** force `aspect_ratio=1:1` on API when a reference image is present (stretch).  
-4. **Never** generate front again on finalize — only L/R/back from approved front.  
-5. **Never** use original upload as L/R/back ref after approve.  
-6. Precision must **insert seed into ref slot** then generate with normal one-ref prompt.  
-7. One ref only on Characters.
+1. Keep search = `a portrait of {name}`.  
+2. Never put name in xAI Precision gen.  
+3. Never show Google seed in UI ref box.  
+4. Never force API 1:1 with refs (stretch).  
+5. Never regen front on finalize.  
+6. One ref max.  
+7. Tip stays user-facing only (no secret sauce leak).  
 
 ---
 
-## Related handoffs / skills
+## Related
 
-- Coordination: `00_COORDINATION.md`  
-- Backend / GO scale: `06_BACKEND.md`  
-- Skill: `.grok/skills/percfect-characters/SKILL.md` (update when product rules change)  
-- Photos lane (3 refs, Auto size): `01_PHOTOS.md` — **different** product  
+- `00_COORDINATION.md` · `06_BACKEND.md` (GO scale)  
+- Skill: `.grok/skills/percfect-characters/SKILL.md`  
+- Photos (3 refs): `01_PHOTOS.md` — different product  
 
-**Log end of session** in `AI_LOGBOOK.md` when you change Characters.
+**Log session end** in `AI_LOGBOOK.md` when you change Characters.
