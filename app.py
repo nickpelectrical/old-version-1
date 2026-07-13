@@ -3189,6 +3189,14 @@ def proto_stage_board():
     return send_from_directory("prototypes", "stage-board.html")
 
 
+@app.route("/proto/spin-studio")
+def proto_spin_studio():
+    """360 spin turntable for GLB characters (free spin capture) — ADMIN ONLY."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory("prototypes", "spin-studio.html")
+
+
 @app.route("/proto/stage-assets/<path:filename>")
 def proto_stage_assets(filename):
     """Assets for the 3D stage prototype (GLB mesh) — ADMIN ONLY."""

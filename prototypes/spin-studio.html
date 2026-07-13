@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spin Studio · PercfectAI</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; background: #0a0e18; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    canvas { display: block; }
+    .hud {
+      position: fixed; left: 50%; bottom: 1.1rem; transform: translateX(-50%);
+      display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; justify-content: center;
+      background: rgba(10, 12, 22, 0.82); border: 1px solid rgba(192,132,252,0.3);
+      border-radius: 99px; padding: 0.5rem 0.9rem; backdrop-filter: blur(10px);
+    }
+    .hud button {
+      background: #171126; color: #f4f0ff; border: 1px solid rgba(192,132,252,0.35);
+      border-radius: 99px; padding: 0.4rem 0.9rem; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .hud button.active { background: #7c3aed; border-color: #7c3aed; }
+    .hud label { color: #a89bc4; font-size: 0.72rem; font-weight: 700; display: flex; align-items: center; gap: 0.4rem; }
+    .hud input[type=range] { width: 110px; accent-color: #7c3aed; }
+    .status {
+      position: fixed; top: 0.9rem; left: 50%; transform: translateX(-50%);
+      color: #a89bc4; font-size: 0.75rem; font-family: ui-monospace, monospace;
+      background: rgba(10,12,22,0.7); padding: 0.3rem 0.8rem; border-radius: 99px;
+    }
+    body.white { background: #ffffff; }
+    body.white .status { color: #666; background: rgba(255,255,255,0.7); }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div class="status" id="status">Loading character…</div>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <button id="btn-bg">White background</button>
+    <button id="btn-grid" class="active">Grid</button>
+    <button id="btn-spin" class="active">Spinning</button>
+    <label>Speed <input type="range" id="speed" min="2" max="40" value="12" /></label>
+    <label>Zoom <input type="range" id="zoom" min="20" max="70" value="38" /></label>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const DARK = 0x0a0e18, WHITE = 0xffffff;
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(DARK);
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(0, 1.05, 3.8);
+    camera.lookAt(0, 0.9, 0);
+
+    // even studio lighting — no harsh shadows, works on white
+    scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+    const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(3, 5, 4); scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.9); fill.position.set(-4, 3, -2); scene.add(fill);
+    const back = new THREE.DirectionalLight(0xffffff, 0.7); back.position.set(0, 4, -5); scene.add(back);
+
+    const grid = new THREE.GridHelper(6, 24, 0x00ff88, 0x1b4a33);
+    scene.add(grid);
+
+    // turntable — character rotates dead center
+    const turntable = new THREE.Group();
+    scene.add(turntable);
+
+    const status = document.getElementById('status');
+    const params = new URLSearchParams(location.search);
+    const glbUrl = params.get('glb') || '/proto/stage-assets/meshy6_character.glb';
+
+    new GLTFLoader().loadAsync(glbUrl).then(gltf => {
+      const root = gltf.scene;
+      const box = new THREE.Box3().setFromObject(root);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const scale = 1.8 / Math.max(0.001, size.y);
+      root.scale.setScalar(scale);
+      // dead center on X/Z, feet exactly on the floor
+      root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+      turntable.add(root);
+      status.textContent = glbUrl.split('/').pop() + ' · drag sliders · record your spin';
+    }).catch(e => { status.textContent = 'GLB failed: ' + (e.message || e); });
+
+    // controls
+    let spinning = true, speedDegSec = 12;
+    document.getElementById('btn-spin').onclick = (e) => {
+      spinning = !spinning; e.target.classList.toggle('active', spinning);
+      e.target.textContent = spinning ? 'Spinning' : 'Paused';
+    };
+    document.getElementById('speed').oninput = (e) => { speedDegSec = Number(e.target.value); };
+    document.getElementById('zoom').oninput = (e) => {
+      const d = Number(e.target.value) / 10; camera.position.set(0, 1.05, d); camera.lookAt(0, 0.9, 0);
+    };
+    document.getElementById('btn-grid').onclick = (e) => {
+      grid.visible = !grid.visible; e.target.classList.toggle('active', grid.visible);
+    };
+    let white = false;
+    document.getElementById('btn-bg').onclick = (e) => {
+      white = !white;
+      scene.background = new THREE.Color(white ? WHITE : DARK);
+      document.body.classList.toggle('white', white);
+      e.target.textContent = white ? 'Dark background' : 'White background';
+      if (white && grid.visible) { grid.visible = false; document.getElementById('btn-grid').classList.remove('active'); }
+    };
+
+    // manual drag also rotates the turntable
+    let dragging = false, lastX = 0;
+    canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; });
+    addEventListener('pointerup', () => dragging = false);
+    addEventListener('pointermove', e => {
+      if (dragging) { turntable.rotation.y += (e.clientX - lastX) * 0.01; lastX = e.clientX; }
+    });
+
+    function resize() {
+      const w = innerWidth, h = innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+    }
+    addEventListener('resize', resize); resize();
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const dt = clock.getDelta();
+      if (spinning && !dragging) turntable.rotation.y += THREE.MathUtils.degToRad(speedDegSec) * dt;
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
