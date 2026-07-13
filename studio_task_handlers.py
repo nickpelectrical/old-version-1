@@ -1018,8 +1018,20 @@ def handle_spin(user_id: int, payload: dict) -> dict:
             pass
         if len(urls) < 4:
             raise Exception("Need 4 angle shots for local 360 fallback.")
-        from percfect_spin_renderer import render_character_spin
-        mp4 = render_character_spin(urls, duration_sec=min(6.0, float(duration or 6)))
+        from percfect_spin_renderer import render_timeline_spin_from_images
+        import requests
+        from io import BytesIO
+        from PIL import Image
+
+        def _load(u: str) -> Image.Image:
+            r = requests.get(u, timeout=90)
+            r.raise_for_status()
+            return Image.open(BytesIO(r.content)).convert("RGB")
+
+        imgs = [_load(u) for u in urls]
+        mp4 = render_timeline_spin_from_images(
+            imgs, duration_sec=min(6.0, float(duration or 6))
+        )
         if not mp4:
             raise Exception("Local spin renderer returned empty video.")
         return a._persist_video_bytes(mp4, content_type="video/mp4")
@@ -1693,7 +1705,8 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         f"Show the EXACT same character — identical face, body shape, and proportions — "
         f"wearing this new outfit only: {change}. "
         f"Full front view, facing forward, character facing straightforward at the camera, "
-        f"full body, standing in a casual pose, plain white background, clean high-quality "
+        f"full body shot from head to toe, entire body in frame including feet and shoes, "
+        f"never cropped at the waist or knees, standing in a casual pose, plain white background, clean high-quality "
         f"3D animated style, consistent lighting, no distortion. Keep identity locked; "
         f"only the outfit / clothing / look described changes — nothing else."
     )
