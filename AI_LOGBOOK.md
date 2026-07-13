@@ -2,7 +2,38 @@
 
 **If you are an AI: read the MAP below first. Then skim recent entries. Log every change you make.**
 
+## 2026-07-13 · Grok · Archive expand — surfaces + FE/BE per page
+
+- **Job:** Isolate every change per page: front · back · **prompt boxes · styles · backgrounds · interactions**
+- Each of 10 pages now has:
+  - `frontend/` + `backend/` → README · CURRENT · HISTORY (full git)
+  - `elements/{prompt_boxes,styles,backgrounds,interactions}/` → README · CURRENT · EXTRACTS · HISTORY
+- Script: `scripts/build_page_archives.py` (re-run after any product edit)
+- **Product code:** not touched
+- Deploy: N/A (archive only)
+
+## 2026-07-13 · Grok · Archive job only — page FE/BE folders + full git history
+
+- **Job:** Go back in history; document every change. **Do not touch product pages.**
+- Built `HANDOFFS/pages/` — **10 pages**, each with `frontend/` + `backend/` (`README` · `CURRENT/` · `HISTORY.md`)
+- Script: `scripts/build_page_archives.py`
+- Session record (unauthorized thrash): `changes/sessions/2026-07-13_Grok_02_CHARACTERS_BE_UNAUTHORIZED.md`
+- Deploy: N/A (archive only)
+
+## 2026-07-13 · Nick law · NO AGENT TOUCHES PROMPTS EVER
+
+- **Rule:** No agent may edit image/video/character/arena/Precision/xAI prompts. Nick only.
+- Docs: `AI_START_HERE.md` rule 7 · `HANDOFFS/NO_PROMPTS.md` · `HANDOFFS/00_COORDINATION.md` · `02_CHARACTERS.md`
+- Deploy: N/A (policy only)
+
 ---
+
+## 2026-07-13 · Grok · Deploy · job-poll fix + D-box to origin/main
+
+- Nick: deploy
+- Commit: `ea5e290` → `origin/main` (Render autoDeploy)
+- Includes: generation-job 200 on failed; studio_jobs.js?v=gen-opt-3; dbox_p0 + OPS handoffs + master skills
+- Not included: telegram, library sidebar, frontend_previews, bridge (left unstaged)
 
 ## 2026-07-13 · Grok · Ops · P0 system built (dbox_p0 + lean D-box)
 
@@ -1127,3 +1158,12 @@ Format per entry:
 - Extend UI on the CHARACTER page (studio done, character not).
 - Video storage panel, image zoom on approval shots, arena Download fix (opens instead of saves), use-saved-media-as-reference. See the plan file.
 - Percfect Protect: still no page on the site, not deployed.
+
+---
+## 2026-07-13 — DESIGN LOCKED (Claude, per Nick)
+Nick has APPROVED the current homepage (templates/landing_live.html) and studios page (templates/hub_live.html) designs as-is:
+- Homepage: hero + 6 studio cards + 4-step how-it-works + pricing. ~400 words total, minimal copy BY DESIGN.
+- Studios page: six even flat cards (Characters/Photos/Videos/Arena/Motion/Library), clean originals, small one-word labels.
+- Brand: crowned-P logo (static/assets/brand/) in headers, favicon, library FAB, card corners.
+**DO NOT redesign, rearrange, re-copy, or "enhance" these pages. Do not swap card images. Any change requires Nick's explicit sign-off first.**
+Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending at GoDaddy), /studios/library page added, Card Lab prototype at /proto/card-lab, character prompts fixed for head-to-toe framing.
