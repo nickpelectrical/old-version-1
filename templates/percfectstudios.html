@@ -990,8 +990,6 @@ function photoPlaceRef(ref, preferred) {
   if (slot < 0) { showError('img', 'Max 3 reference photos.'); return -1; }
   photoRefs[slot] = ref;
   photoPaintSlots();
-  // First ref into empty/auto remake prompt → seed the remake line for current size
-  photoSyncAutoRemakePrompt();
   return slot;
 }
 function photoPickSlot(i) {
@@ -1044,62 +1042,8 @@ function photoSelectAutoSize() {
     || document.querySelector('#img-size-chips .style-chip[data-aspect="auto"]');
   if (autoChip) togglePhotoSize(autoChip);
 }
-/** Default line when refs are on and the user left the prompt empty. */
-function photoRemakePrompt(aspect) {
-  const ar = (aspect || photoAspectRatio() || 'auto').trim().toLowerCase();
-  if (!ar || ar === 'auto') {
-    return (
-      'Resize this photo and upscale to 8k without stretching or squashing the subject. ' +
-      'Preserve natural proportions and identity from the reference; ' +
-      'pad the background if needed instead of distorting the body or face.'
-    );
-  }
-  const spoken = ar.replace(':', ' to ');
-  return (
-    'Resize this photo and upscale to 8k as a ' + spoken + ' dimensional image ' +
-    'without stretching or squashing the subject. Preserve natural proportions and ' +
-    'identity from the reference; pad the background if needed to fit ' + ar +
-    ' instead of distorting.'
-  );
-}
-/** Seed when empty box + size chip, no refs (server also does this). */
-function photoSeedPrompt(aspect) {
-  const ar = (aspect || photoAspectRatio() || 'auto').trim().toLowerCase();
-  if (!ar || ar === 'auto') {
-    return 'Create a striking, highly detailed 8k image';
-  }
-  const spoken = ar.replace(':', ' to ');
-  return (
-    'Create a striking, highly detailed 8k image in a ' + spoken +
-    ' dimensional frame, clean composition, no stretched or distorted subjects'
-  );
-}
-function photoIsAutoRemakePrompt(text) {
-  const t = (text || '').trim();
-  if (!t) return true;
-  // Match our generated remake/seed lines (size chip may have changed)
-  if (/^Resize this photo\b/i.test(t) && (/upscale to 8k/i.test(t) || /without stretching/i.test(t))) {
-    return true;
-  }
-  if (/^Remake this photo\b/i.test(t) && /without stretching/i.test(t)) return true;
-  if (/^Create a striking, highly detailed 8k image/i.test(t)) return true;
-  return false;
-}
-/**
- * If prompt is empty (or still our auto remake/seed text), fill/update for the
- * current size chip. Refs → resize/upscale 8k line; no refs → 8k seed for ratio.
- * Style chips do NOT rewrite the prompt box — style is applied on the server only.
- */
-function photoSyncAutoRemakePrompt() {
-  const ta = document.getElementById('img-prompt');
-  if (!ta) return;
-  if (!photoIsAutoRemakePrompt(ta.value)) return; // user typed their own prompt — leave it
-  if (photoRefCount() > 0) {
-    ta.value = photoRemakePrompt(photoAspectRatio());
-  } else {
-    ta.value = photoSeedPrompt(photoAspectRatio());
-  }
-}
+// NOTE: resize / upscale / style / no-stretch wording is SECRET SAUCE on the server only.
+// Never write engine prompts into #img-prompt — box stays the user's words (or empty).
 function togglePhotoSize(el) {
   if (!el) return;
   const ar = (el.getAttribute('data-aspect') || 'auto').trim().toLowerCase();
@@ -1110,14 +1054,11 @@ function togglePhotoSize(el) {
     if (autoChip && autoChip !== el) {
       document.querySelectorAll('#img-size-chips .style-chip').forEach((c) => c.classList.remove('active'));
       autoChip.classList.add('active');
-      photoSyncAutoRemakePrompt();
       return;
     }
   }
   document.querySelectorAll('#img-size-chips .style-chip').forEach((c) => c.classList.remove('active'));
   el.classList.add('active');
-  // Size change updates auto remake/seed prompt only if user hasn't written their own
-  photoSyncAutoRemakePrompt();
 }
 function appendPhotoAspect(fd) {
   if (fd) fd.append('aspect_ratio', photoAspectRatio());
@@ -1355,17 +1296,8 @@ function photoStyleIsSet() {
   return s && s.toLowerCase() !== 'none';
 }
 async function _generateImage() {
-  // Empty box + size chip (and/or refs) → fill resize/upscale or seed line
-  if (!rawPhotoPrompt() || photoIsAutoRemakePrompt(rawPhotoPrompt())) {
-    photoSyncAutoRemakePrompt();
-  }
-  let prompt = rawPhotoPrompt();
-  // Empty always OK: size is always selected (Auto default); server also seeds
-  if (!prompt) {
-    prompt = photoRefCount() > 0
-      ? photoRemakePrompt(photoAspectRatio())
-      : photoSeedPrompt(photoAspectRatio());
-  }
+  // Prompt box = user words only (may be empty). Server adds resize/style/boost secret sauce.
+  const prompt = rawPhotoPrompt();
   setLoading('img', true);
   const sn = photoSplitN();
   setImgProgress(sn ? ('Generating ×' + sn + ' split…') : 'Generating…', '');
@@ -1374,7 +1306,7 @@ async function _generateImage() {
   const fd = new FormData();
   fd.append('prompt', prompt || '');
   fd.append('split_n', String(sn || 0));
-  // Style: sent as form field only — server wraps prompt; does NOT change the textarea
+  // Style + size: form fields only — never written into the prompt box
   const styleName = photoActiveStyle();
   if (styleName) fd.append('style', styleName);
   appendStudioRefs(fd, photoRefs);
@@ -1731,15 +1663,8 @@ function paintLibrary() {
 async function _generateBatch(batchN) {
   const nWanted = (Number(batchN) === 5 || Number(batchN) === 10) ? Number(batchN) : 10;
   // Separate images — do not apply split-screen wrap
-  if (!rawPhotoPrompt() || photoIsAutoRemakePrompt(rawPhotoPrompt())) {
-    photoSyncAutoRemakePrompt();
-  }
-  let prompt = (document.getElementById('img-prompt')?.value || '').trim();
-  if (!prompt) {
-    prompt = photoRefCount() > 0
-      ? photoRemakePrompt(photoAspectRatio())
-      : photoSeedPrompt(photoAspectRatio());
-  }
+  // User box only — empty OK; server builds resize/style secret sauce
+  const prompt = (document.getElementById('img-prompt')?.value || '').trim();
   const imgBtn = document.getElementById('img-btn');
   const batchBtns = document.querySelectorAll('.photos-batch-sm');
   if (imgBtn) imgBtn.disabled = true;
