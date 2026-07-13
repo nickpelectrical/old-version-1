@@ -163,8 +163,8 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 
 # ── Percfect Characters ───────────────────────────────────
-# **NO ONE TOUCHES MY PROMPTS EVER** — owner approval required for any change here
-# or in studio_task_handlers crop/letterbox (1:1) code.
+# **NO ONE TOUCHES MY PROMPTS EVER — THEY NEED MY PASSWORD.**
+# No agent changes to prompts or studio_task_handlers crop/letterbox (1:1) without Nick’s password.
 # Prompt text only — square 1:1 is API aspect_ratio + letterbox in studio_task_handlers.
 CHARACTER_TEXT_SUFFIX = (
     ", full body view, facing forward, casual standing pose, plain white background, "
