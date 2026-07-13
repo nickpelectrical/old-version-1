@@ -5252,20 +5252,33 @@ def _photo_aspect_ratio_from_request() -> str:
 
 
 def _photo_remake_prompt_for_aspect(aspect: str) -> str:
-    """Default remake line when user has refs but left the prompt empty (Photos only)."""
+    """Default line when user has refs but left the prompt empty (Photos only)."""
     ar = (aspect or "auto").strip().lower() or "auto"
     if ar in ("auto", "default", "none", ""):
         return (
-            "Remake this photo without stretching or squashing the subject. "
+            "Resize this photo and upscale to 8k without stretching or squashing the subject. "
             "Preserve natural proportions and identity from the reference; "
             "pad the background if needed instead of distorting the body or face."
         )
     # e.g. 1:1 → "one to one"
     spoken = ar.replace(":", " to ")
     return (
-        f"Remake this photo as a {spoken} dimensional image without stretching or "
-        f"squashing the subject. Preserve natural proportions and identity from the "
-        f"reference; pad the background if needed to fit {ar} instead of distorting."
+        f"Resize this photo and upscale to 8k as a {spoken} dimensional image "
+        f"without stretching or squashing the subject. Preserve natural proportions "
+        f"and identity from the reference; pad the background if needed to fit {ar} "
+        f"instead of distorting."
+    )
+
+
+def _photo_seed_prompt_for_aspect(aspect: str) -> str:
+    """Empty prompt, no refs — still allowed when a size chip is active."""
+    ar = (aspect or "auto").strip().lower() or "auto"
+    if ar in ("auto", "default", "none", ""):
+        return "Create a striking, highly detailed 8k image"
+    spoken = ar.replace(":", " to ")
+    return (
+        f"Create a striking, highly detailed 8k image in a {spoken} dimensional frame, "
+        f"clean composition, no stretched or distorted subjects"
     )
 
 
@@ -5352,18 +5365,17 @@ def generate_image():
     has_refs = any(slots)
     has_style = _photo_style_is_set(style)
 
-    # Empty prompt is OK when:
-    #  - refs attached → remake line (size-aware, no stretch), or
-    #  - a style chip is selected → style preset alone becomes the seed (via _apply_style)
+    # Empty prompt is OK when a size/ratio is selected (always), style, or refs:
+    #  - refs → "Resize this photo and upscale to 8k…" (ratio-aware, no stretch)
+    #  - no refs → seed image line for that ratio (style can still wrap on top)
     if not prompt:
         if has_refs:
             prompt = _photo_remake_prompt_for_aspect(aspect)
         elif has_style:
-            prompt = ""  # _apply_style seeds "Create a striking…" + preset
+            prompt = ""  # _apply_style seeds subject + preset
         else:
-            return jsonify({
-                "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
-            }), 400
+            # Size chip alone (Auto / 1:1 / 9:16 / …) — still generate
+            prompt = _photo_seed_prompt_for_aspect(aspect)
 
     # Split-screen first (4/6/8 panels in ONE image), then style + ref tags
     # Style is applied here server-side — does NOT rewrite the user's textarea.
@@ -5371,9 +5383,7 @@ def generate_image():
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
     tagged = _normalize_image_ref_tags(_apply_style(split_prompt, style))
     if not (tagged or "").strip():
-        return jsonify({
-            "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
-        }), 400
+        tagged = _apply_style(_photo_seed_prompt_for_aspect(aspect), style)
     ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
     cost = photo_generate_cost(len(ref_images))
@@ -5481,16 +5491,12 @@ def generate_batch():
         elif has_style:
             prompt = ""  # style-only seed in _apply_style
         else:
-            return jsonify({
-                "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
-            }), 400
+            prompt = _photo_seed_prompt_for_aspect(aspect)
 
     # Same ref alignment as single generate (slot-stable + IMAGE_N remap)
     tagged = _normalize_image_ref_tags(_apply_style(prompt, style))
     if not (tagged or "").strip():
-        return jsonify({
-            "error": "Add a prompt, pick a style (not None), or attach a reference photo.",
-        }), 400
+        tagged = _apply_style(_photo_seed_prompt_for_aspect(aspect), style)
     ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
 

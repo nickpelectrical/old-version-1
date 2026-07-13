@@ -1034,40 +1034,61 @@ function photoAspectRatio() {
   const a = document.querySelector('#img-size-chips .style-chip.active');
   return (a && a.getAttribute('data-aspect')) || 'auto';
 }
-/** Default remake line when refs are on and the user left the prompt empty. */
+/** Default line when refs are on and the user left the prompt empty. */
 function photoRemakePrompt(aspect) {
   const ar = (aspect || photoAspectRatio() || 'auto').trim().toLowerCase();
   if (!ar || ar === 'auto') {
     return (
-      'Remake this photo without stretching or squashing the subject. ' +
+      'Resize this photo and upscale to 8k without stretching or squashing the subject. ' +
       'Preserve natural proportions and identity from the reference; ' +
       'pad the background if needed instead of distorting the body or face.'
     );
   }
   const spoken = ar.replace(':', ' to ');
   return (
-    'Remake this photo as a ' + spoken + ' dimensional image without stretching or ' +
-    'squashing the subject. Preserve natural proportions and identity from the ' +
-    'reference; pad the background if needed to fit ' + ar + ' instead of distorting.'
+    'Resize this photo and upscale to 8k as a ' + spoken + ' dimensional image ' +
+    'without stretching or squashing the subject. Preserve natural proportions and ' +
+    'identity from the reference; pad the background if needed to fit ' + ar +
+    ' instead of distorting.'
+  );
+}
+/** Seed when empty box + size chip, no refs (server also does this). */
+function photoSeedPrompt(aspect) {
+  const ar = (aspect || photoAspectRatio() || 'auto').trim().toLowerCase();
+  if (!ar || ar === 'auto') {
+    return 'Create a striking, highly detailed 8k image';
+  }
+  const spoken = ar.replace(':', ' to ');
+  return (
+    'Create a striking, highly detailed 8k image in a ' + spoken +
+    ' dimensional frame, clean composition, no stretched or distorted subjects'
   );
 }
 function photoIsAutoRemakePrompt(text) {
   const t = (text || '').trim();
   if (!t) return true;
-  // Match any of our generated remake lines (size chip may have changed)
-  return /^Remake this photo\b/i.test(t) && /without stretching/i.test(t);
+  // Match our generated remake/seed lines (size chip may have changed)
+  if (/^Resize this photo\b/i.test(t) && (/upscale to 8k/i.test(t) || /without stretching/i.test(t))) {
+    return true;
+  }
+  if (/^Remake this photo\b/i.test(t) && /without stretching/i.test(t)) return true;
+  if (/^Create a striking, highly detailed 8k image/i.test(t)) return true;
+  return false;
 }
 /**
- * If prompt is empty (or still our auto-remake text) and at least one ref is set,
- * fill/update the remake line for the current size chip.
+ * If prompt is empty (or still our auto remake/seed text), fill/update for the
+ * current size chip. Refs → resize/upscale 8k line; no refs → 8k seed for ratio.
  * Style chips do NOT rewrite the prompt box — style is applied on the server only.
  */
 function photoSyncAutoRemakePrompt() {
   const ta = document.getElementById('img-prompt');
   if (!ta) return;
-  if (photoRefCount() <= 0) return;
   if (!photoIsAutoRemakePrompt(ta.value)) return; // user typed their own prompt — leave it
-  ta.value = photoRemakePrompt(photoAspectRatio());
+  if (photoRefCount() > 0) {
+    ta.value = photoRemakePrompt(photoAspectRatio());
+  } else {
+    ta.value = photoSeedPrompt(photoAspectRatio());
+  }
 }
 function togglePhotoSize(el) {
   if (!el) return;
@@ -1312,18 +1333,16 @@ function photoStyleIsSet() {
   return s && s.toLowerCase() !== 'none';
 }
 async function _generateImage() {
-  // Refs + empty box → fill remake line for current size (1:1, Auto, etc.)
-  if (!rawPhotoPrompt() && photoRefCount() > 0) {
+  // Empty box + size chip (and/or refs) → fill resize/upscale or seed line
+  if (!rawPhotoPrompt() || photoIsAutoRemakePrompt(rawPhotoPrompt())) {
     photoSyncAutoRemakePrompt();
   }
   let prompt = rawPhotoPrompt();
-  // Allow empty prompt if refs OR a style chip (not None) — server builds the real xAI text
-  if (!prompt && photoRefCount() <= 0 && !photoStyleIsSet()) {
-    showError('img', 'Add a prompt, pick a style (not None), or attach a reference photo.');
-    return;
-  }
-  if (!prompt && photoRefCount() > 0) {
-    prompt = photoRemakePrompt(photoAspectRatio());
+  // Empty always OK: size is always selected (Auto default); server also seeds
+  if (!prompt) {
+    prompt = photoRefCount() > 0
+      ? photoRemakePrompt(photoAspectRatio())
+      : photoSeedPrompt(photoAspectRatio());
   }
   setLoading('img', true);
   const sn = photoSplitN();
@@ -1690,18 +1709,14 @@ function paintLibrary() {
 async function _generateBatch(batchN) {
   const nWanted = (Number(batchN) === 5 || Number(batchN) === 10) ? Number(batchN) : 10;
   // Separate images — do not apply split-screen wrap
-  if (!rawPhotoPrompt() && photoRefCount() > 0) {
+  if (!rawPhotoPrompt() || photoIsAutoRemakePrompt(rawPhotoPrompt())) {
     photoSyncAutoRemakePrompt();
   }
   let prompt = (document.getElementById('img-prompt')?.value || '').trim();
-  if (!prompt && photoRefCount() > 0) {
-    prompt = photoRemakePrompt(photoAspectRatio());
-  }
-  if (!prompt && photoRefCount() <= 0 && !photoStyleIsSet()) {
-    const msg = 'Add a prompt, pick a style (not None), or attach a reference photo.';
-    showBatchError(msg);
-    showError('img', msg);
-    return;
+  if (!prompt) {
+    prompt = photoRefCount() > 0
+      ? photoRemakePrompt(photoAspectRatio())
+      : photoSeedPrompt(photoAspectRatio());
   }
   const imgBtn = document.getElementById('img-btn');
   const batchBtns = document.querySelectorAll('.photos-batch-sm');
