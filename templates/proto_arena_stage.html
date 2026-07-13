@@ -52,7 +52,7 @@
         {% endfor %}
         <div class="ap-cat">More</div>
         {% for key, a in other_actions.items() %}
-        <button type="button" class="ap-chip" data-action="{{ key }}" onclick="apSelectAction('{{ key }}', this)">
+        <button type="button" class="ap-chip" data-action="{{ key }}"{% if a.bg %} data-bg="{{ a.bg }}"{% endif %} onclick="apSelectAction('{{ key }}', this)">
           <span>{{ a.emoji }}</span> {{ a.label }}
         </button>
         {% endfor %}
@@ -126,7 +126,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/studio_jobs.js?v=gen-opt-1"></script>
+<script src="/static/js/studio_jobs.js?v=gen-opt-2"></script>
 <style>
 /* Kill normal page chrome spacing — one giant stage */
 body.arena-proto-page { overflow-x: hidden; }
@@ -482,10 +482,20 @@ body.arena-proto-page footer { display: none !important; }
     if (el) el.classList.add('on');
     else if (key !== 'custom') {
       var chip = document.querySelector('.ap-chip[data-action="' + key + '"]');
-      if (chip) chip.classList.add('on');
+      if (chip) {
+        chip.classList.add('on');
+        el = chip;
+      }
     }
-    if (el && el.dataset.bg && filledPlayers().length >= 2 && needBgAfterPlayers) {
-      hint('Tip: chip suggests “' + el.dataset.bg + '” — pick a background on the right');
+    // Match stage background to the interaction when chip has a default bg
+    var bgKey = el && el.dataset ? el.dataset.bg : '';
+    if (bgKey && BG_META[bgKey]) {
+      applyBg(bgKey);
+      needBgAfterPlayers = false;
+      var blab = (BG_META[bgKey] || {}).label || bgKey;
+      hint('Interaction set · stage: ' + blab + ' · hit Generate (or change background)');
+    } else if (key === 'custom') {
+      hint('Custom interaction · pick a background on the right · Generate');
     }
     updateCost();
   }
