@@ -3572,8 +3572,9 @@ def _support_product_facts() -> str:
     return (
         "\n\nPercfect product facts:\n"
         f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
-        "- Characters: Generate 1 credit; Think smarter 5 credits searches "
-        "a portrait of the user prompt; Version 2 Light 5 / Full 10 on same roster entry.\n"
+        "- Characters: Generate 1 credit (one ref max); Percfect Precision 5 credits "
+        "searches picture of {prompt}, puts seed in ref slot, auto-generates; "
+        "new Outfit 10 credits on same card (not Version 2 light tier).\n"
         "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
         "Never invent API keys, passwords, or refunds."
     )
