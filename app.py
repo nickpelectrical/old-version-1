@@ -2228,12 +2228,12 @@ def generate_image_xai(
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
-    # Normalize size chip → xAI aspect_ratio (Photos default is auto).
-    # Fixed chips (1:1, 9:16, …) are ALWAYS sent so the API ratio matches the UI.
-    # auto + text → "auto"; auto + refs → omit key (xAI matches first ref, no stretch).
+    # Size chip → xAI aspect_ratio.
+    # CRITICAL: never send a forced ratio when reference images are present — that
+    # stretches people to fill the box. With refs, omit aspect_ratio so xAI follows
+    # the first input image (docs: single-edit matches source; multi defaults to first).
     ar_raw = (aspect_ratio if aspect_ratio is not None else "auto")
     ar_raw = str(ar_raw).strip().lower() or "auto"
-    # Map aliases
     _ar_map = {
         "auto": "auto", "default": "auto", "none": "auto",
         "1:1": "1:1", "square": "1:1",
@@ -2250,21 +2250,38 @@ def generate_image_xai(
     elif image_url:
         urls = [image_url]
 
+    # With refs + fixed size chip: only ask for composition via prompt, never API stretch
+    if urls and not use_auto and ar_norm:
+        spoken = ar_norm.replace(":", " to ")
+        no_stretch = (
+            f" Output frame may be composed for {spoken} ({ar_norm}) by padding the "
+            f"background only — NEVER stretch, squash, or warp faces or bodies from the "
+            f"reference photo(s)."
+        )
+        if no_stretch.strip() not in (prompt or ""):
+            prompt = (prompt or "").rstrip() + no_stretch
+
+    if urls:
+        # Always reinforce no-distortion on ref edits (even Auto)
+        guard = (
+            " Preserve exact proportions from the reference photo(s); do not stretch "
+            "or squash the subject."
+        )
+        if "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
+            prompt = (prompt or "").rstrip() + guard
+
     models = image_model_ids()
     last_err = None
     n = max(1, int(n or 1))
 
     def _with_aspect(payload: dict) -> dict:
-        """Apply the selected ratio in the actual xAI JSON body."""
-        if use_auto:
-            if urls:
-                # Ref edit + Auto: do not force a box — API follows first input image
-                payload.pop("aspect_ratio", None)
-            else:
-                payload["aspect_ratio"] = "auto"
-        else:
-            # User picked 1:1 / 9:16 / etc. — always set it in code for text AND edits
-            payload["aspect_ratio"] = ar_norm
+        """Set aspect_ratio only when it will not stretch reference subjects."""
+        payload.pop("aspect_ratio", None)
+        if urls:
+            # Ref / edit path: NEVER force aspect_ratio (causes stretch). Match source.
+            return payload
+        # Text-only: Auto → auto; fixed chip → that ratio
+        payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
     def _is_model_unavailable(status: int, body: str) -> bool:
@@ -5267,21 +5284,24 @@ def _photo_aspect_ratio_from_request() -> str:
 
 
 def _photo_remake_prompt_for_aspect(aspect: str) -> str:
-    """Default line when user has refs but left the prompt empty (Photos only)."""
+    """Default line when user has refs but left the prompt empty (Photos only).
+
+    With refs we never force aspect_ratio on the API (that stretches). Composition
+    for a chosen chip is requested only via wording + padding.
+    """
     ar = (aspect or "auto").strip().lower() or "auto"
     if ar in ("auto", "default", "none", ""):
         return (
             "Resize this photo and upscale to 8k without stretching or squashing the subject. "
             "Preserve natural proportions and identity from the reference; "
-            "pad the background if needed instead of distorting the body or face."
+            "pad the background if needed instead of distorting the body or face. "
+            "Keep the same aspect ratio as the reference photo."
         )
-    # e.g. 1:1 → "one to one"
     spoken = ar.replace(":", " to ")
     return (
-        f"Resize this photo and upscale to 8k as a {spoken} dimensional image "
-        f"without stretching or squashing the subject. Preserve natural proportions "
-        f"and identity from the reference; pad the background if needed to fit {ar} "
-        f"instead of distorting."
+        f"Resize this photo and upscale to 8k. If framing for a {spoken} ({ar}) canvas, "
+        f"pad the background only — NEVER stretch or squash the subject. "
+        f"Preserve natural proportions and identity from the reference."
     )
 
 

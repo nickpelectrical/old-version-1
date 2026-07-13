@@ -64,7 +64,7 @@
           </div>
           <div class="style-chips" id="img-size-chips" role="group" aria-label="Image size">
             {# Default Auto — click any fixed ratio, then Auto again to go back #}
-            <span class="style-chip active" data-aspect="auto" id="img-size-auto" onclick="togglePhotoSize(this)" title="Default: xAI auto — matches prompt or first reference (no stretch). Click again anytime to return here.">Auto</span>
+            <span class="style-chip active" data-aspect="auto" id="img-size-auto" onclick="togglePhotoSize(this)" title="Default. With a reference photo, output matches the photo shape (no stretch). Fixed sizes only force the frame on text-only gens.">Auto</span>
             <span class="style-chip" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
             <span class="style-chip" data-aspect="9:16" onclick="togglePhotoSize(this)">9:16</span>
             <span class="style-chip" data-aspect="3:4" onclick="togglePhotoSize(this)">3:4</span>
@@ -664,6 +664,9 @@ body.theme-videos .generate-btn-video {
   height: auto;
   margin: 0.5rem auto 0;
   border-radius: 8px;
+  /* Never CSS-stretch generated photos */
+  object-fit: contain;
+  object-position: center;
 }
 .photos-result-stack {
   display: none;
