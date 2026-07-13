@@ -1353,22 +1353,51 @@ def reset_daily_if_needed(user_id):
 
 
 def _file_to_data_uri(file_storage):
-    """Normalize any uploaded photo to a JPEG data URI.
+    """Turn an upload into a data URI for xAI — change as little as possible.
 
-    iPhones upload HEIC by default; older code just relabelled the MIME as
-    JPEG, so the API received HEIC bytes claiming to be JPEG and rejected
-    them. Here we actually decode the image (HEIC/PNG/WebP/etc.), fix EXIF
-    rotation, downscale very large photos, and re-encode as JPEG.
+    Always re-encoding to JPEG was quietly rewriting every reference photo
+    (recompress + RGB convert), which can make refs look "different" after
+    upload even when aspect was preserved.
 
-    thumbnail() keeps aspect ratio — never stretch. Long edge capped only.
+    Policy:
+      1. Pass through original bytes when already API-safe (JPEG/PNG/WebP),
+         under the long-edge cap, and EXIF orientation is already upright.
+      2. Only re-encode when needed: HEIC/GIF/odd formats, EXIF rotate, or
+         very large photos. thumbnail() keeps aspect — never stretch.
     """
     data = file_storage.read()
+    _safe_mime = {
+        "JPEG": "image/jpeg",
+        "JPG": "image/jpeg",
+        "PNG": "image/png",
+        "WEBP": "image/webp",
+    }
     try:
         img = Image.open(BytesIO(data))
-        # Respect the EXIF orientation iPhones write, then drop alpha.
+        fmt = (getattr(img, "format", None) or "").upper()
+        # EXIF Orientation tag 0x0112 — 1 (or missing) means already upright.
+        orient = 1
+        try:
+            ex = img.getexif() if hasattr(img, "getexif") else None
+            if ex:
+                orient = int(ex.get(0x0112) or 1)
+        except Exception:
+            orient = 1
+        needs_orient = orient not in (1, 0)
+        w, h = img.size
+        needs_downscale = max(int(w or 0), int(h or 0)) > 2048
+        # Pass-through: do not touch pixels if already fine for Imagine edits.
+        if (
+            not needs_orient
+            and not needs_downscale
+            and fmt in _safe_mime
+            and data
+        ):
+            b64 = base64.b64encode(data).decode()
+            return f"data:{_safe_mime[fmt]};base64,{b64}"
+
+        # Fix orientation (iPhone HEIC/JPEG), drop alpha, cap long edge only.
         img = ImageOps.exif_transpose(img).convert("RGB")
-        # Cap long edge only — LANCZOS thumbnail preserves aspect (no stretch).
-        # Higher cap so ref quality stays sharp for edits.
         img.thumbnail((2048, 2048), Image.LANCZOS)
         out = BytesIO()
         img.save(out, format="JPEG", quality=92, optimize=True)

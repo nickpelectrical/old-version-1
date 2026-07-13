@@ -1303,14 +1303,16 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         n = len(source_images) if source_images else (1 if source_image else 0)
         prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
         mk = _job_media_key()
+        # With refs: never force 1:1 (stretches people). Match source like Photos Auto.
         if source_images and len(source_images) > 1:
             r = a.generate_image_xai(
-                prompt, image_urls=source_images, aspect_ratio="1:1", api_key=mk
+                prompt, image_urls=source_images, aspect_ratio="auto", api_key=mk
             )
         else:
             r = a.generate_image_xai(
                 prompt,
                 source_image or (source_images[0] if source_images else None),
+                aspect_ratio="auto",
                 api_key=mk,
             )
         data = (r or {}).get("data") or []
