@@ -26,7 +26,7 @@ description: >
 ## Hard rules (2026-07-12)
 
 1. **One reference photo only** on Characters (not multi-ref like Photos).
-2. **Percfect Precision (5 cr):** prompt box → Google only (`a portrait of {text}`). First photo = **hidden/imaginary ref** (not shown in UI ref box) → auto-gen with default character prompt + that photo. Prompt-box text never to xAI.
+2. **Percfect Precision (5 cr) — secret sauce:** prompt box → Google `a portrait of {text}` → first photo = **hidden seed** (never shown in UI) → gen with default character prompt + that photo only. Name never to xAI. Do not expose search details in user-facing UI.
 3. **Square 1:1** finals; with refs never force API aspect (letterbox). No `CRITICAL` in prompts.
 4. **Front gen:** facing forward / straightforward. **After Approve:** only left / right / about-face; ref = **approved front**.
 5. User-facing **Outfit** (not “Version”) for restyle; internal `v1`/`v2` ok.
