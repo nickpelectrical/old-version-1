@@ -46,13 +46,15 @@
 1. User types name in prompt box (e.g. `super Mario`). Gender required.  
 2. Credit check / pay for **5 credits**.  
 3. **precision-seed:** Google/Bing `a portrait of super Mario` → first usable image. No charge.  
-4. Insert seed into **reference box** on the site.  
+4. Seed is an **imaginary / hidden reference** — held in memory and sent as `seed_image_url` only.  
+   **Does not show** in the frontend reference box.  
 5. **generate-one** `super_accuracy=1` + `seed_image_url` only (no `description`).  
    xAI gets: default `CHARACTER_IMAGE_PROMPT` + that photo. **Charge 5**.  
-6. Seed stays in ref box; front result for Approve.
+6. User sees the **generated front** only (not the Google still).
 
 **Do not** send user upload on Precision.  
-**Do not** pass prompt-box text to generate-one / xAI.
+**Do not** pass prompt-box text to generate-one / xAI.  
+**Do not** paint the Google seed into the visible ref UI.
 
 ### C. Approve → pack (L / R / about-face) + spin
 1. User clicks **Make it a character?** (pack cost, currently **40** including spin path).  
