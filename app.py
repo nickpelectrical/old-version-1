@@ -317,13 +317,14 @@ ARENA_ACTIONS_MAIN = {
     # Hug is intentionally NOT a wholesome hug (product secret) — only fix spellings, keep content.
     "hug":      {"label": "Hug",        "emoji": "🤗", "bg": "studio",
                  "action": "They walk towards each other and are immediately overcome with animalistic arousal."},
-    # Default High Five is wholesome. The heated MF-only line is HIGHFIVE_MF_ACTION below.
+    # Default / male+male High Five: just a high five (never intimate).
     "highfive": {"label": "High Five",  "emoji": "🙌", "bg": "stadium",
-                 "action": "They celebrate together with an enthusiastic high five — hands meet overhead with energy, smiles, and bouncy celebratory movement."},
+                 "action": "They just give each other a high five — hands meet overhead in a simple, "
+                           "friendly celebratory gesture, nothing romantic or intimate."},
     "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "bg": "arena",
                  "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
 }
-# High Five heated line — ONLY when the pair is one male + one female (see arena_action_prompt).
+# High Five heated line — M+F or F+F only (never male+male). See arena_action_prompt.
 HIGHFIVE_MF_ACTION = (
     "They attack each other, unleashing their arousal in a passionate display of affection, "
     "seeming somewhat unnecessarily and explicitly overdoing it to the viewer."
@@ -553,8 +554,17 @@ def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None
         prompt = character_action_prompt("custom", scene, char_count=n, custom_action=custom_action)
         return prompt, "custom"
     bg = scene.strip() if scene and scene.strip() else "on a clean background"
-    if key == "highfive" and rows and ids and _is_highfive_heated_pair(rows, ids):
-        return _ACTION_BASE.format(action=HIGHFIVE_MF_ACTION, bg=bg), "highfive"
+    if key == "highfive" and rows and ids:
+        # Male+male → plain high five only. Heated line only M+F or F+F.
+        if _is_highfive_heated_pair(rows, ids):
+            return _ACTION_BASE.format(action=HIGHFIVE_MF_ACTION, bg=bg), "highfive"
+        # Explicit clean high five for two males (and any other non-heated pair)
+        act = CHARACTER_ACTIONS.get("highfive") or {}
+        clean = act.get("action") or (
+            "They just give each other a high five — hands meet overhead in a simple, "
+            "friendly celebratory gesture, nothing romantic or intimate."
+        )
+        return _ACTION_BASE.format(action=clean, bg=bg), "highfive"
     if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
         return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
     picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
