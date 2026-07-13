@@ -63,7 +63,8 @@
             <span class="style-chip" onclick="toggleStyle(this,'img')">Anime</span>
           </div>
           <div class="style-chips" id="img-size-chips" role="group" aria-label="Image size">
-            <span class="style-chip active" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
+            <span class="style-chip active" data-aspect="auto" onclick="togglePhotoSize(this)" title="xAI auto — matches prompt or first reference (no stretch)">Auto</span>
+            <span class="style-chip" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
             <span class="style-chip" data-aspect="9:16" onclick="togglePhotoSize(this)">9:16</span>
             <span class="style-chip" data-aspect="3:4" onclick="togglePhotoSize(this)">3:4</span>
             <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">16:9</span>
@@ -1029,7 +1030,7 @@ function appendStudioRefs(fd, refs) {
 }
 function photoAspectRatio() {
   const a = document.querySelector('#img-size-chips .style-chip.active');
-  return (a && a.getAttribute('data-aspect')) || '1:1';
+  return (a && a.getAttribute('data-aspect')) || 'auto';
 }
 function togglePhotoSize(el) {
   if (!el) return;

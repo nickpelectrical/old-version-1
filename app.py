@@ -2213,8 +2213,10 @@ def generate_image_xai(
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
-    # Always pin a size — xAI "auto" was flipping many photos to landscape
-    aspect_ratio = (aspect_ratio or "1:1").strip() or "1:1"
+    # "auto" / empty: text → xAI auto; edits → omit aspect (match source, no stretch)
+    ar_raw = (aspect_ratio or "auto").strip().lower() or "auto"
+    use_auto = ar_raw in ("auto", "default", "none", "")
+    aspect_ratio = None if use_auto else ar_raw
     urls = []
     if image_urls:
         urls = [u for u in image_urls if u][:MAX_REFERENCE_PHOTOS]
@@ -2224,6 +2226,16 @@ def generate_image_xai(
     models = image_model_ids()
     last_err = None
     n = max(1, int(n or 1))
+
+    def _with_aspect(payload: dict) -> dict:
+        """Text gen: send auto or fixed ratio. Ref edits: omit on auto so source ratio wins."""
+        if urls:
+            if aspect_ratio:
+                payload["aspect_ratio"] = aspect_ratio
+            # auto + refs → no aspect_ratio key (xAI follows first input image)
+        else:
+            payload["aspect_ratio"] = aspect_ratio or "auto"
+        return payload
 
     def _is_model_unavailable(status: int, body: str) -> bool:
         b = (body or "").lower()
@@ -2270,40 +2282,35 @@ def generate_image_xai(
         if urls:
             endpoint = f"{XAI_BASE_URL}/images/edits"
             if len(urls) == 1:
-                attempts.append({
+                attempts.append(_with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "image": {"url": urls[0], "type": "image_url"},
-                    "aspect_ratio": aspect_ratio,
-                })
-                attempts.append({
+                }))
+                attempts.append(_with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "image_url": urls[0],
-                    "aspect_ratio": aspect_ratio,
-                })
+                }))
             else:
-                attempts.append({
+                attempts.append(_with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "images": [{"url": u, "type": "image_url"} for u in urls],
-                    "aspect_ratio": aspect_ratio,
-                })
+                }))
                 # Fall back to first ref only if multi-image rejected
-                attempts.append({
+                attempts.append(_with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "image": {"url": urls[0], "type": "image_url"},
-                    "aspect_ratio": aspect_ratio,
-                })
+                }))
         else:
             endpoint = f"{XAI_BASE_URL}/images/generations"
-            attempts.append({
+            attempts.append(_with_aspect({
                 "model": model,
                 "prompt": prompt,
                 "n": n,
-                "aspect_ratio": aspect_ratio,
-            })
+            }))
 
         # Happy path ~5s text; ref edits slower. Still fail-fast vs old 75+60 ladder.
         if n > 1 and not urls:
@@ -5209,8 +5216,10 @@ def _friendly_image_error(e) -> str:
     return "The image couldn't be generated. You were NOT charged a credit. Please try again."
 
 
-# Photos size → xAI aspect_ratio. Default square so landscape is opt-in.
+# Photos size → xAI aspect_ratio. Default **auto** (xAI picks / matches ref).
+# "auto" = send "auto" for text gens; omit aspect_ratio on image edits (match first ref).
 PHOTO_ASPECT_RATIOS = {
+    "auto": "auto",
     "1:1": "1:1",
     "square": "1:1",
     "9:16": "9:16",
@@ -5223,8 +5232,8 @@ PHOTO_ASPECT_RATIOS = {
 
 
 def _photo_aspect_ratio_from_request() -> str:
-    raw = (request.form.get("aspect_ratio") or request.form.get("size") or "1:1").strip()
-    return PHOTO_ASPECT_RATIOS.get(raw) or PHOTO_ASPECT_RATIOS.get(raw.lower()) or "1:1"
+    raw = (request.form.get("aspect_ratio") or request.form.get("size") or "auto").strip()
+    return PHOTO_ASPECT_RATIOS.get(raw) or PHOTO_ASPECT_RATIOS.get(raw.lower()) or "auto"
 
 
 @app.route("/percfectstudios/library", methods=["GET"])

@@ -66,8 +66,9 @@ def _photo_source_images(payload: dict) -> list:
     return source_images[:max_n]
 
 
-def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "1:1", api_key: str = None):
-    ar = aspect_ratio or "1:1"
+def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None):
+    # Photos default auto — xAI picks ratio / matches ref (no force-stretch)
+    ar = (aspect_ratio or "auto").strip() or "auto"
     kw = {"aspect_ratio": ar, "api_key": api_key}
     if not refs:
         return a.generate_image_xai(full_prompt, None, **kw)
@@ -82,7 +83,7 @@ def handle_image(user_id: int, payload: dict) -> dict:
     full_prompt = payload["full_prompt"]
     refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
-    aspect_ratio = payload.get("aspect_ratio") or "1:1"
+    aspect_ratio = payload.get("aspect_ratio") or "auto"
 
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
@@ -151,7 +152,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     full_prompt = payload["full_prompt"]
     refs = _photo_source_images(payload)
     is_admin = bool(payload.get("is_admin"))
-    aspect_ratio = payload.get("aspect_ratio") or "1:1"
+    aspect_ratio = payload.get("aspect_ratio") or "auto"
 
     res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
