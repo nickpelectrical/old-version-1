@@ -39,7 +39,7 @@
 1. User must have a **text prompt** (name / look). Gender required.  
 2. Credit check / pay modal for **5 credits**.  
 3. **Step 1 — seed:** `POST …/precision-seed` → search Google/Bing for  
-   `picture of {prompt}` (fallbacks: `{prompt} photo`, bare `{prompt}`).  
+   `a portrait of "{prompt}"` (fallback: `a portrait of {prompt}`).  
    Rehost first usable still. **No charge** on seed.  
 4. **Insert** seed URL into the **reference slot** on the page (user sees it).  
 5. **Step 2 — auto-generate:** `POST …/generate-one` with `super_accuracy=1` + `seed_image_url=…`  
