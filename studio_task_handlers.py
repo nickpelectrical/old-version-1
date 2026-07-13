@@ -173,14 +173,20 @@ def handle_batch(user_id: int, payload: dict) -> dict:
             data = (r or {}).get("data") or []
             u = data[0].get("url") if data else None
             return a._persist_image(u) if u else None
-        except Exception:
+        except Exception as exc:
+            try:
+                log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+                if log:
+                    log.warning("batch image %s failed: %s", _i, exc)
+            except Exception:
+                pass
             return None
 
-    # Wave-based: keep filling until batch_n or we burn retries.
-    # Stop empty waves faster so bad prompts don't burn minutes.
+    # Wave-based fill. Allow a couple empty waves — transient key/filter flops
+    # should not kill ×5 after one bad concurrent wave.
     remaining = batch_n
     attempts = 0
-    max_attempts = batch_n * 3
+    max_attempts = batch_n * 4
     empty_waves = 0
     while remaining > 0 and attempts < max_attempts:
         wave = min(workers, remaining, max_attempts - attempts)
@@ -200,10 +206,9 @@ def handle_batch(user_id: int, payload: dict) -> dict:
             break
         if got == 0:
             empty_waves += 1
-            # One full empty wave with nothing → stop (prompt/filter/key dead)
-            if empty_waves >= 1 and not urls:
+            if empty_waves >= 2 and not urls:
                 break
-            if empty_waves >= 2:
+            if empty_waves >= 3:
                 break
         else:
             empty_waves = 0

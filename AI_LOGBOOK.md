@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-07-12 · Grok · Lane: Backend · Fix Photos single + batch ×5 + ref slots
+
+- Bug: ref cells compacted on upload → 📸3️⃣ could map to wrong IMAGE_N; batch ×5 brittle; single after batch felt dead
+- Fix: slot-stable `image_file_i` / `image_url_i`; `_align_photo_prompt_and_refs` remaps tags + injects refs if missing; batch_n parse; empty-wave retries; louder batch errors; image deadline 180s; ref edit timeout 70s
+- Files: `app.py`, `studio_task_handlers.py`, `percfectstudios.html`, `studio_jobs.js?v=gen-opt-2`
+- Deploy: shipping with Nick deploy request
+
 ## 2026-07-12 · Grok · Lane: Backend · SHIP Generation Optimization to live
 
 - Nick: deploy

@@ -7,7 +7,8 @@
   const POLL_MS_IMAGE = 400;
   const POLL_MS_VIDEO = 800;
   const POLL_MS = POLL_MS_IMAGE;
-  const DEADLINE_IMAGE_MS = 120000; // fail-fast server should finish well under this
+  // 3 min allows ref rehost + edit path under load after batch runs
+  const DEADLINE_IMAGE_MS = 180000;
   const DEADLINE_VIDEO_MS = 600000;
 
   function deadlineForKind(kind) {

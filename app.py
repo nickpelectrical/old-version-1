@@ -1388,34 +1388,42 @@ def _get_form_image_url():
     return image_url
 
 
-def _get_form_reference_images(max_n: int = None) -> list:
-    """Collect up to N reference images from form (files + URLs).
+def _get_form_reference_slots(max_n: int = None) -> list:
+    """Reference images by **slot index** (0 → 📸1️⃣ / <IMAGE_1>).
 
-    Accepts:
-      image_file / image_file_0… / image_files[]
-      image_url / image_url_0… / image_urls (JSON or comma-separated)
-    Order preserved for @Image 1…N addressing.
+    Empty slots stay None so slot 2 is still IMAGE_3 when 1 is empty.
+    Accepts image_file_0…N, image_url_0…N, plus compact multi fields into
+    first empty slots.
     """
     max_n = int(max_n or MAX_REFERENCE_PHOTOS)
-    urls: list = []
+    slots: list = [None] * max_n
 
-    # Multi files: image_files or image_file_0..
+    def _put(i: int, u: str) -> None:
+        if i < 0 or i >= max_n or not u or slots[i]:
+            return
+        slots[i] = u
+
+    for i in range(max_n):
+        f = request.files.get(f"image_file_{i}")
+        if f and getattr(f, "filename", None):
+            try:
+                _put(i, _file_to_data_uri(f))
+            except Exception:
+                pass
+        if not slots[i]:
+            u = (request.form.get(f"image_url_{i}") or "").strip()
+            if u:
+                _put(i, u)
+
+    # Compact multi fields → first empty slots (legacy clients)
+    extras: list = []
     multi = request.files.getlist("image_files") or request.files.getlist("image_file")
     for f in multi:
         if f and getattr(f, "filename", None):
             try:
-                urls.append(_file_to_data_uri(f))
+                extras.append(_file_to_data_uri(f))
             except Exception:
                 pass
-    for i in range(max_n):
-        f = request.files.get(f"image_file_{i}")
-        if f and f.filename:
-            try:
-                urls.append(_file_to_data_uri(f))
-            except Exception:
-                pass
-
-    # URLs
     raw_list = request.form.get("image_urls") or request.form.get("source_images") or ""
     if raw_list.strip().startswith("["):
         try:
@@ -1423,32 +1431,87 @@ def _get_form_reference_images(max_n: int = None) -> list:
             if isinstance(parsed, list):
                 for u in parsed:
                     if isinstance(u, str) and u.strip():
-                        urls.append(u.strip())
+                        extras.append(u.strip())
         except Exception:
             pass
     else:
         for part in re.split(r"[\n,]+", raw_list):
             u = part.strip()
-            if u.startswith("http"):
-                urls.append(u)
-    for i in range(max_n):
-        u = (request.form.get(f"image_url_{i}") or "").strip()
-        if u:
-            urls.append(u)
+            if u.startswith("http") or u.startswith("data:"):
+                extras.append(u)
     single = (request.form.get("image_url") or "").strip()
     if single:
-        urls.append(single)
+        extras.append(single)
+    ei = 0
+    for i in range(max_n):
+        if slots[i] is None and ei < len(extras):
+            slots[i] = extras[ei]
+            ei += 1
+    return slots
 
-    # De-dupe preserve order
-    out, seen = [], set()
-    for u in urls:
-        if not u or u in seen:
+
+def _get_form_reference_images(max_n: int = None) -> list:
+    """Dense list of reference URLs (empty slots dropped). Prefer slotted helper for Photos."""
+    return [u for u in _get_form_reference_slots(max_n) if u]
+
+
+def _align_photo_prompt_and_refs(prompt: str, slots: list) -> tuple:
+    """Match prompt <IMAGE_N> tags to dense ref list for xAI.
+
+    Slot 0 = user 📸1️⃣. If only slots 0 and 2 are filled, dense refs are [s0, s2]
+    and prompt tags are remapped: IMAGE_1 stays 1, IMAGE_3 → IMAGE_2.
+
+    If refs exist but the prompt has no tags, inject a clear reference line so
+    identity still locks (click-to-ref is optional).
+    """
+    import re as _re
+
+    mapping: dict = {}
+    dense: list = []
+    for i, u in enumerate(slots or []):
+        if not u:
             continue
-        seen.add(u)
-        out.append(u)
-        if len(out) >= max_n:
-            break
-    return out
+        dense.append(u)
+        mapping[i + 1] = len(dense)
+
+    p = (prompt or "").strip()
+    if not dense:
+        return [], p
+
+    def _repl(m):
+        try:
+            n = int(m.group(1))
+        except (TypeError, ValueError):
+            return m.group(0)
+        if n in mapping:
+            return f"<IMAGE_{mapping[n]}>"
+        # Out-of-range tag → last present ref (better than dropping identity)
+        return f"<IMAGE_{len(dense)}>"
+
+    p = _re.sub(r"<IMAGE_(\d+)>", _repl, p)
+    if not _re.search(r"<IMAGE_\d+>", p):
+        tags = " ".join(f"<IMAGE_{i}>" for i in range(1, len(dense) + 1))
+        p = (
+            f"{p}\n\nUse reference image(s) {tags} for identity, face, body and outfit. "
+            "Keep the subject consistent with the reference(s)."
+        )
+    return dense, p
+
+
+def _rehost_one_ref(u: str) -> str:
+    """data: / ephemeral → public HTTPS for xAI fetch. Keep original on failure."""
+    if not u:
+        return u
+    try:
+        if str(u).startswith("data:"):
+            return _persist_data_uri(u) or u
+        if str(u).startswith("http"):
+            if "xai-tmp" in str(u) or "imgen.x.ai" in str(u):
+                return _persist_image(u)
+            return u
+        return u
+    except Exception:
+        return u
 
 
 def _rehost_refs_for_job(refs: list) -> list:
@@ -1456,21 +1519,24 @@ def _rehost_refs_for_job(refs: list) -> list:
 
     Huge base64 blobs in generation_jobs payload flake workers and xAI downloads.
     Always rehost when possible; keep original if rehost fails.
+    Drops empty entries (dense list). For slot-stable lists use _rehost_ref_slots.
     """
     out = []
     for u in refs or []:
         if not u:
             continue
-        try:
-            if str(u).startswith("data:"):
-                out.append(_persist_data_uri(u) or u)
-            elif str(u).startswith("http"):
-                # Already public (or our bucket) — still run through persist when ephemeral
-                out.append(_persist_image(u) if "xai-tmp" in str(u) or "imgen.x.ai" in str(u) else u)
-            else:
-                out.append(u)
-        except Exception:
-            out.append(u)
+        out.append(_rehost_one_ref(u))
+    return out
+
+
+def _rehost_ref_slots(slots: list) -> list:
+    """Rehost each non-empty slot; keep None holes so 📸3️⃣ still maps to slot 2."""
+    out = []
+    for u in slots or []:
+        if not u:
+            out.append(None)
+        else:
+            out.append(_rehost_one_ref(u))
     return out
 
 
@@ -2239,14 +2305,13 @@ def generate_image_xai(
                 "aspect_ratio": aspect_ratio,
             })
 
-        # Happy path is ~5s at xAI. Keep timeouts tight so one hung call cannot
-        # burn 75s + quality-model 60s (= 1–3 min user wait for one photo).
+        # Happy path ~5s text; ref edits slower. Still fail-fast vs old 75+60 ladder.
         if n > 1 and not urls:
             timeout = 90
         elif urls:
-            timeout = 55 if mi == 0 else 40  # edit/ref path a bit slower
+            timeout = 70 if mi == 0 else 45  # multi-ref / edit
         else:
-            timeout = 40 if mi == 0 else 30
+            timeout = 45 if mi == 0 else 30
 
         status_code = None
         body = ""
@@ -5245,8 +5310,10 @@ def generate_image():
     # Split-screen first (4/6/8 panels in ONE image), then style + ref tags
     split_prompt = _apply_split_screen_prompt(prompt, split_n)
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
-    full_prompt = _normalize_image_ref_tags(_apply_style(split_prompt, style))
-    ref_images = _rehost_refs_for_job(_get_form_reference_images(MAX_REFERENCE_PHOTOS))
+    tagged = _normalize_image_ref_tags(_apply_style(split_prompt, style))
+    # Slot-stable refs: 📸1️⃣ = ref cell 1, even if middle cells are empty
+    slots = _rehost_ref_slots(_get_form_reference_slots(MAX_REFERENCE_PHOTOS))
+    ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
     cost = photo_generate_cost(len(ref_images))
     bal = _user_credits(user_data)
@@ -5325,9 +5392,10 @@ def studio_task_handlers_list():
 def generate_batch():
     """Queue a batch of separate images (5 or 10). Poll generation-job for results."""
     try:
-        raw_n = int(request.form.get("batch_n") or request.form.get("count") or 10)
+        raw_n = int(float(str(request.form.get("batch_n") or request.form.get("count") or "10").strip()))
     except (TypeError, ValueError):
         raw_n = 10
+    # Only ×5 or ×10 from Photos UI
     batch_n = 5 if raw_n == 5 else 10
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
@@ -5337,20 +5405,25 @@ def generate_batch():
     style = request.form.get("style", "")
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
+
+    # Same ref alignment as single generate (slot-stable + IMAGE_N remap)
+    tagged = _normalize_image_ref_tags(_apply_style(prompt, style))
+    slots = _get_form_reference_slots(MAX_REFERENCE_PHOTOS)
+    # Legacy single image_url form field → fill first empty slot
+    if not any(slots):
+        raw = (_get_form_image_url() or "").strip()
+        if raw:
+            slots[0] = raw
+    slots = _rehost_ref_slots(slots)
+    ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
+    source_image = ref_images[0] if ref_images else None
+
+    # 1 credit per batch image (refs free in batch — matches handle_batch spend)
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < batch_n:
         return jsonify({"error": f"A batch of {batch_n} needs {batch_n} credits — you have "
                                  f"{bal}. Buy credits or redeem a coupon code."}), 402
 
-    # 📸1️⃣ → <IMAGE_1> etc. (same as single generate)
-    full_prompt = _normalize_image_ref_tags(_apply_style(prompt, style))
-    ref_images = _rehost_refs_for_job(_get_form_reference_images(MAX_REFERENCE_PHOTOS))
-    source_image = ref_images[0] if ref_images else None
-    if not source_image:
-        raw = _get_form_image_url()
-        source_image = (_rehost_refs_for_job([raw])[0] if raw else None)
-        if source_image and source_image not in ref_images:
-            ref_images = [source_image] + ref_images
     payload = {
         "full_prompt": full_prompt,
         "source_images": ref_images,

@@ -874,7 +874,7 @@ body.theme-videos .generate-btn-video {
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=gen-opt-1"></script>
+<script src="/static/js/studio_jobs.js?v=gen-opt-2"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -1014,18 +1014,16 @@ function photoAddUrl(url, preferred) {
   photoPlaceRef({ kind: 'url', url, preview: url }, preferred != null ? preferred : null);
 }
 function appendStudioRefs(fd, refs) {
-  let fi = 0, ui = 0;
-  (refs || []).forEach((r) => {
+  // Slot-stable: index 0 = 📸1️⃣, index 1 = 📸2️⃣, index 2 = 📸3️⃣
+  // Do NOT compact empty middle slots (that remapped 📸3️⃣ onto IMAGE_1).
+  (refs || []).forEach((r, i) => {
     if (!r) return;
     if (r.kind === 'file' && r.file) {
-      fd.append('image_file_' + fi, r.file);
-      fi++;
+      fd.append('image_file_' + i, r.file);
     } else if (r.url) {
-      fd.append('image_url_' + ui, r.url);
-      ui++;
+      fd.append('image_url_' + i, r.url);
     } else if (r.preview && String(r.preview).startsWith('http')) {
-      fd.append('image_url_' + ui, r.preview);
-      ui++;
+      fd.append('image_url_' + i, r.preview);
     }
   });
 }
@@ -1163,7 +1161,9 @@ function generateImage() { requireAuth(_generateImage); }
 function generateVideo() { requireAuth(_generateVideo); }
 function generateBatch() { requireAuth(() => _generateBatch(10)); }
 function runPhotoBatch(n) {
-  const count = (n === 5 || n === 10) ? n : 10;
+  // Coerce string "5" from data-batch attrs; only 5 or 10 are valid
+  const num = parseInt(n, 10);
+  const count = (num === 5 || num === 10) ? num : 10;
   requireAuth(() => _generateBatch(count));
 }
 
@@ -1628,20 +1628,26 @@ function paintLibrary() {
 }
 
 async function _generateBatch(batchN) {
-  const nWanted = (batchN === 5 || batchN === 10) ? batchN : 10;
+  const nWanted = (Number(batchN) === 5 || Number(batchN) === 10) ? Number(batchN) : 10;
   // Separate images — do not apply split-screen wrap
   const prompt = (document.getElementById('img-prompt')?.value || '').trim();
-  if (!prompt) { showBatchError('Please describe what you want to generate.'); return; }
+  if (!prompt) {
+    showBatchError('Please describe what you want to generate.');
+    showError('img', 'Please describe what you want to generate.');
+    return;
+  }
   const imgBtn = document.getElementById('img-btn');
   const batchBtns = document.querySelectorAll('.photos-batch-sm');
   if (imgBtn) imgBtn.disabled = true;
   batchBtns.forEach((b) => { b.disabled = true; });
   const errEl = document.getElementById('batch-error');
   if (errEl) errEl.style.display = 'none';
+  const imgErr = document.getElementById('img-error');
+  if (imgErr) imgErr.style.display = 'none';
   hideToast('batch-toast');
   hideToast('img-toast');
   setLoading('img', true);
-  setImgProgress('Batch ×' + nWanted + '…', '');
+  setImgProgress('Batch ×' + nWanted + '…', nWanted + ' separate images');
   const fd = new FormData();
   fd.append('prompt', prompt);
   fd.append('batch_n', String(nWanted));
@@ -1650,6 +1656,11 @@ async function _generateBatch(batchN) {
   appendStudioRefs(fd, photoRefs);
   appendPhotoAspect(fd);
   try {
+    if (typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.resolveGenerationResponse) {
+      showBatchError('Page scripts not loaded — hard refresh and try again.');
+      showError('img', 'Page scripts not loaded — hard refresh and try again.');
+      return;
+    }
     const res = await fetch('/percfectstudios/generate-batch', {
       method: 'POST',
       body: fd,
@@ -1665,7 +1676,9 @@ async function _generateBatch(batchN) {
         },
       });
     } catch (e) {
-      showBatchError(e.message || 'Batch failed. You were not charged.');
+      const msg = e.message || 'Batch failed. You were not charged.';
+      showBatchError(msg);
+      showError('img', msg);
       setTimeout(() => loadGallery(), 2500);
       return;
     }
@@ -1674,7 +1687,9 @@ async function _generateBatch(batchN) {
     const failed = data.failed != null ? data.failed : Math.max(0, nWanted - made);
     const charged = data.charged != null ? data.charged : made;
     if (!urls.length) {
-      showBatchError('Batch finished with 0 images. You were not charged for empties. Try again.');
+      const msg = 'Batch finished with 0 images. You were not charged for empties. Try again.';
+      showBatchError(msg);
+      showError('img', msg);
       await loadGallery();
       return;
     }
@@ -1693,6 +1708,7 @@ async function _generateBatch(batchN) {
     showToast('img-toast', msg, 12000);
   } catch (e) {
     showBatchError('Network error — please try again.');
+    showError('img', 'Network error — please try again.');
   } finally {
     setLoading('img', false);
     if (imgBtn) imgBtn.disabled = false;
