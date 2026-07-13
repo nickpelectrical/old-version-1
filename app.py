@@ -362,8 +362,8 @@ ADULT_SCENE_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
 LEWD_RANDOM_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
 ARENA_TWO_MALE_LEWD_ACTION = (
     "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
-    "and then suddenly the more dominant character smacks the other, and says, "
-    "do I look like I go that way ??"
+    "and then suddenly the more dominant character smacks the other and says, outraged, "
+    "\"Do I look like I go that way?\" as the other party stands there shocked and slightly embarrassed."
 )
 CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
 
