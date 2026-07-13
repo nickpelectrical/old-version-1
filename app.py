@@ -654,7 +654,7 @@ def pose_edit_prompt(pose_desc: str) -> str:
     )
     if "front" in low or "forward" in low or "straightforward" in low:
         base += (
-            " CRITICAL: full front view only — character facing forward / straightforward "
+            " Full front view only — character facing forward / straightforward "
             "at the camera. Not three-quarter, not left, not right, not back."
         )
     return base
