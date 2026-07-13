@@ -461,12 +461,21 @@ def is_lewd_random_action(action_key: str) -> bool:
 
 
 def is_lustful_arena_action(action_key: str) -> bool:
-    """Actions that use the two-male slap line when both characters are male.
+    """Intimate / More / lewd-style chips (surcharge helpers + two-male slap routing)."""
+    k = (action_key or "").strip().lower()
+    return is_lewd_random_action(k) or k in ARENA_ACTIONS_OTHER or k in ("hug", "romance")
 
-    Includes More chips, lewd-random, and Hug (Hug M+M → slap; not High Five).
+
+def is_two_male_slap_action(action_key: str) -> bool:
+    """Male+male never gets heated/intimate video — they slap instead.
+
+    High Five stays a plain high five for two males (not slap, not intimate).
     """
     k = (action_key or "").strip().lower()
-    return is_lewd_random_action(k) or k in ARENA_ACTIONS_OTHER or k == "hug"
+    if k == "highfive":
+        return False
+    # Hug, romance, More chips, lewd-random → slap for M+M
+    return is_lustful_arena_action(k)
 
 
 def resolve_arena_action(action_key: str) -> str:
@@ -570,7 +579,8 @@ def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None
             "friendly celebratory gesture, nothing romantic or intimate."
         )
         return _ACTION_BASE.format(action=clean, bg=bg), "highfive"
-    if is_lustful_arena_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
+    # Two guys: no intimate/hug/romance/More heat — they smack each other instead
+    if is_two_male_slap_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
         return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
     picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
     return character_action_prompt(picked, scene), picked
