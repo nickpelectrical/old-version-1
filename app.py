@@ -2042,6 +2042,48 @@ def _public_image_url_for_xai(src_url: str) -> str:
     return u
 
 
+def _letterbox_image_to_square(img: "Image.Image", fill=(255, 255, 255)) -> "Image.Image":
+    """Pad to 1:1 without stretching — used for Characters square product."""
+    img = img.convert("RGB")
+    w, h = img.size
+    if w <= 0 or h <= 0 or w == h:
+        return img
+    side = max(w, h)
+    canvas = Image.new("RGB", (side, side), fill)
+    canvas.paste(img, ((side - w) // 2, (side - h) // 2))
+    return canvas
+
+
+def _letterbox_url_to_square(src_url: str, fill=(255, 255, 255)) -> str:
+    """Download image, pad to square (no stretch), rehost. Returns URL or original on fail."""
+    if not src_url:
+        return src_url
+    try:
+        if src_url.startswith("data:"):
+            raw = base64.b64decode(src_url.split(",", 1)[1])
+        else:
+            r = requests.get(src_url, timeout=25)
+            r.raise_for_status()
+            raw = r.content
+        img = ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
+        w, h = img.size
+        if w == h:
+            # Already square — just rehost (xAI URLs are ephemeral)
+            return _persist_image(src_url)
+        squared = _letterbox_image_to_square(img, fill=fill)
+        out = BytesIO()
+        squared.save(out, format="PNG", optimize=True)
+        path = f"gen/{uuid.uuid4().hex}.png"
+        supabase.storage.from_("previews").upload(
+            path, out.getvalue(),
+            file_options={"content-type": "image/png", "upsert": "true"},
+        )
+        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+    except Exception as e:
+        print(f"[letterbox_square] failed for {str(src_url)[:80]}: {e}", flush=True)
+        return src_url
+
+
 def _persist_image(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) image and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL.

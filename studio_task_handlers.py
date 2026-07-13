@@ -47,20 +47,58 @@ def _fresh_media_key() -> str:
     return next_key()
 
 
-# Characters product: only 1:1 allowed (no Auto / 9:16 / etc.).
+# Characters product: only 1:1 final frames (no Auto / 9:16 chips).
+# With refs we NEVER force API aspect_ratio (that stretches people). Prompt asks
+# for square composition; we letterbox-pad the result to 1:1 white if needed.
 CHARACTER_ASPECT = "1:1"
+_CHAR_SQUARE_GUARD = (
+    " Compose the full figure into a square 1:1 character-select frame by padding "
+    "pure white background only — NEVER stretch, squash, or warp face or body."
+)
 
 
 def _generate_character_xai(a, prompt: str, image_url=None, image_urls=None, api_key=None):
-    """Character gens always force square 1:1 (only ratio in that app)."""
-    kw = {
-        "aspect_ratio": CHARACTER_ASPECT,
-        "force_aspect": True,
-        "api_key": api_key,
-    }
+    """Character gen → square 1:1 output without stretching reference subjects.
+
+    - Text-only: send aspect_ratio=1:1 (no ref to warp).
+    - With refs: omit forced aspect on the API; pad to square after (letterbox).
+    """
+    refs = []
     if image_urls:
-        return a.generate_image_xai(prompt, image_urls=image_urls, **kw)
-    return a.generate_image_xai(prompt, image_url, **kw)
+        refs = [u for u in image_urls if u]
+    elif image_url:
+        refs = [image_url]
+    has_refs = bool(refs)
+    p = (prompt or "").rstrip()
+    if _CHAR_SQUARE_GUARD.strip() not in p:
+        p = p + _CHAR_SQUARE_GUARD
+
+    if has_refs:
+        # Match Photos: never force aspect on edits — that is the stretch bug.
+        kw = {"aspect_ratio": "auto", "force_aspect": False, "api_key": api_key}
+        if len(refs) > 1:
+            r = a.generate_image_xai(p, image_urls=refs, **kw)
+        else:
+            r = a.generate_image_xai(p, refs[0], **kw)
+    else:
+        kw = {
+            "aspect_ratio": CHARACTER_ASPECT,
+            "force_aspect": True,
+            "api_key": api_key,
+        }
+        r = a.generate_image_xai(p, None, **kw)
+
+    # Ensure final asset is square without distorting pixels
+    data = (r or {}).get("data") or []
+    if data and data[0].get("url"):
+        raw_url = data[0]["url"]
+        try:
+            squared = a._letterbox_url_to_square(raw_url)
+            if squared:
+                data[0]["url"] = squared
+        except Exception:
+            pass
+    return r
 
 
 # ── Studio ────────────────────────────────────────────────────
