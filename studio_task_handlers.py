@@ -1529,13 +1529,12 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
     pose_desc = a.CHARACTER_POSES[slot][1] if slot < len(a.CHARACTER_POSES) else (
         "full front view, facing forward, character facing straightforward at the camera"
     )
-    # "correction" = user's edit instruction (what they typed in "what to edit") —
-    # e.g. fix hair color, fix outfit, fix left facing. Only that edits; identity stays.
+    # Optional refine only — user typed a fix for a bad shot (not required for normal gen).
     edit_prompt = (
-        f"User edit request (apply only this): {correction}. "
+        f"Optional fix request (apply only this): {correction}. "
         f"Keep the EXACT same character identity and the same camera angle: {pose_desc}. "
-        "Apply only the requested edit — do not invent a different person. Full body, "
-        "plain white background, consistent face, outfit (except what the edit asks for), "
+        "Apply only the requested fix — do not invent a different person. Full body, "
+        "plain white background, consistent face, outfit (except what the fix asks for), "
         "colors and proportions, clean 3D animated style, square 1:1 frame."
     )
     r = _generate_character_xai(
@@ -1633,18 +1632,17 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     base = a._resolve_character_version(char, char.get("active_version_id") or "v1")
     src = base.get("primary_image_url") or char["primary_image_url"]
 
-    # "change" = user's Version look text (outfit / hair / colors / style they typed).
-    # Full outfit / look → Version 2+ on the same player card
+    # Version 2+ only — optional new look text from profile (outfit/hair/etc).
+    # Not part of first generate; first gen already faces forward with no extra step.
     front_prompt = (
         f"Show the EXACT same character — identical face, body shape, and proportions — "
-        f"with this new Version look only (outfit / appearance / rendering the user asked for): "
-        f"{change}. "
+        f"with this new Version look only (outfit / appearance / rendering): {change}. "
         f"Full front view, facing forward, character facing straightforward at the camera, "
         f"standing, plain white background, clean high-quality 3D animated style, "
-        f"consistent lighting, no distortion. Keep identity locked; only the look the user "
-        f"described changes — nothing else."
+        f"consistent lighting, no distortion. Keep identity locked; only apply the new look "
+        f"described — nothing else."
     )
-    pose_extra = f", same Version look the user asked for: {change}"
+    pose_extra = f", same Version look: {change}"
 
     r0 = _generate_character_xai(
         a, front_prompt, image_url=src, api_key=_job_media_key()
