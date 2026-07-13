@@ -34,3 +34,17 @@ Continue from existing work — do NOT restart. Everything below already has a f
 - Card visual style follows Nick's GTA/Rockstar references (name plate, framed portrait,
   chunky stat bars). Logo = the yellow graffiti crowned-P, corner of every card.
 - 3D generation uses Meshy (GLB). Keep files under prototypes/ or a stage/ assets dir.
+
+## UPDATE (VP, per Nick) — dedicated subpage + two coordinated sub-agents
+**Page-weight rule:** ALL heavy 3D (three.js, character GLBs ~12MB, stage GLBs) lives on a
+DEDICATED subpage — `/studios/3d-games` (or /games) — NOT on the homepage or studio pages.
+Assets lazy-load only when that page opens. Main pages must stay light in MB. This is the
+whole point: stop jamming heavy 3D into pages that don't need it.
+
+**Two agents, working together:**
+- AGENT A — MOTION / SKELETAL OVERLAYS: continue motion where it left off = skeletal motion
+  overlay/tracking on the performance. This is the resume point.
+- AGENT B — STAGE LAYOUTS: curate/build PRESET stages that are LIGHTWEIGHT (small GLB
+  footprint) so they don't bloat the page. Feed them to the 3D-games subpage.
+They coordinate: B's preset stages load into the same 3D-games page A's motion/character
+work renders in.
