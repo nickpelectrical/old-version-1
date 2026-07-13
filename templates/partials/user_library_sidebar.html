@@ -2,7 +2,8 @@
 {% if current_user.is_authenticated %}
 <style>
   .user-lib-fab {
-    position: fixed; right: 1rem; bottom: 1.25rem; z-index: 1040;
+    /* BOTTOM-RIGHT only — Vanessa lives bottom-left, never here */
+    position: fixed; right: 1rem; bottom: 1.25rem; z-index: 1200;
     width: 52px; height: 52px; border-radius: 50%;
     border: 1px solid rgba(124,92,252,.45);
     background: linear-gradient(135deg,#7c5cfc,#2a4fcf);
@@ -14,13 +15,13 @@
   .user-lib-fab:hover { transform: scale(1.06); }
   .user-lib-fab.open { background: var(--bg-3); border-color: var(--border-2); }
   .user-lib-scrim {
-    position: fixed; inset: 0; z-index: 1045;
+    position: fixed; inset: 0; z-index: 1205;
     background: rgba(0,0,0,.45); opacity: 0; pointer-events: none;
     transition: opacity .2s;
   }
   .user-lib-scrim.open { opacity: 1; pointer-events: auto; }
   .user-lib-panel {
-    position: fixed; top: 0; right: 0; bottom: 0; z-index: 1050;
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 1210;
     width: min(360px, 92vw);
     background: var(--bg-2);
     border-left: 1px solid var(--border);
@@ -229,7 +230,7 @@
   }
 </style>
 
-<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library">📚</button>
+<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library"><img src="/static/assets/brand/favicon-64.png" alt="Library" style="width:70%;height:70%;object-fit:contain;border-radius:8px;" /></button>
 <div class="user-lib-scrim" id="user-lib-scrim" aria-hidden="true"></div>
 <aside class="user-lib-panel" id="user-lib-panel" aria-label="Your media library">
   <div class="lib-head">
