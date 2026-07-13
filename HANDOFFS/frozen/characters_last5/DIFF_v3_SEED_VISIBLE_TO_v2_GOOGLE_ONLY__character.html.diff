@@ -1,0 +1,86 @@
+--- /Users/nickperc/percfectstudios/HANDOFFS/frozen/characters_last5/v3_SEED_VISIBLE_f55be607__percfect_character.html	2026-07-13 02:28:08
++++ /Users/nickperc/percfectstudios/HANDOFFS/frozen/characters_last5/v2_GOOGLE_ONLY_a3895990__percfect_character.html	2026-07-13 02:28:08
+@@ -72,8 +72,10 @@
+         <button type="button" class="chars-precision-btn" id="super-accuracy-main-btn" onclick="superAccuracyRegen()">Percfect Precision</button>
+         <button type="button" class="chars-precision-q" id="precision-q" title="About Percfect Precision" aria-label="About Percfect Precision" onclick="toggleCharTip(event,'precision')">?</button>
+         <div class="char-tip chars-precision-tip" id="tip-precision">
+-          No upload needed. We search the web for <em>picture of [your prompt]</em> (Google/Bing),
+-          use that photo as the reference, and rebuild the character from it · <strong>5 credits</strong>
++          Type a name to <em>find</em> a photo (e.g. Super Mario → Google
++          <em>a portrait of Super Mario</em>). We put the first photo in the reference box,
++          then generate with the <strong>photo only</strong> — your typed name is not sent
++          to the image AI · <strong>5 credits</strong>
+         </div>
+       </div>
+       {# Second hook for review path #}
+@@ -1205,7 +1207,7 @@
+ }
+ /**
+  * Percfect Precision (5 credits total on generate):
+- *  1) After pay check — search Google/Bing for "picture of {prompt}"
++ *  1) After pay check — search Google/Bing for a portrait of "{prompt}"
+  *  2) Insert that photo into the reference slot on this page
+  *  3) Auto-hit generate with that seed as the only ref
+  */
+@@ -1217,7 +1219,7 @@
+     ? 'review-err' : 'gen-err';
+   if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
+   if(!d){
+-    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a picture of that.');
++    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a portrait of that.');
+     document.getElementById('desc')?.focus();
+     return;
+   }
+@@ -1236,12 +1238,12 @@
+     document.getElementById('super-accuracy-btn'),
+     document.getElementById('super-accuracy-main-btn'),
+   ].filter(Boolean);
+-  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding picture…'; });
++  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding portrait…'; });
+   setBtn('gen-btn', true);
+   show('review-section');
+   const loadEl = document.getElementById('one-loading');
+   if(loadEl) loadEl.classList.add('show');
+-  startFinProgress('Searching picture of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
++  startFinProgress('Searching a portrait of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
+   document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
+   try{
+     // Step 1 — fetch web seed (no charge)
+@@ -1252,12 +1254,12 @@
+       seedFd,
+       {
+         deadlineMs: 90000,
+-        onProgress: (_x, label) => setFinLabel(label || 'Searching picture of…'),
++        onProgress: (_x, label) => setFinLabel(label || 'Searching a portrait of…'),
+       }
+     );
+     const seedUrl = seedData.seed_image_url || seedData.reference_image_url || seedData.url;
+     if(!seedUrl){
+-      throw new Error(seedData.error || 'Could not find a picture of that on the web.');
++      throw new Error(seedData.error || 'Could not find a portrait of that on the web.');
+     }
+     // Step 2 — put seed into the website reference slot
+     clearPhoto();
+@@ -1270,7 +1272,7 @@
+       superAccuracy: true,
+       description: d,
+       seedImageUrl: seedUrl,
+-      searchQuery: seedData.search_query || ('picture of ' + d),
++      searchQuery: seedData.search_query || ('a portrait of ' + d),
+       sourcePageImage: seedData.source_page_image || '',
+       skipPrecisionSeed: true, // already fetched
+     });
+@@ -1307,10 +1309,10 @@
+   const fd=new FormData();
+   fd.append('gender',state.gender);
+   if(superAccuracy){
+-    // Precision: use web seed (already in ref slot). Do not send a user upload.
+-    // Search string was "picture of {prompt}"; seed_image_url skips re-search.
++    // Precision: prompt box was for Google only (seed step). xAI must NEVER see it.
++    // Gen = default one-ref character prompt + Google seed photo only.
+     fd.append('super_accuracy', '1');
+-    fd.append('description', d);
++    // Do NOT send description / prompt-box text on generate.
+     if(opts.seedImageUrl) fd.append('seed_image_url', opts.seedImageUrl);
+     if(opts.searchQuery) fd.append('search_query', opts.searchQuery);
+     if(opts.sourcePageImage) fd.append('source_page_image', opts.sourcePageImage);

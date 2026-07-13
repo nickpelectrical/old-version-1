@@ -77,18 +77,12 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 
 ---
 
-## CHANGE LOG (append only — bold + date + agent)
+## CHANGE LOG
 
-*Newest at bottom. Format:*
+| Layer | Link |
+|-------|------|
+| **Every git commit ever** | [HISTORY_02_CHARACTERS_BACKEND.md](changes/HISTORY_02_CHARACTERS_BACKEND.md) |
+| **Agent sessions** | [sessions/INDEX.md](changes/sessions/INDEX.md) |
+| **This session** | [2026-07-13_Grok-agent_02_CHARACTERS_BE.md](changes/sessions/2026-07-13_Grok-agent_02_CHARACTERS_BE.md) |
 
-`**YYYY-MM-DD · [agent # or nickname] · short what changed · commit`**
-
----
-
-**2026-07-13 · Grok agent · Restored Jul 10 prompt + facing forward; removed bloated square/gender from prompt strings · `a537464`**
-
-**2026-07-13 · Grok agent · Reverted crop/aspect prompt-guard edit in `generate_image_xai` (Nick: do not touch crop code) · `5cea827`**
-
-**2026-07-13 · Grok agent · Added code comment: NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD · `a78c336`**
-
-**2026-07-13 · Grok agent · Created this backend handoff sheet + change-log rule (split from frontend sheet) · (this commit)**
+**New agent touching this lane → create new file:** `changes/sessions/YYYY-MM-DD_YOURNAME_02_CHARACTERS_BE.md`

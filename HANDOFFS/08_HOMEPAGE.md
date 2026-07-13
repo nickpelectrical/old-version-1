@@ -1,5 +1,17 @@
 # DAY HANDOFF — HOMEPAGE / MARKETING ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[08_HOMEPAGE_FRONTEND.md](08_HOMEPAGE_FRONTEND.md)** — original code top · [git history](changes/HISTORY_08_HOMEPAGE_FRONTEND) |
+| **Backend** | **[08_HOMEPAGE_BACKEND.md](08_HOMEPAGE_BACKEND.md)** — original code top · [git history](changes/HISTORY_08_HOMEPAGE_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** `~/percfectai-site` marketing homepage on Vercel.  
 **You do NOT own:** Flask Studio code (unless Nick explicitly dual-scopes).
 

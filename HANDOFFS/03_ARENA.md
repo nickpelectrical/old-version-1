@@ -1,5 +1,17 @@
 # DAY HANDOFF — ARENA ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[03_ARENA_FRONTEND.md](03_ARENA_FRONTEND.md)** — original code top · [git history](changes/HISTORY_03_ARENA_FRONTEND) |
+| **Backend** | **[03_ARENA_BACKEND.md](03_ARENA_BACKEND.md)** — original code top · [git history](changes/HISTORY_03_ARENA_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** Percfect Arena (Colosseum scenes, action chips, street locations, adult surcharge, fight/romance flows).  
 **You do NOT own:** Characters roster builder (except consuming roster), Photos, Motion analyzer pipeline, support agents, homepage.
 

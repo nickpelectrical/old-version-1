@@ -1,5 +1,17 @@
 # DAY HANDOFF — SUPPORT AGENCY ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[07_SUPPORT_FRONTEND.md](07_SUPPORT_FRONTEND.md)** — original code top · [git history](changes/HISTORY_07_SUPPORT_FRONTEND) |
+| **Backend** | **[07_SUPPORT_BACKEND.md](07_SUPPORT_BACKEND.md)** — original code top · [git history](changes/HISTORY_07_SUPPORT_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** Vanessa, Mira, Sal, Ashley, TTS (Ara/Eve), mic/STT, support pages, admin gates.  
 **You do NOT own:** Photos/Characters generate, Arena, Motion, homepage, image key pool.
 

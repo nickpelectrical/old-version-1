@@ -1,5 +1,17 @@
 # DAY HANDOFF — FRONTEND / LAYOUT ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[05_FRONTEND_FRONTEND.md](05_FRONTEND_FRONTEND.md)** — original code top · [git history](changes/HISTORY_05_FRONTEND_FRONTEND) |
+| **Backend** | **[05_FRONTEND_BACKEND.md](05_FRONTEND_BACKEND.md)** — original code top · [git history](changes/HISTORY_05_FRONTEND_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** Layout, themes, shared chrome, nav, z-index, mobile feel, visual polish **without** changing generation logic.  
 **You do NOT own:** API keys, job handlers, xAI calls, credit math logic (display only), motion algorithm.
 

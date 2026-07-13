@@ -1,0 +1,86 @@
+--- /Users/nickperc/percfectstudios/HANDOFFS/frozen/characters_last5/v2_GOOGLE_ONLY_a3895990__percfect_character.html	2026-07-13 02:28:08
++++ /Users/nickperc/percfectstudios/HANDOFFS/frozen/characters_last5/v1_CURRENT_ea5e290a__percfect_character.html	2026-07-13 02:28:07
+@@ -72,10 +72,10 @@
+         <button type="button" class="chars-precision-btn" id="super-accuracy-main-btn" onclick="superAccuracyRegen()">Percfect Precision</button>
+         <button type="button" class="chars-precision-q" id="precision-q" title="About Percfect Precision" aria-label="About Percfect Precision" onclick="toggleCharTip(event,'precision')">?</button>
+         <div class="char-tip chars-precision-tip" id="tip-precision">
+-          Type a name to <em>find</em> a photo (e.g. Super Mario → Google
+-          <em>a portrait of Super Mario</em>). We put the first photo in the reference box,
+-          then generate with the <strong>photo only</strong> — your typed name is not sent
+-          to the image AI · <strong>5 credits</strong>
++          Having trouble finding your character? AI doesn’t like re-creating specific characters.
++          We try to help recreate you a more accurate match with a <strong>95% proven accuracy</strong>.
++          Type <strong>only the character’s name</strong> in the prompt box. We do the rest 😉 ·
++          <strong>5 credits</strong>
+         </div>
+       </div>
+       {# Second hook for review path #}
+@@ -655,7 +655,7 @@
+ /* Keep three equal photo squares on all widths */
+ </style>
+ 
+-<script src="/static/js/studio_jobs.js?v=gen-opt-2"></script>
++<script src="/static/js/studio_jobs.js?v=gen-opt-3"></script>
+ <script>
+ const LOGGED_IN = {{ 'true' if user else 'false' }};
+ const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
+@@ -1207,9 +1207,9 @@
+ }
+ /**
+  * Percfect Precision (5 credits total on generate):
+- *  1) After pay check — search Google/Bing for a portrait of "{prompt}"
+- *  2) Insert that photo into the reference slot on this page
+- *  3) Auto-hit generate with that seed as the only ref
++ *  1) Search Google/Bing: a portrait of {name}
++ *  2) Seed is an *imaginary* ref — kept in memory only, NOT shown in the UI ref box
++ *  3) Auto-generate with that seed + default character prompt (name never to xAI)
+  */
+ function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
+ async function _superAccuracyRegen(){
+@@ -1246,7 +1246,7 @@
+   startFinProgress('Searching a portrait of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
+   document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
+   try{
+-    // Step 1 — fetch web seed (no charge)
++    // Step 1 — fetch web seed (no charge). Invisible / imaginary ref — do not paint UI.
+     const seedFd = new FormData();
+     seedFd.append('description', d);
+     const seedData = await PercfectStudioJobs.postQueued(
+@@ -1261,20 +1261,17 @@
+     if(!seedUrl){
+       throw new Error(seedData.error || 'Could not find a portrait of that on the web.');
+     }
+-    // Step 2 — put seed into the website reference slot
+-    clearPhoto();
+-    loadImageUrl(seedUrl, { preferredSlot: 0, force: true });
+-    document.getElementById('ref-slots')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
++    // Step 2 — keep seed in memory only (NOT loadImageUrl / NOT visible ref box)
+     setFinLabel('Reference found — generating…');
+     saBtns.forEach(b => { b.textContent = 'Generating…'; });
+-    // Step 3 — auto generate with that seed (charges 5)
++    // Step 3 — auto generate with hidden seed (charges 5)
+     await _generateOne({
+       superAccuracy: true,
+       description: d,
+       seedImageUrl: seedUrl,
+       searchQuery: seedData.search_query || ('a portrait of ' + d),
+       sourcePageImage: seedData.source_page_image || '',
+-      skipPrecisionSeed: true, // already fetched
++      skipPrecisionSeed: true,
+     });
+   }catch(e){
+     loudErr(errId, e.message || 'Percfect Precision failed — try again.');
+@@ -1370,12 +1367,7 @@
+     if(img){ img.src=data.url; img.style.display='block'; }
+     paintGenSlotsFromState();
+     setWideStill(data.url);
+-    // Keep web seed visible in the ref slot
+-    const seedKeep = opts.seedImageUrl || data.seed_image_url || data.reference_image_url;
+-    if(seedKeep){
+-      clearPhoto();
+-      loadImageUrl(seedKeep, { preferredSlot: 0, force: true });
+-    }
++    // Precision seed is imaginary/hidden — never paint Google ref into the UI ref box
+     const rpw=document.getElementById('review-prompt-wrap');
+     const rp=document.getElementById('review-prompt');
+     if(rp && d) rp.value = d;

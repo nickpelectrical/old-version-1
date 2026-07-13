@@ -1,0 +1,229 @@
+"""Unified Percfect credit wallet.
+
+One balance for everything:
+  • 1 credit = 1 image generate/unlock
+  • VIDEO_CREDITS_PER_SECOND credits per second of AI video (default 6, range 5–10)
+
+Legacy DB columns picture_credits + video_credits are merged for display and spend.
+New purchases add to picture_credits (video_credits still honored on read).
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, Optional
+
+IMAGE_CREDIT_COST = 1
+# Each attached reference photo adds this many credits on top of the base generate
+REFERENCE_PHOTO_CREDIT_COST = 1
+MAX_REFERENCE_PHOTOS = 3  # 1️⃣📸 2️⃣📸 3️⃣📸 — Characters + Percfect Pictures
+# Video animate: one start image only (API limit)
+
+
+def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
+    """Character / Photos still cost (simple, fair):
+
+    - Text only (no photos): 1 credit
+    - With photos: 1 (generate) + 1 per photo
+        1 photo → 2 · 2 photos → 3 · 3 photos → 4
+    - Think smarter: 5 credits flat
+    """
+    if super_accuracy:
+        return 5
+    n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
+    if n <= 0:
+        return IMAGE_CREDIT_COST
+    return IMAGE_CREDIT_COST + (REFERENCE_PHOTO_CREDIT_COST * n)
+
+
+def photo_generate_cost(num_reference_photos: int = 0) -> int:
+    """Percfect Pictures — same as character (max 3 refs · +1 each)."""
+    return character_generate_cost(num_reference_photos, super_accuracy=False)
+
+
+def _video_rate() -> int:
+    try:
+        return max(5, min(10, int(os.getenv("PERCFECT_VIDEO_CREDITS_PER_SECOND", "6"))))
+    except (TypeError, ValueError):
+        return 6
+
+
+VIDEO_CREDITS_PER_SECOND = _video_rate()
+
+
+def image_cost(count: int = 1) -> int:
+    return IMAGE_CREDIT_COST * max(1, int(count))
+
+
+def video_cost(seconds: int) -> int:
+    return max(1, int(seconds)) * VIDEO_CREDITS_PER_SECOND
+
+# ── One-time packs (no subscription) ─────────────────────
+# Session = ~5-hour creative binge at mixed image + short-video pace.
+CREDIT_PACKAGES: Dict[str, Dict[str, Any]] = {
+    "try": {
+        "name": "Try",
+        "price": 700,       # $7
+        "credits": 75,
+        "tagline": "Quick taste",
+        "price_id": None,
+    },
+    "session": {
+        "name": "Session Pass",
+        "price": 2900,      # $29
+        "credits": 400,
+        "tagline": "~5-hour creative session",
+        "featured": True,
+        "price_id": None,
+    },
+    "power": {
+        "name": "Power",
+        "price": 5900,      # $59
+        "credits": 900,
+        "tagline": "Weekend warrior",
+        "price_id": None,
+    },
+    "marathon": {
+        "name": "Marathon",
+        "price": 9900,      # $99
+        "credits": 1800,
+        "tagline": "Maximum runway",
+        "price_id": None,
+    },
+}
+
+# ── Monthly subscriptions ────────────────────────────────
+SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
+    "creator": {
+        "name": "Creator",
+        "price": 1900,      # $19/mo
+        "credits_per_month": 300,
+        "topup_bonus_pct": 15,
+        "tagline": "Steady creator flow",
+        "price_id": None,
+    },
+    "pro": {
+        "name": "Pro",
+        "price": 3900,      # $39/mo
+        "credits_per_month": 750,
+        "topup_bonus_pct": 25,
+        "tagline": "Daily production",
+        "featured": True,
+        "price_id": None,
+    },
+    "studio": {
+        "name": "Studio",
+        "price": 7900,      # $79/mo
+        "credits_per_month": 2000,
+        "topup_bonus_pct": 35,
+        "tagline": "Team-scale output",
+        "price_id": None,
+    },
+}
+
+# Legacy Stripe Dashboard Price IDs (STRIPE_PRICE_STARTER / CREATOR / PRO, STRIPE_SUB_*)
+# were often STALE (e.g. old $5/$10/$25 packs) while the buy-credits UI showed
+# Try $7 / Session $29 / Power $59. Checkout then charged the wrong amount.
+# Default: NEVER attach them — always charge unit_amount from this file.
+# Opt-in only if you have verified Dashboard prices match CREDIT_PACKAGES exactly:
+#   STRIPE_USE_DASHBOARD_PRICE_IDS=1
+_LEGACY_PRICE_ENV = {
+    "try": "STRIPE_PRICE_STARTER",
+    "session": "STRIPE_PRICE_CREATOR",  # misnamed env — was old "Creator" pack, not Session
+    "power": "STRIPE_PRICE_PRO",
+}
+
+
+def attach_stripe_price_ids() -> None:
+    """Optionally bind Dashboard price IDs. Off by default so UI amount = charge amount."""
+    import os
+    raw = (os.getenv("STRIPE_USE_DASHBOARD_PRICE_IDS") or "").strip().lower()
+    if raw not in ("1", "true", "yes"):
+        # Ensure no stale price_id from a previous attach in-process
+        for pkg in CREDIT_PACKAGES.values():
+            pkg["price_id"] = None
+        for plan in SUBSCRIPTION_PLANS.values():
+            plan["price_id"] = None
+        return
+    for key, env_name in _LEGACY_PRICE_ENV.items():
+        if key in CREDIT_PACKAGES:
+            pid = (os.getenv(env_name) or "").strip()
+            if pid:
+                CREDIT_PACKAGES[key]["price_id"] = pid
+    for key in SUBSCRIPTION_PLANS:
+        pid = (os.getenv(f"STRIPE_SUB_{key.upper()}") or "").strip()
+        if pid:
+            SUBSCRIPTION_PLANS[key]["price_id"] = pid
+
+
+def credit_balance(row: Optional[Dict[str, Any]]) -> int:
+    if not row:
+        return 0
+    return int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0)
+
+
+def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
+    """Return new picture_credits/video_credits after spending amount, or None if short."""
+    amount = int(amount)
+    if amount <= 0:
+        return {
+            "picture_credits": int(row.get("picture_credits") or 0),
+            "video_credits": int(row.get("video_credits") or 0),
+        }
+    pic = int(row.get("picture_credits") or 0)
+    vid = int(row.get("video_credits") or 0)
+    total = pic + vid
+    if total < amount:
+        return None
+    from_pic = min(pic, amount)
+    from_vid = amount - from_pic
+    return {
+        "picture_credits": pic - from_pic,
+        "video_credits": vid - from_vid,
+    }
+
+
+def add_credits_update(row: Dict[str, Any], amount: int) -> Dict[str, int]:
+    """Add credits to wallet (consolidates into picture_credits)."""
+    amount = int(amount)
+    pic = int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0) + amount
+    return {"picture_credits": pic, "video_credits": 0}
+
+
+def topup_bonus_credits(base_credits: int, bonus_pct: int) -> int:
+    if bonus_pct <= 0:
+        return int(base_credits)
+    return int(base_credits) + int(round(int(base_credits) * bonus_pct / 100))
+
+
+def package_line_item(pkg: Dict[str, Any]) -> Dict[str, Any]:
+    if pkg.get("price_id"):
+        return {"price": pkg["price_id"], "quantity": 1}
+    return {
+        "price_data": {
+            "currency": "usd",
+            "unit_amount": int(pkg["price"]),
+            "product_data": {
+                "name": f"PercfectAI — {pkg['name']} ({pkg['credits']} credits)",
+                "description": pkg.get("tagline") or "One-time credit top-up",
+            },
+        },
+        "quantity": 1,
+    }
+
+
+def subscription_line_item(plan: Dict[str, Any]) -> Dict[str, Any]:
+    if plan.get("price_id"):
+        return {"price": plan["price_id"], "quantity": 1}
+    return {
+        "price_data": {
+            "currency": "usd",
+            "unit_amount": int(plan["price"]),
+            "recurring": {"interval": "month"},
+            "product_data": {
+                "name": f"PercfectAI {plan['name']} — {plan['credits_per_month']} credits/mo",
+                "description": plan.get("tagline") or "Monthly subscription",
+            },
+        },
+        "quantity": 1,
+    }

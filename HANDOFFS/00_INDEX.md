@@ -18,14 +18,16 @@
 
 | Lane | Handoff | Skills to load |
 |------|---------|----------------|
-| Photos | [01_PHOTOS.md](01_PHOTOS.md) | `percfect-studio-photos`, `percfect-xai-key-silos`, `imagine`, `test` |
-| Characters + baseball cards | [02_CHARACTERS.md](02_CHARACTERS.md) · [FE](02_CHARACTERS_FRONTEND.md) · [BE](02_CHARACTERS_BACKEND.md) | `percfect-characters`, `percfect-xai-key-silos` |
-| Arena | [03_ARENA.md](03_ARENA.md) | `percfect-arena`, `percfect-xai-key-silos` |
-| Motion | [04_MOTION.md](04_MOTION.md) | `percfect-motion-studio`, `percfect-motion-detect`, mapping/skeletal/stage skills |
-| Frontend | [05_FRONTEND.md](05_FRONTEND.md) | `percfect-frontend`, `frontend-design` |
-| Backend | [06_BACKEND.md](06_BACKEND.md) | `percfect-backend`, `percfect-xai-key-silos`, `supabase`, `test` |
-| Support agency | [07_SUPPORT_AGENCY.md](07_SUPPORT_AGENCY.md) | `percfect-vanessa-support`, `percfect-support-agency`, `percfect-xai-key-silos` |
-| Homepage | [08_HOMEPAGE.md](08_HOMEPAGE.md) | `percfect-site-integrate`, `deploy` |
+| Photos | [01](01_PHOTOS.md) · [FE](01_PHOTOS_FRONTEND.md) · [BE](01_PHOTOS_BACKEND.md) · [history](changes/README.md) | `percfect-studio-photos`, `percfect-xai-key-silos` |
+| Characters | [02](02_CHARACTERS.md) · [FE](02_CHARACTERS_FRONTEND.md) · [BE](02_CHARACTERS_BACKEND.md) | `percfect-characters`, `percfect-xai-key-silos` |
+| Arena | [03](03_ARENA.md) · [FE](03_ARENA_FRONTEND.md) · [BE](03_ARENA_BACKEND.md) | `percfect-arena` |
+| Motion | [04](04_MOTION.md) · [FE](04_MOTION_FRONTEND.md) · [BE](04_MOTION_BACKEND.md) | motion skills |
+| Chrome | [05](05_FRONTEND.md) · [FE](05_FRONTEND_FRONTEND.md) · [BE](05_FRONTEND_BACKEND.md) | `percfect-frontend` |
+| Backend | [06](06_BACKEND.md) · [FE](06_BACKEND_FRONTEND.md) · [BE](06_BACKEND_BACKEND.md) | `percfect-backend`, GO scale |
+| Support | [07](07_SUPPORT_AGENCY.md) · [FE](07_SUPPORT_FRONTEND.md) · [BE](07_SUPPORT_BACKEND.md) | `percfect-vanessa-support` |
+| Homepage | [08](08_HOMEPAGE.md) · [FE](08_HOMEPAGE_FRONTEND.md) · [BE](08_HOMEPAGE_BACKEND.md) | `percfect-site-integrate` |
+
+**Archive:** [changes/HISTORY_*.md](changes/README.md) (every git commit) · **Sessions:** [changes/sessions/](changes/sessions/INDEX.md) (one page per agent)
 
 ---
 

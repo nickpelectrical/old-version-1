@@ -1,5 +1,17 @@
 # DAY HANDOFF — PHOTOS ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[01_PHOTOS_FRONTEND.md](01_PHOTOS_FRONTEND.md)** — original code top · [git history](changes/HISTORY_01_PHOTOS_FRONTEND) |
+| **Backend** | **[01_PHOTOS_BACKEND.md](01_PHOTOS_BACKEND.md)** — original code top · [git history](changes/HISTORY_01_PHOTOS_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** Percfect Pictures / Photos studio.  
 **You do NOT own:** Characters, Arena, Motion, Vanessa, homepage, motion analyzer.
 

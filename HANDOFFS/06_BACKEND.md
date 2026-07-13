@@ -1,5 +1,17 @@
 # DAY HANDOFF — BACKEND ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[06_BACKEND_FRONTEND.md](06_BACKEND_FRONTEND.md)** — original code top · [git history](changes/HISTORY_06_BACKEND_FRONTEND) |
+| **Backend** | **[06_BACKEND_BACKEND.md](06_BACKEND_BACKEND.md)** — original code top · [git history](changes/HISTORY_06_BACKEND_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** Flask routes contracts, studio jobs, keys, credits wallet, Supabase persistence, gen reliability.  
 **You do NOT own:** Visual redesigns, homepage marketing copy, motion MediaPipe algorithms (unless job wiring).
 

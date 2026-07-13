@@ -75,4 +75,4 @@ Else skip Stripe rabbit hole during outage.
 ## After recovery
 
 - Tell Nick: severity, root cause, commit, still open  
-- If `generation_jobs missing` → schedule migration (don’t block recovery on DDL unless required)  
+- If `generation_jobs missing` → schedule migration (don’t block recovery on DDL unless required)

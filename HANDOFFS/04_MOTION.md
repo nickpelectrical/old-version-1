@@ -1,5 +1,17 @@
 # DAY HANDOFF — MOTION ONLY
 
+
+## ⛔ TWO SHEETS + FULL ARCHIVE
+
+| Sheet | File |
+|-------|------|
+| **Frontend** | **[04_MOTION_FRONTEND.md](04_MOTION_FRONTEND.md)** — original code top · [git history](changes/HISTORY_04_MOTION_FRONTEND) |
+| **Backend** | **[04_MOTION_BACKEND.md](04_MOTION_BACKEND.md)** — original code top · [git history](changes/HISTORY_04_MOTION_BACKEND) |
+
+**Every change ever:** `HANDOFFS/changes/HISTORY_*.md` · **New agent = new page:** `changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` · [INDEX](changes/sessions/INDEX.md)
+
+---
+
 **You own:** Percfect Motion — analyzer, retarget, character build from motion, stage/grid, backgrounds.  
 **You do NOT own:** Photos UI, Characters baseball cards, Arena chips (unless wiring motion output), Vanessa, homepage.
 

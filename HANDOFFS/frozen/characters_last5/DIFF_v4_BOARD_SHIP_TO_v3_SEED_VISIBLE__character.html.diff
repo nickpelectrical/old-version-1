@@ -1,0 +1,384 @@
+--- /Users/nickperc/percfectstudios/HANDOFFS/frozen/characters_last5/v4_BOARD_SHIP_3d63a6ab__percfect_character.html	2026-07-13 02:28:08
++++ /Users/nickperc/percfectstudios/HANDOFFS/frozen/characters_last5/v3_SEED_VISIBLE_f55be607__percfect_character.html	2026-07-13 02:28:08
+@@ -58,13 +58,11 @@
+     <div class="chars-col chars-col-adv">
+       <div class="mode-pane" id="upload-pane" style="margin:0;flex:1;display:flex;flex-direction:column;min-height:0">
+         <div class="chars-main-ref" id="ref-slots" data-lib-drop="character-ref">
++          {# Characters: one reference photo only #}
+           <div class="ref-cell chars-main-ref-cell" data-slot="0" id="ref-slot-0" tabindex="0" role="button" aria-label="Reference photo"
+             onclick="pickRefSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickRefSlot(0);}">
+             <div class="ref-cell-inner" id="ref-slot-body-0"></div>
+           </div>
+-          {# Extra slots kept for multi-ref API capacity but not shown #}
+-          <div class="ref-cell" data-slot="1" id="ref-slot-1" style="display:none" aria-hidden="true"><div class="ref-cell-inner" id="ref-slot-body-1"></div></div>
+-          <div class="ref-cell" data-slot="2" id="ref-slot-2" style="display:none" aria-hidden="true"><div class="ref-cell-inner" id="ref-slot-body-2"></div></div>
+         </div>
+         <input type="file" id="file" accept="image/*" style="display:none" onchange="handleFile(this)" />
+         <div id="drop" class="lib-drop-zone" style="display:none" aria-hidden="true"></div>
+@@ -74,7 +72,8 @@
+         <button type="button" class="chars-precision-btn" id="super-accuracy-main-btn" onclick="superAccuracyRegen()">Percfect Precision</button>
+         <button type="button" class="chars-precision-q" id="precision-q" title="About Percfect Precision" aria-label="About Percfect Precision" onclick="toggleCharTip(event,'precision')">?</button>
+         <div class="char-tip chars-precision-tip" id="tip-precision">
+-          Having trouble landing your specific character? AI doesn’t like regenerating specific characters for copyright purposes, so it can sometimes botch your character. We get it more spot-on · <strong>+5 credits</strong>
++          No upload needed. We search the web for <em>picture of [your prompt]</em> (Google/Bing),
++          use that photo as the reference, and rebuild the character from it · <strong>5 credits</strong>
+         </div>
+       </div>
+       {# Second hook for review path #}
+@@ -140,7 +139,7 @@
+         <div id="refine-section" style="display:none" class="mt-3">
+           <label class="form-label">Which photo</label>
+           <div class="shots-grid" id="refine-picker"></div>
+-          <input class="form-control mt-2" id="refine-text" placeholder="what to change…" autocomplete="off" />
++          <input class="form-control mt-2" id="refine-text" placeholder="Optional fix only if something is wrong (e.g. wrong hair color)…" autocomplete="off" />
+           <div class="review-row" style="margin-top:.5rem">
+             <button type="button" class="btn-accent" style="flex:1" onclick="applyRefine()">Apply + re-spin · 2 credits</button>
+             <button type="button" class="btn-outline-accent" onclick="hide('refine-section')">Cancel</button>
+@@ -256,7 +255,7 @@
+ }
+ .chars-gen-slot.filled { border-style:solid; border-color:var(--accent); }
+ .chars-gen-slot.active { box-shadow:0 0 0 2px var(--accent); }
+-.chars-gen-slot img { display:none; width:100%; height:100%; object-fit:cover; }
++.chars-gen-slot img { display:none; width:100%; height:100%; object-fit:contain; object-position:center; background:#0a0a12; }
+ .chars-gen-slot.filled img { display:block; }
+ .chars-gen-slot .slot-ph {
+   position:absolute; inset:0; display:grid; place-items:center;
+@@ -513,7 +512,7 @@
+ 
+ .shots-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:.6rem; }
+ .shot { aspect-ratio:1; border-radius:12px; overflow:hidden; border:1px solid var(--border); background:var(--bg-3); }
+-.shot img { width:100%; height:100%; object-fit:cover; }
++.shot img { width:100%; height:100%; object-fit:contain; object-position:center; background:#0a0a12; }
+ @media(max-width:560px){ .shots-grid{ grid-template-columns:repeat(2,1fr);} }
+ 
+ .review-row { display:flex; gap:.6rem; margin-top:.9rem; }
+@@ -574,7 +573,8 @@
+ }
+ .ref-cell-inner img {
+   position:absolute; inset:0;
+-  width:100%; height:100%; object-fit:cover; display:block;
++  width:100%; height:100%; object-fit:contain; object-position:center;
++  display:block; background:#0a0a12;
+ }
+ .ref-cell-mark {
+   font-size:clamp(1.35rem, 4.5vw, 1.75rem);
+@@ -653,7 +653,7 @@
+ /* Keep three equal photo squares on all widths */
+ </style>
+ 
+-<script src="/static/js/studio_jobs.js?v=flatten-result-1"></script>
++<script src="/static/js/studio_jobs.js?v=gen-opt-2"></script>
+ <script>
+ const LOGGED_IN = {{ 'true' if user else 'false' }};
+ const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
+@@ -661,17 +661,17 @@
+ const PACK_COST = {{ pack_cost|default(40) }};
+ const REGEN_COST = 1;
+ const SUPER_ACCURACY_COST = 5; /* Percfect Precision — flat 5, no per-ref surcharge */
+-const MAX_REFS = 3;
++const MAX_REFS = 1; /* Characters: one reference photo only */
+ const CREDIT_PACKAGES = {{ packages|tojson if packages else '{}' }};
+ const STRIPE_PK = {{ (stripe_pk or '')|tojson }};
+-/** refs: [{kind:'file'|'url', file?:File, url?:string, preview:string}] */
++/** refs: [{kind:'file'|'url', file?:File, url?:string, preview:string}] — length 1 */
+ const state = {
+   gender:null, mode:'describe',
+-  refs:[null, null, null],
++  refs:[null],
+   file:null, imageUrl:null, candidate:null, prompt:null, busy:false,
+   pendingSlot: null,
+ };
+-function refSlots(){ return state.refs || [null, null, null]; }
++function refSlots(){ return state.refs || [null]; }
+ function compactRefList(){ return refSlots().filter(Boolean); }
+ function hasPhoto(){ return compactRefList().length > 0 || !!(state.file || state.imageUrl); }
+ function refCount(){ return compactRefList().length; }
+@@ -681,15 +681,15 @@
+   return -1;
+ }
+ function genCost(){
+-  // Regular Generate: 1 credit flat (refs free). Percfect Precision: 5 (separate path).
++  // Regular Generate: 1 credit flat (ref free). Percfect Precision: 5 (separate path).
+   return 1;
+ }
+ function sourceMode(){ return hasPhoto() ? 'upload' : 'describe'; }
+ function descText(){ return (document.getElementById('desc')?.value || '').trim(); }
+-/** User-facing markers: 1️⃣📸 2️⃣📸 3️⃣📸 — remapped to packed image order for the API. */
+-const REF_PIC_MARKERS = ['1️⃣📸', '2️⃣📸', '3️⃣📸'];
++/** Single ref marker (legacy emoji strip still cleaned from user text). */
++const REF_PIC_MARKERS = ['1️⃣📸'];
+ function refPicMarker(slot){
+-  return REF_PIC_MARKERS[Math.max(0, Math.min(MAX_REFS - 1, slot|0))] || '1️⃣📸';
++  return REF_PIC_MARKERS[0] || '1️⃣📸';
+ }
+ function descriptionForApi(raw){
+   // Plain user text only — never send @Image / IMAGE_ tags to the model path as user copy
+@@ -918,33 +918,21 @@
+ /** @deprecated mode toggle removed — photo + prompt always available together */
+ function setMode(m){ state.mode = m === 'upload' ? 'upload' : 'describe'; }
+ 
+-/* ── 3 reference slots · photo 1 main, 2–3 extras ── */
++/* ── One reference photo only ── */
+ function ensureRefSlots(){
+   if(!Array.isArray(state.refs) || state.refs.length !== MAX_REFS){
+     const prev = compactRefList();
+-    state.refs = [null, null, null];
++    state.refs = [null];
+     prev.slice(0, MAX_REFS).forEach((r, i) => { state.refs[i] = r; });
+   }
+   return state.refs;
+ }
+ /**
+- * Place a ref into the first free slot.
+- * Dropping on 2️⃣ or 3️⃣ when 1️⃣ is empty always fills 1️⃣ first (same for gaps).
++ * Place the single reference. A second drop/paste replaces the first.
+  */
+ function placeRef(ref, preferredSlot){
+   ensureRefSlots();
+-  // Click/replace on a filled box → replace that box
+-  if(preferredSlot != null && preferredSlot >= 0 && preferredSlot < MAX_REFS && state.refs[preferredSlot]){
+-    state.refs[preferredSlot] = ref;
+-    return preferredSlot;
+-  }
+-  const empty = firstEmptySlot();
+-  if(empty < 0){
+-    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos.');
+-    return -1;
+-  }
+-  // Drop on empty 2 or 3 while 1 is empty → fill first free slot (left to right)
+-  const slot = empty;
++  const slot = 0;
+   state.refs[slot] = ref;
+   return slot;
+ }
+@@ -987,16 +975,13 @@
+   renderRefThumbs();
+ }
+ function clearPhoto(){
+-  state.refs = [null, null, null];
++  state.refs = [null];
+   state.pendingSlot = null;
+   renderRefThumbs();
+   const fileEl=document.getElementById('file'); if(fileEl) fileEl.value='';
+ }
+ function canAddRef(){
+-  if(refCount() >= MAX_REFS){
+-    loudErr('gen-err', 'Max ' + MAX_REFS + ' reference photos.');
+-    return false;
+-  }
++  // Single-ref product: always allow (placeRef replaces).
+   return true;
+ }
+ function pickRefSlot(slot){
+@@ -1052,14 +1037,18 @@
+ function loadImageUrl(url, opts){
+   opts = opts || {};
+   if(!url) return;
+-  if(!canAddRef()) return;
++  if(!canAddRef() && !opts.force) return;
+   ensureRefSlots();
+-  if(state.refs.some(x => x && (x.url === url || x.preview === url))) return;
++  if(!opts.force && state.refs.some(x => x && (x.url === url || x.preview === url))) return;
++  if(opts.force){
++    state.refs = [null];
++  }
+   const preferred = (opts.preferredSlot != null) ? opts.preferredSlot : state.pendingSlot;
+   const slot = placeRef({ kind:'url', url, preview: url }, preferred);
+   if(slot < 0) return;
+   renderRefThumbs();
+   flashRefSlot(slot);
++  updateGenCostUI();
+ }
+ function flashRefSlot(slot){
+   const el = document.getElementById('ref-slot-' + slot);
+@@ -1214,26 +1203,85 @@
+   }
+   generateOne();
+ }
+-/** Percfect Precision: web-search a portrait of "{prompt}", use first still as seed (5 credits flat). */
++/**
++ * Percfect Precision (5 credits total on generate):
++ *  1) After pay check — search Google/Bing for "picture of {prompt}"
++ *  2) Insert that photo into the reference slot on this page
++ *  3) Auto-hit generate with that seed as the only ref
++ */
+ function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
+ async function _superAccuracyRegen(){
+-  // Prefer review box if visible, else main prompt
+   const rp = document.getElementById('review-prompt');
+   let d = (rp && rp.value.trim()) || descText();
+   const errId = (document.getElementById('review-section')?.style.display !== 'none' && state.candidate)
+     ? 'review-err' : 'gen-err';
+   if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
+   if(!d){
+-    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a portrait of that.');
++    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a picture of that.');
+     document.getElementById('desc')?.focus();
+     return;
+   }
+   document.getElementById('desc').value = d;
++  // Pay 5 credits first (covers search + generate)
+   if(getImgCredits() < SUPER_ACCURACY_COST){
+     openCreditPayModal({ needed: SUPER_ACCURACY_COST, onPaid: () => _superAccuracyRegen() });
+     return;
+   }
+-  await _generateOne({ superAccuracy: true, description: d });
++  if(typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.postQueued){
++    loudErr(errId, 'Page scripts not loaded — hard-refresh (Cmd+Shift+R) and try again.');
++    return;
++  }
++  hide('gen-err'); hide('review-err');
++  const saBtns = [
++    document.getElementById('super-accuracy-btn'),
++    document.getElementById('super-accuracy-main-btn'),
++  ].filter(Boolean);
++  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding picture…'; });
++  setBtn('gen-btn', true);
++  show('review-section');
++  const loadEl = document.getElementById('one-loading');
++  if(loadEl) loadEl.classList.add('show');
++  startFinProgress('Searching picture of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
++  document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
++  try{
++    // Step 1 — fetch web seed (no charge)
++    const seedFd = new FormData();
++    seedFd.append('description', d);
++    const seedData = await PercfectStudioJobs.postQueued(
++      '/studios/percfectcharacter/precision-seed',
++      seedFd,
++      {
++        deadlineMs: 90000,
++        onProgress: (_x, label) => setFinLabel(label || 'Searching picture of…'),
++      }
++    );
++    const seedUrl = seedData.seed_image_url || seedData.reference_image_url || seedData.url;
++    if(!seedUrl){
++      throw new Error(seedData.error || 'Could not find a picture of that on the web.');
++    }
++    // Step 2 — put seed into the website reference slot
++    clearPhoto();
++    loadImageUrl(seedUrl, { preferredSlot: 0, force: true });
++    document.getElementById('ref-slots')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
++    setFinLabel('Reference found — generating…');
++    saBtns.forEach(b => { b.textContent = 'Generating…'; });
++    // Step 3 — auto generate with that seed (charges 5)
++    await _generateOne({
++      superAccuracy: true,
++      description: d,
++      seedImageUrl: seedUrl,
++      searchQuery: seedData.search_query || ('picture of ' + d),
++      sourcePageImage: seedData.source_page_image || '',
++      skipPrecisionSeed: true, // already fetched
++    });
++  }catch(e){
++    loudErr(errId, e.message || 'Percfect Precision failed — try again.');
++    if(!state.candidate) hide('review-section');
++    stopFinProgress();
++    setBtn('gen-btn', false);
++    if(loadEl) loadEl.classList.remove('show');
++    saBtns.forEach(b => { b.disabled = false; b.textContent = 'Percfect Precision'; });
++  }
+ }
+ function loudErr(id,msg){ err(id,msg); const e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'center'}); }
+ async function _generateOne(opts){
+@@ -1242,14 +1290,13 @@
+   if(!state.gender){ loudErr(superAccuracy?'review-err':'gen-err','Pick male or female first.'); return; }
+   const d = (opts.description != null ? String(opts.description) : descText()).trim();
+   const photo = hasPhoto();
+-  const nRefs = refCount();
+   if(superAccuracy){
+     if(!d){
+       loudErr('review-err','Percfect Precision needs your prompt text to search the web.');
+       return;
+     }
+   } else if(!photo && !d){
+-    loudErr('gen-err','Add photo(s) and/or write a prompt — need at least one.');
++    loudErr('gen-err','Add a photo and/or write a prompt — need at least one.');
+     return;
+   }
+   const cost = superAccuracy ? SUPER_ACCURACY_COST : genCost();
+@@ -1260,19 +1307,21 @@
+   const fd=new FormData();
+   fd.append('gender',state.gender);
+   if(superAccuracy){
++    // Precision: use web seed (already in ref slot). Do not send a user upload.
++    // Search string was "picture of {prompt}"; seed_image_url skips re-search.
+     fd.append('super_accuracy', '1');
+     fd.append('description', d);
++    if(opts.seedImageUrl) fd.append('seed_image_url', opts.seedImageUrl);
++    if(opts.searchQuery) fd.append('search_query', opts.searchQuery);
++    if(opts.sourcePageImage) fd.append('source_page_image', opts.sourcePageImage);
+   } else {
+-    // Multi-ref: dense list for the API; 1️⃣📸… remapped for backend
++    // One reference photo only (user upload)
+     ensureRefSlots();
+-    let packIdx = 0;
+-    for(let s = 0; s < MAX_REFS; s++){
+-      const r = state.refs[s];
+-      if(!r) continue;
+-      if(r.kind === 'file' && r.file) fd.append('image_file_' + packIdx, r.file);
+-      else if(r.url) fd.append('image_url_' + packIdx, r.url);
+-      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_' + packIdx, r.preview);
+-      packIdx += 1;
++    const r = state.refs[0];
++    if(r){
++      if(r.kind === 'file' && r.file) fd.append('image_file_0', r.file);
++      else if(r.url) fd.append('image_url_0', r.url);
++      else if(r.preview && r.preview.startsWith('http')) fd.append('image_url_0', r.preview);
+     }
+     const apiDesc = descriptionForApi(d);
+     if(apiDesc) fd.append('description', apiDesc);
+@@ -1284,14 +1333,18 @@
+     document.getElementById('super-accuracy-btn'),
+     document.getElementById('super-accuracy-main-btn'),
+   ].filter(Boolean);
+-  const saLabelBusy = 'Percfect Precision…';
++  const saLabelBusy = 'Generating…';
+   const saLabelIdle = 'Percfect Precision';
+   saBtns.forEach(b => { b.disabled = true; if(superAccuracy) b.textContent = saLabelBusy; });
+   show('review-section');
+   const img=document.getElementById('one-img'); if(img){ img.style.display='none'; img.src=''; }
+   const loadEl = document.getElementById('one-loading');
+   if(loadEl) loadEl.classList.add('show');
+-  startFinProgress(superAccuracy ? 'Percfect Precision…' : 'Building…');
++  if(!opts.skipPrecisionSeed){
++    startFinProgress(superAccuracy ? 'Percfect Precision…' : 'Building…');
++  } else {
++    setFinLabel('Generating from web reference…');
++  }
+   document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
+   try{
+     if(typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.postQueued){
+@@ -1308,7 +1361,6 @@
+     }
+     state.candidate=data.url;
+     state.shots = null;
+-    // Keep user-facing text only (never store full engine prompt on the character)
+     state.prompt = (data.user_description || data.display_prompt || '').trim()
+       || (document.getElementById('desc') && document.getElementById('desc').value.trim())
+       || '';
+@@ -1316,10 +1368,11 @@
+     if(img){ img.src=data.url; img.style.display='block'; }
+     paintGenSlotsFromState();
+     setWideStill(data.url);
+-    if(data.seed_image_url || data.reference_image_url){
+-      // Percfect Precision: replace refs with web seed
+-      state.refs = [null, null, null];
+-      loadImageUrl(data.seed_image_url || data.reference_image_url);
++    // Keep web seed visible in the ref slot
++    const seedKeep = opts.seedImageUrl || data.seed_image_url || data.reference_image_url;
++    if(seedKeep){
++      clearPhoto();
++      loadImageUrl(seedKeep, { preferredSlot: 0, force: true });
+     }
+     const rpw=document.getElementById('review-prompt-wrap');
+     const rp=document.getElementById('review-prompt');
+@@ -1553,7 +1606,7 @@
+ }
+ async function applyRefine(){
+   const correction = document.getElementById('refine-text').value.trim();
+-  if(!correction){ loudErr('refine-err','Describe the change first.'); return; }
++  if(!correction){ loudErr('refine-err','Type what to fix first (only if the shot is wrong).'); return; }
+   if(state.refineSlot==null || !state.savedId){ loudErr('refine-err','Pick which photo to fix.'); return; }
+   hide('refine-err');
+   startFinProgress('Applying the fix to shot '+(state.refineSlot+1)+'…');

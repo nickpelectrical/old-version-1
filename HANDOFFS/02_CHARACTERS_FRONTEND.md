@@ -70,14 +70,12 @@ fd.append('name', document.getElementById('char-name').value.trim());
 
 ---
 
-## CHANGE LOG (append only — bold + date + agent)
+## CHANGE LOG
 
-*Newest at bottom. Format:*
+| Layer | Link |
+|-------|------|
+| **Every git commit ever** | [HISTORY_02_CHARACTERS_FRONTEND.md](changes/HISTORY_02_CHARACTERS_FRONTEND.md) (105 commits) |
+| **Agent sessions** | [sessions/INDEX.md](changes/sessions/INDEX.md) |
+| **This session** | [2026-07-13_Grok-agent_02_CHARACTERS_FE.md](changes/sessions/2026-07-13_Grok-agent_02_CHARACTERS_FE.md) |
 
-`**YYYY-MM-DD · [agent # or nickname] · short what changed · commit`**
-
----
-
-**2026-07-13 · Grok agent · Added admin banner “NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD” at top of `percfect_character.html` · `a78c336`**
-
-**2026-07-13 · Grok agent · Created this frontend handoff sheet + change-log rule (split from backend sheet) · (this commit)**
+**New agent touching this lane → create new file:** `changes/sessions/YYYY-MM-DD_YOURNAME_02_CHARACTERS_FE.md`

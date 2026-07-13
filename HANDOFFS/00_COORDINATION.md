@@ -9,11 +9,16 @@ Read order for every agent:
 4. Your lane handoff only (`01`–`08`)
 5. Permanent MAP at top of `AI_LOGBOOK.md` (keys + repos)
 
-### Characters — two sheets, dated change log (law)
+### Every lane — FE/BE sheets + full archive (law)
 
-- **Frontend:** `HANDOFFS/02_CHARACTERS_FRONTEND.md` — original UI code at top; **every change** appended **bold + date + agent #/nickname** at bottom.
-- **Backend:** `HANDOFFS/02_CHARACTERS_BACKEND.md` — original prompt/job code at top; same change-log rule at bottom.
-- **Prompts:** **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.** Nick edits prompt constants himself.
+| What | Where |
+|------|--------|
+| Original code | Top of `NN_LANE_FRONTEND.md` / `NN_LANE_BACKEND.md` |
+| **Every change ever (git)** | `HANDOFFS/changes/HISTORY_NN_LANE_*.md` — run `python3 scripts/build_handoff_history.py` to refresh |
+| **New agent = new page** | `HANDOFFS/changes/sessions/YYYY-MM-DD_AGENTNAME_LANE.md` + row in [sessions/INDEX.md](changes/sessions/INDEX.md) |
+| Rule doc | [_FE_BE_RULE.md](_FE_BE_RULE.md) · [changes/README.md](changes/README.md) |
+
+**Characters prompts:** **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.**
 
 ### Characters code (all agents must know this path)
 
