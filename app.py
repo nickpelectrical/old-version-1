@@ -461,7 +461,12 @@ def is_lewd_random_action(action_key: str) -> bool:
 
 
 def is_lustful_arena_action(action_key: str) -> bool:
-    return is_lewd_random_action(action_key) or action_key in ARENA_ACTIONS_OTHER
+    """Actions that use the two-male slap line when both characters are male.
+
+    Includes More chips, lewd-random, and Hug (Hug M+M → slap; not High Five).
+    """
+    k = (action_key or "").strip().lower()
+    return is_lewd_random_action(k) or k in ARENA_ACTIONS_OTHER or k == "hug"
 
 
 def resolve_arena_action(action_key: str) -> str:
