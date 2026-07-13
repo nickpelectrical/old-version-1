@@ -1,66 +1,42 @@
 ---
 name: percfect-characters
 description: >
-  Percfect Characters hero page: roster, multi-ref generate, refine/restyle/spin,
-  versions, character shop, and baseball/trading-card presentation (proto + product
-  direction). Use when Nick says characters, roster, restyle, spin, trading cards,
-  baseball cards, character hero, generate-one, or runs /percfect-characters.
+  Percfect Characters hero page: roster, single-ref generate, Percfect Precision
+  (picture of web seed), approve L/R/about-face pack, refine, outfit, spin, shop,
+  baseball/trading-card presentation. Use when Nick says characters, roster,
+  Precision, outfit, spin, trading cards, generate-one, or /percfect-characters.
 ---
 
 # Percfect Characters (+ baseball / trading cards)
+
+**Canonical handoff (read first):** `HANDOFFS/02_CHARACTERS.md`  
+**As of:** 2026-07-12 — full feature list, change log, and code patterns live there.
 
 ## Product path
 
 | Item | Truth |
 |------|--------|
 | Main URL | `/studios/percfectcharacter` |
-| Template | **`templates/percfect_character.html`** (real product; not mock-only) |
-| Mock | `characters_live.html` / `-mock` routes — design reference |
-| Shop | `templates/character_shop.html` |
-| Library | User library sidebar + `character_profile.js` |
-| Trading cards prototype | `/…` route `proto_trading_cards` → **`templates/proto_trading_cards.html`** |
+| Template | **`templates/percfect_character.html`** |
+| Profile | `char_profile_modal.html` + `character_profile.js` |
+| Shop | `character_shop.html` |
+| Cards proto | `proto_trading_cards.html` |
+| Handoff | **`HANDOFFS/02_CHARACTERS.md`** |
 
-## Hero page responsibilities
+## Hard rules (2026-07-12)
 
-1. **Create** a character: description, 📸 refs (same emoji/`IMAGE_N` pattern as Photos), accuracy options, generate.
-2. **Roster**: list saved characters, versions (v1 original, Version 2+ on restyle).
-3. **Refine / restyle / split-version / 360 spin** — async job kinds in `studio_task_handlers.py`.
-4. **Profile modal**: name, sex, abilities narrative — feeds card-back style data.
-5. **Credits**: unified wallet (`picture_credits + video_credits`); `character_generate_cost` / super accuracy.
+1. **One reference photo only** on Characters (not multi-ref like Photos).
+2. **Percfect Precision (5 cr):** search `picture of {prompt}` → put seed in ref slot → auto-generate. No upload required. Do **not** use `a portrait of`.
+3. **Square 1:1** finals; with refs never force API aspect (letterbox). No `CRITICAL` in prompts.
+4. **Front gen:** facing forward / straightforward. **After Approve:** only left / right / about-face; ref = **approved front**.
+5. User-facing **Outfit** (not “Version”) for restyle; internal `v1`/`v2` ok.
+6. Image keys only (`percfect-xai-key-silos`).
 
-## Baseball / trading cards (Nick’s direction)
+## Jobs
 
-- Prototype: `proto_trading_cards.html` — drag/flip cards, **back = description + 3 abilities**.
-- Product goal: **characters on the hero/roster should present as baseball-style trading cards**, not flat anonymous tiles only.
-- When building cards:
-  - Front: face/art, name, short tag
-  - Back: description + **3 abilities** (from profile / AI fields)
-  - Keep touch-friendly (flip, drag) and dark gold aesthetic already in prototype
-- Do **not** throw away `proto_trading_cards.html` — evolve it into the Characters hero when Nick says ship cards.
-
-## Critical files
-
-| File | Role |
-|------|------|
-| `templates/percfect_character.html` | Main Characters UI |
-| `templates/proto_trading_cards.html` | Baseball card prototype |
-| `templates/partials/char_profile_modal.html` | Profile / abilities |
-| `static/js/character_profile.js` | Profile save/load |
-| `app.py` | `/studios/percfectcharacter/*` routes |
-| `studio_task_handlers.py` | `character_one`, `finalize`, `refine`, `restyle`, `spin`, … |
-| `credit_wallet.py` | `character_generate_cost` |
-
-## Hard rules
-
-1. Image keys only for gen (`percfect-xai-key-silos`).
-2. Multi-ref: max refs + +1 credit each — align UI cost with server.
-3. Super accuracy is a separate flag on generate — don’t break the regular path.
-4. Versions: restyle = new version, keep v1.
-5. Legal: fan-art style only; not real people / not exact copyrighted characters (see legal copy).
+`character_precision_seed` · `character_one` · `character_finalize` · `character_refine` · `character_restyle` · `character_split_version` · spin
 
 ## Related
 
-- `percfect-arena` — put roster into scenes
-- `percfect-studio-photos` — shared ref emoji / IMAGE_N patterns
-- `percfect-character-mapping` / motion skills — when cards meet motion stage
-- `percfect-frontend` — hero layout / card CSS
+- `HANDOFFS/02_CHARACTERS.md` — **full docs + code**
+- `percfect-arena` · `percfect-studio-photos` (3 refs — different) · `percfect-frontend`
