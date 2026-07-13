@@ -26,7 +26,7 @@ description: >
 ## Hard rules (2026-07-12)
 
 1. **One reference photo only** on Characters (not multi-ref like Photos).
-2. **Percfect Precision (5 cr):** search `a portrait of "{prompt}"` (Google/Bing) → put seed in ref slot → auto-generate. No upload required.
+2. **Percfect Precision (5 cr):** user types e.g. `super Mario` → Google/Bing search `a portrait of super Mario` → first usable result = ref seed in slot → auto-generate. No upload required.
 3. **Square 1:1** finals; with refs never force API aspect (letterbox). No `CRITICAL` in prompts.
 4. **Front gen:** facing forward / straightforward. **After Approve:** only left / right / about-face; ref = **approved front**.
 5. User-facing **Outfit** (not “Version”) for restyle; internal `v1`/`v2` ok.

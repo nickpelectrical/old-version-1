@@ -72,8 +72,9 @@
         <button type="button" class="chars-precision-btn" id="super-accuracy-main-btn" onclick="superAccuracyRegen()">Percfect Precision</button>
         <button type="button" class="chars-precision-q" id="precision-q" title="About Percfect Precision" aria-label="About Percfect Precision" onclick="toggleCharTip(event,'precision')">?</button>
         <div class="char-tip chars-precision-tip" id="tip-precision">
-          No upload needed. We search the web for <em>a portrait of "[your prompt]"</em> (Google/Bing),
-          use that photo as the reference, and rebuild the character from it · <strong>5 credits</strong>
+          No upload needed. Type a name (e.g. Super Mario) — we search
+          <em>a portrait of Super Mario</em> on Google/Bing, take the first photo as the
+          reference, and rebuild · <strong>5 credits</strong>
         </div>
       </div>
       {# Second hook for review path #}
@@ -1270,7 +1271,7 @@ async function _superAccuracyRegen(){
       superAccuracy: true,
       description: d,
       seedImageUrl: seedUrl,
-      searchQuery: seedData.search_query || ('a portrait of "' + d + '"'),
+      searchQuery: seedData.search_query || ('a portrait of ' + d),
       sourcePageImage: seedData.source_page_image || '',
       skipPrecisionSeed: true, // already fetched
     });
@@ -1308,7 +1309,7 @@ async function _generateOne(opts){
   fd.append('gender',state.gender);
   if(superAccuracy){
     // Precision: use web seed (already in ref slot). Do not send a user upload.
-    // Search string was "picture of {prompt}"; seed_image_url skips re-search.
+    // Search string was a portrait of "{prompt}"; seed_image_url skips re-search.
     fd.append('super_accuracy', '1');
     fd.append('description', d);
     if(opts.seedImageUrl) fd.append('seed_image_url', opts.seedImageUrl);

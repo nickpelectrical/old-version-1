@@ -39,8 +39,8 @@
 1. User must have a **text prompt** (name / look). Gender required.  
 2. Credit check / pay modal for **5 credits**.  
 3. **Step 1 — seed:** `POST …/precision-seed` → search Google/Bing for  
-   `a portrait of "{prompt}"` (fallback: `a portrait of {prompt}`).  
-   Rehost first usable still. **No charge** on seed.  
+   `a portrait of {prompt}` (e.g. user types `super Mario` → `a portrait of super Mario`).  
+   **First usable search result** is rehosted as the reference. **No charge** on seed.  
 4. **Insert** seed URL into the **reference slot** on the page (user sees it).  
 5. **Step 2 — auto-generate:** `POST …/generate-one` with `super_accuracy=1` + `seed_image_url=…`  
    → rebuild character from that photo only (`CHARACTER_SUPER_ACCURACY_PROMPT`). **Charge 5**.  
@@ -76,7 +76,7 @@ Clone active outfit to a new roster character + own 360. **30 credits**.
 | **No CRITICAL** | Never put the word `CRITICAL` in image prompts |
 | **Front** | Full front view, facing forward, character facing straightforward at the camera |
 | **After approve** | L/R/about-face only; ref = **approved front** |
-| **Precision search** | `picture of {prompt}` — **not** `a portrait of` (that regression broke results) |
+| **Precision search** | `a portrait of "{prompt}"` (product Google/Bing query; 6694659) |
 | **Keys** | Image pool only (`XAI_API_KEYS`) — never chat/TTS keys |
 | **Credits** | Unified wallet; server is source of truth |
 
@@ -115,8 +115,8 @@ Clone active outfit to a new roster character + own 360. **30 credits**.
 | `1890c02` | L/R/about-face plain language prompts |
 | `da06141` | Pack refs = **approved front** only |
 | `06dc01a` | Removed `CRITICAL` from prompts |
-| `1dae53f` | Restored search: **`picture of {prompt}`** (was broken by `a portrait of`) |
-| `1b132d5` | Precision tip: no upload — web gets the ref |
+| `1dae53f` | Briefly tried `picture of` (early Super accuracy string) |
+| `1b132d5` / later | Precision: no upload — web seed; **Google query = a portrait of "{prompt}"** |
 | `f55be60` | Precision: **fetch → insert ref slot → auto-generate** after 5-credit pay check |
 
 ## 1.7 Files you may touch
@@ -164,11 +164,11 @@ POST /studios/percfectcharacter/…                → refine / split / spin
 ## 2.2 Web search queries (Precision) — `find_picture_of_references`
 
 ```python
-# app.py — MUST stay as picture of (not "a portrait of")
+# app.py — product Google/Bing query (Nick / 6694659)
+portrait_q = f'a portrait of "{text}"'
 queries = [
-    f"picture of {text}",
-    f"{text} photo",
-    text,
+    portrait_q,
+    f"a portrait of {text}",
 ]
 # Engines: Google CSE (if AIza key) → SerpAPI → Bing Images HTML
 ```
@@ -247,7 +247,7 @@ Must appear in `studio_task_handlers.kinds()`:
 
 ## 2.9 Regression watchlist
 
-1. **Never** change search back to `a portrait of` without Nick.  
+1. **Never** change search away from `a portrait of "{prompt}"` without Nick.  
 2. **Never** force `aspect_ratio=1:1` on API when a reference image is present (stretch).  
 3. **Never** generate front again on finalize — only L/R/back from approved front.  
 4. **Never** use original upload as L/R/back ref after approve.  

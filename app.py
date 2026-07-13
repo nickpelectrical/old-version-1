@@ -840,7 +840,7 @@ def build_character_prompt(
     return (base or "a character") + CHARACTER_TEXT_SUFFIX
 
 
-# Super-accuracy redo: 5× image credits (search web for "picture of {prompt}" → use first still).
+# Super-accuracy / Precision: 5 credits — search web for a portrait of "{prompt}" → first still.
 SUPER_ACCURACY_COST = 5
 
 
@@ -1057,18 +1057,18 @@ def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
 def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
     """Search the web for a portrait of the user's prompt; rehost usable stills.
 
-    Percfect Precision / Think smarter: Nick's product query for Google/Bing is
-    a portrait of "{prompt}" (6694659). First usable still becomes the image seed.
+    Example: user types "super Mario" → Google/Bing gets:
+      a portrait of super Mario
+    First usable image result is rehosted and used as the reference seed.
     """
     text = (user_prompt or "").strip()
     if not text:
         raise ValueError("Percfect Precision needs a text prompt to search for a portrait.")
     text = text[:200]
-    # Product search string for Google / Bing / CSE
-    portrait_q = f'a portrait of "{text}"'
+    # Primary product query (Nick): a portrait of {exact user text}
     queries = [
-        portrait_q,
-        f"a portrait of {text}",  # unquoted fallback if quotes hurt some engines
+        f"a portrait of {text}",           # e.g. a portrait of super Mario
+        f'a portrait of "{text}"',         # quoted fallback if engines need it
     ]
     # Dedup URL candidates across queries
     url_query = []  # list of (query, url)
@@ -3572,8 +3572,8 @@ def _support_product_facts() -> str:
         "\n\nPercfect product facts:\n"
         f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
         "- Characters: Generate 1 credit (one ref max); Percfect Precision 5 credits "
-        "searches picture of {prompt}, puts seed in ref slot, auto-generates; "
-        "new Outfit 10 credits on same card (not Version 2 light tier).\n"
+        "searches a portrait of \"{prompt}\", puts seed in ref slot, auto-generates; "
+        "new Outfit 10 credits on same card.\n"
         "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
         "Never invent API keys, passwords, or refunds."
     )
@@ -7266,7 +7266,7 @@ def character_generate_one():
 @app.route("/studios/percfectcharacter/precision-seed", methods=["POST"])
 @login_required
 def character_precision_seed():
-    """Percfect Precision step 1: search \"picture of {prompt}\" → seed URL for ref slot.
+    """Percfect Precision step 1: search a portrait of \"{prompt}\" → seed URL for ref slot.
 
     No charge. Client inserts seed into the reference box, then auto-calls
     generate-one with super_accuracy=1 (5 credits) using that seed.
@@ -7275,7 +7275,7 @@ def character_precision_seed():
     if not description:
         return jsonify({
             "error": "Percfect Precision needs your character prompt text so we can search "
-                     "for a picture of it. Type a prompt, then try again.",
+                     'for a portrait of it. Type a prompt, then try again.',
         }), 400
     payload = {
         "description": description,
