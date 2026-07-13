@@ -166,19 +166,23 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 # Suffix appended to a user's text description (text → character image).
 CHARACTER_TEXT_SUFFIX = (
     ", full front view, facing forward, character facing straightforward at the camera, "
-    "full body, casual standing pose, plain white background, "
-    "square 1:1 frame, high quality 3D animated Pixar-style character, smooth shading, "
-    "professional 3D render, clean character design"
+    "complete full body head-to-toe, BOTH feet fully visible, standing casual pose, "
+    "plain white background, square 1:1 character-select frame, "
+    "high quality 3D animated Pixar-style character, smooth shading, "
+    "professional 3D render, clean character design, no cropped feet or head"
 )
 
 # Prompt used when the user uploads a reference photo (image → character image).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background in a square 1:1 frame. Full front view, facing forward — "
-    "character facing straightforward at the camera (not three-quarter, not side, not back). "
-    "Full body, standing in a casual pose. Keep the exact face, hairstyle, clothing, colors, "
-    "and proportions as the original character. High detail, sharp lines, consistent lighting, "
-    "no distortion. Professional character design like a modern animated video game render."
+    "pure white background in a square 1:1 character-select frame. Full front view, "
+    "facing forward — character facing straightforward at the camera (not three-quarter, "
+    "not side, not back). COMPLETE full body head-to-toe: entire figure from crown of "
+    "head to BOTH feet and shoes fully visible in frame with a little white margin — "
+    "NEVER crop feet, ankles, or the top of the head. Standing in a casual pose. "
+    "Keep the exact face, hairstyle, clothing, colors, and proportions as the original "
+    "character. High detail, sharp lines, consistent lighting, no distortion. "
+    "Professional character design like a modern animated video game render."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
@@ -226,20 +230,19 @@ CHARACTER_MULTI_REF_PROMPT = (
     "professional video-game character select render, no text, no watermark."
 )
 
-# Super accuracy / Precision: gen uses the SAME one-ref character prompt as a normal
-# photo upload (CHARACTER_IMAGE_PROMPT via build_character_prompt("", …)).
-# The typed name is ONLY for Google "a portrait of {name}" — never injected into xAI
-# (named characters get warped/blocked). Kept for any legacy callers.
+# Super accuracy / Precision: identity from seed photo only — typed name is for
+# web search only (a portrait of {name}), never injected into xAI (named IPs warp/block).
 CHARACTER_SUPER_ACCURACY_PROMPT = (
     "Using the reference photo as the single source of truth, redraw this exact person "
     "or character as a clean, high-quality 3D animated figure on a pure white background "
-    "in a square 1:1 frame. Full front view, facing forward — character facing "
-    "straightforward at the camera (not three-quarter, not side). Full body, casual "
-    "standing pose. Match the reference as closely as possible: same face, same hairstyle, "
-    "same skin tone, same body proportions, same outfit and colors. Do not invent a "
-    "different person or change the identity. Do not name or title the character. "
-    "High detail, sharp lines, consistent lighting, professional video-game character "
-    "select render, no text, no watermark."
+    "in a square 1:1 character-select frame. Full front view, facing forward — character "
+    "facing straightforward at the camera (not three-quarter, not side). COMPLETE full "
+    "body head-to-toe: crown of head and BOTH feet fully visible with white margin — "
+    "NEVER crop feet or head. Casual standing pose. Match the reference as closely as "
+    "possible: same face, same hairstyle, same skin tone, same body proportions, same "
+    "outfit and colors. Do not invent a different person or change the identity. Do not "
+    "name or title the character. High detail, sharp lines, consistent lighting, "
+    "professional video-game character select render, no text, no watermark."
 )
 
 # Prompt for the 360° character-select spin video.
@@ -914,7 +917,7 @@ def build_character_prompt(
     return (base or "a character") + CHARACTER_TEXT_SUFFIX
 
 
-# Super-accuracy / Precision: 5 credits — search web for a portrait of "{prompt}" → first still.
+# Super-accuracy / Precision: 5 credits — search "picture of {name}" → first usable still.
 SUPER_ACCURACY_COST = 5
 
 
@@ -945,10 +948,10 @@ def _is_google_cloud_api_key(key: str) -> bool:
 
 
 def _web_image_search_candidates(query: str, limit: int = 8) -> list:
-    """Return candidate image URLs for query.
+    """Return candidate image URLs in engine rank order (first = best).
 
-    Order: Google CSE (optional AIza key) → SerpAPI → Bing Images (default, no key) → Wikimedia.
-    Think smarter works without any Google key via Bing.
+    Order: Google CSE → SerpAPI Google Images → Bing → Wikimedia.
+    Do NOT re-rank hosts — first usable download is the seed (product used to work this way).
     """
     q = (query or "").strip()
     if not q:
@@ -967,51 +970,47 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
         if link and _looks_like_image_url(link):
             out.append(link)
 
-    # 1) Google Custom Search JSON API — only classic AIza… keys with Custom Search API enabled
-    # CX: Programmable Search Engine id (cse.google.com / programmablesearchengine.google.com)
+    # 1) Google Custom Search (ranked) — needs AIza key + CX
     cse_key = (os.getenv("GOOGLE_CSE_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     cse_cx = (
         os.getenv("GOOGLE_CSE_CX")
         or os.getenv("GOOGLE_CSE_ID")
-        or "550adf4c7106a4ee6"  # Percfect Think smarter programmable search engine
+        or "550adf4c7106a4ee6"
     ).strip()
-    if cse_key and cse_cx:
-        if not _is_google_cloud_api_key(cse_key):
-            app.logger.warning(
-                "GOOGLE_CSE_API_KEY is not a Cloud API key (need AIza… with Custom Search API). "
-                "Ignoring; using Bing. Got prefix=%r",
-                cse_key[:6],
+    if cse_key and cse_cx and _is_google_cloud_api_key(cse_key):
+        try:
+            r = requests.get(
+                "https://www.googleapis.com/customsearch/v1",
+                params={
+                    "key": cse_key,
+                    "cx": cse_cx,
+                    "q": q,
+                    "searchType": "image",
+                    "num": min(10, limit),
+                    "safe": "active",
+                },
+                timeout=20,
             )
-        else:
-            try:
-                r = requests.get(
-                    "https://www.googleapis.com/customsearch/v1",
-                    params={
-                        "key": cse_key,
-                        "cx": cse_cx,
-                        "q": q,
-                        "searchType": "image",
-                        "num": min(10, limit),
-                        "safe": "active",
-                    },
-                    timeout=20,
-                )
-                if r.ok:
-                    for item in (r.json().get("items") or []):
-                        _push(item.get("link") or "")
-                    if out:
-                        app.logger.info("Think smarter: Google CSE returned %s hits", len(out))
-                else:
-                    # 403 = API not enabled or key restricted; do not hard-fail product
-                    app.logger.warning(
-                        "Google CSE HTTP %s: %s",
-                        r.status_code,
-                        (r.text or "")[:220],
+            if r.ok:
+                for item in (r.json().get("items") or []):
+                    _push(item.get("link") or "")
+                if out:
+                    app.logger.info(
+                        "Precision search: Google CSE %s hits q=%r first=%s",
+                        len(out), q[:60], (out[0] or "")[:100],
                     )
-            except Exception as e:
-                app.logger.warning("Google CSE image search failed: %s", e)
+            else:
+                app.logger.warning(
+                    "Google CSE HTTP %s: %s", r.status_code, (r.text or "")[:220]
+                )
+        except Exception as e:
+            app.logger.warning("Google CSE image search failed: %s", e)
+    elif cse_key and not _is_google_cloud_api_key(cse_key):
+        app.logger.warning(
+            "GOOGLE_CSE_API_KEY is not AIza… Custom Search key — using Bing/Serp fallback"
+        )
 
-    # 2) SerpAPI Google Images
+    # 2) SerpAPI Google Images (ranked)
     serp = (os.getenv("SERPAPI_KEY") or "").strip()
     if serp and len(out) < limit:
         try:
@@ -1029,10 +1028,11 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
             if r.ok:
                 for item in (r.json().get("images_results") or []):
                     _push(item.get("original") or item.get("thumbnail") or "")
+                app.logger.info("Precision search: SerpAPI hits q=%r", q[:60])
         except Exception as e:
             app.logger.warning("SerpAPI image search failed: %s", e)
 
-    # 3) Bing Images HTML — primary free path (no API key). Verified live for portraits.
+    # 3) Bing Images — first murls in page order (first usable download = seed)
     if len(out) < limit:
         try:
             r = requests.get(
@@ -1051,22 +1051,22 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
                 for raw in found:
                     link = html.unescape(raw.replace("\\u0026", "&").replace("\\/", "/"))
                     _push(link)
-                    if len(out) >= limit:
+                    if len(out) >= limit * 2:
                         break
-                if len(out) > before:
-                    app.logger.info(
-                        "Think smarter: Bing returned %s image URLs for %r",
-                        len(out) - before, q[:60],
-                    )
+                app.logger.info(
+                    "Precision search: Bing +%s murls q=%r first=%s",
+                    max(0, len(out) - before),
+                    q[:60],
+                    (out[before] if len(out) > before else "")[:100],
+                )
         except Exception as e:
             app.logger.warning("Bing image search failed: %s", e)
 
-    # 4) Wikimedia Commons file search — free, stable for well-known names
+    # 4) Wikimedia fill
     if len(out) < limit:
         try:
-            # Strip portrait boilerplate for better Commons hits
             wiki_q = re.sub(
-                r'^\s*a\s+portrait\s+of\s+', "", q, flags=re.I
+                r'^\s*(a\s+portrait\s+of|picture\s+of)\s+', "", q, flags=re.I
             ).strip().strip('"').strip("'") or q
             r = requests.get(
                 "https://commons.wikimedia.org/w/api.php",
@@ -1076,7 +1076,7 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
                     "generator": "search",
                     "gsrsearch": wiki_q[:120],
                     "gsrlimit": min(10, limit),
-                    "gsrnamespace": 6,  # File:
+                    "gsrnamespace": 6,
                     "prop": "imageinfo",
                     "iiprop": "url|mime",
                     "iiurlwidth": 1024,
@@ -1095,12 +1095,10 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
                     if mime and not mime.startswith("image/"):
                         continue
                     _push(info.get("thumburl") or info.get("url") or "")
-                    if len(out) >= limit:
-                        break
         except Exception as e:
             app.logger.warning("Wikimedia image search failed: %s", e)
 
-    # Deduplicate preserving order
+    # Deduplicate preserving first-seen order (true first result stays first)
     seen = set()
     uniq = []
     for u in out:
@@ -1109,10 +1107,10 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
             continue
         seen.add(key)
         uniq.append(u)
-        if len(uniq) >= limit:
+        if len(uniq) >= max(limit, 8):
             break
     if not uniq:
-        app.logger.warning("Think smarter: zero image candidates for %r", q[:80])
+        app.logger.warning("Precision search: zero candidates for %r", q[:80])
     return uniq
 
 
@@ -1129,23 +1127,23 @@ def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
 
 
 def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
-    """Search the web for a portrait of the user's prompt; rehost usable stills.
+    """Search the web; rehost first usable stills in search order.
 
-    Example: user types "super Mario" → Google/Bing gets:
-      a portrait of super Mario
-    First usable image result is rehosted and used as the reference seed.
+    Working product query (restored): \"picture of {name}\" then fallbacks.
+    First downloadable image in engine rank order = seed (no host re-ranking).
     """
     text = (user_prompt or "").strip()
     if not text:
-        raise ValueError("Percfect Precision needs a text prompt to search for a portrait.")
+        raise ValueError("Percfect Precision needs a text prompt to search for a picture.")
     text = text[:200]
-    # Primary product query (Nick): a portrait of {exact user text}
+    # Original working queries (f55be60 / before portrait-only experiment)
     queries = [
-        f"a portrait of {text}",           # e.g. a portrait of super Mario
-        f'a portrait of "{text}"',         # quoted fallback if engines need it
+        f"picture of {text}",
+        f"{text} photo",
+        text,
+        f"a portrait of {text}",  # keep as later fallback
     ]
-    # Dedup URL candidates across queries
-    url_query = []  # list of (query, url)
+    url_query = []  # list of (query, url) — first seen stays first
     seen = set()
     for q in queries:
         for u in _web_image_search_candidates(q, limit=8):
@@ -1187,6 +1185,14 @@ def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
                 "source_url": src,
                 "search_query": q,
             })
+            try:
+                app.logger.info(
+                    "Precision FIRST seed query=%r source=%s",
+                    q[:80],
+                    (src or "")[:160],
+                )
+            except Exception:
+                pass
         except Exception as e:
             last_err = e
             continue
@@ -7368,16 +7374,16 @@ def character_generate_one():
 @app.route("/studios/percfectcharacter/precision-seed", methods=["POST"])
 @login_required
 def character_precision_seed():
-    """Percfect Precision step 1: search a portrait of \"{prompt}\" → seed URL for ref slot.
+    """Percfect Precision step 1: search \"picture of {name}\" → first usable seed URL.
 
-    No charge. Client inserts seed into the reference box, then auto-calls
-    generate-one with super_accuracy=1 (5 credits) using that seed.
+    No charge. Client keeps seed in memory, then auto-calls generate-one with
+    super_accuracy=1 (5 credits).
     """
     description = request.form.get("description", "").strip()
     if not description:
         return jsonify({
-            "error": "Percfect Precision needs your character prompt text so we can search "
-                     'for a portrait of it. Type a prompt, then try again.',
+            "error": "Percfect Precision needs the character name so we can search "
+                     'for a picture of it. Type the name, then try again.',
         }), 400
     payload = {
         "description": description,

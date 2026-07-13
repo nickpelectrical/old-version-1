@@ -47,48 +47,47 @@ def _fresh_media_key() -> str:
     return next_key()
 
 
-# Characters product: only 1:1 final frames (no Auto / 9:16 chips).
-# With refs we NEVER force API aspect_ratio (that stretches people). Prompt asks
-# for square composition; we letterbox-pad the result to 1:1 white if needed.
+# Characters product: ALWAYS 1:1 on the xAI call (character-select frame).
+# force_aspect=True with refs still forbids stretch (generate_image_xai pads-only language).
+# Letterbox after as a safety net if the model ignores aspect.
 CHARACTER_ASPECT = "1:1"
 _CHAR_SQUARE_GUARD = (
-    " Compose the full figure into a square 1:1 character-select frame by padding "
-    "pure white background only — NEVER stretch, squash, or warp face or body."
+    " Output MUST be a square 1:1 character-select frame. Show the COMPLETE figure "
+    "head-to-toe: crown of head and BOTH feet fully visible inside the frame, small "
+    "margin of pure white above the head and below the feet — NEVER crop feet, ankles, "
+    "or the top of the head. Compose by padding pure white background only — NEVER "
+    "stretch, squash, or warp face or body from the reference."
 )
 
 
 def _generate_character_xai(a, prompt: str, image_url=None, image_urls=None, api_key=None):
-    """Character gen → square 1:1 output without stretching reference subjects.
+    """Character gen → square 1:1 via xAI aspect_ratio + no-stretch + letterbox fallback.
 
-    - Text-only: send aspect_ratio=1:1 (no ref to warp).
-    - With refs: omit forced aspect on the API; pad to square after (letterbox).
+    Always sends aspect_ratio=1:1 (including ref/Precision seed edits). Stretch is blocked
+    by prompt guards in generate_image_xai when force_aspect is True with refs.
     """
     refs = []
     if image_urls:
         refs = [u for u in image_urls if u]
     elif image_url:
         refs = [image_url]
-    has_refs = bool(refs)
     p = (prompt or "").rstrip()
     if _CHAR_SQUARE_GUARD.strip() not in p:
         p = p + _CHAR_SQUARE_GUARD
 
-    if has_refs:
-        # Match Photos: never force aspect on edits — that is the stretch bug.
-        kw = {"aspect_ratio": "auto", "force_aspect": False, "api_key": api_key}
-        if len(refs) > 1:
-            r = a.generate_image_xai(p, image_urls=refs, **kw)
-        else:
-            r = a.generate_image_xai(p, refs[0], **kw)
+    kw = {
+        "aspect_ratio": CHARACTER_ASPECT,
+        "force_aspect": True,
+        "api_key": api_key,
+    }
+    if len(refs) > 1:
+        r = a.generate_image_xai(p, image_urls=refs, **kw)
+    elif refs:
+        r = a.generate_image_xai(p, refs[0], **kw)
     else:
-        kw = {
-            "aspect_ratio": CHARACTER_ASPECT,
-            "force_aspect": True,
-            "api_key": api_key,
-        }
         r = a.generate_image_xai(p, None, **kw)
 
-    # Ensure final asset is square without distorting pixels
+    # Safety: square pad if model ignored 1:1 (does not invent missing feet)
     data = (r or {}).get("data") or []
     if data and data[0].get("url"):
         raw_url = data[0]["url"]
@@ -1253,38 +1252,45 @@ def handle_api_image(user_id: int, payload: dict) -> dict:
 
 @register("character_precision_seed")
 def handle_character_precision_seed(user_id: int, payload: dict) -> dict:
-    """Percfect Precision step 1: Google/Bing a portrait of \"{prompt}\" → rehost seed.
+    """Percfect Precision step 1: search picture of {name} → first usable rehosted seed.
 
-    No credits charged here — step 2 (character_one super_accuracy) charges 5
-    after the client inserts the seed into the ref slot and auto-generates.
+    No credits charged here — step 2 (character_one super_accuracy) charges 5.
     """
     a = _app()
     description = (payload.get("description") or "").strip()
     if not description:
         raise Exception(
-            "Percfect Precision needs your character prompt so we can search "
-            'for a portrait of it.'
+            "Percfect Precision needs the character name so we can search "
+            "for a picture of it."
         )
     try:
         web_refs = a.find_picture_of_references(description, max_refs=5)
     except Exception as e:
         raise Exception(
             str(e)
-            or 'Percfect Precision search failed (looks for a portrait of your prompt).'
+            or "Percfect Precision search failed (looks for a picture of your name)."
         )
     if not web_refs:
         raise Exception(
-            f'Percfect Precision could not find a portrait of "{description[:80]}". '
+            f'Percfect Precision could not find a picture of "{description[:80]}". '
             "Try a clearer name."
         )
-    # Prefer first successfully rehosted still
+    # First successfully rehosted still in search order (product contract)
     seed = web_refs[0]
+    try:
+        a.app.logger.info(
+            "Precision seed chosen query=%r source=%s",
+            (seed.get("search_query") or "")[:80],
+            (seed.get("source_url") or "")[:160],
+        )
+    except Exception:
+        pass
     return {
         "ok": True,
         "seed_image_url": seed.get("url"),
         "reference_image_url": seed.get("url"),
         "source_page_image": seed.get("source_url"),
-        "search_query": seed.get("search_query") or f"a portrait of {description}",
+        "search_query": seed.get("search_query") or f"picture of {description}",
         "type": "precision_seed",
         "charged": 0,
     }
@@ -1374,14 +1380,32 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                     "Try a clearer name, or use regular Generate with your own photo."
                 )
 
-        # Default character prompt + reference only — NEVER inject prompt-box text
-        prompt = a.build_character_prompt("", gender, has_image=True, num_refs=1)
+        # Identity from seed photo only — NEVER inject the typed name into xAI.
+        # Use SUPER_ACCURACY prompt (tighter match) + gender, not empty build_character_prompt.
+        g = ""
+        try:
+            g = a._gender_word(gender) if hasattr(a, "_gender_word") else ""
+        except Exception:
+            g = ""
+        prompt = getattr(a, "CHARACTER_SUPER_ACCURACY_PROMPT", None) or a.build_character_prompt(
+            "", gender, has_image=True, num_refs=1
+        )
+        if g and f"The character is {g}" not in prompt:
+            prompt = prompt.rstrip() + f" The character is {g}."
 
         last_err = None
         url = None
         mk = _job_media_key()
         for ref in web_refs:
             try:
+                try:
+                    a.app.logger.info(
+                        "Precision xAI gen seed=%s query=%r",
+                        (ref.get("source_url") or ref.get("url") or "")[:120],
+                        (ref.get("search_query") or "")[:80],
+                    )
+                except Exception:
+                    pass
                 r = _generate_character_xai(a, prompt, image_url=ref.get("url"), api_key=mk)
                 data = (r or {}).get("data") or []
                 if not data or not data[0].get("url"):
@@ -1407,7 +1431,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 + " Regular Generate still works without Percfect Precision."
             )
         source_images = []
-        # Do not treat prompt-box text as character description for Precision
+        # Do not treat Description-box text as character description for Precision
         description = ""
     else:
         has_img = bool(source_image or source_images)

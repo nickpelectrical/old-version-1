@@ -1207,9 +1207,9 @@ function regenFront(){
 }
 /**
  * Percfect Precision (5 credits total on generate):
- *  1) Search Google/Bing: a portrait of {name}
- *  2) Seed is an *imaginary* ref — kept in memory only, NOT shown in the UI ref box
- *  3) Auto-generate with that seed + default character prompt (name never to xAI)
+ *  1) Search: picture of {name} (first usable result = seed)
+ *  2) Seed kept in memory only (not shown in UI ref box)
+ *  3) Auto-generate with seed + SUPER_ACCURACY prompt (name never to xAI)
  */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
@@ -1219,7 +1219,7 @@ async function _superAccuracyRegen(){
     ? 'review-err' : 'gen-err';
   if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
   if(!d){
-    loudErr(errId,'Type a name/prompt first — Percfect Precision searches for a portrait of that.');
+    loudErr(errId,'Type the character name first — Percfect Precision searches for a picture of that.');
     document.getElementById('desc')?.focus();
     return;
   }
@@ -1238,15 +1238,15 @@ async function _superAccuracyRegen(){
     document.getElementById('super-accuracy-btn'),
     document.getElementById('super-accuracy-main-btn'),
   ].filter(Boolean);
-  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding portrait…'; });
+  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding picture…'; });
   setBtn('gen-btn', true);
   show('review-section');
   const loadEl = document.getElementById('one-loading');
   if(loadEl) loadEl.classList.add('show');
-  startFinProgress('Searching a portrait of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
+  startFinProgress('Searching picture of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
   document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
   try{
-    // Step 1 — fetch web seed (no charge). Invisible / imaginary ref — do not paint UI.
+    // Step 1 — fetch web seed (no charge). First usable search result. Hidden from UI.
     const seedFd = new FormData();
     seedFd.append('description', d);
     const seedData = await PercfectStudioJobs.postQueued(
@@ -1254,12 +1254,12 @@ async function _superAccuracyRegen(){
       seedFd,
       {
         deadlineMs: 90000,
-        onProgress: (_x, label) => setFinLabel(label || 'Searching a portrait of…'),
+        onProgress: (_x, label) => setFinLabel(label || 'Searching picture of…'),
       }
     );
     const seedUrl = seedData.seed_image_url || seedData.reference_image_url || seedData.url;
     if(!seedUrl){
-      throw new Error(seedData.error || 'Could not find a portrait of that on the web.');
+      throw new Error(seedData.error || 'Could not find a picture of that on the web.');
     }
     // Step 2 — keep seed in memory only (NOT loadImageUrl / NOT visible ref box)
     setFinLabel('Reference found — generating…');
@@ -1269,7 +1269,7 @@ async function _superAccuracyRegen(){
       superAccuracy: true,
       description: d,
       seedImageUrl: seedUrl,
-      searchQuery: seedData.search_query || ('a portrait of ' + d),
+      searchQuery: seedData.search_query || ('picture of ' + d),
       sourcePageImage: seedData.source_page_image || '',
       skipPrecisionSeed: true,
     });
