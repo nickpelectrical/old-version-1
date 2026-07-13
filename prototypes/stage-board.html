@@ -1240,6 +1240,22 @@
       document.getElementById('mesh-status').textContent = `Poyo/GLB loaded · ${url.split('/').pop()}`;
     }
 
+    // ?stage= — second GLB as the ENVIRONMENT (arena, room, colosseum…)
+    let stageRoot = null;
+    async function loadStageGlb(url) {
+      if (stageRoot) { boardGroup.remove(stageRoot); stageRoot = null; }
+      const gltf = await new GLTFLoader().loadAsync(url);
+      stageRoot = gltf.scene;
+      const box = new THREE.Box3().setFromObject(stageRoot);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      // fit stage to ~14 units across so the grid + fighters sit inside it
+      const scale = 14 / Math.max(0.001, Math.max(size.x, size.z));
+      stageRoot.scale.setScalar(scale);
+      stageRoot.position.set(-center.x * scale, -box.min.y * scale + 0.01, -center.z * scale);
+      boardGroup.add(stageRoot);
+    }
+
     document.getElementById('glb-file').onchange = async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;
@@ -1252,7 +1268,7 @@
 
     /** Meshy-6 / Poyo outputs land here after poyo_meshy_character_test.py */
     const DEFAULT_MESHY_GLBS = [
-      '/static/prototypes/meshy6_character.glb',
+      '/proto/stage-assets/meshy6_character.glb',
       '../output/blender_characters/Unnamed_Character_4/character_meshy.glb',
       '../output/blender_characters/Unnamed_Character_4/character.glb',
       '../output/blender_characters/Unnamed_Character_3/character.glb',
@@ -1260,6 +1276,8 @@
 
     async function tryAutoLoadGlb() {
       const params = new URLSearchParams(location.search);
+      const stageUrl = params.get('stage');
+      if (stageUrl) { loadStageGlb(stageUrl).catch(e => console.warn('stage glb failed', e)); }
       const fromQuery = params.get('glb');
       const candidates = fromQuery ? [fromQuery, ...DEFAULT_MESHY_GLBS] : DEFAULT_MESHY_GLBS;
       for (const url of candidates) {
