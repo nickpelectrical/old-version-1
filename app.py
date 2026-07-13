@@ -1359,16 +1359,19 @@ def _file_to_data_uri(file_storage):
     JPEG, so the API received HEIC bytes claiming to be JPEG and rejected
     them. Here we actually decode the image (HEIC/PNG/WebP/etc.), fix EXIF
     rotation, downscale very large photos, and re-encode as JPEG.
+
+    thumbnail() keeps aspect ratio — never stretch. Long edge capped only.
     """
     data = file_storage.read()
     try:
         img = Image.open(BytesIO(data))
         # Respect the EXIF orientation iPhones write, then drop alpha.
         img = ImageOps.exif_transpose(img).convert("RGB")
-        # Cap the long edge so a 12MP photo doesn't become a huge base64 blob.
-        img.thumbnail((1536, 1536), Image.LANCZOS)
+        # Cap long edge only — LANCZOS thumbnail preserves aspect (no stretch).
+        # Higher cap so ref quality stays sharp for edits.
+        img.thumbnail((2048, 2048), Image.LANCZOS)
         out = BytesIO()
-        img.save(out, format="JPEG", quality=88, optimize=True)
+        img.save(out, format="JPEG", quality=92, optimize=True)
         b64 = base64.b64encode(out.getvalue()).decode()
         return f"data:image/jpeg;base64,{b64}"
     except Exception:
