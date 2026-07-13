@@ -986,6 +986,8 @@ function photoPlaceRef(ref, preferred) {
   if (slot < 0) { showError('img', 'Max 3 reference photos.'); return -1; }
   photoRefs[slot] = ref;
   photoPaintSlots();
+  // First ref into empty/auto remake prompt → seed the remake line for current size
+  photoSyncAutoRemakePrompt();
   return slot;
 }
 function photoPickSlot(i) {
@@ -1032,10 +1034,47 @@ function photoAspectRatio() {
   const a = document.querySelector('#img-size-chips .style-chip.active');
   return (a && a.getAttribute('data-aspect')) || 'auto';
 }
+/** Default remake line when refs are on and the user left the prompt empty. */
+function photoRemakePrompt(aspect) {
+  const ar = (aspect || photoAspectRatio() || 'auto').trim().toLowerCase();
+  if (!ar || ar === 'auto') {
+    return (
+      'Remake this photo without stretching or squashing the subject. ' +
+      'Preserve natural proportions and identity from the reference; ' +
+      'pad the background if needed instead of distorting the body or face.'
+    );
+  }
+  const spoken = ar.replace(':', ' to ');
+  return (
+    'Remake this photo as a ' + spoken + ' dimensional image without stretching or ' +
+    'squashing the subject. Preserve natural proportions and identity from the ' +
+    'reference; pad the background if needed to fit ' + ar + ' instead of distorting.'
+  );
+}
+function photoIsAutoRemakePrompt(text) {
+  const t = (text || '').trim();
+  if (!t) return true;
+  // Match any of our generated remake lines (size chip may have changed)
+  return /^Remake this photo\b/i.test(t) && /without stretching/i.test(t);
+}
+/**
+ * If prompt is empty (or still our auto-remake text) and at least one ref is set,
+ * fill/update the remake line for the current size chip.
+ * Style chips do NOT rewrite the prompt box — style is applied on the server only.
+ */
+function photoSyncAutoRemakePrompt() {
+  const ta = document.getElementById('img-prompt');
+  if (!ta) return;
+  if (photoRefCount() <= 0) return;
+  if (!photoIsAutoRemakePrompt(ta.value)) return; // user typed their own prompt — leave it
+  ta.value = photoRemakePrompt(photoAspectRatio());
+}
 function togglePhotoSize(el) {
   if (!el) return;
   document.querySelectorAll('#img-size-chips .style-chip').forEach((c) => c.classList.remove('active'));
   el.classList.add('active');
+  // Size change updates auto remake prompt only if user hasn't written their own
+  photoSyncAutoRemakePrompt();
 }
 function appendPhotoAspect(fd) {
   if (fd) fd.append('aspect_ratio', photoAspectRatio());
@@ -1265,8 +1304,18 @@ function setImgProgress(label, sub) {
 }
 
 async function _generateImage() {
-  const prompt = rawPhotoPrompt();
-  if (!prompt) { showError('img','Please describe what you want to generate.'); return; }
+  // Refs + empty box → fill remake line for current size (1:1, Auto, etc.)
+  if (!rawPhotoPrompt() && photoRefCount() > 0) {
+    photoSyncAutoRemakePrompt();
+  }
+  let prompt = rawPhotoPrompt();
+  if (!prompt && photoRefCount() <= 0) {
+    showError('img', 'Please describe what you want to generate.');
+    return;
+  }
+  if (!prompt && photoRefCount() > 0) {
+    prompt = photoRemakePrompt(photoAspectRatio());
+  }
   setLoading('img', true);
   const sn = photoSplitN();
   setImgProgress(sn ? ('Generating ×' + sn + ' split…') : 'Generating…', '');
@@ -1275,6 +1324,7 @@ async function _generateImage() {
   const fd = new FormData();
   fd.append('prompt', prompt);
   fd.append('split_n', String(sn || 0));
+  // Style: sent as form field only — server wraps prompt; does NOT change the textarea
   const style = document.querySelector('#img-style-chips .style-chip.active');
   if (style) fd.append('style', style.textContent.trim());
   appendStudioRefs(fd, photoRefs);

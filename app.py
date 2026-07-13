@@ -5236,6 +5236,24 @@ def _photo_aspect_ratio_from_request() -> str:
     return PHOTO_ASPECT_RATIOS.get(raw) or PHOTO_ASPECT_RATIOS.get(raw.lower()) or "auto"
 
 
+def _photo_remake_prompt_for_aspect(aspect: str) -> str:
+    """Default remake line when user has refs but left the prompt empty (Photos only)."""
+    ar = (aspect or "auto").strip().lower() or "auto"
+    if ar in ("auto", "default", "none", ""):
+        return (
+            "Remake this photo without stretching or squashing the subject. "
+            "Preserve natural proportions and identity from the reference; "
+            "pad the background if needed instead of distorting the body or face."
+        )
+    # e.g. 1:1 → "one to one"
+    spoken = ar.replace(":", " to ")
+    return (
+        f"Remake this photo as a {spoken} dimensional image without stretching or "
+        f"squashing the subject. Preserve natural proportions and identity from the "
+        f"reference; pad the background if needed to fit {ar} instead of distorting."
+    )
+
+
 @app.route("/percfectstudios/library", methods=["GET"])
 @login_required
 def studio_library():
@@ -5313,15 +5331,23 @@ def generate_image():
     prompt = request.form.get("prompt", "").strip()
     style = request.form.get("style", "")
     split_n = _parse_split_n(request.form.get("split_n") or request.form.get("split"))
+    aspect = _photo_aspect_ratio_from_request()
+    # Slot-stable refs first (need them to allow empty prompt remake)
+    slots = _rehost_ref_slots(_get_form_reference_slots(MAX_REFERENCE_PHOTOS))
+    has_refs = any(slots)
+
+    # Empty prompt + refs → auto remake line (e.g. 1:1 without stretch)
     if not prompt:
-        return jsonify({"error": "Prompt is required."}), 400
+        if has_refs:
+            prompt = _photo_remake_prompt_for_aspect(aspect)
+        else:
+            return jsonify({"error": "Prompt is required."}), 400
 
     # Split-screen first (4/6/8 panels in ONE image), then style + ref tags
+    # Style is applied here server-side — does NOT rewrite the user's textarea.
     split_prompt = _apply_split_screen_prompt(prompt, split_n)
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
     tagged = _normalize_image_ref_tags(_apply_style(split_prompt, style))
-    # Slot-stable refs: 📸1️⃣ = ref cell 1, even if middle cells are empty
-    slots = _rehost_ref_slots(_get_form_reference_slots(MAX_REFERENCE_PHOTOS))
     ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
     cost = photo_generate_cost(len(ref_images))
@@ -5338,7 +5364,7 @@ def generate_image():
         "source_images": ref_images,
         "cost": cost,
         "is_admin": current_user.is_admin,
-        "aspect_ratio": _photo_aspect_ratio_from_request(),
+        "aspect_ratio": aspect,
         "split_n": split_n,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "image", payload)))
