@@ -4,15 +4,6 @@
 
 {% block content %}
 
-{% if user and user.is_admin %}
-<div class="container" style="margin-top:.75rem">
-  <div class="chars-prompt-guard" role="status">
-    <strong>NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.</strong>
-    <span>Character prompt constants are locked. Agents do not edit — Nick changes them himself.</span>
-  </div>
-</div>
-{% endif %}
-
 <!-- Title only (same DNA as Photos / Videos) -->
 <div class="studio-hero char-hero-top">
   <div class="container">
@@ -209,15 +200,6 @@
 .hero-grad {
   background:linear-gradient(135deg,#fff 0%,var(--accent-3) 40%,var(--accent) 100%);
   -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
-}
-.chars-prompt-guard {
-  display:flex; flex-direction:column; gap:.35rem;
-  padding:.9rem 1.1rem; border-radius:12px;
-  border:2px solid #ef4444; background:rgba(239,68,68,.12);
-  color:#fecaca; font-size:.9rem; line-height:1.4;
-}
-.chars-prompt-guard strong {
-  color:#fff; font-size:1.05rem; font-weight:900; letter-spacing:.02em;
 }
 .char-board-wrap { max-width:1100px; margin:0 auto 2rem; }
 .chars-board {
