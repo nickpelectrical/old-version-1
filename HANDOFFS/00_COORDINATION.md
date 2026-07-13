@@ -5,8 +5,27 @@
 Read order for every agent:
 1. `AI_START_HERE.md`
 2. **This file** (`HANDOFFS/00_COORDINATION.md`)
-3. Your lane handoff only (`01`–`08`)
-4. Permanent MAP at top of `AI_LOGBOOK.md` (keys + repos)
+3. **`HANDOFFS/CODE_MAP.md`** — absolute paths to every product’s code
+4. Your lane handoff only (`01`–`08`)
+5. Permanent MAP at top of `AI_LOGBOOK.md` (keys + repos)
+
+### Characters — two sheets, dated change log (law)
+
+- **Frontend:** `HANDOFFS/02_CHARACTERS_FRONTEND.md` — original UI code at top; **every change** appended **bold + date + agent #/nickname** at bottom.
+- **Backend:** `HANDOFFS/02_CHARACTERS_BACKEND.md` — original prompt/job code at top; same change-log rule at bottom.
+- **Prompts:** **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.** Nick edits prompt constants himself.
+
+### Characters code (all agents must know this path)
+
+```
+/Users/nickperc/percfectstudios/templates/percfect_character.html
+/Users/nickperc/percfectstudios/templates/partials/char_profile_modal.html
+/Users/nickperc/percfectstudios/static/js/character_profile.js
+/Users/nickperc/percfectstudios/studio_task_handlers.py
+/Users/nickperc/percfectstudios/app.py
+/Users/nickperc/percfectstudios/HANDOFFS/02_CHARACTERS.md
+LIVE: https://percfectstudios.onrender.com/studios/percfectcharacter
+```
 
 Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 

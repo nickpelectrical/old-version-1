@@ -1,5 +1,40 @@
 # DAY HANDOFF — CHARACTERS (+ baseball cards)
 
+## ⛔ TWO SHEETS — FRONTEND / BACKEND (change log at bottom of each)
+
+| Sheet | File | What goes there |
+|-------|------|-----------------|
+| **Frontend** | **[02_CHARACTERS_FRONTEND.md](02_CHARACTERS_FRONTEND.md)** | `percfect_character.html`, profile JS, UI flow. **ORIGINAL CODE** at top. |
+| **Backend** | **[02_CHARACTERS_BACKEND.md](02_CHARACTERS_BACKEND.md)** | `app.py` prompts, `studio_task_handlers.py`, 1:1 code. **ORIGINAL CODE** at top. |
+
+**Law:** Anyone who touches code **appends a bold dated line at the bottom** of the right sheet with **agent # or nickname** Nick assigned.  
+**Prompts:** **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.**
+
+---
+
+## ⛔ THE CODE IS HERE (open these — do not ask “where is the code”)
+
+| What | Absolute path |
+|------|----------------|
+| **LIVE page** | https://percfectstudios.onrender.com/studios/percfectcharacter |
+| **MAIN APP UI + page JS** | `/Users/nickperc/percfectstudios/templates/percfect_character.html` |
+| **Profile modal** | `/Users/nickperc/percfectstudios/templates/partials/char_profile_modal.html` |
+| **Profile / roster JS** | `/Users/nickperc/percfectstudios/static/js/character_profile.js` |
+| **Shop** | `/Users/nickperc/percfectstudios/templates/character_shop.html` |
+| **Trading cards proto** | `/Users/nickperc/percfectstudios/templates/proto_trading_cards.html` |
+| **Routes + Precision search** | `/Users/nickperc/percfectstudios/app.py` → search `percfectcharacter` |
+| **Job handlers** | `/Users/nickperc/percfectstudios/studio_task_handlers.py` → `character_*` |
+| **Poll JS** | `/Users/nickperc/percfectstudios/static/js/studio_jobs.js` |
+| **Credits** | `/Users/nickperc/percfectstudios/credit_wallet.py` |
+| **Full map (all products)** | `/Users/nickperc/percfectstudios/HANDOFFS/CODE_MAP.md` |
+
+```bash
+open /Users/nickperc/percfectstudios/templates/percfect_character.html
+open /Users/nickperc/percfectstudios/HANDOFFS/02_CHARACTERS.md
+```
+
+---
+
 **As of:** 2026-07-12  
 **HEAD (session):** `8868af5` (tip) · Precision pipeline through `a1d92ad` / `ba18452` / `a389599`  
 **Lane:** Characters only — not Photos, Arena, Motion, homepage, support chat  
@@ -18,8 +53,8 @@
 | Item | Truth |
 |------|--------|
 | URL | `/studios/percfectcharacter` |
-| Main UI | `templates/percfect_character.html` |
-| Profile | `templates/partials/char_profile_modal.html` + `static/js/character_profile.js` |
+| Main UI | **`/Users/nickperc/percfectstudios/templates/percfect_character.html`** |
+| Profile | `partials/char_profile_modal.html` + `static/js/character_profile.js` (absolute paths above) |
 | Shop | `templates/character_shop.html` |
 | Cards proto | `templates/proto_trading_cards.html` |
 | Secondary mock | `characters_live.html` |

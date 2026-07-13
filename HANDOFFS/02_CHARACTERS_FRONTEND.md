@@ -1,0 +1,83 @@
+# CHARACTERS — FRONTEND HANDOFF SHEET
+
+**Lane:** Characters UI only  
+**Live:** https://percfectstudios.onrender.com/studios/percfectcharacter  
+**Main file:** `/Users/nickperc/percfectstudios/templates/percfect_character.html`  
+**Also:** `templates/partials/char_profile_modal.html` · `static/js/character_profile.js` · `static/js/studio_jobs.js`
+
+---
+
+## ⛔ LAW
+
+1. **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.** (Backend owns `CHARACTER_*` strings — see backend sheet.)
+2. **Anyone who touches frontend code on this lane** must append a **bold, dated** line at the **bottom** of this file (CHANGE LOG).
+3. Each log line includes **date** + **agent # or nickname** Nick assigned + **what changed** + **git commit** if pushed.
+4. Do **not** edit rows above ORIGINAL CODE without Nick. Append only below CHANGE LOG header.
+
+Backend sheet (separate): **[02_CHARACTERS_BACKEND.md](02_CHARACTERS_BACKEND.md)**  
+Index: **[02_CHARACTERS.md](02_CHARACTERS.md)**
+
+---
+
+## ORIGINAL CODE (canonical — do not overwrite)
+
+**As of:** 2026-07-13 · **git:** `a78c336`
+
+### Admin guard banner (top of page)
+
+```html
+{% if user and user.is_admin %}
+<div class="container" style="margin-top:.75rem">
+  <div class="chars-prompt-guard" role="status">
+    <strong>NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.</strong>
+    <span>Character prompt constants are locked. Agents do not edit — Nick changes them himself.</span>
+  </div>
+</div>
+{% endif %}
+```
+
+### Regular generate → `generate-one` (core)
+
+```javascript
+// description box only on regular gen — NOT name field
+const apiDesc = descriptionForApi(d);
+if(apiDesc) fd.append('description', apiDesc);
+
+// Precision: do NOT send description on generate (Google seed only)
+fd.append('super_accuracy', '1');
+// if(opts.seedImageUrl) fd.append('seed_image_url', opts.seedImageUrl);
+
+const data = await PercfectStudioJobs.postQueued(
+  '/studios/percfectcharacter/generate-one', fd, { deadlineMs: ... }
+);
+```
+
+### Approve / finalize (name is roster only)
+
+```javascript
+fd.append('primary_image_url', state.candidate);
+fd.append('prompt', state.prompt || '');
+fd.append('name', document.getElementById('char-name').value.trim());
+// name NOT sent on generate-one
+```
+
+### Layout (3-column board)
+
+- **Left:** name · description · Start building  
+- **Middle:** 4 gen slots  
+- **Right:** 1 ref photo · Percfect Precision  
+- **MAX_REFS = 1**
+
+---
+
+## CHANGE LOG (append only — bold + date + agent)
+
+*Newest at bottom. Format:*
+
+`**YYYY-MM-DD · [agent # or nickname] · short what changed · commit`**
+
+---
+
+**2026-07-13 · Grok agent · Added admin banner “NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD” at top of `percfect_character.html` · `a78c336`**
+
+**2026-07-13 · Grok agent · Created this frontend handoff sheet + change-log rule (split from backend sheet) · (this commit)**

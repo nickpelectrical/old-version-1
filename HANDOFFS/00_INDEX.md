@@ -1,12 +1,25 @@
 # Handoffs index — one agent per lane
 
 **Start here for multi-agent rules:** **[00_COORDINATION.md](00_COORDINATION.md)**  
-**Live who is working:** **[ACTIVE_AGENTS.md](ACTIVE_AGENTS.md)**
+**Live who is working:** **[ACTIVE_AGENTS.md](ACTIVE_AGENTS.md)**  
+**WHERE THE CODE IS (absolute paths):** **[CODE_MAP.md](CODE_MAP.md)** ← every agent
+
+### Characters code (Nick records this — do not lose it)
+
+| File | Absolute path |
+|------|----------------|
+| Main page | `/Users/nickperc/percfectstudios/templates/percfect_character.html` |
+| Profile modal | `/Users/nickperc/percfectstudios/templates/partials/char_profile_modal.html` |
+| Profile JS | `/Users/nickperc/percfectstudios/static/js/character_profile.js` |
+| Handlers | `/Users/nickperc/percfectstudios/studio_task_handlers.py` |
+| Routes | `/Users/nickperc/percfectstudios/app.py` |
+| Handoff | `/Users/nickperc/percfectstudios/HANDOFFS/02_CHARACTERS.md` |
+| LIVE | https://percfectstudios.onrender.com/studios/percfectcharacter |
 
 | Lane | Handoff | Skills to load |
 |------|---------|----------------|
 | Photos | [01_PHOTOS.md](01_PHOTOS.md) | `percfect-studio-photos`, `percfect-xai-key-silos`, `imagine`, `test` |
-| Characters + baseball cards | [02_CHARACTERS.md](02_CHARACTERS.md) | `percfect-characters`, `percfect-xai-key-silos` |
+| Characters + baseball cards | [02_CHARACTERS.md](02_CHARACTERS.md) · [FE](02_CHARACTERS_FRONTEND.md) · [BE](02_CHARACTERS_BACKEND.md) | `percfect-characters`, `percfect-xai-key-silos` |
 | Arena | [03_ARENA.md](03_ARENA.md) | `percfect-arena`, `percfect-xai-key-silos` |
 | Motion | [04_MOTION.md](04_MOTION.md) | `percfect-motion-studio`, `percfect-motion-detect`, mapping/skeletal/stage skills |
 | Frontend | [05_FRONTEND.md](05_FRONTEND.md) | `percfect-frontend`, `frontend-design` |
