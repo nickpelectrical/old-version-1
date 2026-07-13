@@ -3181,6 +3181,22 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
+@app.route("/proto/stage-board")
+def proto_stage_board():
+    """3D stage board prototype (future 3D page) — ADMIN ONLY, under development."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory("prototypes", "stage-board.html")
+
+
+@app.route("/proto/stage-assets/<path:filename>")
+def proto_stage_assets(filename):
+    """Assets for the 3D stage prototype (GLB mesh) — ADMIN ONLY."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory("prototypes", filename)
+
+
 @app.route("/proto/card-lab")
 def proto_card_lab():
     """Card Lab — browser-composited 3D trading card template (no generations)."""
