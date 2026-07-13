@@ -250,7 +250,7 @@
     }
     .scroll-toc {
       position: sticky;
-      top: calc(32px + var(--header-h));
+      top: var(--header-h);
       z-index: 40;
       display: flex;
       flex-wrap: wrap;
@@ -365,7 +365,7 @@
     <section id="studios" class="home-studios" aria-label="Open a studio">
       <div class="studio-hero-mini">
         <h2>Pick a studio</h2>
-        <p>Same layout as Studio hub — click any card to open that tool</p>
+        <p>Click any card to open that studio</p>
       </div>
       <div class="bento">
         <a class="studio-card featured" href="/studios/percfectcharacter" role="button">
@@ -436,7 +436,7 @@
     <!-- Big picture -->
     <section class="section container explain-block" id="overview" aria-labelledby="overview-title">
       <h2 class="section-title" id="overview-title">How it all works</h2>
-      <p class="section-sub">Scroll the whole story. Every step explained before you sign up.</p>
+      <p class="section-sub">Four studios, one credit wallet. Here’s how it flows.</p>
       <div class="flow">
         <div class="flow-step">
           <div class="flow-rail"><div class="flow-dot">1</div><div class="flow-line"></div></div>
@@ -450,7 +450,7 @@
           <div class="flow-rail"><div class="flow-dot tone-arena">2</div><div class="flow-line"></div></div>
           <div class="flow-card">
             <h3>Put them in Arena</h3>
-            <p>Cast 1–2 roster characters, pick a stage, describe the scene — or grab a premade from the little cart.</p>
+            <p>Cast your characters, pick a stage, describe the scene — or grab a premade character and go.</p>
           </div>
         </div>
         <div class="flow-arrow" aria-hidden="true">↓</div>
@@ -465,7 +465,7 @@
         <div class="flow-step">
           <div class="flow-rail"><div class="flow-dot tone-motion">4</div></div>
           <div class="flow-card">
-            <h3>Motion <span class="dim">(still in development)</span></h3>
+            <h3>Motion</h3>
             <p>Upload a performance clip → extract motion → lay your character over it.</p>
           </div>
         </div>
@@ -523,7 +523,7 @@
             <div class="flow-rail"><div class="flow-dot tone-char">A</div><div class="flow-line"></div></div>
             <div class="flow-card">
               <h3>Description</h3>
-              <p>Type what they look like. Ghost text says “paste / drop reference…” — it fades when you type.</p>
+              <p>Describe your character in plain English — as simple or detailed as you like.</p>
             </div>
           </div>
           <div class="flow-arrow" aria-hidden="true">↓</div>
@@ -531,7 +531,7 @@
             <div class="flow-rail"><div class="flow-dot tone-char">B</div><div class="flow-line"></div></div>
             <div class="flow-card">
               <h3>📸1 · 📸2 · 📸3</h3>
-              <p>Optional refs. Paste into description or drop on a box. Each photo adds 1 credit. Tap a filled photo to enlarge.</p>
+              <p>Add up to 3 reference photos for a closer likeness (+1 credit each). Optional.</p>
             </div>
           </div>
           <div class="flow-arrow" aria-hidden="true">↓</div>
@@ -539,7 +539,7 @@
             <div class="flow-rail"><div class="flow-dot tone-char">C</div><div class="flow-line"></div></div>
             <div class="flow-card">
               <h3>Generate (N credits)</h3>
-              <p>Cost shows on the button before you pay. <strong>Accuracy (5 credits)</strong> is optional when AI misses a real face.</p>
+              <p>You always see the exact credit cost before you generate — no surprises.</p>
             </div>
           </div>
           <div class="flow-arrow" aria-hidden="true">↓</div>
@@ -555,7 +555,7 @@
             <div class="flow-rail"><div class="flow-dot tone-char">E</div></div>
             <div class="flow-card">
               <h3>Name / sex (optional)</h3>
-              <p>After the make only. Male · Female · Other (alien, AI, etc.). <strong>Never</strong> sent in the AI prompt — roster labels only. Skip if you want.</p>
+              <p>Name your character and save them to your roster — ready for Arena, Photos, Videos, and Motion.</p>
             </div>
           </div>
         </div>
@@ -660,7 +660,7 @@
             <div class="flow-rail"><div class="flow-dot tone-photo">3</div></div>
             <div class="flow-card">
               <h3>Library</h3>
-              <p>Save, download, delete, reuse as references. Preview unlock option when you want a peek first.</p>
+              <p>Everything lands in your library — save, download, or reuse any image as a reference.</p>
             </div>
           </div>
         </div>
@@ -694,7 +694,7 @@
             <div class="flow-rail"><div class="flow-dot" style="background:var(--grad-video);">2</div><div class="flow-line"></div></div>
             <div class="flow-card">
               <h3>Generate</h3>
-              <p>About <strong>6 credits per second</strong> of video. Wait ~60s — keep the tab open.</p>
+              <p>About <strong>6 credits per second</strong> of video. Ready in about a minute.</p>
             </div>
           </div>
           <div class="flow-arrow" aria-hidden="true">↓</div>
@@ -715,9 +715,9 @@
       <div class="explain-block">
         <h2 class="section-title" id="motion-title">
           Motion
-          <span class="dim" style="font-size:0.55em;font-weight:600;">(still in development)</span>
+          
         </h2>
-        <p class="section-sub">Last in the product — a real 3D grid stage where your character copies a performance clip.</p>
+        <p class="section-sub">Real motion capture — record a performance, and your character performs it on a 3D stage.</p>
       </div>
 
       <!-- Mini 3D stage teaser (same idea as motion page) -->
@@ -726,7 +726,7 @@
           <div style="position:absolute;left:50%;top:55%;width:150%;height:150%;transform:translate(-50%,-18%) rotateX(68deg);background-color:rgba(8,20,18,0.95);background-image:linear-gradient(rgba(52,211,153,0.25) 1px,transparent 1px),linear-gradient(90deg,rgba(52,211,153,0.25) 1px,transparent 1px);background-size:40px 40px;"></div>
         </div>
         <div style="position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:220px;padding:1.5rem;text-align:center;background:radial-gradient(ellipse at 50% 40%,transparent,rgba(5,8,12,0.55));">
-          <span style="font-family:var(--mono);font-size:0.7rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;border:1px solid rgba(52,211,153,0.45);padding:0.35rem 0.75rem;border-radius:99px;margin-bottom:0.75rem;">Coming soon · in development</span>
+          <span style="font-family:var(--mono);font-size:0.7rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;border:1px solid rgba(52,211,153,0.45);padding:0.35rem 0.75rem;border-radius:99px;margin-bottom:0.75rem;">Live now</span>
           <strong style="font-size:1.35rem;color:#ecfdf5;">3D grid stage</strong>
           <span class="muted" style="font-size:0.88rem;margin-top:0.35rem;">X · Y · Z floor · tap to open Motion page</span>
         </div>
@@ -754,7 +754,7 @@
             <div class="flow-rail"><div class="flow-dot tone-motion">3</div></div>
             <div class="flow-card">
               <h3>Your character moves</h3>
-              <p>Roster character laid over the performance on the stage. <strong>Coming soon.</strong></p>
+              <p>Your roster character is laid over the performance on the stage.</p>
             </div>
           </div>
         </div>
