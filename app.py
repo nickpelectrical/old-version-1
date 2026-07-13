@@ -165,7 +165,8 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 # ── Percfect Characters ───────────────────────────────────
 # Suffix appended to a user's text description (text → character image).
 CHARACTER_TEXT_SUFFIX = (
-    ", full body view, casual standing pose, plain white background, "
+    ", full front view, facing forward, character facing straightforward at the camera, "
+    "full body, casual standing pose, plain white background, "
     "square 1:1 frame, high quality 3D animated Pixar-style character, smooth shading, "
     "professional 3D render, clean character design"
 )
@@ -173,10 +174,11 @@ CHARACTER_TEXT_SUFFIX = (
 # Prompt used when the user uploads a reference photo (image → character image).
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background in a square 1:1 frame. Show full body, standing straight in "
-    "casual pose. Keep the exact face, hairstyle, clothing, colors, and proportions as "
-    "the original character. High detail, sharp lines, consistent lighting, no distortion. "
-    "Full body, professional character design like a modern animated video game render."
+    "pure white background in a square 1:1 frame. Full front view, facing forward — "
+    "character facing straightforward at the camera (not three-quarter, not side, not back). "
+    "Full body, standing in a casual pose. Keep the exact face, hairstyle, clothing, colors, "
+    "and proportions as the original character. High detail, sharp lines, consistent lighting, "
+    "no distortion. Professional character design like a modern animated video game render."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
@@ -216,7 +218,8 @@ PRINCESS_STYLES = {
 CHARACTER_MULTI_REF_PROMPT = (
     "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
-    "background in a square 1:1 frame. Full body, standing straight, casual pose. "
+    "background in a square 1:1 frame. Full front view, facing forward — character facing "
+    "straightforward at the camera. Full body, casual standing pose. "
     "Combine identity from the references: prefer face/identity from <IMAGE_1>, "
     "and use later <IMAGE_N> tags for additional angles, outfit, or body detail when present. "
     "Do not invent a different person. High detail, sharp lines, consistent lighting, "
@@ -228,11 +231,12 @@ CHARACTER_MULTI_REF_PROMPT = (
 CHARACTER_SUPER_ACCURACY_PROMPT = (
     "Using the reference photo as the single source of truth, redraw this exact person "
     "or character as a clean, high-quality 3D animated figure on a pure white background "
-    "in a square 1:1 frame. Full body, standing straight in a casual pose. Match the "
-    "reference as closely as possible: same face, same hairstyle, same skin tone, same "
-    "body proportions, same outfit and colors. Do not invent a different person or change "
-    "the identity. High detail, sharp lines, consistent lighting, professional video-game "
-    "character select render, no text, no watermark."
+    "in a square 1:1 frame. Full front view, facing forward — character facing "
+    "straightforward at the camera (not three-quarter, not side). Full body, casual "
+    "standing pose. Match the reference as closely as possible: same face, same hairstyle, "
+    "same skin tone, same body proportions, same outfit and colors. Do not invent a "
+    "different person or change the identity. High detail, sharp lines, consistent lighting, "
+    "professional video-game character select render, no text, no watermark."
 )
 
 # Prompt for the 360° character-select spin video.
@@ -570,7 +574,9 @@ def _gender_word(gender: str) -> str:
 CHARACTER_POSES = [
     (
         "front",
-        "full front view, body and face square to the camera, looking straight at the viewer",
+        "full front view, facing forward, character facing straightforward at the camera, "
+        "body and face square to the camera, looking straight at the viewer "
+        "(not three-quarter, not side profile, not looking away)",
     ),
     (
         "left",
@@ -614,9 +620,14 @@ def pose_edit_prompt(pose_desc: str) -> str:
         "square 1:1 frame, clean high-quality 3D animated style, consistent lighting, "
         "no distortion. Do not invent a different person or outfit."
     )
-    # Extra guard so left/right do not collapse into the same facing.
+    # Extra guard so angles do not collapse into the wrong facing.
     low = (pose_desc or "").lower()
-    if "left" in low and "right" not in low.split("left")[0]:
+    if "front" in low or "forward" in low or "straightforward" in low:
+        base += (
+            " CRITICAL: full front view only — character facing forward / straightforward "
+            "at the camera. Not three-quarter, not left, not right, not back."
+        )
+    elif "left" in low and "right" not in low.split("left")[0]:
         base += (
             " CRITICAL: this is the LEFT profile only — character must face LEFT "
             "(nose to the left of the image). Not front, not right, not three-quarter."

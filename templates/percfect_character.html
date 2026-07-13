@@ -138,7 +138,7 @@
         <div id="refine-section" style="display:none" class="mt-3">
           <label class="form-label">Which photo</label>
           <div class="shots-grid" id="refine-picker"></div>
-          <input class="form-control mt-2" id="refine-text" placeholder="what to change…" autocomplete="off" />
+          <input class="form-control mt-2" id="refine-text" placeholder="What to edit (e.g. fix hair color, fix outfit, face forward)…" autocomplete="off" />
           <div class="review-row" style="margin-top:.5rem">
             <button type="button" class="btn-accent" style="flex:1" onclick="applyRefine()">Apply + re-spin · 2 credits</button>
             <button type="button" class="btn-outline-accent" onclick="hide('refine-section')">Cancel</button>
@@ -1534,7 +1534,7 @@ function pickRefine(i){
 }
 async function applyRefine(){
   const correction = document.getElementById('refine-text').value.trim();
-  if(!correction){ loudErr('refine-err','Describe the change first.'); return; }
+  if(!correction){ loudErr('refine-err','Describe what to edit first (outfit, hair, facing…).'); return; }
   if(state.refineSlot==null || !state.savedId){ loudErr('refine-err','Pick which photo to fix.'); return; }
   hide('refine-err');
   startFinProgress('Applying the fix to shot '+(state.refineSlot+1)+'…');
