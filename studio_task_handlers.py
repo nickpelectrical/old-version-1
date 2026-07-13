@@ -1430,11 +1430,13 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     if not is_admin and bal < extra_n:
         raise Exception(f"You need {extra_n} credits to build the full character — you have {bal}.")
 
+    # L / R / back only — reference is the APPROVED front shot (primary), not the
+    # user's original upload photo.
     extras = a.CHARACTER_POSES[1:]
 
     def _make_shot(desc):
         # Parallel workers: fresh media key each (no ContextVar across threads)
-        # Characters: always 1:1
+        # image_url=primary → approved front still the user just approved
         rr = _generate_character_xai(
             a, a.pose_edit_prompt(desc), image_url=primary, api_key=_fresh_media_key()
         )

@@ -608,32 +608,41 @@ CHARACTER_SPIN_DURATION_SEC = 6
 def pose_edit_prompt(pose_desc: str) -> str:
     """Image-edit for one angle from the approved front still (after Approve).
 
-    Left / right / back only in the pack path — same character, same white background.
+    Reference image = the approved FRONT generated shot (NOT the user's original
+    upload photo). Pack path only generates left / right / back from that front.
     """
     low = (pose_desc or "").lower()
+    # Identity lock: the attached reference IS the approved front character still.
+    ref = (
+        "The reference image is the approved front photo of this character — use it as "
+        "the only identity source (not any earlier upload). "
+    )
     # Plain language for the three pack angles
     if "left" in low and "right" not in low.split("left")[0] and "about-face" not in low:
         return (
-            "Show the EXACT same character facing left. Same person — identical face, "
+            ref
+            + "Show the EXACT same character facing left. Same person — identical face, "
             "hairstyle, outfit, colors and proportions. Full body, standing, same plain "
-            "white background as the reference. Full left-side profile, nose toward the "
-            "left edge of the frame. Not front, not right, not three-quarter. Square 1:1 "
-            "frame, clean high-quality 3D animated style, consistent lighting, no distortion."
+            "white background as the approved front. Full left-side profile, nose toward "
+            "the left edge of the frame. Not front, not right, not three-quarter. Square "
+            "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
         )
     if "right" in low and "about-face" not in low:
         return (
-            "Show the EXACT same character facing right. Same person — identical face, "
+            ref
+            + "Show the EXACT same character facing right. Same person — identical face, "
             "hairstyle, outfit, colors and proportions. Full body, standing, same plain "
-            "white background as the reference. Full right-side profile, nose toward the "
-            "right edge of the frame. Not front, not left, not three-quarter. Square 1:1 "
-            "frame, clean high-quality 3D animated style, consistent lighting, no distortion."
+            "white background as the approved front. Full right-side profile, nose toward "
+            "the right edge of the frame. Not front, not left, not three-quarter. Square "
+            "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
         )
     if "back" in low or "about-face" in low or "about face" in low:
         return (
-            "Show the EXACT same character in an about-face position. Same person — "
+            ref
+            + "Show the EXACT same character in an about-face position. Same person — "
             "identical hair, outfit, colors and proportions. Full body, standing, same "
-            "plain white background as the reference. Completely turned around — back of "
-            "head and body to the camera, face not visible. Not front, not side. Square "
+            "plain white background as the approved front. Completely turned around — back "
+            "of head and body to the camera, face not visible. Not front, not side. Square "
             "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
         )
     # Front / fallback (first gen, refine, outfit front)
