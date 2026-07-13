@@ -7339,7 +7339,7 @@ def character_restyle():
     ).strip()
     if not change:
         return jsonify({
-            "error": "Describe the Version look (outfit / appearance).",
+            "error": "Describe the new outfit (e.g. red leather jacket and boots).",
         }), 400
 
     cres = (
@@ -7373,7 +7373,7 @@ def character_restyle():
     bal = _user_credits(u)
     if not current_user.is_admin and bal < cost:
         return jsonify({
-            "error": f"Version change needs {cost} credits — you have {bal}. Buy credits or redeem a coupon code.",
+            "error": f"New outfit needs {cost} credits — you have {bal}. Buy credits or redeem a coupon code.",
             "needed": cost,
         }), 402
 
@@ -7410,7 +7410,7 @@ def character_split_version():
         return jsonify({
             "error": (
                 f"Separate player card needs {cost} credits — you have {bal}. "
-                "This clones the active Version look and builds its own 360° spin."
+                "This clones the active outfit and builds its own 360° spin."
             ),
             "needed": cost,
         }), 402
@@ -7549,7 +7549,7 @@ def character_edit():
         bal = _user_credits(u)
         if not current_user.is_admin and bal < cost:
             return jsonify({
-                "error": f"Version change needs {cost} credits — you have {bal}.",
+                "error": f"New outfit needs {cost} credits — you have {bal}.",
                 "needed": cost,
             }), 402
         payload = {

@@ -1593,9 +1593,9 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         or ""
     ).strip()
     if not change:
-        raise Exception("Describe the Version 2 change (outfit / look).")
+        raise Exception("Describe the new outfit (e.g. red leather jacket and boots).")
 
-    # Always full Version on same card (prop tier removed)
+    # Always full outfit rebuild on same card
     tier = "full"
     cost = int(getattr(a, "VERSION_FULL_COST", 10))
     try:
@@ -1613,7 +1613,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     u = res.data or {}
     bal = credit_balance(u)
     if not is_admin and bal < cost:
-        raise Exception(f"Version change needs {cost} credits — you have {bal}.")
+        raise Exception(f"New outfit needs {cost} credits — you have {bal}.")
 
     cres = (
         a.supabase.table("characters")
@@ -1632,24 +1632,23 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     base = a._resolve_character_version(char, char.get("active_version_id") or "v1")
     src = base.get("primary_image_url") or char["primary_image_url"]
 
-    # Version 2+ only — optional new look text from profile (outfit/hair/etc).
-    # Not part of first generate; first gen already faces forward with no extra step.
+    # New outfit only — same character identity; front facing like character page.
     front_prompt = (
         f"Show the EXACT same character — identical face, body shape, and proportions — "
-        f"with this new Version look only (outfit / appearance / rendering): {change}. "
+        f"wearing this new outfit only: {change}. "
         f"Full front view, facing forward, character facing straightforward at the camera, "
-        f"standing, plain white background, clean high-quality 3D animated style, "
-        f"consistent lighting, no distortion. Keep identity locked; only apply the new look "
-        f"described — nothing else."
+        f"full body, standing in a casual pose, plain white background, clean high-quality "
+        f"3D animated style, consistent lighting, no distortion. Keep identity locked; "
+        f"only the outfit / clothing / look described changes — nothing else."
     )
-    pose_extra = f", same Version look: {change}"
+    pose_extra = f", wearing the same new outfit: {change}"
 
     r0 = _generate_character_xai(
         a, front_prompt, image_url=src, api_key=_job_media_key()
     )
     data0 = (r0 or {}).get("data") or []
     if not data0 or not data0[0].get("url"):
-        raise Exception("Version front shot failed. You were NOT charged.")
+        raise Exception("Outfit front shot failed. You were NOT charged.")
     new_front = data0[0]["url"]
     extras = a.CHARACTER_POSES[1:]
 
@@ -1679,7 +1678,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
 
     if any(r is None for r in results):
         raise Exception(
-            "Could not build all 4 angles for this version. You were NOT charged. "
+            "Could not build all 4 angles for this outfit. You were NOT charged. "
             + ("; ".join(shot_errors[:3]) if shot_errors else "Try again.")
         )
 
@@ -1695,7 +1694,8 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
             nums.append(int(vid[1:]))
     next_n = max(nums) + 1 if nums else 2
     new_vid = f"v{next_n}"
-    label = (change[:40] + ("…" if len(change) > 40 else "")) or new_vid
+    # User-facing label = outfit text (not "Version 2")
+    label = (change[:40] + ("…" if len(change) > 40 else "")) or f"Outfit {next_n}"
     new_version = {
         "id": new_vid,
         "label": label,
@@ -1720,7 +1720,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     saved = a._update_character_row(char_id, user_id, with_cols, fallback)
 
     if not saved:
-        raise Exception("Version built but could not save the character. Contact support.")
+        raise Exception("Outfit built but could not save the character. Contact support.")
 
     # Include url (primary) so job poll flatten works even if only .url is checked
     return {
@@ -1732,7 +1732,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         "version_id": new_vid,
         "tier": tier,
         "type": "character",
-        "message": f"Saved as {new_vid} on this character (same roster entry).",
+        "message": f"Saved new outfit on this character (same roster entry).",
         "versions": a._character_versions(saved),
     }
 

@@ -106,10 +106,10 @@
                   <button type="button" class="profile-gender-btn" id="profile-gender-male" onclick="CharProfile.setProfileGender('male')">♂ Male</button>
                   <button type="button" class="profile-gender-btn" id="profile-gender-female" onclick="CharProfile.setProfileGender('female')">♀ Female</button>
                 </div>
-                <div class="profile-label">Looks / versions</div>
+                <div class="profile-label">Outfits</div>
                 <div id="profile-versions" class="profile-versions" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.65rem"></div>
                 <p class="credit-note" style="text-align:left;margin:0 0 .5rem;font-size:.72rem">
-                  <strong>Version 1</strong> = original. New looks stay on <strong>this same player card</strong> as Version 2, 3…
+                  <strong>Original</strong> = first look. New outfits stay on <strong>this same player card</strong>.
                   Want a whole new card with its own 360°? Use “Separate player card” below (30 credits).
                 </p>
               </div>
@@ -131,22 +131,22 @@
               </div>
 
               <div class="profile-panel">
-                <div class="profile-label">New version <span style="font-weight:400;text-transform:none;letter-spacing:0">· outfit / look · same player card</span></div>
+                <div class="profile-label">New outfit <span style="font-weight:400;text-transform:none;letter-spacing:0">· same player card</span></div>
                 <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
-                  Adds <strong>Version 2</strong> (then 3, 4…) on <strong>this</strong> roster card — outfit, look, or any change.
-                  Switch versions in Arena &amp; Motion. <strong>10 credits</strong>. Original stays Version 1.
+                  Same character, new outfit / look on <strong>this</strong> roster card.
+                  Switch outfits in Arena &amp; Motion. <strong>10 credits</strong>. Original stays Original.
                 </p>
                 <input type="hidden" id="profile-version-tier" value="full" />
                 <input class="form-control" id="profile-accessories-input" placeholder='e.g. red leather jacket and boots, cyberpunk armor, beach look…' />
-                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">✨ Build Version · 10 credits</button>
+                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">✨ Build outfit · 10 credits</button>
                 <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">
-                  Rebuilds all 4 angles for the new look. Same player card — not a separate character.
+                  Rebuilds all 4 angles for the new outfit. Same player card — not a separate character.
                 </p>
                 <hr style="border:none;border-top:1px solid var(--border);margin:.85rem 0">
                 <div class="profile-label" style="margin-bottom:.35rem">Separate player card <span style="font-weight:400;text-transform:none;letter-spacing:0">· own 360°</span></div>
                 <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
-                  Clone the <strong>active Version</strong> into a brand-new roster character with its own 360° spin.
-                  This card keeps all Versions. <strong>30 credits</strong>.
+                  Clone the <strong>active outfit</strong> into a brand-new roster character with its own 360° spin.
+                  This card keeps all outfits. <strong>30 credits</strong>.
                 </p>
                 <button type="button" class="rbtn" id="profile-split-btn" onclick="CharProfile.splitToNewCard()">🃏 Separate player card + 360° · 30 credits</button>
                 <input type="hidden" id="profile-adjust-input" value="" />

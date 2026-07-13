@@ -176,12 +176,12 @@
     },
 
     versionTier() {
-      // No separate "prop" tier — every Version change is a full look on this card
+      // Full outfit rebuild on this card (10 credits)
       return 'full';
     },
 
     versionCost() {
-      return 10; // Version 2+ on same player card
+      return 10; // new outfit on same player card
     },
 
     splitCost() {
@@ -191,7 +191,7 @@
     syncVersionBtn() {
       const btn = $('profile-accessories-btn');
       if (!btn || btn.disabled) return;
-      btn.textContent = `✨ Build Version · same card (${this.versionCost()} credits)`;
+      btn.textContent = `✨ Build outfit · same card (${this.versionCost()} credits)`;
     },
 
     renderSideShots(c, shots) {
@@ -397,7 +397,12 @@
       if ($('profile-name-display')) $('profile-name-display').textContent = c.name || 'Unnamed';
       if ($('profile-name-input')) $('profile-name-input').value = c.name || '';
       $('profile-meta').textContent = this.metaLine(c);
-      const desc = (c.prompt || '').trim();
+      // Hide internal xAI engine prompts on roster/profile
+      let desc = (c.prompt || '').trim();
+      if (desc && /transform the character|using the reference|plain white background|3d-style illustration|character select render/i.test(desc)) {
+        desc = '';
+      }
+      if (desc.length > 220) desc = desc.slice(0, 217) + '…';
       const descEl = $('profile-desc');
       descEl.textContent = desc || 'No description saved for this character yet.';
       descEl.classList.toggle('empty', !desc);
@@ -677,21 +682,23 @@
     },
 
     renderVersions(c) {
-      // versions UI below — Original + Version 2+ looks
+      // Outfit list — Original + extra outfits on this card
       const wrap = $('profile-versions');
       if (!wrap) return;
       const vers = this.versionsOf(c);
       const active = c.active_version_id || 'v1';
       if (vers.length <= 1) {
-        wrap.innerHTML = '<span style="font-size:.78rem;color:var(--text-muted)">Version 1 · Original (build a new Version below to change look)</span>';
+        wrap.innerHTML = '<span style="font-size:.78rem;color:var(--text-muted)">Original outfit (build a new outfit below)</span>';
         return;
       }
       wrap.innerHTML = vers.map(v => {
         const on = String(v.id) === String(active);
         const safeId = String(v.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        let lab = v.label || v.id;
+        if (String(v.id) === 'v1' || /^(original|v1)$/i.test(String(lab))) lab = 'Original';
         return `<button type="button" class="profile-gender-btn${on ? ' active' : ''}" data-vid="${escapeHtml(String(v.id))}"
           onclick="CharProfile.selectVersion('${safeId}')"
-          style="${on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}">${escapeHtml(v.label || v.id)}</button>`;
+          style="${on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}">${escapeHtml(lab)}</button>`;
       }).join('');
     },
 
@@ -736,7 +743,7 @@
       } catch (_e) { /* local switch still works */ }
     },
 
-    /** Version 2+: same player card, new look (not a separate roster entry). */
+    /** New outfit on same player card (not a separate roster entry). */
     async applyAdjust() {
       const adj = ($('profile-adjust-input')?.value || '').trim()
         || ($('profile-accessories-input')?.value || '').trim();
@@ -755,7 +762,7 @@
       const change = ($('profile-accessories-input')?.value || '').trim()
         || ($('profile-adjust-input')?.value || '').trim();
       if (!change) {
-        this.profileErr('Describe the new Version look (e.g. “red leather jacket and boots”).');
+        this.profileErr('Describe the new outfit (e.g. “red leather jacket and boots”).');
         return;
       }
       const tier = 'full';
@@ -764,7 +771,7 @@
       const btn = $('profile-accessories-btn');
       if (btn) {
         btn.disabled = true;
-        btn.textContent = `✨ Building Version… (${cost} credits)`;
+        btn.textContent = `✨ Building outfit… (${cost} credits)`;
       }
       const fd = new FormData();
       fd.append('character_id', String(id));
@@ -783,14 +790,14 @@
           {
             deadlineMs: 600000,
             onProgress: (_d, label) => {
-              if (btn) btn.textContent = label || '✨ Building Version…';
+              if (btn) btn.textContent = label || '✨ Building outfit…';
             },
           }
         );
         // Job poll may leave fields on .result if flatten missed — accept both shapes
         const data = (raw && raw.character) ? raw : Object.assign({}, raw, (raw && raw.result) || {});
         if (!data.ok && !data.character) {
-          this.profileErr(data.error || raw.error || 'Version build failed.');
+          this.profileErr(data.error || raw.error || 'Outfit build failed.');
           return;
         }
         const saved = data.character;
@@ -806,12 +813,11 @@
           this.profileErr('');
           const meta = $('profile-meta');
           if (meta) {
-            meta.textContent = (this.metaLine(saved) || '') +
-              (data.version_id ? ` · ${data.version_id} on this player card` : '');
+            meta.textContent = (this.metaLine(saved) || '') + ' · new outfit on this player card';
           }
         }
       } catch (e) {
-        this.profileErr(e.message || e.data?.error || 'Version build failed — try again.');
+        this.profileErr(e.message || e.data?.error || 'Outfit build failed — try again.');
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -820,7 +826,7 @@
       }
     },
 
-    /** Clone active Version → new roster card + own 360 (30 credits). */
+    /** Clone active outfit → new roster card + own 360 (30 credits). */
     async splitToNewCard() {
       const id = this.profileId;
       const c = this.charById(id);
@@ -989,88 +995,59 @@
       }
     },
 
-    _ensureRosterHoverPlayer() {
-      if (!this._rosterHoverPlayer) {
-        const v = document.createElement('video');
-        v.id = 'roster-shared-spin';
-        v.loop = true;
-        v.muted = true;
-        v.playsInline = true;
-        v.setAttribute('playsinline', '');
-        v.preload = 'none';
-        v.style.cssText = 'position:fixed;z-index:40;object-fit:cover;pointer-events:none;display:none;border-radius:inherit;';
-        document.body.appendChild(v);
-        this._rosterHoverPlayer = v;
-      }
-      return this._rosterHoverPlayer;
-    },
-
     _bindRosterHoverTracking() {
-      if (this._rosterHoverTracking) return;
-      this._rosterHoverTracking = true;
-      const reposition = () => {
-        if (this._rosterHoverId != null) this._positionRosterHoverPlayer(this._rosterHoverId);
-      };
-      window.addEventListener('scroll', reposition, true);
-      window.addEventListener('resize', reposition);
-    },
-
-    _positionRosterHoverPlayer(id) {
-      const img = $('rchar-img-' + id);
-      const v = this._rosterHoverPlayer;
-      if (!img || !v) return;
-      const rect = img.getBoundingClientRect();
-      if (rect.width < 1 || rect.height < 1) return;
-      v.style.left = rect.left + 'px';
-      v.style.top = rect.top + 'px';
-      v.style.width = rect.width + 'px';
-      v.style.height = rect.height + 'px';
-    },
-
-    _hideRosterHoverPlayer() {
-      const v = this._rosterHoverPlayer;
-      if (!v) return;
-      v.pause();
-      v.removeAttribute('src');
-      try { v.load(); } catch (e) { /* ignore */ }
-      v.style.display = 'none';
+      // no-op: hover video lives inside each card (no fixed overlay to track)
     },
 
     rosterHoverSpin(id, enter) {
       const c = this.charById(id);
-      if (! $('rchar-img-' + id)) return;
+      const img = $('rchar-img-' + id);
+      const v = $('rchar-spin-' + id);
+      if (!img) return;
 
       if (enter) {
-        if (!c?.spin_video_url) return;
-        const v = this._ensureRosterHoverPlayer();
+        const url = (c && (c.spin_video_url || c.spinVideoUrl)) || '';
+        if (!url || !v) return;
         this._rosterHoverId = id;
-        this._positionRosterHoverPlayer(id);
+        // In-card video — survives scroll, bottom roster, sticky nav
+        if (v.dataset.src !== url) {
+          v.dataset.src = url;
+          v.src = url;
+        }
         v.style.display = 'block';
-        const url = c.spin_video_url;
-        if (v.getAttribute('src') !== url) v.setAttribute('src', url);
-        v.currentTime = 0;
-        const onErr = () => {
-          v.removeEventListener('error', onErr);
-          this._hideRosterHoverPlayer();
-          if (this._rosterHoverId === id) this._rosterHoverId = null;
-        };
-        v.addEventListener('error', onErr, { once: true });
-        v.play().catch(() => onErr());
-      } else if (this._rosterHoverId === id) {
-        this._hideRosterHoverPlayer();
+        img.style.opacity = '0';
+        try { v.currentTime = 0; } catch (_e) { /* ignore */ }
+        const tryPlay = () => { v.play().catch(() => { /* muted autoplay may need user gesture */ }); };
+        if (v.readyState >= 2) tryPlay();
+        else {
+          v.addEventListener('loadeddata', tryPlay, { once: true });
+          v.load();
+        }
+      } else if (this._rosterHoverId === id || this._rosterHoverId == null) {
         this._rosterHoverId = null;
+        if (v) {
+          try { v.pause(); } catch (_e) { /* ignore */ }
+          v.style.display = 'none';
+        }
+        if (img) img.style.opacity = '1';
       }
     },
 
     rosterCardHtml(c, options) {
-      const spin = c.spin_video_url ? '<span class="rchar-badge" style="position:absolute;top:.5rem;left:.5rem;background:rgba(0,0,0,.7);color:var(--accent-3);font-size:.62rem;font-family:var(--font-mono);padding:.15rem .5rem;border-radius:6px;">360°</span>' : '';
+      const hasSpin = !!(c.spin_video_url);
+      const spin = hasSpin ? '<span class="rchar-badge" style="position:absolute;top:.5rem;left:.5rem;z-index:2;background:rgba(0,0,0,.75);color:var(--accent-3);font-size:.62rem;font-family:var(--font-mono);padding:.15rem .5rem;border-radius:6px;">360°</span>' : '';
+      const spinVideo = hasSpin
+        ? `<video id="rchar-spin-${c.id}" class="rchar-spin-hover" muted loop playsinline preload="metadata"
+            data-src="${escapeHtml(c.spin_video_url)}"
+            style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:1;pointer-events:none;border:0;"></video>`
+        : '';
       const order = options.picker ? `<div class="acard-order" id="ord-${c.id}" style="display:none;position:absolute;top:.5rem;left:.5rem;background:rgba(0,0,0,.7);color:var(--accent-3);font-size:.62rem;font-family:var(--font-mono);padding:.15rem .5rem;border-radius:6px;"></div><div class="acard-check" style="position:absolute;top:.5rem;right:.5rem;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:none;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;">✓</div>` : '';
       const cls = options.picker ? 'acard viewable' : 'rchar clickable';
       const body = options.picker
         ? `<div class="acard-name" style="padding:.6rem;font-weight:700;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name || 'Unnamed')}</div>`
         : `<div class="rchar-body" style="padding:.75rem;">
             <div class="rchar-name" style="font-weight:700;font-size:.95rem;margin-bottom:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name || 'Unnamed')}</div>
-            <div class="rchar-meta" style="color:var(--text-muted);font-size:.72rem;margin-bottom:.5rem;">${c.gender || ''}${c.spin_video_url ? ' · 360°' : ''}</div>
+            <div class="rchar-meta" style="color:var(--text-muted);font-size:.72rem;margin-bottom:.5rem;">${c.gender || ''}${hasSpin ? ' · 360°' : ' · no 360 yet'}</div>
           </div>`;
       const pickerDbl = options.picker && options.pickerDblClickOpensProfile;
       const cardClick = options.picker
@@ -1090,7 +1067,8 @@
         ${order}
         <div class="${options.picker ? 'acard-img' : 'rchar-img'}" style="position:relative;aspect-ratio:1;background:var(--bg-3);overflow:hidden;"
           onmouseenter="CharProfile.rosterHoverSpin(${c.id},true)" onmouseleave="CharProfile.rosterHoverSpin(${c.id},false)">
-          <img id="rchar-img-${c.id}" src="${c.primary_image_url}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">
+          <img id="rchar-img-${c.id}" src="${escapeHtml(c.primary_image_url || '')}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;transition:opacity .15s;">
+          ${spinVideo}
           ${spin}
           ${profileTap}
         </div>
