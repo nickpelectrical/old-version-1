@@ -580,23 +580,16 @@ CHARACTER_POSES = [
     ),
     (
         "left",
-        "strict LEFT-side orthographic profile: body turned 90 degrees, ONLY the left side "
-        "of the head and body visible, face looking toward the LEFT edge of the frame "
-        "(nose points left), right side of face completely hidden, pure silhouette profile "
-        "not three-quarter, not facing the same way as a right profile",
+        "facing left — full left-side profile, nose toward the left edge of the frame",
     ),
     (
         "right",
-        "strict RIGHT-side orthographic profile: body turned 90 degrees the OPPOSITE "
-        "direction from left, ONLY the right side of the head and body visible, face "
-        "looking toward the RIGHT edge of the frame (nose points right), left side of "
-        "face completely hidden, pure silhouette profile not three-quarter — mirror "
-        "opposite of a left profile so the two side shots face completely opposite ways",
+        "facing right — full right-side profile, nose toward the right edge of the frame",
     ),
     (
         "back",
-        "full back view, turned 180 degrees facing directly away from the camera, "
-        "showing the back of the head and body, face not visible",
+        "about-face position — full back view, turned completely around, "
+        "back of head and body to the camera, face not visible",
     ),
 ]
 
@@ -613,30 +606,47 @@ CHARACTER_SPIN_DURATION_SEC = 6
 
 
 def pose_edit_prompt(pose_desc: str) -> str:
-    """Image-edit instruction for one ortho angle from the approved front still."""
+    """Image-edit for one angle from the approved front still (after Approve).
+
+    Left / right / back only in the pack path — same character, same white background.
+    """
+    low = (pose_desc or "").lower()
+    # Plain language for the three pack angles
+    if "left" in low and "right" not in low.split("left")[0] and "about-face" not in low:
+        return (
+            "Show the EXACT same character facing left. Same person — identical face, "
+            "hairstyle, outfit, colors and proportions. Full body, standing, same plain "
+            "white background as the reference. Full left-side profile, nose toward the "
+            "left edge of the frame. Not front, not right, not three-quarter. Square 1:1 "
+            "frame, clean high-quality 3D animated style, consistent lighting, no distortion."
+        )
+    if "right" in low and "about-face" not in low:
+        return (
+            "Show the EXACT same character facing right. Same person — identical face, "
+            "hairstyle, outfit, colors and proportions. Full body, standing, same plain "
+            "white background as the reference. Full right-side profile, nose toward the "
+            "right edge of the frame. Not front, not left, not three-quarter. Square 1:1 "
+            "frame, clean high-quality 3D animated style, consistent lighting, no distortion."
+        )
+    if "back" in low or "about-face" in low or "about face" in low:
+        return (
+            "Show the EXACT same character in an about-face position. Same person — "
+            "identical hair, outfit, colors and proportions. Full body, standing, same "
+            "plain white background as the reference. Completely turned around — back of "
+            "head and body to the camera, face not visible. Not front, not side. Square "
+            "1:1 frame, clean high-quality 3D animated style, consistent lighting, no distortion."
+        )
+    # Front / fallback (first gen, refine, outfit front)
     base = (
         "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
-        f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
-        "square 1:1 frame, clean high-quality 3D animated style, consistent lighting, "
-        "no distortion. Do not invent a different person or outfit."
+        f"proportions — in a {pose_desc}. Full body, standing, same plain white background "
+        "as the reference, square 1:1 frame, clean high-quality 3D animated style, "
+        "consistent lighting, no distortion. Do not invent a different person or outfit."
     )
-    # Extra guard so angles do not collapse into the wrong facing.
-    low = (pose_desc or "").lower()
     if "front" in low or "forward" in low or "straightforward" in low:
         base += (
             " CRITICAL: full front view only — character facing forward / straightforward "
             "at the camera. Not three-quarter, not left, not right, not back."
-        )
-    elif "left" in low and "right" not in low.split("left")[0]:
-        base += (
-            " CRITICAL: this is the LEFT profile only — character must face LEFT "
-            "(nose to the left of the image). Not front, not right, not three-quarter."
-        )
-    elif "right" in low:
-        base += (
-            " CRITICAL: this is the RIGHT profile only — character must face RIGHT "
-            "(nose to the right of the image), opposite of left. Not front, not left, "
-            "not three-quarter."
         )
     return base
 
