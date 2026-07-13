@@ -5524,6 +5524,13 @@ def _photo_seed_prompt_for_aspect(aspect: str) -> str:
     )
 
 
+@app.route("/studios/library")
+@login_required
+def library_page():
+    """Full-page library — same tabs/data as the 📚 sidebar popup (/api/my-library)."""
+    return render_template("library_page.html")
+
+
 @app.route("/percfectstudios/library", methods=["GET"])
 @login_required
 def studio_library():

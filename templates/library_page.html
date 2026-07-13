@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library · PercfectAI</title>
+  <style>
+    :root { --bg:#07060f; --bg-2:#110d1e; --border:rgba(192,132,252,0.22); --text:#f4f0ff; --muted:#a89bc4; --accent:#c084fc; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% -20%, #1d1430 0%, var(--bg) 60%); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    header.top { display:flex; align-items:center; justify-content:space-between; padding:0.9rem 1.25rem; border-bottom:1px solid rgba(255,255,255,0.07); background:rgba(7,6,15,0.85); }
+    header.top a.logo { font-weight:900; color:#fff; text-decoration:none; letter-spacing:-0.02em; }
+    header.top a.logo span { color:var(--accent); }
+    header.top nav a { color:var(--muted); text-decoration:none; font-size:0.88rem; margin-left:1rem; }
+    header.top nav a:hover { color:var(--text); }
+
+    main { max-width:1100px; margin:0 auto; padding:1.75rem 1rem 4rem; }
+    h1 { font-weight:900; letter-spacing:-0.02em; margin:0 0 0.2rem; font-size:clamp(1.6rem,4vw,2.2rem); }
+    p.sub { color:var(--muted); margin:0 0 1.25rem; font-size:0.9rem; }
+
+    .lib-tabs { display:flex; gap:0.35rem; margin-bottom:1.1rem; flex-wrap:wrap; }
+    .lib-tab { background:var(--bg-2); color:var(--muted); border:1px solid var(--border); border-radius:99px; padding:0.45rem 1.05rem; font-size:0.85rem; font-weight:700; cursor:pointer; }
+    .lib-tab.active { background:#7c3aed; border-color:#7c3aed; color:#fff; }
+
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:0.8rem; }
+    .cell { position:relative; border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,0.08); background:var(--bg-2); aspect-ratio:3/4; cursor:pointer; }
+    .cell img, .cell video { width:100%; height:100%; object-fit:cover; display:block; }
+    .cell .nm { position:absolute; left:0; right:0; bottom:0; padding:0.45rem 0.55rem; font-size:0.72rem; font-weight:700; background:linear-gradient(180deg, transparent, rgba(5,4,14,0.9)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cell:hover { border-color:var(--accent); }
+    .empty { color:var(--muted); font-size:0.9rem; padding:2.5rem 0; text-align:center; grid-column:1/-1; }
+
+    /* viewer */
+    .viewer { position:fixed; inset:0; background:rgba(4,3,10,0.92); display:none; align-items:center; justify-content:center; z-index:50; padding:1.5rem; }
+    .viewer.open { display:flex; }
+    .viewer img, .viewer video { max-width:92vw; max-height:86vh; border-radius:12px; }
+    .viewer .x { position:absolute; top:1rem; right:1.25rem; font-size:1.6rem; color:#fff; cursor:pointer; background:none; border:none; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/">Percfect<span>AI</span></a>
+    <nav>
+      <a href="/percfectstudios">Studios</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/buy-credits">Credits</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Your Library</h1>
+    <p class="sub">Everything you've made — characters, photos, videos, backgrounds.</p>
+
+    <div class="lib-tabs" role="tablist">
+      <button class="lib-tab active" data-tab="characters">Characters</button>
+      <button class="lib-tab" data-tab="photos">Photos</button>
+      <button class="lib-tab" data-tab="videos">Videos</button>
+      <button class="lib-tab" data-tab="backgrounds">Backgrounds</button>
+    </div>
+
+    <div class="grid" id="grid"><div class="empty">Loading…</div></div>
+  </main>
+
+  <div class="viewer" id="viewer">
+    <button class="x" id="viewerClose">✕</button>
+    <div id="viewerBody"></div>
+  </div>
+
+  <script>
+    let data = { characters: [], photos: [], videos: [], backgrounds: [] };
+    let tab = 'characters';
+    const grid = document.getElementById('grid');
+
+    function render() {
+      const items = data[tab] || [];
+      if (!items.length) {
+        grid.innerHTML = '<div class="empty">Nothing here yet — go make something.</div>';
+        return;
+      }
+      grid.innerHTML = items.map((it, i) => {
+        const url = it.thumb || it.url || it.primary_image_url || it.preview_url || it.output_url || '';
+        const name = it.name || '';
+        const isVid = tab === 'videos' || /\.mp4($|\?)/.test(url);
+        const media = isVid
+          ? `<video src="${url}" muted playsinline preload="metadata"></video>`
+          : `<img src="${url}" loading="lazy" alt="" />`;
+        return `<div class="cell" data-i="${i}">${media}${name ? `<div class="nm">${name}</div>` : ''}</div>`;
+      }).join('');
+    }
+
+    grid.addEventListener('click', e => {
+      const cell = e.target.closest('.cell'); if (!cell) return;
+      const it = (data[tab] || [])[Number(cell.dataset.i)]; if (!it) return;
+      const url = it.url || it.primary_image_url || it.output_url || it.preview_url || it.thumb || '';
+      const isVid = tab === 'videos' || /\.mp4($|\?)/.test(url);
+      document.getElementById('viewerBody').innerHTML = isVid
+        ? `<video src="${url}" controls autoplay playsinline></video>`
+        : `<img src="${url}" alt="" />`;
+      document.getElementById('viewer').classList.add('open');
+    });
+    document.getElementById('viewerClose').addEventListener('click', () => {
+      document.getElementById('viewer').classList.remove('open');
+      document.getElementById('viewerBody').innerHTML = '';
+    });
+
+    document.querySelector('.lib-tabs').addEventListener('click', e => {
+      const b = e.target.closest('.lib-tab'); if (!b) return;
+      document.querySelectorAll('.lib-tab').forEach(x => x.classList.toggle('active', x === b));
+      tab = b.dataset.tab;
+      render();
+    });
+
+    fetch('/api/my-library', { credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(d => { data = Object.assign(data, d || {}); render(); })
+      .catch(() => { grid.innerHTML = '<div class="empty">Could not load your library — try refreshing.</div>'; });
+  </script>
+</body>
+</html>
