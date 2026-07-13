@@ -2228,10 +2228,22 @@ def generate_image_xai(
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
-    # "auto" / empty: text → xAI auto; edits → omit aspect (match source, no stretch)
-    ar_raw = (aspect_ratio or "auto").strip().lower() or "auto"
-    use_auto = ar_raw in ("auto", "default", "none", "")
-    aspect_ratio = None if use_auto else ar_raw
+    # Normalize size chip → xAI aspect_ratio (Photos default is auto).
+    # Fixed chips (1:1, 9:16, …) are ALWAYS sent so the API ratio matches the UI.
+    # auto + text → "auto"; auto + refs → omit key (xAI matches first ref, no stretch).
+    ar_raw = (aspect_ratio if aspect_ratio is not None else "auto")
+    ar_raw = str(ar_raw).strip().lower() or "auto"
+    # Map aliases
+    _ar_map = {
+        "auto": "auto", "default": "auto", "none": "auto",
+        "1:1": "1:1", "square": "1:1",
+        "9:16": "9:16", "portrait": "9:16",
+        "16:9": "16:9", "landscape": "16:9",
+        "3:4": "3:4", "4:3": "4:3",
+        "3:2": "3:2", "2:3": "2:3",
+    }
+    ar_norm = _ar_map.get(ar_raw) or (ar_raw if ":" in ar_raw else "auto")
+    use_auto = ar_norm == "auto"
     urls = []
     if image_urls:
         urls = [u for u in image_urls if u][:MAX_REFERENCE_PHOTOS]
@@ -2243,13 +2255,16 @@ def generate_image_xai(
     n = max(1, int(n or 1))
 
     def _with_aspect(payload: dict) -> dict:
-        """Text gen: send auto or fixed ratio. Ref edits: omit on auto so source ratio wins."""
-        if urls:
-            if aspect_ratio:
-                payload["aspect_ratio"] = aspect_ratio
-            # auto + refs → no aspect_ratio key (xAI follows first input image)
+        """Apply the selected ratio in the actual xAI JSON body."""
+        if use_auto:
+            if urls:
+                # Ref edit + Auto: do not force a box — API follows first input image
+                payload.pop("aspect_ratio", None)
+            else:
+                payload["aspect_ratio"] = "auto"
         else:
-            payload["aspect_ratio"] = aspect_ratio or "auto"
+            # User picked 1:1 / 9:16 / etc. — always set it in code for text AND edits
+            payload["aspect_ratio"] = ar_norm
         return payload
 
     def _is_model_unavailable(status: int, body: str) -> bool:

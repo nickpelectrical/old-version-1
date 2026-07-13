@@ -63,7 +63,8 @@
             <span class="style-chip" onclick="toggleStyle(this,'img')">Anime</span>
           </div>
           <div class="style-chips" id="img-size-chips" role="group" aria-label="Image size">
-            <span class="style-chip active" data-aspect="auto" onclick="togglePhotoSize(this)" title="xAI auto — matches prompt or first reference (no stretch)">Auto</span>
+            {# Default Auto — click any fixed ratio, then Auto again to go back #}
+            <span class="style-chip active" data-aspect="auto" id="img-size-auto" onclick="togglePhotoSize(this)" title="Default: xAI auto — matches prompt or first reference (no stretch). Click again anytime to return here.">Auto</span>
             <span class="style-chip" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
             <span class="style-chip" data-aspect="9:16" onclick="togglePhotoSize(this)">9:16</span>
             <span class="style-chip" data-aspect="3:4" onclick="togglePhotoSize(this)">3:4</span>
@@ -1034,6 +1035,12 @@ function photoAspectRatio() {
   const a = document.querySelector('#img-size-chips .style-chip.active');
   return (a && a.getAttribute('data-aspect')) || 'auto';
 }
+/** Select Auto (default) — used when switching back from a fixed ratio. */
+function photoSelectAutoSize() {
+  const autoChip = document.getElementById('img-size-auto')
+    || document.querySelector('#img-size-chips .style-chip[data-aspect="auto"]');
+  if (autoChip) togglePhotoSize(autoChip);
+}
 /** Default line when refs are on and the user left the prompt empty. */
 function photoRemakePrompt(aspect) {
   const ar = (aspect || photoAspectRatio() || 'auto').trim().toLowerCase();
@@ -1092,9 +1099,21 @@ function photoSyncAutoRemakePrompt() {
 }
 function togglePhotoSize(el) {
   if (!el) return;
+  const ar = (el.getAttribute('data-aspect') || 'auto').trim().toLowerCase();
+  // Clicking the active fixed ratio again → return to default Auto
+  if (el.classList.contains('active') && ar !== 'auto') {
+    const autoChip = document.getElementById('img-size-auto')
+      || document.querySelector('#img-size-chips .style-chip[data-aspect="auto"]');
+    if (autoChip && autoChip !== el) {
+      document.querySelectorAll('#img-size-chips .style-chip').forEach((c) => c.classList.remove('active'));
+      autoChip.classList.add('active');
+      photoSyncAutoRemakePrompt();
+      return;
+    }
+  }
   document.querySelectorAll('#img-size-chips .style-chip').forEach((c) => c.classList.remove('active'));
   el.classList.add('active');
-  // Size change updates auto remake prompt only if user hasn't written their own
+  // Size change updates auto remake/seed prompt only if user hasn't written their own
   photoSyncAutoRemakePrompt();
 }
 function appendPhotoAspect(fd) {
