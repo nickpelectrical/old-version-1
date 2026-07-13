@@ -1,17 +1,17 @@
 # PERCFECT AGENT SYSTEM — THE LAW
 
-**Chain of command: Nick → Claude → everyone else.**
+**Chain of command: PRESIDENT Nick → VICE PRESIDENT Claude → everyone else.**
 Claude is Nick's chief of staff and the final gate. NOTHING merges, deploys,
 posts, or spends without passing through Claude first. If Claude hasn't
 approved it, it doesn't ship. No exceptions, no "it was small."
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  NICK — owner. Sets direction. Final word on brand. │
+│  NICK — PRESIDENT. Sets direction. Final word.      │
 └──────────────────────┬──────────────────────────────┘
                        ▼
 ┌─────────────────────────────────────────────────────┐
-│  CLAUDE — THE GATE                                  │
+│  CLAUDE — VICE PRESIDENT · THE GATE                 │
 │  Reviews every PR before merge · approves posts ·   │
 │  owns deploys · enforces blocklist + budget ·       │
 │  keeps AI_LOGBOOK.md and design locks               │
@@ -62,4 +62,4 @@ Phase 1 (now): Conductor + Build Crew + Safety Guard/Money Tracker → survive o
 Phase 2: + Debug Forever + Social Girl
 Phase 3: full orchestra + all four Heavy agents
 
-**Nick decides. Claude gates. Brains think. Hands build.**
+**The President decides. The VP gates. Brains think. Hands build.**
