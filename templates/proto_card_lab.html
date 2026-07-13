@@ -28,11 +28,10 @@
     .stage { perspective: 1200px; }
     .card {
       position: relative;
+      transform-style: preserve-3d;
       width: min(340px, 88vw);
       aspect-ratio: 3/4.3;
       border-radius: 18px;
-      overflow: hidden;
-      transform-style: preserve-3d;
       transition: transform 0.12s ease-out;
       box-shadow: 0 30px 60px rgba(0,0,0,0.6);
       cursor: grab;
@@ -129,6 +128,19 @@
       background: linear-gradient(90deg, #a855f7, #ec4899);
     }
 
+    .flip { transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(.4,.1,.2,1); }
+    .flip.flipped { transform: rotateY(180deg); }
+    .face { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 18px; overflow: hidden; }
+    .face.back { transform: rotateY(180deg); background: linear-gradient(170deg, #171126 0%, #0b0817 70%); }
+    .back-inner { position: relative; height: 100%; padding: 3rem 1.1rem 1rem; display: flex; flex-direction: column; }
+    .back-name { font-weight: 900; font-size: 1.35rem; letter-spacing: -0.02em; margin-bottom: 0.35rem; }
+    .desc { margin: 0 0 1rem; color: #bcaede; font-size: 0.82rem; line-height: 1.5; }
+    .abilities { display: flex; flex-direction: column; gap: 0.55rem; }
+    .ability { border: 1px solid rgba(192,132,252,0.28); border-radius: 12px; padding: 0.55rem 0.7rem; background: rgba(124,58,237,0.08); }
+    .ability .ab-name { font-weight: 800; font-size: 0.85rem; }
+    .ability .ab-text { color: #a89bc4; font-size: 0.74rem; margin-top: 2px; }
+    .ability.locked { border-style: dashed; opacity: 0.75; }
+    .back-foot { margin-top: auto; text-align: center; font-family: ui-monospace, monospace; font-size: 0.58rem; letter-spacing: 0.14em; text-transform: uppercase; color: #6d5f8f; }
     .controls {
       display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center;
       margin-top: 1.5rem; max-width: 560px;
@@ -148,24 +160,52 @@
   <p class="sub">Drag the card to spin the character · move the mouse to tilt · zero generations used</p>
 
   <div class="stage">
+    <div class="flip" id="flip">
     <div class="card holo" id="card">
-      <div class="bg" id="bg" style="background-image:url('/static/assets/homepage/4.jpg')"></div>
-      <canvas class="char" id="char" width="540" height="960"></canvas>
-      <div class="vignette"></div>
-      <div class="holo-sheen"></div>
-      <div class="logo-corner"><span class="p">Percfect<span style="color:var(--accent)">AI</span></span> <span class="crown">👑</span></div>
-      <div class="serial">Nº 0001 / 100</div>
-      <div class="plate">
-        <div class="rarity" id="rarityLabel">Holo · 1 of 100</div>
-        <div class="name">BEAST</div>
-        <div class="stats">
-          <div class="stat"><div class="label">Power</div><div class="bar"><i style="width:88%"></i></div></div>
-          <div class="stat"><div class="label">Swag</div><div class="bar"><i style="width:72%"></i></div></div>
-          <div class="stat"><div class="label">Speed</div><div class="bar"><i style="width:61%"></i></div></div>
+      <div class="face front">
+        <div class="bg" id="bg" style="background-image:url('/static/assets/homepage/4.jpg')"></div>
+        <canvas class="char" id="char" width="540" height="960"></canvas>
+        <div class="vignette"></div>
+        <div class="holo-sheen"></div>
+        <div class="logo-corner"><span class="p">Percfect<span style="color:var(--accent)">AI</span></span> <span class="crown">👑</span></div>
+        <div class="serial">Nº 0001 / 100</div>
+        <div class="plate">
+          <div class="rarity" id="rarityLabel">Holo · 1 of 100</div>
+          <div class="name">BEAST</div>
+          <div class="stats">
+            <div class="stat"><div class="label">Power</div><div class="bar"><i style="width:88%"></i></div></div>
+            <div class="stat"><div class="label">Swag</div><div class="bar"><i style="width:72%"></i></div></div>
+            <div class="stat"><div class="label">Speed</div><div class="bar"><i style="width:61%"></i></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="face back">
+        <div class="back-inner">
+          <div class="logo-corner"><span class="p">Percfect<span style="color:var(--accent)">AI</span></span> <span class="crown">👑</span></div>
+          <div class="serial">Nº 0001 / 100</div>
+          <div class="back-name">BEAST</div>
+          <p class="desc">Cursed noble of the west tower. Refined in silk, ruthless in the Arena — the horns aren't decorative.</p>
+          <div class="abilities">
+            <div class="ability">
+              <div class="ab-name">⚔️ Gilded Fury</div>
+              <div class="ab-text">First attack each battle hits twice.</div>
+            </div>
+            <div class="ability">
+              <div class="ab-name">🛡️ Noble Hide</div>
+              <div class="ab-text">Ignores the first status effect applied to him.</div>
+            </div>
+            <div class="ability locked">
+              <div class="ab-name">🔒 ???</div>
+              <div class="ab-text">Hidden ability — revealed to the owner only.</div>
+            </div>
+          </div>
+          <div class="back-foot">PercfectAI · Genesis Series · 2026</div>
         </div>
       </div>
     </div>
+    </div>
   </div>
+  <div class="controls"><button id="flipBtn">Flip card ↺</button></div>
 
   <div class="controls" id="bgControls">
     <button data-bg="/static/assets/homepage/4.jpg" class="active">Colosseum</button>
@@ -230,6 +270,8 @@
       }
     });
     card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+    const flip = document.getElementById('flip');
+    document.getElementById('flipBtn').addEventListener('click', () => flip.classList.toggle('flipped'));
 
     // ── Controls
     document.getElementById('bgControls').addEventListener('click', e => {
