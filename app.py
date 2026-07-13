@@ -7236,24 +7236,26 @@ def character_generate_one():
             "percfect_precision": super_accuracy,
         }), 402
 
-    if super_accuracy:
-        if not description:
-            return jsonify({
-                "error": "Percfect Precision needs your character prompt text so we can search "
-                         "for a picture of it. Type a prompt, then try again.",
-            }), 400
-    elif not ref_images and not description:
-        return jsonify({"error": "Upload photo(s) or describe your character."}), 400
-
     # Precision may pass a seed already fetched (client inserted into ref slot)
     seed_image_url = (request.form.get("seed_image_url") or "").strip()
     search_query = (request.form.get("search_query") or "").strip()
     source_page_image = (request.form.get("source_page_image") or "").strip()
 
+    if super_accuracy:
+        # Prompt box text is Google-only (used on precision-seed). Generate needs seed photo
+        # + gender; do not require description and do not pass it for xAI.
+        if not seed_image_url and not description:
+            return jsonify({
+                "error": "Percfect Precision needs a name to search, or a seed photo already found.",
+            }), 400
+    elif not ref_images and not description:
+        return jsonify({"error": "Upload photo(s) or describe your character."}), 400
+
     payload = {
         "source_image": source_image,
         "source_images": ref_images,
-        "description": description,
+        # Precision gen: ignore frontend prompt text (empty). Seed step already searched.
+        "description": "" if (super_accuracy and seed_image_url) else description,
         "gender": gender,
         "is_admin": current_user.is_admin,
         "super_accuracy": super_accuracy,

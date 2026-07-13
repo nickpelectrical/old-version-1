@@ -1340,22 +1340,28 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
 
     search_meta = None
     if super_accuracy:
-        # Percfect Precision:
-        #  1) Prompt box text is ONLY for Google/Bing: "a portrait of {text}"
-        #  2) First usable image → ref seed on the site
-        #  3) Auto-gen with NORMAL one-ref character prompt — identity from photo ONLY.
-        # NEVER put the typed name/prompt into the xAI generate string (named characters
-        # get warped/blocked). Cost = 5 flat. No user upload.
+        # Percfect Precision — prompt box is GOOGLE ONLY (a portrait of {name}).
+        # xAI generate: DEFAULT one-ref character prompt + Google seed photo.
+        # Backend ignores frontend prompt text for gen (empty desc to build_character_prompt).
+        # Cost = 5 flat. No user upload.
         preseed = (payload.get("seed_image_url") or "").strip()
+        # description may arrive empty on gen step (client should not send it); only
+        # needed if we must re-search without a preseed.
+        search_text = (description or "").strip()
         if preseed:
             web_refs = [{
                 "url": preseed,
                 "source_url": (payload.get("source_page_image") or "").strip() or preseed,
-                "search_query": (payload.get("search_query") or f"a portrait of {description}").strip(),
+                "search_query": (payload.get("search_query") or "").strip()
+                    or (f"a portrait of {search_text}" if search_text else "a portrait of"),
             }]
         else:
+            if not search_text:
+                raise Exception(
+                    "Percfect Precision needs a name to search, or a seed photo already found."
+                )
             try:
-                web_refs = a.find_picture_of_references(description, max_refs=5)
+                web_refs = a.find_picture_of_references(search_text, max_refs=5)
             except Exception as e:
                 raise Exception(
                     str(e)
@@ -1364,11 +1370,11 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 )
             if not web_refs:
                 raise Exception(
-                    f'Percfect Precision could not find a portrait of "{description[:80]}". '
+                    f'Percfect Precision could not find a portrait of "{search_text[:80]}". '
                     "Try a clearer name, or use regular Generate with your own photo."
                 )
 
-        # Normal ref-only character prompt — empty description so no name leaks to xAI
+        # Default character prompt + reference only — NEVER inject prompt-box text
         prompt = a.build_character_prompt("", gender, has_image=True, num_refs=1)
 
         last_err = None
@@ -1401,6 +1407,8 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 + " Regular Generate still works without Percfect Precision."
             )
         source_images = []
+        # Do not treat prompt-box text as character description for Precision
+        description = ""
     else:
         has_img = bool(source_image or source_images)
         n = len(source_images) if source_images else (1 if source_image else 0)

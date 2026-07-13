@@ -1309,10 +1309,10 @@ async function _generateOne(opts){
   const fd=new FormData();
   fd.append('gender',state.gender);
   if(superAccuracy){
-    // Precision: use web seed (already in ref slot). Do not send a user upload.
-    // Search string was a portrait of "{prompt}"; seed_image_url skips re-search.
+    // Precision: prompt box was for Google only (seed step). xAI must NEVER see it.
+    // Gen = default one-ref character prompt + Google seed photo only.
     fd.append('super_accuracy', '1');
-    fd.append('description', d);
+    // Do NOT send description / prompt-box text on generate.
     if(opts.seedImageUrl) fd.append('seed_image_url', opts.seedImageUrl);
     if(opts.searchQuery) fd.append('search_query', opts.searchQuery);
     if(opts.sourcePageImage) fd.append('source_page_image', opts.sourcePageImage);

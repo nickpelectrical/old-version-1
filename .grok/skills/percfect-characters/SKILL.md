@@ -26,7 +26,7 @@ description: >
 ## Hard rules (2026-07-12)
 
 1. **One reference photo only** on Characters (not multi-ref like Photos).
-2. **Percfect Precision (5 cr):** user types e.g. `super Mario` → Google only: `a portrait of super Mario` → first result = ref in slot → auto-gen with **normal one-ref character prompt, photo only**. **Never** send the typed name to xAI (named chars get warped/blocked). Prompt box is search-only on this path.
+2. **Percfect Precision (5 cr):** prompt box → Google only (`a portrait of {text}`). First photo → ref slot. Auto-gen = **default character prompt + that photo only**. Frontend does **not** send prompt-box text on generate; backend ignores description when seed is present. xAI never sees the name.
 3. **Square 1:1** finals; with refs never force API aspect (letterbox). No `CRITICAL` in prompts.
 4. **Front gen:** facing forward / straightforward. **After Approve:** only left / right / about-face; ref = **approved front**.
 5. User-facing **Outfit** (not “Version”) for restyle; internal `v1`/`v2` ok.
