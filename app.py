@@ -2398,9 +2398,8 @@ def generate_image_xai(
     elif image_url:
         urls = [image_url]
 
-    # Photos only: optional aspect chip may add frame language. Characters (force_aspect)
-    # lock 1:1 via API aspect_ratio + post letterbox — never inject ratio into prompt text.
-    if urls and not use_auto and ar_norm and not force_aspect:
+    # Fixed frame + refs: compose into the box by padding, never warp the subject
+    if urls and not use_auto and ar_norm:
         spoken = ar_norm.replace(":", " to ")
         no_stretch = (
             f" Output must be a {spoken} ({ar_norm}) frame — compose by padding the "
