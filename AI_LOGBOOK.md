@@ -4,6 +4,61 @@
 
 ---
 
+## 2026-07-13 · Grok · Ops · P0 system built (dbox_p0 + lean D-box)
+
+- **Truth machine:** `scripts/dbox_p0.py` — parallel HTTP + Render snapshot (~seconds), severity code, `/tmp/dbox_p0.json`
+- **One-pager:** `HANDOFFS/OPS_P0_INCIDENT.md`
+- **D-box skill** rewritten: script first → 3 agents → fix → one deploy
+- Index/coordination point at P0 path
+- Deploy: N/A
+
+## 2026-07-13 · Grok · Ops · D-box + three OPS handoffs
+
+- Skill `percfect-d-box` (`/d-box`, “run the D box”) — **any** agent spawns **three** parallel: Render, Supabase/Vercel, Debugger
+- Handoffs: `HANDOFFS/OPS_RENDER.md`, `OPS_SUPABASE_VERCEL.md`, `OPS_DEBUGGER.md`
+- Support/Ashley future pointer in `07_SUPPORT_AGENCY.md`; index + coordination updated
+- Clear bugs → fix ASAP; one Studio deploy on D-box fix sessions
+- Deploy: N/A (skills/handoffs only)
+
+## 2026-07-13 · Grok · Ops · Dual-agent hard rule + Stripe on stack triage
+
+- Error Log Master + Stack Triage: **must spawn Wing B (Supabase/Vercel) first**, then Render in parallel — never Render-only
+- Stripe split: Wing A = checkout/webhook on Render; Wing B = wallet/credits in Supabase + buy CTAs; reconvene seam **Stripe → wallet**
+- Updated skills + integration boards + HANDOFFS index
+- Deploy: N/A
+
+## 2026-07-13 · Grok · Ops · /stack-triage orchestrator skill
+
+- Added `.grok/skills/percfect-stack-triage` — thin orchestrator: spawn Wing B, run Wing A, reconvene board
+- Slash: `/percfect-stack-triage` · `/stack-triage`
+- Linked from `HANDOFFS/00_INDEX.md` + `00_COORDINATION.md` as preferred entry
+- Deploy: N/A
+
+## 2026-07-13 · Grok · Ops · Error Log + Supabase/Vercel + Code master skills
+
+- Created three skills (two wings + reconvene):
+  - `.grok/skills/percfect-error-log-master` — Render logs from `HANDOFFS/keys.txt`, auto-spawn Wing B
+  - `.grok/skills/percfect-supabase-vercel-master` — `/supabasemaster` Supabase + Vercel
+  - `.grok/skills/percfect-code-master` — GitHub / code bugs with Error Log
+- Script: `percfect-error-log-master/scripts/pull_render_logs.py`
+- Linked from `HANDOFFS/00_INDEX.md` + `00_COORDINATION.md`
+- Deploy: N/A (skills only)
+
+## 2026-07-13 · Grok · Ops · keys copy into HANDOFFS
+
+- Copied `~/claude/keys.txt` → `HANDOFFS/keys.txt` (gitignored; never commit)
+- Pointed `AI_START_HERE.md`, `HANDOFFS/00_INDEX.md`, GO skill / backend handoff at that path
+- Deploy: N/A
+
+## 2026-07-13 · Grok · Lane: Backend · Verify fail-fast + logs + GO skill + job-poll hang
+
+- **Live:** deploy `e96de9f` live on Render (`dep-d9a3uvmrnols73fisgkg` @ 01:31Z) — fail-fast 35s/45s + raise on timeout
+- **Logs** (`~/claude/keys.txt` RENDER_*): Character job `7e263328-…` failed ~3s later with `imagine:content-moderated`; then **hundreds of GET generation-job → 404** because poll route returned 404 whenever payload had `error` (including `status=failed`) — UI spun “Starting…” for minutes
+- **Also:** `generation_jobs table missing` → storage queue fallback; free plan 1 instance; enqueue POST ~3–5s
+- **Fix (local, not deployed):** job poll 200 for failed; `studio_jobs.js?v=gen-opt-3` reads failed-on-404 body; GO skill rewritten with real timeouts + ops + anti hang
+- Files: `app.py`, `static/js/studio_jobs.js`, templates `?v=gen-opt-3`, `.grok/skills/percfect-generation-optimization/SKILL.md`, `HANDOFFS/06_BACKEND.md`
+- Deploy: **NO** until Nick yes
+
 ## 2026-07-12 · Grok · Lane: Backend · Fix Photos single + batch ×5 + ref slots
 
 - Bug: ref cells compacted on upload → 📸3️⃣ could map to wrong IMAGE_N; batch ×5 brittle; single after batch felt dead

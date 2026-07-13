@@ -12,3 +12,7 @@ dist/
 .agents/
 skills-lock.json
 kodi_addon/
+
+# Agent secrets — never commit
+HANDOFFS/keys.txt
+keys.txt

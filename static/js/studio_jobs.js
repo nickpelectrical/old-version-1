@@ -119,8 +119,18 @@
         continue;
       }
 
-      // Job not stored yet — normal; keep waiting (do not switch endpoints)
+      // Job not stored yet — normal; keep waiting (do not switch endpoints).
+      // Exception: body may already say failed (older servers returned 404 for any
+      // payload with an error field — surface that immediately, don't spin forever).
       if (res.status === 404) {
+        const st404 = String((data && data.status) || '').toLowerCase();
+        if (st404 === 'failed' || st404 === 'error') {
+          const errMsg =
+            (data && data.error) ||
+            (data && data.result && (data.result.error || data.result.message)) ||
+            'Generation failed.';
+          throw new Error(errMsg);
+        }
         serverErrorStreak = 0;
         if (onProgress) onProgress({ status: 'queued' }, 'Starting…');
         await new Promise((r) => setTimeout(r, interval));

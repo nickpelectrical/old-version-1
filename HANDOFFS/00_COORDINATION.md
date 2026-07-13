@@ -32,6 +32,22 @@ Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 - Deploy only with Nick + **deploy lock** (below)
 - **Gen speed:** any xAI image/video work uses **GO scale** in `HANDOFFS/06_BACKEND.md` + `/percfect-generation-optimization` (Photos/Characters/Arena/Backend; Motion only for `motion_save_background` fill)
 
+### P0 / D-Box — site down, fix as fast as possible
+
+**Under fire:** [OPS_P0_INCIDENT.md](OPS_P0_INCIDENT.md)
+
+1. **`python3 scripts/dbox_p0.py`** — parallel Studio/homepage probes + Render deploys/logs (**seconds**)  
+2. **`/d-box`** — spawn **Render** + **Supabase/Vercel** + **Debugger** with that report  
+3. One root cause → minimal fix → smoke → **one** push to `main`
+
+| Agent | Handoff |
+|-------|---------|
+| Render | `OPS_RENDER.md` |
+| Supabase/Vercel | `OPS_SUPABASE_VERCEL.md` |
+| Debugger | `OPS_DEBUGGER.md` |
+
+**Any agent** may run D-box. Future Ashley. Keys: `HANDOFFS/keys.txt`.
+
 ---
 
 ## 2. How the product fits together (integration map)

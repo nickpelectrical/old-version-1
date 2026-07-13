@@ -46,6 +46,11 @@
 | Frontend | Vanessa FAB **bottom-left**; library **bottom-right**; you don’t move library |
 | Backend | Keys stay siloed; they own image pool |
 | Characters/Photos | No shared generate code |
+| **Site broken / user “not working”** | Run **D-box** (`/d-box` · skill `percfect-d-box`) — any support agent (incl. **Ashley later**) can trigger **three** ops agents: Render + Supabase/Vercel + Debugger. See `OPS_RENDER.md`, `OPS_SUPABASE_VERCEL.md`, `OPS_DEBUGGER.md` |
+
+### Future: Ashley → D-box
+
+When Ashley is wired to tools/automation, “something’s broken” should map to **run D-box** (not guess). Until then: human/agent types `/d-box` or “run the D box.”
 
 ## Parallel
 

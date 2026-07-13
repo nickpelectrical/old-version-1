@@ -5630,9 +5630,25 @@ def generate_image():
 @app.route("/studios/generation-job/<job_id>", methods=["GET"])
 @login_required
 def studio_generation_job(job_id: str):
-    """Browser session poll for async studio jobs (character / image / video / arena)."""
+    """Browser session poll for async studio jobs (character / image / video / arena).
+
+    Failed jobs include an ``error`` message but must return HTTP 200 + status=failed.
+    Returning 404 for any payload with ``error`` made the browser treat content-filter
+    / xAI failures as "still starting" and poll for minutes (looked like a hung gen).
+    """
     data = studio_jobs.status(job_id, current_user.id)
-    if data.get("error"):
+    # Only true "missing job" is 404 — terminal failed still has status=failed + error text
+    if data.get("error") and str(data.get("status") or "").lower() not in (
+        "failed",
+        "error",
+        "done",
+        "completed",
+        "success",
+        "processing",
+        "pending",
+        "queued",
+        "running",
+    ):
         return jsonify(data), 404
     return jsonify(data)
 
@@ -6580,7 +6596,18 @@ def api_generation_job(job_id: str):
         return jsonify({"error": "Log in to continue."}), 401
 
     data = studio_jobs.status(job_id, user_id)
-    if data.get("error"):
+    # Same as session poll: failed jobs have error text but are not "not found"
+    if data.get("error") and str(data.get("status") or "").lower() not in (
+        "failed",
+        "error",
+        "done",
+        "completed",
+        "success",
+        "processing",
+        "pending",
+        "queued",
+        "running",
+    ):
         return jsonify(data), 404
     return jsonify(data)
 

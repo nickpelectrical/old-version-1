@@ -7,7 +7,7 @@ Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused brok
 2. **Log EVERY change** you make in `AI_LOGBOOK.md` — newest entry at the top. Date, which AI, what you changed, which files, and whether you deployed. If it's not logged, it didn't happen.
 3. **Stay in your lane.** Only edit the product/files you were assigned. Do NOT touch another AI's area (see ownership map). If you must edit a SHARED file (`base.html`, `app.py`), log it loudly and assume someone else may be in it.
 4. **Deploying restarts the LIVE app.** A `git push origin main` triggers a Render auto-deploy that restarts the whole app for ~30–60s — every page blips. Batch your changes into ONE push. Don't push 6 times in a row.
-5. **NEVER paste secrets** (API keys, tokens) into chat — they get logged. Keys live in `/Users/nickperc/claude/keys.txt` and in memory. Never commit keys to a repo.
+5. **NEVER paste secrets** (API keys, tokens) into chat — they get logged. Keys live in `/Users/nickperc/claude/keys.txt` and a gitignored copy at **`HANDOFFS/keys.txt`**. Never commit keys to a repo (both paths are in `.gitignore`).
 6. **Don't guess where something lives — check the map below.** The marketing homepage is NOT in this repo (see map). Editing the wrong repo wastes everyone's time and money.
 
 ## THE ECOSYSTEM MAP (what lives where)

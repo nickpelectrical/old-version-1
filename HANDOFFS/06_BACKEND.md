@@ -24,12 +24,12 @@ Every agent that touches image/video gen must move work **up** this scale. Repor
 
 | Level | Name | Requirement | Target (queue empty, healthy media keys) |
 |-------|------|-------------|------------------------------------------|
-| **GO-0** | Broken / baseline | Slow, double `next_key`, stacked timeouts | Fix first |
-| **GO-1** | Fail-fast image | Tight timeouts; no auto quality-after-timeout; filter aborts | One photo **≤20s** end-to-end |
+| **GO-0** | Broken / baseline | Slow, double `next_key`, stacked timeouts, failed jobs hang UI as 404 | Fix first |
+| **GO-1** | Fail-fast image | 35s text / 45s refs; raise on timeout (no shape stack); filter aborts | One photo **≤20s** happy; hard fail **≤45s** |
 | **GO-2** | Key-parallel | Job binds one key; single-shot `_job_media_key` / `get_api_key`; parallel workers `next_key` | Batch 10 ≈ one parallel wave |
 | **GO-3** | Video snappy poll | Adaptive poll (immediate → 1s → 2s → 3s); same key submit+poll | Notice “done” within **~1–3s** of xAI finish |
 | **GO-4** | Multi-step parallel | Independent character/pose gens parallel across keys | Pack not fully sequential |
-| **GO-5** | All xAI surfaces | Photos, video, extend, arena, fight, spin, characters, trading card, princess, logo, **motion_save_background fill** all on GO-1–4 | Ops: timing logs + `task-handlers` media-only |
+| **GO-5** | All xAI surfaces | All xAI handlers on GO-1–4; poll returns **failed as 200**; `generation_jobs` table live | Ops: timing logs + Render keys in `HANDOFFS/keys.txt` |
 
 ### What must use GO (xAI)
 
@@ -43,7 +43,9 @@ Every agent that touches image/video gen must move work **up** this scale. Repor
 
 - Helpers: `studio_task_handlers._job_media_key` / `_fresh_media_key`
 - Image: `app.generate_image_xai` · Video: `app._poll_xai_video_job`
-- Browser: `static/js/studio_jobs.js` (`?v=gen-opt-1`)
+- Browser: `static/js/studio_jobs.js` (`?v=gen-opt-3`) — poll 400ms image; never hang on failed-as-404
+- Image timeouts: `app.generate_image_xai` **35s / 45s / 55s** + raise on timeout (commit `e96de9f`)
+- Job poll routes: **404 only if job missing** — not when `status=failed` has error text
 
 **Do not** mix chat/TTS keys into `XAI_API_KEYS`. Deploy only with Nick yes + deploy lock.
 
