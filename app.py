@@ -4159,6 +4159,8 @@ def _support_parse_responses_body(data: dict) -> str:
 
 def _support_parse_sse_stream(resp) -> str:
     """Accumulate text deltas from a streamed /v1/responses body."""
+    # SSE without an explicit charset decodes as latin-1 by default → mojibake.
+    resp.encoding = "utf-8"
     chunks = []
     for raw in resp.iter_lines(decode_unicode=True):
         if not raw:
@@ -4457,7 +4459,7 @@ def _support_call_xai(role: str, message: str, history: list, image_data_url: st
             return None
         if r2.ok:
             try:
-                data = r2.json()
+                data = json.loads(r2.content.decode("utf-8"))
             except Exception:
                 data = {}
             reply = _support_parse_responses_body(data)
@@ -4879,6 +4881,11 @@ def support_chat():
             image_data_url=image_data_url if role in ("vanessa", "mira", "debug") else None,
             model_tier=model_tier if role in ("vanessa", "mira") else "auto",
         )
+        try:
+            from support_encoding import ensure_utf8_text
+            reply = ensure_utf8_text(reply)
+        except Exception:
+            pass
     except ValueError as e:
         code = 503 if "not configured" in str(e).lower() else 502
         try:
