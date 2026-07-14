@@ -92,80 +92,42 @@ export function buildPhotoShell(THREE_NS, img, stage) {
   const floorY = stage.world?.floor_y ?? 0;
 
   const group = new THREE_NS.Group();
-  group.name = 'city_street_shell';
+  group.name = 'city_street_backdrop';
 
-  const floorTex = cropToTexture(img, crops.floor || { u0: 0, v0: 0, u1: 1, v1: 0.5 }, THREE_NS);
-  const leftTex = cropToTexture(img, crops.left || { u0: 0, v0: 0.2, u1: 0.4, v1: 1 }, THREE_NS);
-  const rightTex = cropToTexture(img, crops.right || { u0: 0.6, v0: 0.2, u1: 1, v1: 1 }, THREE_NS);
-  const backTex = cropToTexture(img, crops.back || { u0: 0.1, v0: 0.35, u1: 0.9, v1: 1 }, THREE_NS);
+  // BACKDROP + GROUND (virtual-set) — do NOT box-crop a perspective photo.
+  // The whole uncropped photo stands up as one backdrop plane; the character
+  // stands on a plain ground plane in front of it. See percfect-3d-stage skill.
+  const tex = new THREE_NS.Texture(img);
+  tex.needsUpdate = true;
+  if (THREE_NS.SRGBColorSpace) tex.colorSpace = THREE_NS.SRGBColorSpace;
 
-  // FLOOR — asphalt / road (XZ plane, Y = floor_y)
-  const floorMat = new THREE_NS.MeshStandardMaterial({
-    map: floorTex,
-    roughness: 0.92,
-    metalness: 0.05,
-    side: THREE_NS.DoubleSide,
-  });
-  const floor = new THREE_NS.Mesh(new THREE_NS.PlaneGeometry(W, D), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = floorY;
-  floor.receiveShadow = true;
-  floor.name = 'stage_floor';
-  group.add(floor);
+  const aspect = (img.naturalWidth || img.width || 768) / (img.naturalHeight || img.height || 512);
+  const backWidth = Math.max(W * 2.2, 34);
+  const backHeight = backWidth / aspect;
+  const backZ = -D / 2;
 
-  // LEFT wall (−X) — buildings
-  const leftMat = new THREE_NS.MeshStandardMaterial({
-    map: leftTex,
-    roughness: 0.88,
-    metalness: 0.02,
-    side: THREE_NS.DoubleSide,
-  });
-  const left = new THREE_NS.Mesh(new THREE_NS.PlaneGeometry(D, H), leftMat);
-  left.rotation.y = Math.PI / 2;
-  left.position.set(-W / 2, floorY + H / 2, 0);
-  left.receiveShadow = true;
-  left.name = 'stage_wall_left';
-  group.add(left);
+  const backdrop = new THREE_NS.Mesh(
+    new THREE_NS.PlaneGeometry(backWidth, backHeight),
+    new THREE_NS.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false }),
+  );
+  // Sit the photo so its horizon (~vertical middle) lands near camera eye level.
+  backdrop.position.set(0, floorY + backHeight * 0.14, backZ);
+  backdrop.name = 'stage_backdrop';
+  group.add(backdrop);
 
-  // RIGHT wall (+X)
-  const rightMat = new THREE_NS.MeshStandardMaterial({
-    map: rightTex,
-    roughness: 0.88,
-    metalness: 0.02,
-    side: THREE_NS.DoubleSide,
-  });
-  const right = new THREE_NS.Mesh(new THREE_NS.PlaneGeometry(D, H), rightMat);
-  right.rotation.y = -Math.PI / 2;
-  right.position.set(W / 2, floorY + H / 2, 0);
-  right.receiveShadow = true;
-  right.name = 'stage_wall_right';
-  group.add(right);
+  // GROUND — plain asphalt the character stands on (NOT a warped photo crop).
+  const groundDepth = D + 10;
+  const ground = new THREE_NS.Mesh(
+    new THREE_NS.PlaneGeometry(backWidth, groundDepth),
+    new THREE_NS.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.94, metalness: 0.04 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, floorY, backZ + groundDepth / 2);
+  ground.receiveShadow = true;
+  ground.name = 'stage_ground';
+  group.add(ground);
 
-  // BACK wall (−Z) — skyline / far street
-  const backMat = new THREE_NS.MeshStandardMaterial({
-    map: backTex,
-    roughness: 0.85,
-    metalness: 0.02,
-    side: THREE_NS.DoubleSide,
-  });
-  const back = new THREE_NS.Mesh(new THREE_NS.PlaneGeometry(W, H), backMat);
-  back.position.set(0, floorY + H / 2, -D / 2);
-  back.receiveShadow = true;
-  back.name = 'stage_wall_back';
-  group.add(back);
-
-  // Soft ground strip under open front (curb feel)
-  const curbMat = new THREE_NS.MeshStandardMaterial({
-    color: 0x2a2a2e,
-    roughness: 0.95,
-    metalness: 0.0,
-  });
-  const curb = new THREE_NS.Mesh(new THREE_NS.BoxGeometry(W, 0.06, 0.35), curbMat);
-  curb.position.set(0, floorY + 0.03, D / 2 - 0.1);
-  curb.name = 'stage_curb';
-  group.add(curb);
-
-  group.userData = { width: W, depth: D, height: H, floorY };
+  group.userData = { width: backWidth, depth: groundDepth, height: backHeight, backZ, floorY };
   return group;
 }
 
