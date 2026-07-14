@@ -24,6 +24,7 @@
     <script type="module">
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
         // --- 1. SETUP SCENE, CAMERA, & RENDERER ---
         const scene = new THREE.Scene();
@@ -166,6 +167,24 @@
             bleacher.receiveShadow = true;
             scene.add(bleacher);
         }
+
+        // --- 5.5 CHARACTER (same ?glb= mechanism as stage-board) ---
+        const glbUrl = new URLSearchParams(location.search).get('glb') || '/motion-lab/meshy6_character.glb';
+        new GLTFLoader().load(glbUrl, (gltf) => {
+            const char = gltf.scene;
+            // Scale to ~7 units tall, feet on the arena sand (y=0)
+            const box = new THREE.Box3().setFromObject(char);
+            const size = box.getSize(new THREE.Vector3());
+            const scale = 7 / (size.y || 1);
+            char.scale.setScalar(scale);
+            const box2 = new THREE.Box3().setFromObject(char);
+            char.position.y -= box2.min.y;
+            char.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+            scene.add(char);
+            // Frame the character
+            camera.position.set(0, 8, 22);
+            controls.target.set(0, 3.5, 0);
+        }, undefined, (err) => console.warn('Character GLB not loaded:', err));
 
         // --- 6. ANIMATION LOOP ---
         function animate() {
