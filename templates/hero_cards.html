@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hero Cards · PercfectAI</title>
+  <link rel="icon" type="image/png" href="/static/assets/brand/favicon-64.png" />
+  <style>
+    :root { --bg:#07060f; --text:#f4f0ff; --muted:#a89bc4; --accent:#fb3b5c; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% -20%, #2a0a14 0%, var(--bg) 60%); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    header.top { display:flex; align-items:center; justify-content:space-between; padding:0.9rem 1.25rem; border-bottom:1px solid rgba(255,255,255,0.07); }
+    header.top a.logo { display:flex; align-items:center; gap:0.5rem; font-weight:900; color:#fff; text-decoration:none; }
+    header.top a.logo img { height:40px; }
+    header.top nav a { color:var(--muted); text-decoration:none; font-size:0.85rem; margin-left:1rem; }
+    main { max-width:1200px; margin:0 auto; padding:1.5rem 1rem 4rem; }
+    h1 { font-weight:900; letter-spacing:-0.02em; margin:0 0 0.2rem; }
+    p.sub { color:var(--muted); margin:0 0 1.5rem; font-size:0.9rem; }
+    .rack { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px,1fr)); gap:1.6rem; }
+    .stage { perspective:1400px; }
+    .flip { position:relative; width:100%; aspect-ratio:3/4.3; transform-style:preserve-3d; transition:transform .6s cubic-bezier(.4,.1,.2,1); cursor:pointer; }
+    .flip.flipped { transform:rotateY(180deg); }
+    .face { position:absolute; inset:0; backface-visibility:hidden; border-radius:16px; overflow:hidden; box-shadow:0 20px 44px rgba(0,0,0,.55); }
+    .face.back { transform:rotateY(180deg); background:linear-gradient(170deg,#1a0d14,#0b0710 70%); }
+    .bg { position:absolute; inset:0; background-size:cover; background-position:center top; }
+    .vig { position:absolute; inset:0; background:linear-gradient(180deg,rgba(5,4,14,.25) 0%,transparent 32%,transparent 55%,rgba(5,4,14,.92) 100%); }
+    .frame::before { content:''; position:absolute; inset:0; border-radius:16px; padding:3px; background:conic-gradient(from var(--a,0deg),#ff5ec4,#ffd75e,#5effa8,#5ec4ff,#b45eff,#ff5ec4); -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); -webkit-mask-composite:xor; mask-composite:exclude; z-index:5; }
+    @property --a { syntax:'<angle>'; initial-value:0deg; inherits:false; }
+    .frame::before { animation:spin 4s linear infinite; } @keyframes spin { to { --a:360deg; } }
+    .logoc { position:absolute; top:9px; left:10px; z-index:6; } .logoc img { width:34px; filter:drop-shadow(0 2px 6px rgba(0,0,0,.8)); }
+    .serial { position:absolute; top:12px; right:12px; z-index:6; font-family:ui-monospace,monospace; font-size:.58rem; font-weight:700; color:#fff; text-shadow:0 1px 5px #000; letter-spacing:.08em; }
+    .plate { position:absolute; left:0; right:0; bottom:0; z-index:6; padding:.65rem .8rem .8rem; }
+    .rar { font-family:ui-monospace,monospace; font-size:.55rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); }
+    .nm { font-weight:900; font-size:1.15rem; letter-spacing:-.02em; text-shadow:0 2px 10px #000; }
+    .stats { display:flex; gap:.4rem; margin-top:.45rem; } .stat { flex:1; }
+    .stat .l { font-family:ui-monospace,monospace; font-size:.5rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#ffc9d4; text-shadow:0 1px 3px #000; }
+    .stat .bar { height:5px; border-radius:3px; background:rgba(255,255,255,.18); overflow:hidden; margin-top:2px; } .stat .bar>i { display:block; height:100%; background:linear-gradient(90deg,#fb3b5c,#ffb84d); }
+    .back-in { position:relative; height:100%; padding:2.6rem 1rem 1rem; display:flex; flex-direction:column; }
+    .back-in .nm { font-size:1.2rem; margin-bottom:.3rem; }
+    .desc { color:#e2b8c4; font-size:.76rem; line-height:1.5; margin:0 0 .8rem; }
+    .ab { border:1px solid rgba(251,59,92,.3); border-radius:10px; padding:.45rem .6rem; margin-bottom:.45rem; background:rgba(251,59,92,.08); }
+    .ab .an { font-weight:800; font-size:.8rem; } .ab .at { color:var(--muted); font-size:.7rem; margin-top:1px; }
+    .empty { color:var(--muted); grid-column:1/-1; text-align:center; padding:3rem 0; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/"><img src="/static/assets/brand/logo-cut.png" alt="" />Percfect<span style="color:var(--accent)">AI</span></a>
+    <nav><a href="/percfectstudios">Studios</a><a href="/studios/library">Library</a><a href="/dashboard">Dashboard</a></nav>
+  </header>
+  <main>
+    <h1>Your Hero Cards</h1>
+    <p class="sub">Every character in your roster, as a collectible card. Tap a card to flip it.</p>
+    <div class="rack" id="rack"><div class="empty">Loading your roster…</div></div>
+  </main>
+  <script>
+    const GUY = [['Power','power'],['Swag','swag'],['Speed','speed']];
+    const GIRL = [['Power','power'],['Style','style'],['Seduction','seduction']];
+    const ABIL = [
+      {an:'⚔️ Signature Move',at:'First strike each battle hits harder.'},
+      {an:'🛡️ Iron Will',at:'Shrugs off the first status effect.'},
+      {an:'🔒 ???',at:'Hidden ability — owner only.'},
+    ];
+    // stable pseudo-stats from name so a card never changes
+    function seed(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h;}
+    function stat(s,i){return 55+((seed(s+i)%45));}
+    function rarity(s){const r=seed(s)%20; return r===0?['holo','Holo · 1 of 100']:(r<4?['rare','Rare']:['common','Common']);}
+
+    fetch('/api/my-library',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
+      const chars=(d.characters||[]);
+      const rack=document.getElementById('rack');
+      if(!chars.length){rack.innerHTML='<div class="empty">No characters yet — build one in Characters, then it becomes a card here.</div>';return;}
+      rack.innerHTML=chars.map((c,idx)=>{
+        const name=(c.name||'Unnamed').toUpperCase();
+        const img=c.primary_image_url||(c.images&&c.images[0])||c.thumb||'';
+        const female=(c.gender||'').toLowerCase().startsWith('f');
+        const S=female?GIRL:GUY;
+        const [rc,rl]=rarity(name);
+        const stats=S.map(([lab,k])=>`<div class="stat"><div class="l">${lab}</div><div class="bar"><i style="width:${stat(name,k)}%"></i></div></div>`).join('');
+        const desc=(c.prompt||'A one-of-a-kind PercfectAI character.').slice(0,140);
+        const abils=ABIL.map(a=>`<div class="ab"><div class="an">${a.an}</div><div class="at">${a.at}</div></div>`).join('');
+        return `<div class="stage"><div class="flip ${rc==='holo'?'frame':''}" data-i="${idx}">
+          <div class="face front">
+            <div class="bg" style="background-image:url('${img}')"></div><div class="vig"></div>
+            <div class="logoc"><img src="/static/assets/brand/logo-cut.png" alt=""></div>
+            <div class="serial">Nº ${String(idx+1).padStart(4,'0')}</div>
+            <div class="plate"><div class="rar">${rl}</div><div class="nm">${name}</div><div class="stats">${stats}</div></div>
+          </div>
+          <div class="face back"><div class="back-in">
+            <div class="logoc"><img src="/static/assets/brand/logo-cut.png" alt=""></div>
+            <div class="nm">${name}</div><p class="desc">${desc}</p>${abils}
+          </div></div>
+        </div></div>`;
+      }).join('');
+      rack.querySelectorAll('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('flipped')));
+    }).catch(()=>{document.getElementById('rack').innerHTML='<div class="empty">Could not load your roster — refresh.</div>';});
+  </script>
+</body>
+</html>

@@ -3213,6 +3213,13 @@ def proto_stage_assets(filename):
     return send_from_directory("prototypes", filename)
 
 
+@app.route("/studios/hero-cards")
+@login_required
+def hero_cards_page():
+    """Hero Cards — every roster character rendered as a flippable trading card."""
+    return render_template("hero_cards.html")
+
+
 @app.route("/proto/card-lab")
 def proto_card_lab():
     """Card Lab — browser-composited 3D trading card template — ADMIN ONLY, under development."""
