@@ -11,7 +11,9 @@
       Heavy 3D lives here so Motion stays light.
     </p>
     <div class="p3d-actions">
-      <a class="p3d-btn p3d-btn-primary" href="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Open full screen ↗</a>
+      <button class="p3d-btn p3d-btn-stage p3d-btn-active" data-stage="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" type="button">🏙️ Stage board</button>
+      <button class="p3d-btn p3d-btn-stage" data-stage="/motion-lab/colosseum-stage.html?glb=/motion-lab/meshy6_character.glb" type="button">🏟️ Colosseum</button>
+      <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Open full screen ↗</a>
       <a class="p3d-btn" href="/studios/percfectmotion">← Motion (extract / layover)</a>
       <a class="p3d-btn" href="/">Studios hub</a>
     </div>
@@ -96,5 +98,19 @@
 }
 .p3d-hint code { color: #9ecbff; }
 .p3d-hint strong { color: #00ff88; }
+.p3d-btn-stage.p3d-btn-active {
+  background: rgba(0,255,136,.2); border-color: #00ff88; color: #fff;
+}
 </style>
+<script>
+document.querySelectorAll('.p3d-btn-stage').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('.p3d-btn-stage').forEach(function (b) { b.classList.remove('p3d-btn-active'); });
+    btn.classList.add('p3d-btn-active');
+    var src = btn.getAttribute('data-stage');
+    document.getElementById('p3d-iframe').src = src;
+    document.getElementById('p3d-fullscreen').href = src;
+  });
+});
+</script>
 {% endblock %}

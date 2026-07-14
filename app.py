@@ -3185,6 +3185,7 @@ def proto_trading_cards():
 # Files live in repo `prototypes/`, not Flask static/ — old /static/prototypes/* 404'd.
 _MOTION_LAB_ALLOW = frozenset({
     "stage-board.html",
+    "colosseum-stage.html",
     "spin-studio.html",
     "meshy6_character.glb",
     "mclaren_765lt.glb",
@@ -8783,6 +8784,22 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
             app.logger.exception("motion asset rehost failed")
             body["assets_durable"] = False
             body["rehost_warning"] = str(e)[:200]
+        # PoYo video BG removal ($0.0035/s) primary; MediaPipe plates as fallback.
+        try:
+            from motion_analyze_poyo import enrich_analysis_with_poyo_bg
+            src_path = f"motion_src/{uuid.uuid4().hex}.mp4"
+            supabase.storage.from_("previews").upload(
+                src_path, video_bytes,
+                file_options={"content-type": content_type or "video/mp4", "upsert": "true"},
+            )
+            public_source_url = f"{SUPABASE_URL}/storage/v1/object/public/previews/{src_path}"
+            body = enrich_analysis_with_poyo_bg(
+                body, public_source_url,
+                rehost_video=lambda url, kind="video": _rehost_motion_asset(url, kind=kind),
+            )
+        except Exception as e:
+            app.logger.warning("poyo bg enrich skipped: %s", e)
+            body.setdefault("bg_removal_engine", "mediapipe")
         job["status"] = "success"
         job["result"] = body
         job["error"] = None
