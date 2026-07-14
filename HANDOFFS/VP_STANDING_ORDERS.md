@@ -1,30 +1,56 @@
 # VP STANDING ORDERS — read this when Claude is on break
 Claude (VP) runs in 5-hour usage windows. When he's away, THIS is the reference.
-Updated: 2026-07-13 by Claude.
+Updated: 2026-07-14 by Claude.
+
+## HARD RULES (learned the hard way — never break these)
+1. **NEVER delete or replace an existing page/route to make room for new work.**
+   New features get NEW pages/routes. (An agent erased the Motion page on 2026-07-14
+   to launch the 3D page. Unacceptable. Add, never bulldoze.)
+2. PRs only. No merging to main, no deploys, no posting, no price/prompt changes.
+   Stack PRs and WAIT for VP review.
+3. If unsure → stop and leave a note in HANDOFFS/pages/CHANGELOG.md instead of guessing.
+4. Blocklist in 09_AGENT_SYSTEM.md rule 3 still applies.
 
 ## While the VP is away
 - **Allowed:** work items already queued in build-tasks; fixes with a CHANGELOG entry, as PRs only.
-- **NOT allowed:** merging to main, touching the blocklist (09_AGENT_SYSTEM.md rule 3),
-  deploys, posting, price/prompt changes. Stack PRs and WAIT for review.
-- If unsure → stop and leave a note in HANDOFFS/pages/CHANGELOG.md instead of guessing.
+- **NOT allowed:** everything in HARD RULES above.
 
-## Current state (2026-07-13 evening)
-- percfectai.com still points at Vercel; Render-direct is READY. Nick must flip GoDaddy DNS:
-  A @ → 216.24.57.1 · CNAME www → percfectstudios.onrender.com. After the flip the
-  /terms /privacy /support /about /help /disclaimer 404s fix themselves.
+## Current state (2026-07-14)
+- Motion page RESTORED at /studios/motion. 3D has its own dedicated page: /3d
+  (also /studios/3d, /studios/3d-games) → templates/percfect_3d.html embedding
+  /motion-lab/stage-board.html. This structure is FINAL: Motion stays light,
+  heavy Three.js/GLB lives on /3d. Do not re-merge them.
+- Stage technique is FIXED: backdrop photo + flat ground (see percfect-3d-stage skill).
+  NEVER go back to the box-crop/photo-shell method — it warps the image.
+- XAI_API_KEYS pool cleaned: 10 verified-working keys on Render (5 dead ones stripped
+  2026-07-14). Nick is minting replacements himself — do not touch the key pool.
+- No Meshy key and no TTS key on Render. The /3d stage does NOT need a key (pure
+  three.js + photo). Do not stall claiming "keys aren't right" — if a task truly
+  needs a missing key, leave a CHANGELOG note and move to the next task.
+- Hero-card page live at /studios/hero-cards (login-gated). Design per Nick's card spec.
 - Design LOCKED on homepage (landing_live.html) + studios hub (hub_live.html). Do not touch.
-- Card Lab prototype: /proto/card-lab (public). Spin Studio: /proto/spin-studio (admin).
-  3D stage board: /proto/stage-board (admin). All working.
-- GROK_BUILD_BRIDGE_TOKEN is set in Render env but NOT ACTIVE until the next deploy
-  (Nick paused the deploy). First deploy after this note activates the live build queue.
-- Grok's uncommitted local work (app.py /api/lab/* routes, percfectmotion.html lab section,
-  telegram bot changes) is intentionally UNSHIPPED. Lab routes need admin gating before commit.
+- percfectai.com still points at dead Vercel → 404s. Nick flips GoDaddy DNS:
+  A @ → 216.24.57.1 · CNAME www → percfectstudios.onrender.com.
+  Until then the REAL site is percfectstudios.onrender.com.
+
+## Direction for the 3D lane (priority)
+- The open PR "City Street 3D stage shell" (branch lane/3d-city-street-stage) is
+  REJECTED as-is: it uses the old box-crop technique. Rebuild on the same branch
+  using the percfect-3d-stage skill (backdrop + ground), then re-submit the PR.
+- Incoming: Nick has a Gemini-built Colosseum stage (three.js, ~7MB file, currently on
+  his phone). When it lands in ~/Downloads, VP mounts it as a second selectable stage
+  on /3d. Agents: build the stage-selector UI on /3d (street + colosseum + future
+  slots) as a PR, but do NOT touch the working stage-board while doing it.
+- Nick has ~17 background variant images to wire in as selectable backdrops —
+  location TBD; leave a slot for them in the selector design.
 
 ## Open items waiting on Nick
-1. GoDaddy DNS flip (biggest win, 2 minutes)
-2. Real logo file → ~/Downloads (current site logo is a stand-in Claude generated — replace with Nick's art)
-3. First Meshy stage GLB → ~/Downloads → Claude mounts it on the board
-4. Clean "GTA couple in car" image → Photos studio card
+1. GoDaddy DNS flip (biggest win, 2 minutes) — steps re-sent 2026-07-14
+2. Colosseum file (7MB) from phone → ~/Downloads
+3. Real logo file → ~/Downloads (current site logo is a stand-in)
+4. Location of the 17 background variants
+5. Clean "GTA couple in car" image → Photos studio card
+6. Mint 5 replacement xAI image keys (Nick said he's got it)
 
 ## Known bugs queue (good VP-approved tasks if idle)
 - Ashley support-chat replies contain mojibake (UTF-8 decoded wrong somewhere in
