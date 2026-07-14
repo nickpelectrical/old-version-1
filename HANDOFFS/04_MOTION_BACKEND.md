@@ -1,7 +1,7 @@
 # MOTION — BACKEND HANDOFF SHEET
 
 **Lane:** Motion analyzer, retarget, build-character, BG fill  
-**Files:** `motion_analyzer/` · `app.py` (motion routes) · `studio_task_handlers.py` (motion_*)
+**Files:** `motion_analyzer/` · `app.py` (motion routes) · `studio_task_handlers.py` (motion_*) · `poyo_client.py` · `motion_bg_extract.py`
 
 **Parent:** [04_MOTION.md](04_MOTION.md) · **Frontend:** [04_MOTION_FRONTEND.md](04_MOTION_FRONTEND.md)
 
@@ -49,6 +49,31 @@ MOTION_BG_FILL_PROMPT = (
 motion_analyzer/ — PercfectMotionAnalyzer v2, dual-character split, masks
 ```
 
+### Video background removal (PoYo primary)
+
+| Piece | Path |
+|-------|------|
+| Client | `poyo_client.py` — model `poyo-ai/video-background-removal` |
+| Orchestration | `motion_bg_extract.py` · `motion_analyze_poyo.py` |
+| Auth | `POYO_API_KEY` env (Render — already set) |
+| Fallback | MediaPipe analyzer character plate (`bg_removal_engine=mediapipe`) |
+| Response fields | `engine`, `bg_removal_engine` ∈ {`poyo`,`mediapipe`} |
+
+**app.py wiring (after MOTION_ANALYZER_URL proxy returns JSON):**
+
+```python
+from motion_analyze_poyo import enrich_analysis_with_poyo_bg
+
+# public_source_url = durable https of the uploaded source clip
+data = enrich_analysis_with_poyo_bg(
+    data,
+    public_source_url,
+    rehost_video=lambda url, kind="video": _rehost_motion_asset(url, kind=kind),
+)
+```
+
+Do **not** use pollo.ai / `pollo_client.py` (rejected vendor).
+
 ---
 
 ## CHANGE LOG
@@ -59,3 +84,9 @@ motion_analyzer/ — PercfectMotionAnalyzer v2, dual-character split, masks
 | **Agent sessions** | [sessions/INDEX.md](changes/sessions/INDEX.md) |
 
 **New agent touching this lane → create:** `changes/sessions/YYYY-MM-DD_YOURNAME_04_MOTION_BE.md`
+
+---
+
+## AGENT NOTES (bottom — append only)
+
+**2026-07-14 · grok-build · PoYo video BG removal (poyo-ai/video-background-removal) as primary character-plate engine; MediaPipe fallback; engine reported on analyze response. Files: poyo_client.py, motion_bg_extract.py, motion_analyze_poyo.py, motion_analyzer v2.8.2. Wire enrich_analysis_with_poyo_bg in app.py /api/analyze-motion after analyzer proxy (see snippet above). ·** `pending PR`

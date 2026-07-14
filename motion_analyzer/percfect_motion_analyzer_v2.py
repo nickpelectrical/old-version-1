@@ -2,6 +2,11 @@
 """
 Percfect Motion Analyzer v2 — MediaPipe Tasks API (no mp.solutions).
 Supports 1 or 2 characters. One analyzer instance per request (VIDEO mode state).
+
+BG removal engine tag:
+  Responses include bg_removal_engine="mediapipe" (local selfie-seg plates).
+  Main app may overlay PoYo (poyo.ai) character plates via motion_bg_extract
+  and rewrite engine to "poyo" while keeping motion tracks from this service.
 """
 
 import os
@@ -67,13 +72,14 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-ANALYZER_VERSION = "2.8.1"
+ANALYZER_VERSION = "2.8.2"
 
 app = FastAPI(
     title="Percfect Motion Analyzer v2",
     description=(
         "Skeletal detection + multi-color outline palette + character spotting "
-        "for 1–2 humans (short clips)."
+        "for 1–2 humans (short clips). Local BG plates use MediaPipe; main app "
+        "may upgrade character plate via PoYo (poyo.ai)."
     ),
     version=ANALYZER_VERSION,
     lifespan=lifespan,
@@ -1780,6 +1786,8 @@ class PercfectMotionAnalyzer:
             },
             "method": "pose_spotter+outline_multi_color_palette+stage_coords",
         }
+        # Local plates always MediaPipe; main app may upgrade character plate via PoYo
+        bg_removal_engine = "mediapipe"
         metadata = {
             "character_count": 1,
             "fps": round(fps, 3),
@@ -1798,6 +1806,8 @@ class PercfectMotionAnalyzer:
             "coordinate_validation": validation_report,
             "has_pose_data": len(motion_data) > 0,
             "character_spots": character_spots,
+            "bg_removal_engine": bg_removal_engine,
+            "engine": bg_removal_engine,
             "features": [
                 "skeletal_pose_heavy",
                 "selfie_segmentation",
@@ -1809,6 +1819,7 @@ class PercfectMotionAnalyzer:
                 "transparent_3d_stage",
                 "world_anchor_feet",
                 "perimeter_track",
+                "poyo_bg_removal_hook",
             ],
             "character_video": str(char_path.name),
             "background_video": str(bg_path.name),
@@ -1833,6 +1844,8 @@ class PercfectMotionAnalyzer:
             "perimeter_track": f"/outputs/{job}/perimeter_track.json",
             "metadata": f"/outputs/{job}/metadata.json",
             "character_spots": character_spots,
+            "bg_removal_engine": bg_removal_engine,
+            "engine": bg_removal_engine,
             "total_frames": frame_idx,
             "processed_frames": processed_count,
             "motion_frames": len(motion_data),
@@ -2195,6 +2208,7 @@ class PercfectMotionAnalyzer:
             "method": "pose_spotter+outline_multi_color_palette_lock+stage_coords",
             "color_lock_reassignments": color_lock_swaps,
         }
+        bg_removal_engine = "mediapipe"
         metadata = {
             "character_count": 2,
             "fps": round(fps, 3),
@@ -2214,6 +2228,8 @@ class PercfectMotionAnalyzer:
             "sample_every_n": sample_every_n,
             "coordinate_validation": validation_report,
             "character_spots": character_spots,
+            "bg_removal_engine": bg_removal_engine,
+            "engine": bg_removal_engine,
             "features": [
                 "skeletal_pose_heavy",
                 "selfie_segmentation",
@@ -2226,6 +2242,7 @@ class PercfectMotionAnalyzer:
                 "transparent_3d_stage",
                 "world_anchor_feet",
                 "perimeter_track",
+                "poyo_bg_removal_hook",
             ],
             "character_1_video": str(char1_path.name),
             "character_2_video": str(char2_path.name),
@@ -2255,6 +2272,8 @@ class PercfectMotionAnalyzer:
             "perimeter_track": f"/outputs/{job}/perimeter_track.json",
             "metadata": f"/outputs/{job}/metadata.json",
             "character_spots": character_spots,
+            "bg_removal_engine": bg_removal_engine,
+            "engine": bg_removal_engine,
             "total_frames": frame_idx,
             "processed_frames": processed_count,
             "motion_frames": len(motion_data_1),
@@ -2317,6 +2336,9 @@ async def analyze_motion_endpoint(
             max_seconds=MAX_VIDEO_SECONDS,
             character_count=character_count,
         )
+        # Always tag local engine (main app may upgrade character plate via PoYo)
+        result.setdefault("bg_removal_engine", "mediapipe")
+        result.setdefault("engine", result.get("bg_removal_engine") or "mediapipe")
         if background_tasks:
             background_tasks.add_task(os.unlink, input_path)
         return JSONResponse(content=result)
@@ -2341,7 +2363,9 @@ async def health():
             "transparent_3d_stage",
             "skeleton_overlay",
             "character_spotter",
+            "poyo_bg_removal_hook",
         ],
+        "bg_removal_engine_default": "mediapipe",
         "mediapipe": mp.__version__,
         "api": "tasks",
         "duration_policy": "write_every_frame",
