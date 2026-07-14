@@ -1,6 +1,6 @@
 {# Admin-only floating companions: Vanessa + Mira. Ashley & Sal stay on Support page. #}
 {% if is_admin or show_vanessa %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/vanessa_popup.css') }}?v=vanessa-11" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vanessa_popup.css') }}?v=vanessa-14" />
 <div id="vanessa-root" aria-live="polite"
   data-vanessa-ready="{{ '1' if vanessa_agent_ready else '0' }}"
   data-mira-ready="{{ '1' if mira_agent_ready|default(vanessa_agent_ready) else '0' }}">
@@ -45,8 +45,8 @@
     </div>
 
     <div id="vanessa-log">
-      <div class="v-msg bot" data-seed="vanessa">Hey boss — hit Talk and just speak. Click my face to give me a picture (right‑click to clear). I’ll answer out loud, then listen again. Ashley &amp; Sal stay on Support.</div>
-      <div class="v-msg bot" data-seed="mira" hidden>Mira here — product/ops co-pilot. Talk mode works for me too. Ashley &amp; Sal remain on Support only.</div>
+      <div class="v-msg bot" data-seed="vanessa">Hey boss — hit Talk and speak (admin only — only you see me). Pause when you finish a thought; I use xAI to hear you, then answer out loud. Click my face for a picture (right‑click to clear). Ashley &amp; Sal stay on Support.</div>
+      <div class="v-msg bot" data-seed="mira" hidden>Mira here — product/ops co-pilot. Talk mode uses the same admin-only xAI mic path. Ashley &amp; Sal remain on Support only.</div>
       <div class="v-msg sys">Page: {{ request.path if request is defined else '' }}</div>
     </div>
     <div id="vanessa-shot-preview" class="vanessa-shot-preview" hidden>
@@ -70,6 +70,6 @@
   </button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin="anonymous"></script>
-<script src="{{ url_for('static', filename='js/vanessa_voice.js') }}?v=voice-5"></script>
-<script src="{{ url_for('static', filename='js/vanessa_popup.js') }}?v=vanessa-13"></script>
+<script src="{{ url_for('static', filename='js/vanessa_voice.js') }}?v=voice-6"></script>
+<script src="{{ url_for('static', filename='js/vanessa_popup.js') }}?v=vanessa-14"></script>
 {% endif %}

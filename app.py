@@ -3189,6 +3189,14 @@ def proto_stage_board():
     return send_from_directory("prototypes", "stage-board.html")
 
 
+@app.route("/proto/city-street-stage")
+def proto_city_street_stage():
+    """City Street 3D stage — photo-mapped floor + side walls + world grid. ADMIN ONLY."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory("prototypes", "city-street-stage.html")
+
+
 @app.route("/proto/spin-studio")
 def proto_spin_studio():
     """360 spin turntable for GLB characters (free spin capture) — ADMIN ONLY."""
@@ -3203,6 +3211,13 @@ def proto_stage_assets(filename):
     if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
         return jsonify({"error": "Not found."}), 404
     return send_from_directory("prototypes", filename)
+
+
+@app.route("/studios/hero-cards")
+@login_required
+def hero_cards_page():
+    """Hero Cards — every roster character rendered as a flippable trading card."""
+    return render_template("hero_cards.html")
 
 
 @app.route("/proto/card-lab")
@@ -3785,13 +3800,27 @@ def _support_agent_key(role: str = "debug") -> str:
             k = k.split(",")[0].strip()
         return k
 
-    # Prefer person-named envs, then legacy names that still mean ONLY that person
+    # Prefer person-named envs, then legacy names that still mean ONLY that person.
+    # Vanessa uses THREE silos (never mix):
+    #   chat  → XAI_VANESSA_API_KEY
+    #   hear  → XAI_VANESSA_STT_API_KEY / XAI_STT_API_KEY  (speech-to-text)
+    #   speak → XAI_VANESSA_TTS_API_KEY / XAI_TTS_API_KEY  (text-to-speech Ara)
     if role in ("vanessa", "nessa", "admin_companion"):
         return _own("XAI_VANESSA_API_KEY") or ""
     if role in ("mira",):
         return _own("XAI_MIRA_API_KEY") or ""
     if role in ("tts",):
-        return _own("XAI_TTS_API_KEY") or ""
+        # Speak only — never chat key, never image pool
+        return _own("XAI_VANESSA_TTS_API_KEY") or _own("XAI_TTS_API_KEY") or ""
+    if role in ("stt", "speech_to_text", "transcribe"):
+        # Hear: dedicated STT key preferred; else Vanessa's own key (so her key is used).
+        # Never TTS key (speak silo). Never image pool.
+        return (
+            _own("XAI_VANESSA_STT_API_KEY")
+            or _own("XAI_STT_API_KEY")
+            or _own("XAI_VANESSA_API_KEY")
+            or ""
+        )
     if role in ("debug", "admin", "architect", "multi", "sal"):
         return _own("XAI_SAL_API_KEY") or _own("XAI_DEBUG_SUPPORT_API_KEY") or ""
     if role in ("user", "front", "customer", "help", "ashley"):
@@ -4619,6 +4648,92 @@ def support_companion_tts():
         )
     except Exception as e:
         app.logger.exception("companion TTS error")
+        return jsonify({"error": str(e)[:200]}), 502
+
+
+@app.route("/api/support/stt", methods=["POST"])
+@app.route("/studios/support/stt", methods=["POST"])
+@app.route("/percfectstudios/support/stt", methods=["POST"])
+def support_companion_stt():
+    """Admin-only speech-to-text for Vanessa/Mira via xAI STT.
+
+    Multipart: format, language, file (file must be last for xAI).
+    Client records mic → POSTs blob; key never leaves the server.
+    Auth: XAI_STT_API_KEY or XAI_TTS_API_KEY (voice silo — never image pool).
+    """
+    if not (
+        current_user.is_authenticated
+        and getattr(current_user, "is_admin", False)
+    ):
+        return jsonify({"error": "Not found."}), 404
+
+    api_key = _support_agent_key("stt")
+    if not api_key:
+        return jsonify({
+            "error": (
+                "STT key missing — set XAI_STT_API_KEY or XAI_TTS_API_KEY "
+                "(voice silo; not chat or image keys)."
+            ),
+        }), 503
+
+    up = request.files.get("file") or request.files.get("audio")
+    if up is None:
+        return jsonify({"error": "No audio file. Record with the mic, then try again."}), 400
+
+    raw = up.read()
+    if not raw or len(raw) < 64:
+        return jsonify({"error": "Audio too short or empty."}), 400
+    if len(raw) > 25 * 1024 * 1024:
+        return jsonify({"error": "Audio too large (max 25MB)."}), 400
+
+    language = (request.form.get("language") or "en").strip() or "en"
+    fmt = (request.form.get("format") or "true").strip().lower()
+    format_flag = "true" if fmt in ("true", "1", "") else "false"
+
+    filename = (getattr(up, "filename", None) or "recording.webm").strip() or "recording.webm"
+    lower = filename.lower()
+    if not any(
+        lower.endswith(ext)
+        for ext in (".wav", ".mp3", ".webm", ".ogg", ".m4a", ".mp4", ".mpeg", ".mpga")
+    ):
+        filename = "recording.webm"
+
+    content_type = (getattr(up, "content_type", None) or "").strip() or "application/octet-stream"
+
+    try:
+        import requests as _req
+
+        # xAI STT: data fields before files so file is last in multipart
+        r = _req.post(
+            "https://api.x.ai/v1/stt",
+            headers={"Authorization": f"Bearer {api_key}"},
+            data={"format": format_flag, "language": language},
+            files={"file": (filename, raw, content_type)},
+            timeout=90,
+        )
+        if r.status_code != 200:
+            app.logger.warning(
+                "companion STT failed %s: %s",
+                r.status_code,
+                (r.text or "")[:300],
+            )
+            return jsonify({
+                "error": f"Speech-to-text failed ({r.status_code}).",
+                "detail": (r.text or "")[:200],
+            }), 502
+        try:
+            body = r.json()
+        except Exception:
+            return jsonify({"error": "STT returned non-JSON."}), 502
+        text = (body.get("text") or body.get("transcript") or "").strip()
+        if not text:
+            return jsonify({
+                "error": "Could not hear anything — try again closer to the mic.",
+                "text": "",
+            }), 200
+        return jsonify({"text": text, "ok": True}), 200
+    except Exception as e:
+        app.logger.exception("companion STT error")
         return jsonify({"error": str(e)[:200]}), 502
 
 
@@ -6108,6 +6223,11 @@ _PROMO_ALIASES = {
     "MOTIONLAUCH": "MOTIONLAUNCH",
     "MOTIONLAUNH": "MOTIONLAUNCH",
     "MOITIONLAUNCH": "MOTIONLAUNCH",
+    # Common typos Nick/users type: double-M, LUNCH not LAUNCH
+    "MOTIONLUNCH": "MOTIONLAUNCH",
+    "MMOTIONLUNCH": "MOTIONLAUNCH",
+    "MMOTIONLAUNCH": "MOTIONLAUNCH",
+    "MOTIONLAUNC": "MOTIONLAUNCH",
     "MOTION": "MOTIONLAUNCH",
     "LAUNCHWEEK": "LAUNCH",
     "SULTAN": "SULTANSPECIAL",

@@ -1,4 +1,4 @@
-// v13 — single Ara voice only (no browser TTS double-speak)
+// v14 — xAI cloud STT (MediaRecorder → /support/stt) + single Ara TTS
 /**
  * Admin floating companions.
  * - Vanessa: personal assistant you can talk to (STT + TTS + hands-free loop)
@@ -350,11 +350,11 @@
     if (!VanessaVoice.sttSupported) {
       if (micBtn) {
         micBtn.disabled = true;
-        micBtn.title = "Speech-to-text not supported — use Chrome/Edge or type";
+        micBtn.title = "Mic recording not supported in this browser — type instead";
       }
       if (talkBtn) {
         talkBtn.disabled = true;
-        talkBtn.title = "Talk mode needs Chrome/Edge mic support";
+        talkBtn.title = "Talk mode needs mic recording support";
       }
     }
     if (!VanessaVoice.ttsSupported && speakToggle) {
@@ -474,7 +474,10 @@
             setSpeakUi();
           }
           setOpen(true);
-          appendMsg("sys", "Talk mode on — speak naturally. I’ll reply out loud.");
+          appendMsg(
+            "sys",
+            "Talk mode on — speak, pause when done. I hear you via xAI (admin only), then reply out loud."
+          );
           setVoiceStatus("listening", "Listening");
           voice.startListen();
         } else {
