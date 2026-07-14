@@ -3185,6 +3185,7 @@ def proto_trading_cards():
 # Files live in repo `prototypes/`, not Flask static/ — old /static/prototypes/* 404'd.
 _MOTION_LAB_ALLOW = frozenset({
     "stage-board.html",
+    "colosseum-stage.html",
     "spin-studio.html",
     "meshy6_character.glb",
     "mclaren_765lt.glb",

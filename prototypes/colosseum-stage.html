@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js Colosseum</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+    <!-- Import Three.js and OrbitControls -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- 1. SETUP SCENE, CAMERA, & RENDERER ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a24);
+        scene.fog = new THREE.FogExp2(0x1a1a24, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 45, 80);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05; // Don't go under floor
+
+        // --- 2. LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff5e6, 1.5);
+        sunLight.position.set(50, 60, 30);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 0.5;
+        sunLight.shadow.camera.far = 200;
+        const d = 80;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        scene.add(sunLight);
+
+        // --- 3. MATERIALS ---
+        // Travertine/stone material
+        const stoneMaterial = new THREE.MeshStandardMaterial({
+            color: 0xe3d4b6,
+            roughness: 0.85,
+            metalness: 0.1
+        });
+
+        // Arena floor (sand)
+        const sandMaterial = new THREE.MeshStandardMaterial({
+            color: 0xdfc08a,
+            roughness: 0.9
+        });
+
+        // --- 4. ENVIRONMENT ---
+        const arenaFloor = new THREE.Mesh(new THREE.CylinderGeometry(35, 35, 1, 64), sandMaterial);
+        arenaFloor.position.y = -0.5;
+        arenaFloor.receiveShadow = true;
+        scene.add(arenaFloor);
+
+        const outerGround = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: 0x22222b, roughness: 0.9 }));
+        outerGround.rotation.x = -Math.PI / 2;
+        outerGround.position.y = -1;
+        outerGround.receiveShadow = true;
+        scene.add(outerGround);
+
+        // --- 5. PROCEDURAL COLOSSEUM GENERATION ---
+        
+        // Function to create a single archway block shape
+        function createArchSegment() {
+            const group = new THREE.Group();
+
+            const wallWidth = 6;
+            const wallHeight = 10;
+            const wallDepth = 4;
+            const archRadius = 1.8;
+            const archHeight = 6;
+
+            // Left Pillar
+            const pillarW = (wallWidth - (archRadius * 2)) / 2;
+            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(pillarW, wallHeight, wallDepth), stoneMaterial);
+            leftPillar.position.set(-wallWidth/2 + pillarW/2, wallHeight/2, 0);
+            leftPillar.castShadow = true;
+            leftPillar.receiveShadow = true;
+            group.add(leftPillar);
+
+            // Right Pillar
+            const rightPillar = leftPillar.clone();
+            rightPillar.position.x = wallWidth/2 - pillarW/2;
+            group.add(rightPillar);
+
+            // Top Arch Header (Spanning over the archway)
+            const topH = wallHeight - archHeight;
+            const topBlock = new THREE.Mesh(new THREE.BoxGeometry(wallWidth, topH, wallDepth), stoneMaterial);
+            topBlock.position.set(0, wallHeight - topH/2, 0);
+            topBlock.castShadow = true;
+            topBlock.receiveShadow = true;
+            group.add(topBlock);
+
+            return group;
+        }
+
+        // Build the Colosseum Structure
+        const totalSegments = 40; 
+        const radius = 50; 
+        const tiers = 3;
+
+        for (let t = 0; t < tiers; t++) {
+            const tierGroup = new THREE.Group();
+            
+            // Slightly offset outer tiers outward for realism, and move them up
+            const tierRadius = radius + (t * 1.5); 
+            const tierHeightOffset = t * 10;
+
+            for (let i = 0; i < totalSegments; i++) {
+                // Historical accuracy: Leave a chunk missing for that iconic "ruin" look
+                if (t === 2 && i > 25 && i < 35) continue; // Top tier ruins
+                if (t === 1 && i > 28 && i < 33) continue; // Mid tier ruins
+
+                const angle = (i / totalSegments) * Math.PI * 2;
+                const segment = createArchSegment();
+
+                // Position in a circle
+                segment.position.x = Math.cos(angle) * tierRadius;
+                segment.position.z = Math.sin(angle) * tierRadius;
+                segment.position.y = tierHeightOffset;
+
+                // Rotate to face the center
+                segment.rotation.y = -angle + Math.PI / 2;
+
+                tierGroup.add(segment);
+            }
+            scene.add(tierGroup);
+        }
+
+        // Add internal seating bleachers (simplified)
+        for(let r = 36; r < 46; r += 3) {
+            const height = (r - 35) * 0.8;
+            const bleacherGeo = new THREE.CylinderGeometry(r, r + 2, 1, 64, 1, true);
+            const bleacher = new THREE.Mesh(bleacherGeo, stoneMaterial);
+            bleacher.position.y = height;
+            bleacher.castShadow = true;
+            bleacher.receiveShadow = true;
+            scene.add(bleacher);
+        }
+
+        // --- 6. ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // --- 7. RESIZE HANDLER ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
