@@ -72,9 +72,13 @@
         </p>
         <p class="upload-zone-limit" id="motion-file-name">No file selected yet</p>
         <div class="upload-actions">
+          {# Primary: video/* only — iOS Photos / camera roll (no capture attr) #}
           <label class="upload-pick-btn" id="motion-pick-btn" for="motion-video-input">📁 Choose video…</label>
+          {# Secondary: extension accept — iOS Files app path #}
+          <label class="upload-pick-btn upload-pick-btn-files" id="motion-files-btn" for="motion-video-files-input">📂 Choose from Files</label>
           <button type="button" class="upload-pick-btn upload-pick-btn-lib" id="motion-lib-btn" onclick="openMotionVideoPicker()">📚 From Library</button>
-          <input type="file" id="motion-video-input" class="motion-file-input-visible" accept="video/mp4,video/quicktime,video/webm,video/*,.mp4,.mov,.webm" aria-label="Choose performance video">
+          <input type="file" id="motion-video-input" class="motion-file-input-visible" accept="video/*" aria-label="Choose performance video">
+          <input type="file" id="motion-video-files-input" class="motion-file-input-visible" accept=".mp4,.mov,.webm" aria-label="Choose video from Files">
         </div>
       </div>
     </div>
@@ -111,6 +115,34 @@
 
     <div class="extract-grid" id="extract-grid">
       {# filled by JS: char plate(s), bg plate, motion links #}
+    </div>
+
+    {# PART A: skeleton_overlay video + dots-and-bones from motion_data #}
+    <div class="skeletal-block" id="skeletal-block" style="display:none">
+      <p class="subhead">3 · Skeletal overlay · dots &amp; bones</p>
+      <p class="credit-note" style="text-align:left;margin-bottom:.75rem">
+        Analyzer <strong>skeleton_overlay</strong> video plus a live dots-and-bones view from
+        motion JSON (<code>/api/motion-data/&lt;job_id&gt;</code>). Character and background plates above stay intact.
+      </p>
+      <div class="extract-grid" id="skeletal-grid">
+        <div class="extract-card" id="skel-overlay-card" style="display:none">
+          <h4>Skeleton overlay video</h4>
+          <video id="skel-overlay-video" controls playsinline muted loop preload="metadata"></video>
+          <div class="extract-body">Joints drawn on the performance take (analyzer output)</div>
+          <a class="extract-link" id="skel-overlay-link" href="#" target="_blank" rel="noopener">Open full →</a>
+        </div>
+        <div class="extract-card" id="skel-canvas-card" style="display:none">
+          <h4>Dots &amp; bones (motion JSON)</h4>
+          <div class="skel-canvas-wrap">
+            <canvas id="skel-dots-canvas" width="640" height="360" aria-label="Skeleton dots and bones"></canvas>
+          </div>
+          <div class="extract-body" id="skel-canvas-meta">Per-frame joints from motion_data</div>
+          <div class="extract-actions">
+            <button type="button" class="extract-btn" id="skel-play-btn" onclick="toggleSkelAnim()">▶ Play skeleton</button>
+          </div>
+        </div>
+      </div>
+      <p class="credit-note stage-skeleton-err" id="skel-dots-err" style="display:none;text-align:left;margin-top:.5rem"></p>
     </div>
 
     <div class="stage-block">
@@ -277,6 +309,10 @@
   border:1px solid rgba(124,92,252,.55); background:rgba(124,92,252,.16); color:#c4b5fd;
 }
 .upload-pick-btn-lib:hover { background:rgba(124,92,252,.3); border-color:var(--accent); }
+.upload-pick-btn-files {
+  border:1px solid rgba(96,165,250,.55); background:rgba(59,130,246,.14); color:#93c5fd;
+}
+.upload-pick-btn-files:hover { background:rgba(59,130,246,.28); }
 /* Real visible file control path — label is the click target; input stays accessible */
 .motion-file-input-visible {
   position:absolute; width:1px; height:1px; padding:0; margin:-1px;
@@ -314,6 +350,9 @@
 .extract-btn.arena-link { background:var(--bg-3); border:1px solid rgba(0,255,136,.35); color:#86efac; }
 .extract-cost { font-size:.72rem; color:var(--text-muted); margin:0; line-height:1.35; }
 .extract-ok { font-size:.8rem; color:#86efac; margin:.25rem 0 0; }
+.skeletal-block { margin-top:.25rem; margin-bottom:.75rem; padding-top:1rem; border-top:1px solid var(--border); }
+.skel-canvas-wrap { background:#05050a; aspect-ratio:16/9; width:100%; position:relative; overflow:hidden; }
+.skel-canvas-wrap canvas { display:block; width:100%; height:100%; object-fit:contain; }
 .stage-block { margin-top:.5rem; padding-top:1rem; border-top:1px solid var(--border); }
 .stage-preview-wrap { margin-top:.5rem; }
 .stage-preview { position:relative; width:100%; max-width:760px; background:#0a0a12; border-radius:12px; overflow:hidden; border:1px solid rgba(0,255,136,.25); }
@@ -477,6 +516,7 @@ function onMotionModeChange(){
   hide('section-extract');
   hide('section-layover');
   lastAnalysis=null;
+  stopSkelAnim();
   setPipeline('upload', null);
   updateRetargetCost();
 }
@@ -1128,7 +1168,7 @@ function updateMotionFileUI(file){
 /** Big green button — the only way extract starts (clear CTA). */
 function startMotionExtract(){
   if(!pendingMotionFile){
-    motionAnalyzeErr('Choose a video first (📁 Choose video…), then hit Extract motion.');
+    motionAnalyzeErr('Choose a video first (📁 Choose video… or 📂 Choose from Files), then hit Extract motion.');
     const pick=document.getElementById('motion-video-input');
     if(pick) try{ pick.click(); }catch(_){}
     return;
@@ -1147,6 +1187,7 @@ async function analyzeUploadedVideo(file){
   hideErr();
   hide('section-extract');
   hide('section-layover');
+  stopSkelAnim();
   lastAnalysis=null;
   setPipeline('upload', null);
   const mode=getMotionMode();
@@ -1322,6 +1363,8 @@ async function onTrackSuccess(data){
   renderExtractCards(data, dualOk);
   show('section-extract');
   setPipeline('stage', 'motion');
+  // PART A: skeleton_overlay video + dots-and-bones canvas (char/BG plates stay above)
+  await setupSkeletalResults(data, dualOk);
   setupStagePreview(data, dualOk);
 
   populateCharSelects();
@@ -1357,6 +1400,198 @@ function motionJsonUrl(data, track){
   const proxyJob = data.proxy_job_id || data.job_id;
   if(proxyJob) return motionApi('/api/motion-data/' + encodeURIComponent(proxyJob) + '?track=' + track);
   return '';
+}
+
+/* ── PART A: skeleton_overlay video + dots-and-bones from motion_data ── */
+const SKEL_BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+let skelTracks = [];
+let skelFrameIdx = 0;
+let skelAnimTimer = null;
+let skelPlaying = false;
+let skelFps = 12;
+
+function stopSkelAnim(){
+  if(skelAnimTimer){ clearInterval(skelAnimTimer); skelAnimTimer = null; }
+  skelPlaying = false;
+  const btn = document.getElementById('skel-play-btn');
+  if(btn) btn.textContent = '▶ Play skeleton';
+}
+
+function drawSkelFrame(fi){
+  const canvas = document.getElementById('skel-dots-canvas');
+  if(!canvas || !skelTracks.length) return;
+  const W = canvas.width || 640;
+  const H = canvas.height || 360;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#05050a';
+  ctx.fillRect(0, 0, W, H);
+  // faint center guide
+  ctx.strokeStyle = 'rgba(0,255,136,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, H*0.85); ctx.lineTo(W, H*0.85); ctx.stroke();
+
+  skelTracks.forEach((t) => {
+    const frames = t.frames;
+    if(!Array.isArray(frames) || !frames.length) return;
+    const idx = Math.min(frames.length - 1, Math.max(0, fi % frames.length));
+    const entry = frames[idx] || frames[0];
+    const lm = entry.landmarks || entry;
+    if(!Array.isArray(lm) || lm.length < 29) return;
+    const color = t.color || '#00ff88';
+    const fill = t.fill || '#66ffcc';
+    const px = (i) => ({
+      x: (lm[i].x != null ? lm[i].x : 0) * W,
+      y: (lm[i].y != null ? lm[i].y : 0) * H,
+      v: lm[i].visibility ?? 1,
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    SKEL_BONES.forEach(([a, b]) => {
+      const A = px(a), B = px(b);
+      if(A.v < 0.3 || B.v < 0.3) return;
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    });
+    ctx.fillStyle = fill;
+    [0,11,12,13,14,15,16,23,24,25,26,27,28].forEach((i) => {
+      const p = px(i);
+      if(p.v < 0.3) return;
+      ctx.beginPath(); ctx.arc(p.x, p.y, i === 0 ? 5 : 4, 0, Math.PI * 2); ctx.fill();
+    });
+    // feet cross
+    const fL = px(27), fR = px(28);
+    if(fL.v >= 0.3 && fR.v >= 0.3){
+      const fx = (fL.x + fR.x) / 2, fy = (fL.y + fR.y) / 2;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(fx - 10, fy); ctx.lineTo(fx + 10, fy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(fx, fy - 10); ctx.lineTo(fx, fy + 10); ctx.stroke();
+    }
+  });
+
+  // frame HUD
+  ctx.fillStyle = 'rgba(0,255,136,0.85)';
+  ctx.font = '11px monospace';
+  const total = skelTracks[0] && skelTracks[0].frames ? skelTracks[0].frames.length : 0;
+  ctx.fillText('frame ' + (fi % Math.max(1, total)) + ' / ' + total, 10, 18);
+  if(skelTracks.length > 1){
+    ctx.fillStyle = '#00ff88'; ctx.fillText('T1', 10, 34);
+    ctx.fillStyle = '#66b3ff'; ctx.fillText('T2', 40, 34);
+  }
+}
+
+function toggleSkelAnim(){
+  if(skelPlaying){
+    stopSkelAnim();
+    return;
+  }
+  if(!skelTracks.length) return;
+  skelPlaying = true;
+  const btn = document.getElementById('skel-play-btn');
+  if(btn) btn.textContent = '⏸ Pause skeleton';
+  const interval = Math.max(40, Math.round(1000 / (skelFps || 12)));
+  skelAnimTimer = setInterval(() => {
+    skelFrameIdx++;
+    drawSkelFrame(skelFrameIdx);
+  }, interval);
+}
+window.toggleSkelAnim = toggleSkelAnim;
+
+async function setupSkeletalResults(data, dual){
+  const block = document.getElementById('skeletal-block');
+  const overlayCard = document.getElementById('skel-overlay-card');
+  const canvasCard = document.getElementById('skel-canvas-card');
+  const errEl = document.getElementById('skel-dots-err');
+  const meta = document.getElementById('skel-canvas-meta');
+  stopSkelAnim();
+  skelTracks = [];
+  skelFrameIdx = 0;
+  if(errEl){ errEl.style.display = 'none'; errEl.textContent = ''; }
+  if(!block) return;
+
+  // (1) skeleton_overlay video (and dual variants if present)
+  const overlayPath = data.skeleton_overlay || data.skeleton_overlay_video
+    || data.skeleton_overlay_1 || data.skeletal_overlay || null;
+  let hasOverlay = false;
+  if(overlayPath && overlayCard){
+    const url = motionAssetUrl(overlayPath);
+    const vid = document.getElementById('skel-overlay-video');
+    const link = document.getElementById('skel-overlay-link');
+    if(vid){
+      vid.src = url;
+      try{ vid.load(); }catch(_){}
+    }
+    if(link){ link.href = url; }
+    overlayCard.style.display = 'block';
+    hasOverlay = true;
+  } else if(overlayCard){
+    overlayCard.style.display = 'none';
+  }
+
+  // (2) dots-and-bones from motion_data JSON (/api/motion-data/<job_id> fallback)
+  let hasDots = false;
+  try{
+    const paths = [];
+    if(dual){
+      paths.push({ track:'1', color:'#00ff88', fill:'#66ffcc', label:'T1' });
+      paths.push({ track:'2', color:'#66b3ff', fill:'#9ad0ff', label:'T2' });
+    } else {
+      paths.push({ track:'1', color:'#00ff88', fill:'#66ffcc', label:'T1' });
+    }
+    const tracks = await Promise.all(paths.map(async (p) => {
+      const url = motionJsonUrl(data, p.track);
+      if(!url) return { frames: [], color: p.color, fill: p.fill, label: p.label };
+      const r = await fetch(url, { credentials: motionFetchCred() });
+      if(!r.ok) throw new Error('Motion JSON HTTP ' + r.status + ' for track ' + p.track);
+      let frames = await r.json();
+      if(!Array.isArray(frames)) frames = frames.frames || frames.motion || [];
+      return { frames, color: p.color, fill: p.fill, label: p.label };
+    }));
+    const totalFrames = tracks.reduce((n, t) => n + (Array.isArray(t.frames) ? t.frames.length : 0), 0);
+    if(totalFrames > 0){
+      skelTracks = tracks.filter(t => t.frames && t.frames.length);
+      skelFps = Math.max(6, Math.min(30, Number(data.fps) || 12));
+      // canvas size from resolution if available
+      const canvas = document.getElementById('skel-dots-canvas');
+      if(canvas){
+        let W = 640, H = 360;
+        if(data.resolution && /(\d+)x(\d+)/.test(data.resolution)){
+          const m = data.resolution.match(/(\d+)x(\d+)/);
+          W = Math.min(960, parseInt(m[1], 10) || 640);
+          H = Math.min(540, parseInt(m[2], 10) || 360);
+        }
+        canvas.width = W;
+        canvas.height = H;
+      }
+      drawSkelFrame(0);
+      if(canvasCard) canvasCard.style.display = 'block';
+      if(meta){
+        meta.textContent = totalFrames + ' frames · ' + skelTracks.length + ' track(s) · fps ~' +
+          skelFps + ' · source motion_data /api/motion-data/' + (data.job_id || '…');
+      }
+      hasDots = true;
+    } else if(canvasCard){
+      canvasCard.style.display = 'none';
+    }
+  }catch(e){
+    if(canvasCard) canvasCard.style.display = 'none';
+    if(errEl){
+      errEl.textContent = 'Could not load motion JSON for dots-and-bones: ' + (e.message || 'unavailable');
+      errEl.style.display = 'block';
+    }
+  }
+
+  if(hasOverlay || hasDots){
+    block.style.display = 'block';
+  } else {
+    block.style.display = 'none';
+    if(errEl && !errEl.textContent){
+      errEl.textContent = 'No skeleton_overlay video or motion_data frames in this extract.';
+      errEl.style.display = 'block';
+      block.style.display = 'block';
+    }
+  }
 }
 
 async function setupStagePreview(data, dual){
@@ -1648,14 +1883,18 @@ window.onMotionFilePicked = onMotionFilePicked;
 function setMotionUploadBusy(busy){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
+  const filesInput=document.getElementById('motion-video-files-input');
   const pick=document.getElementById('motion-pick-btn');
+  const filesBtn=document.getElementById('motion-files-btn');
   const libBtn=document.getElementById('motion-lib-btn');
   const go=document.getElementById('motion-extract-btn');
   const goText=document.getElementById('motion-extract-btn-text');
   const goSpin=document.getElementById('motion-extract-spinner');
   if(zone) zone.classList.toggle('analyzing', !!busy);
   if(input) input.disabled = !!busy;
+  if(filesInput) filesInput.disabled = !!busy;
   if(pick) pick.style.pointerEvents = busy ? 'none' : '';
+  if(filesBtn) filesBtn.style.pointerEvents = busy ? 'none' : '';
   if(libBtn) libBtn.disabled = !!busy;
   if(go){
     go.disabled = !!busy || !pendingMotionFile;
@@ -1685,6 +1924,7 @@ function parseLibraryDropPayload(dt){
 function initMotionUpload(){
   const zone=document.getElementById('motion-upload-zone');
   const input=document.getElementById('motion-video-input');
+  const filesInput=document.getElementById('motion-video-files-input');
   const pickBtn=document.getElementById('motion-pick-btn');
   const goBtn=document.getElementById('motion-extract-btn');
   if(!zone||!input){
@@ -1694,12 +1934,23 @@ function initMotionUpload(){
   if(zone._motionUploadInit) return;
   zone._motionUploadInit = true;
 
+  // Primary path: accept="video/*" (Photos / library on iOS)
   input.addEventListener('change', ()=>{
     const f=input.files&&input.files[0];
-    console.info('[motion] change event', f && f.name, f && f.size);
+    console.info('[motion] change event (video/*)', f && f.name, f && f.size);
     if(f) onMotionFilePicked(f);
     else motionAnalyzeErr('No file selected — try Choose video again.');
   });
+
+  // Secondary path: accept=".mp4,.mov,.webm" (Files app on iOS)
+  if(filesInput){
+    filesInput.addEventListener('change', ()=>{
+      const f=filesInput.files&&filesInput.files[0];
+      console.info('[motion] change event (Files)', f && f.name, f && f.size);
+      if(f) onMotionFilePicked(f);
+      else motionAnalyzeErr('No file selected — try Choose from Files again.');
+    });
+  }
 
   // Label `for=motion-video-input` opens the picker natively.
   // Extra path: zone click (not on buttons) focuses pick when empty.
@@ -1800,7 +2051,7 @@ function initMotionUpload(){
 
   updateMotionFileUI(null);
   setPipeline('upload', null);
-  console.info('[motion] upload wired · file / library / paste ·', motionApi('/api/analyze-motion'));
+  console.info('[motion] upload wired · video/* + Files (.mp4,.mov,.webm) · library / paste ·', motionApi('/api/analyze-motion'));
 }
 
 function runRetarget(){

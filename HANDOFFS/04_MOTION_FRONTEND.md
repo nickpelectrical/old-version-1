@@ -52,3 +52,9 @@ Anyone who touches Motion **frontend** appends a **bold, dated** line at the **b
 | **Agent sessions** | [sessions/INDEX.md](changes/sessions/INDEX.md) |
 
 **New agent touching this lane → create:** `changes/sessions/YYYY-MM-DD_YOURNAME_04_MOTION_FE.md`
+
+---
+
+## AGENT NOTES (bottom — append only)
+
+**2026-07-14 · grok-build · PART A skeletal results: after extract show skeleton_overlay video + dots-and-bones canvas from motion_data (/api/motion-data/<job_id>); char/BG plates unchanged. PART B mobile picker: primary accept=video/* only (no capture); second Choose from Files accept=.mp4,.mov,.webm. File: templates/percfectmotion.html. ·** `pending PR`
