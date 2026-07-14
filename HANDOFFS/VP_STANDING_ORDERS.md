@@ -49,6 +49,13 @@ Updated: 2026-07-14 by Claude.
 - Nick has ~17 background variant images to wire in as selectable backdrops —
   location TBD; leave a slot for them in the selector design.
 
+## Ashley phone line (ready to wire)
+- xAI's new phone-chatbot feature (shipped 2026-07, custom voice + number): Nick's number
+  is +1 (870) 876-2653 (`XAI_VOICE_PHONE_NUMBER` in .env; `XAI_VOICE_AGENT_ID` also in .env).
+- Plan: the phone bot IS Ashley — same personality, answering calls; later speaks
+  PercfectShield CRITICAL alerts. Sal gets Shield alerts in his escalation inbox (task queued).
+- Personalities do NOT change; these are embedded new inputs/outputs. Permanent if it works.
+
 ## Open items waiting on Nick
 1. GoDaddy DNS flip (biggest win, 2 minutes) — steps re-sent 2026-07-14
 2. Colosseum file (7MB) from phone → ~/Downloads
