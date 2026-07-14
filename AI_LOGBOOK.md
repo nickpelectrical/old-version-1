@@ -1,5 +1,13 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-14 · Grok · Build Crew · FIX Motion Three.js board 404
+
+- **Bug:** Motion page iframe pointed at `/static/prototypes/stage-board.html` + GLB → **live 404** (files live in repo `prototypes/`, never under Flask `static/`)
+- **Fix:** public allowlist routes `/motion-lab/<file>` (+ `/static/prototypes/` compat) serve `stage-board.html` + `meshy6_character.glb`
+- Template + stage-board GLB defaults updated to `/motion-lab/*`
+- Files: `app.py`, `templates/percfectmotion.html`, `prototypes/stage-board.html`
+- Deploy: push main (Motion page was down for 3D lab)
+
 ## 2026-07-14 · Grok · SHIP Vanessa STT live `90d2d92`
 
 - Root cause of "no API key": Render had **zero** XAI_VANESSA / TTS / STT env vars — fixed PUT 200

@@ -3181,6 +3181,35 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
+# Motion page embeds Three.js board + GLB. These must be public (read-only allowlist).
+# Old /static/prototypes/* URLs 404'd on live — files live in repo `prototypes/`, not Flask static/.
+_MOTION_LAB_ALLOW = frozenset({
+    "stage-board.html",
+    "spin-studio.html",
+    "meshy6_character.glb",
+    "mclaren_765lt.glb",
+})
+
+
+@app.route("/motion-lab/<path:filename>")
+def motion_lab_assets(filename):
+    """Public Motion 3D lab assets (Three.js stage-board + character GLB). Allowlisted only."""
+    base = os.path.basename(filename or "")
+    if base not in _MOTION_LAB_ALLOW:
+        return jsonify({"error": "Not found."}), 404
+    proto_dir = os.path.join(app.root_path, "prototypes")
+    path = os.path.join(proto_dir, base)
+    if not os.path.isfile(path):
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory(proto_dir, base)
+
+
+@app.route("/static/prototypes/<path:filename>")
+def static_prototypes_compat(filename):
+    """Compat alias: Motion template historically pointed at /static/prototypes/* (always 404)."""
+    return motion_lab_assets(filename)
+
+
 @app.route("/proto/stage-board")
 def proto_stage_board():
     """3D stage board prototype (future 3D page) — ADMIN ONLY, under development."""

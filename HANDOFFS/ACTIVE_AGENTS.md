@@ -44,6 +44,11 @@ When smoke done:
 
 ## Current claims
 
+### 2026-07-14 · Agent: Grok · Role: BUILD CREW · Lane: Motion (Three.js lab)
+- Scope: Fix Motion page 3D board iframe 404 — serve prototypes via /motion-lab/*
+- Status: SHIPPING
+- Deploy: yes (live broken)
+
 ### 2026-07-12 · Agent: Grok · Lane: Backend · Generation Optimization · SHIPPED
 - Scope: GO scale across all xAI surfaces; motion_save_background fill optimized to Photos bar
 - Commit: `414bbe8` → origin/main (Render)

@@ -1305,15 +1305,16 @@
       }
     };
 
-    const MCLAREN_URL = '/static/prototypes/mclaren_765lt.glb';
+    const MCLAREN_URL = '/motion-lab/mclaren_765lt.glb';
     document.getElementById('btn-mclaren')?.addEventListener('click', () => {
       loadCarGlb(MCLAREN_URL).catch((e) => {
         document.getElementById('mesh-status').textContent = `McLaren failed: ${e.message || e}`;
       });
     });
 
-    /** Character candidates */
+    /** Character candidates — /motion-lab/* is the live public allowlist (prototypes/) */
     const DEFAULT_MESHY_GLBS = [
+      '/motion-lab/meshy6_character.glb',
       '/static/prototypes/meshy6_character.glb',
       '/proto/stage-assets/meshy6_character.glb',
       '../prototypes/meshy6_character.glb',

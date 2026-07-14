@@ -204,17 +204,18 @@
     Green grid · orbit · zoom · roster / fight lab. Main Motion pipeline (upload → layover) is unchanged above.
   </div>
   <div class="motion-lab-actions">
-    <a class="btn-outline-accent btn-sm" href="/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb" target="_blank" rel="noopener">Open full board ↗</a>
-    <a class="btn-outline-accent btn-sm" href="/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb" target="_blank" rel="noopener">Open stage full screen ↗</a>
+    <a class="btn-outline-accent btn-sm" href="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Open full board ↗</a>
+    <a class="btn-outline-accent btn-sm" href="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Open stage full screen ↗</a>
     <button type="button" class="btn-outline-accent btn-sm" id="btn-toggle-lab-iframe">Hide board</button>
   </div>
   {# Expanded by default so Nick sees the stage without hunting for a button #}
+  {# Assets served from repo prototypes/ via /motion-lab/* (NOT Flask static — those 404'd live) #}
   <div id="motion-lab-frame-wrap" class="motion-lab-frame-wrap">
     <iframe
       id="motion-lab-iframe"
       title="Dual-agent 3D stage board prototype"
       class="motion-lab-iframe"
-      src="/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb"
+      src="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb"
       loading="eager"
       referrerpolicy="no-referrer"
       allow="fullscreen"
@@ -1983,7 +1984,7 @@ if(LOGGED_IN) { try { refreshCreditBadges(); } catch (e) {} }
   const wrap = document.getElementById('motion-lab-frame-wrap');
   const frame = document.getElementById('motion-lab-iframe');
   if(!btn || !wrap || !frame) return;
-  const SRC = '/static/prototypes/stage-board.html?glb=/static/prototypes/meshy6_character.glb';
+  const SRC = '/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb';
   if(!frame.getAttribute('src')) frame.src = SRC;
   btn.addEventListener('click', ()=>{
     const open = wrap.hasAttribute('hidden');
