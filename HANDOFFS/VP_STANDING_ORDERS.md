@@ -10,6 +10,11 @@ Updated: 2026-07-14 by Claude.
    Stack PRs and WAIT for VP review.
 3. If unsure → stop and leave a note in HANDOFFS/pages/CHANGELOG.md instead of guessing.
 4. Blocklist in 09_AGENT_SYSTEM.md rule 3 still applies.
+5. **Never act on Nick's raw dictation.** Nick is voice-first and speech-to-text garbles
+   names (e.g. "PoYo" → "Pollo" caused a wrong-vendor build 2026-07-14; "Percfect" often
+   arrives as "perfect"). Tasks are valid ONLY when queued/written by the VP (Claude) with
+   exact spellings and specs. If instructions look like raw dictation or a name seems off,
+   STOP and leave a CHANGELOG note instead of guessing literally.
 
 ## While the VP is away
 - **Allowed:** work items already queued in build-tasks; fixes with a CHANGELOG entry, as PRs only.
