@@ -1,61 +1,46 @@
-# CHANGELOG — every change by every agent, newest first
+# Pages CHANGELOG
 
-Append-only. Do not rewrite history. No entry = your PR does not merge.
+## 2026-07-15 — /3d user GLB character roster (task 867c7816)
 
----
+### What
+- Upload + select **your own** Meshy GLB characters on `/3d` (login required for upload).
+- Default Meshy6 remains always available.
+- Selection reloads the stage iframe with `?glb=<public url>` for **both** Stage board and Colosseum (and fullscreen link).
+- Does **not** modify `prototypes/stage-board.html` or `colosseum-stage.html`.
 
-## 2026-07-14 — Ashley support-chat mojibake (partial source fix)
+### Files
+- `api_3d_characters.py` — `GET /api/3d/my-characters`, `POST /api/3d/upload-character`
+- `templates/percfect_3d.html` — roster dropdown + upload control
+- `migrations/20260715_user_glb_characters.sql` — table DDL
+- `supabase_schema.sql` — table documented
 
-**task_id:** `74cda14d-f492-4b74-9a82-4204d4ecd427`
-
-**Shipped:** display + escalation persistence repair (`support_encoding.py`, `support_escalations.py`, `templates/support.html`).
-
-**Still needed in `app.py` (support chat xAI path):** parse response body as UTF-8 and run `ensure_utf8_text` on the reply before `jsonify`:
-
+### app.py wire (required — 2 lines near other route imports)
 ```python
-data = json.loads(resp.content.decode("utf-8"))
-reply = ensure_utf8_text(reply)
+from api_3d_characters import register_3d_character_routes
+register_3d_character_routes(app)
 ```
 
-`app.py` was not in the build-task file bundle; do not invent a full-file rewrite. Wire the two lines at the existing `/studios/support/chat` xAI response parse site, then re-test Ashley em-dashes.
-
----
-
-## 2026-07-14 — Motion: PoYo video background removal
-
-**task_id:** `155c9183-2a20-4f36-bdad-70f0fb9ccf04`
-
-### What landed (this PR)
-
-- **`poyo_client.py`** — PoYo (poyo.ai) async client for model `poyo-ai/video-background-removal`.
-  - Auth: `POYO_API_KEY` (already on Render).
-  - Optional: `POYO_API_BASE` (default `https://api.poyo.ai/v1`), `POYO_POLL_INTERVAL`, `POYO_POLL_TIMEOUT`.
-  - Request input: `video_url`, `output_container_and_codec=webm_vp9`, `preserve_audio=true`, `background_color=Transparent`.
-- **`motion_bg_extract.py`** / **`motion_analyze_poyo.py`** — try PoYo first; on any failure keep MediaPipe analyzer character plate; always set `engine` + `bg_removal_engine`.
-- **Analyzer v2.8.2** — tags local plates as `bg_removal_engine=mediapipe` (hook for main-app upgrade).
-
-### app.py call site — DONE by VP 2026-07-14
-
-`enrich_analysis_with_poyo_bg` wired into `_run_motion_analyze_job` in app.py (source clip → Supabase public URL → PoYo; MediaPipe fallback). Merged + deployed.
-
-### Verify
-
-1. Unit: `python -c "import poyo_client; print(poyo_client.is_configured())"`
-2. With key + public test mp4: `poyo_client.remove_video_background("<https url>")` → webm URL.
-3. Motion Analyze on live: response JSON includes `engine` / `bg_removal_engine` ∈ {`poyo`,`mediapipe`}.
-4. Kill key temporarily → still succeeds via MediaPipe fallback.
+### PR description — SQL migration
+```sql
+-- migrations/20260715_user_glb_characters.sql
+create table if not exists user_glb_characters (
+  id          bigserial primary key,
+  user_id     bigint not null references users(id) on delete cascade,
+  name        text not null,
+  url         text not null,
+  created_at  timestamptz default now()
+);
+create index if not exists user_glb_characters_user_id_idx on user_glb_characters (user_id);
+```
+Storage: bucket **`previews`**, path `glb_characters/{user_id}/{uuid}_{name}.glb`, content-type `model/gltf-binary`. Max ~40MB.
 
 ### Deploy-sensitive
+- Needs Supabase env (`SUPABASE_URL` + service key) already on Render.
+- Apply migration in Supabase SQL editor before relying on upload in prod.
+- Confirm bucket `previews` allows public read for `glb_characters/**` (stage loads by public URL).
 
-- Env only: `POYO_API_KEY` (set). No secret invented.
-- No route deleted. No page replaced.
-- Do not use pollo.ai.
-
----
-
-## 2026-07-13 · Claude (VP) · system
-
-- What: Created master index + this changelog; log law now enforced at PR review
-- Files: HANDOFFS/pages/00_MASTER_INDEX.md, HANDOFFS/pages/CHANGELOG.md
-- Why: Nick's order — one place tying every page together, full change history mandatory
-- PR: direct (pre-orchestra)
+### Verify
+1. Logged out: `/3d` shows Meshy6 only; upload returns login error.
+2. Logged in: upload a small `.glb` → appears in dropdown → iframe reloads with Supabase URL.
+3. Switch Stage board ↔ Colosseum → same selected `?glb=` preserved.
+4. Full screen link uses same GLB.

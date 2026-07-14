@@ -11,13 +11,25 @@
       Heavy 3D lives here so Motion stays light.
     </p>
     <div class="p3d-actions">
-      <button class="p3d-btn p3d-btn-stage p3d-btn-active" data-stage="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" type="button">🏙️ Stage board</button>
-      <button class="p3d-btn p3d-btn-stage" data-stage="/motion-lab/colosseum-stage.html?glb=/motion-lab/meshy6_character.glb" type="button">🏟️ Colosseum</button>
+      <button class="p3d-btn p3d-btn-stage p3d-btn-active" data-stage-path="/motion-lab/stage-board.html" type="button">🏙️ Stage board</button>
+      <button class="p3d-btn p3d-btn-stage" data-stage-path="/motion-lab/colosseum-stage.html" type="button">🏟️ Colosseum</button>
       <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Open full screen ↗</a>
       <a class="p3d-btn" href="/studios/percfectmotion">← Motion (extract / layover)</a>
       <a class="p3d-btn" href="/">Studios hub</a>
     </div>
   </header>
+
+  <div class="p3d-roster" id="p3d-roster">
+    <label class="p3d-roster-label" for="p3d-character-select">Character</label>
+    <select id="p3d-character-select" class="p3d-select" aria-label="Select 3D character">
+      <option value="/motion-lab/meshy6_character.glb">Meshy6 (default)</option>
+    </select>
+    <label class="p3d-btn p3d-btn-upload" id="p3d-upload-label" title="Login required · .glb max ~40MB">
+      ⬆ Upload Character
+      <input type="file" id="p3d-upload-input" accept=".glb,model/gltf-binary,application/octet-stream" hidden>
+    </label>
+    <span id="p3d-upload-status" class="p3d-status" role="status"></span>
+  </div>
 
   <div class="p3d-stage-wrap">
     <iframe
@@ -33,7 +45,7 @@
 
   <p class="p3d-hint">
     Assets: <code>/motion-lab/stage-board.html</code> · <code>meshy6_character.glb</code>
-    · URL for this page: <strong>/3d</strong>
+    · custom GLBs via roster · URL for this page: <strong>/3d</strong>
   </p>
 </div>
 
@@ -75,12 +87,44 @@
   padding: .45rem .85rem; border-radius: 10px;
   border: 1px solid rgba(0,255,136,.28);
   color: var(--text); background: rgba(0,255,136,.06);
+  cursor: pointer;
 }
 .p3d-btn:hover { background: rgba(0,255,136,.14); color: #fff; }
 .p3d-btn-primary {
   background: #00ff88; color: #041008; border-color: #00ff88;
 }
 .p3d-btn-primary:hover { filter: brightness(1.06); color: #041008; }
+.p3d-roster {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  justify-content: center;
+  margin: 0 0 .85rem;
+  padding: .65rem .75rem;
+  border-radius: 12px;
+  border: 1px solid rgba(0,255,136,.18);
+  background: rgba(0,255,136,.04);
+}
+.p3d-roster-label {
+  font-family: var(--font-mono); font-size: .68rem; letter-spacing: .06em;
+  text-transform: uppercase; color: #86efac;
+}
+.p3d-select {
+  min-width: min(280px, 70vw);
+  max-width: 420px;
+  font-size: .8rem; font-weight: 600;
+  padding: .4rem .6rem; border-radius: 10px;
+  border: 1px solid rgba(0,255,136,.28);
+  color: var(--text); background: #0a1528;
+}
+.p3d-btn-upload {
+  display: inline-flex; align-items: center;
+  background: rgba(0,255,136,.12);
+}
+.p3d-status {
+  font-family: var(--font-mono); font-size: .68rem;
+  color: var(--text-muted); max-width: 280px;
+}
+.p3d-status.is-error { color: #fca5a5; }
+.p3d-status.is-ok { color: #86efac; }
 .p3d-stage-wrap {
   border-radius: 18px; overflow: hidden;
   border: 1px solid rgba(0,255,136,.3);
@@ -103,14 +147,143 @@
 }
 </style>
 <script>
-document.querySelectorAll('.p3d-btn-stage').forEach(function (btn) {
-  btn.addEventListener('click', function () {
-    document.querySelectorAll('.p3d-btn-stage').forEach(function (b) { b.classList.remove('p3d-btn-active'); });
-    btn.classList.add('p3d-btn-active');
-    var src = btn.getAttribute('data-stage');
-    document.getElementById('p3d-iframe').src = src;
-    document.getElementById('p3d-fullscreen').href = src;
+(function () {
+  var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
+  var activeStagePath = '/motion-lab/stage-board.html';
+  var selectEl = document.getElementById('p3d-character-select');
+  var iframeEl = document.getElementById('p3d-iframe');
+  var fullscreenEl = document.getElementById('p3d-fullscreen');
+  var statusEl = document.getElementById('p3d-upload-status');
+  var fileInput = document.getElementById('p3d-upload-input');
+
+  function selectedGlb() {
+    return (selectEl && selectEl.value) ? selectEl.value : DEFAULT_GLB;
+  }
+
+  function stageSrc(path) {
+    return path + '?glb=' + encodeURIComponent(selectedGlb());
+  }
+
+  function applyStage() {
+    var src = stageSrc(activeStagePath);
+    if (iframeEl) iframeEl.src = src;
+    if (fullscreenEl) fullscreenEl.href = src;
+  }
+
+  function setStatus(msg, kind) {
+    if (!statusEl) return;
+    statusEl.textContent = msg || '';
+    statusEl.classList.remove('is-error', 'is-ok');
+    if (kind) statusEl.classList.add(kind);
+  }
+
+  function fillRoster(characters, preferUrl) {
+    if (!selectEl) return;
+    var current = preferUrl || selectEl.value || DEFAULT_GLB;
+    selectEl.innerHTML = '';
+    var list = Array.isArray(characters) && characters.length
+      ? characters
+      : [{ name: 'Meshy6 (default)', url: DEFAULT_GLB }];
+    list.forEach(function (c) {
+      if (!c || !c.url) return;
+      var opt = document.createElement('option');
+      opt.value = c.url;
+      opt.textContent = c.name || c.url;
+      selectEl.appendChild(opt);
+    });
+    var found = false;
+    for (var i = 0; i < selectEl.options.length; i++) {
+      if (selectEl.options[i].value === current) {
+        selectEl.selectedIndex = i;
+        found = true;
+        break;
+      }
+    }
+    if (!found && selectEl.options.length) selectEl.selectedIndex = 0;
+    applyStage();
+  }
+
+  function loadCharacters(preferUrl) {
+    fetch('/api/3d/my-characters', { credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        var chars = (res.j && res.j.characters) || [];
+        fillRoster(chars, preferUrl);
+        if (res.j && res.j.logged_in === false) {
+          setStatus('Login to upload your own GLBs', null);
+        }
+      })
+      .catch(function () {
+        fillRoster([{ name: 'Meshy6 (default)', url: DEFAULT_GLB }], preferUrl);
+      });
+  }
+
+  document.querySelectorAll('.p3d-btn-stage').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.p3d-btn-stage').forEach(function (b) {
+        b.classList.remove('p3d-btn-active');
+      });
+      btn.classList.add('p3d-btn-active');
+      activeStagePath = btn.getAttribute('data-stage-path') || activeStagePath;
+      applyStage();
+    });
   });
-});
+
+  if (selectEl) {
+    selectEl.addEventListener('change', function () {
+      applyStage();
+    });
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (!/\.glb$/i.test(file.name)) {
+        setStatus('Only .glb files allowed', 'is-error');
+        fileInput.value = '';
+        return;
+      }
+      if (file.size > 40 * 1024 * 1024) {
+        setStatus('Max ~40MB', 'is-error');
+        fileInput.value = '';
+        return;
+      }
+      var fd = new FormData();
+      fd.append('file', file);
+      fd.append('name', file.name.replace(/\.glb$/i, ''));
+      setStatus('Uploading…', null);
+      fetch('/api/3d/upload-character', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+      })
+        .then(function (r) {
+          return r.json().then(function (j) {
+            return { status: r.status, j: j };
+          });
+        })
+        .then(function (res) {
+          fileInput.value = '';
+          if (res.status === 401) {
+            setStatus('Login required to upload', 'is-error');
+            return;
+          }
+          if (!res.j || !res.j.ok || !res.j.character) {
+            setStatus((res.j && res.j.error) || 'Upload failed', 'is-error');
+            return;
+          }
+          setStatus('Uploaded: ' + (res.j.character.name || 'character'), 'is-ok');
+          loadCharacters(res.j.character.url);
+        })
+        .catch(function () {
+          fileInput.value = '';
+          setStatus('Upload failed', 'is-error');
+        });
+    });
+  }
+
+  loadCharacters();
+})();
 </script>
 {% endblock %}
