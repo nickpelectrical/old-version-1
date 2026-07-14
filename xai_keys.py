@@ -113,6 +113,12 @@ def next_key() -> str:
             "Do not put chat or TTS keys here."
         )
     with _rr_lock:
+        # Every gunicorn worker process starts its own counter at 0, so
+        # concurrent picture+video requests in different processes all hit
+        # keys[0] together and rate-limit. Stagger each process's start.
+        if _rr_index == 0:
+            import secrets
+            _rr_index = secrets.randbelow(len(keys) * 1000)
         k = keys[_rr_index % len(keys)]
         _rr_index += 1
         return k
