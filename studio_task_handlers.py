@@ -613,8 +613,9 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
 def handle_motion_save_background(user_id: int, payload: dict) -> dict:
     """BG extract plate → photo-system fill-in-the-blanks → library Backgrounds + Arena.
 
-    Same image pipeline as Studio (generate_image_xai edit). Saves a generation row
-    tagged \"Motion filled background: …\" so /api/my-library lists it under Backgrounds
+    Prefer Pollo cheap/fast model (POYO_API_KEY); fall back to generate_image_xai
+    if Pollo is unavailable or fails. Saves a generation row tagged
+    \"Motion filled background: …\" so /api/my-library lists it under Backgrounds
     and Arena can drag it in from the sidebar.
     """
     import datetime
@@ -685,17 +686,49 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         "people were removed. Complete empty background, no people, match original scene."
     )
     try:
-        # GO image path: same as Photos — job media key + fail-fast generate_image_xai
-        mk = _job_media_key()
+        filled_raw = None
+        fill_engine = None
         t2 = _time.time()
-        if len(seed_urls) > 1:
-            filled_raw = a.generate_image_xai(
-                fill_prompt, image_urls=seed_urls, aspect_ratio="1:1", api_key=mk,
-            )["data"][0]["url"]
-        else:
-            filled_raw = a.generate_image_xai(
-                fill_prompt, seed_url, api_key=mk,
-            )["data"][0]["url"]
+
+        # ── Primary: Pollo cheap/fast model (POYO_API_KEY) ──
+        try:
+            from pollo_client import generate_image_pollo, pollo_available
+
+            if pollo_available():
+                filled_raw = generate_image_pollo(
+                    fill_prompt,
+                    image_url=seed_url,
+                    image_urls=seed_urls if len(seed_urls) > 1 else None,
+                    timeout=120.0,
+                )
+                if filled_raw:
+                    fill_engine = "pollo"
+        except Exception as pollo_err:
+            filled_raw = None
+            fill_engine = None
+            try:
+                log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+                if log:
+                    log.warning(
+                        "motion_save_background Pollo fill failed, falling back to xAI: %s",
+                        pollo_err,
+                    )
+            except Exception:
+                pass
+
+        # ── Fallback: existing xAI path (GO image key + fail-fast) ──
+        if not filled_raw:
+            mk = _job_media_key()
+            if len(seed_urls) > 1:
+                filled_raw = a.generate_image_xai(
+                    fill_prompt, image_urls=seed_urls, aspect_ratio="1:1", api_key=mk,
+                )["data"][0]["url"]
+            else:
+                filled_raw = a.generate_image_xai(
+                    fill_prompt, seed_url, api_key=mk,
+                )["data"][0]["url"]
+            fill_engine = "xai"
+
         t_xai = _time.time() - t2
         t3 = _time.time()
         image_url = a._persist_image(filled_raw)
@@ -704,8 +737,9 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
             log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
             if log:
                 log.info(
-                    "motion_save_background timing user=%s seeds=%s dl=%.1fs still=%.1fs xai=%.1fs persist=%.1fs total=%.1fs",
-                    user_id, len(seed_urls), t_dl, t_still, t_xai, t_persist, _time.time() - t0,
+                    "motion_save_background timing user=%s seeds=%s engine=%s dl=%.1fs still=%.1fs gen=%.1fs persist=%.1fs total=%.1fs",
+                    user_id, len(seed_urls), fill_engine or "?",
+                    t_dl, t_still, t_xai, t_persist, _time.time() - t0,
                 )
         except Exception:
             pass
@@ -743,6 +777,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         "seed_url": seed_url,
         "seed_urls": seed_urls,
         "refs": len(seed_urls),
+        "fill_engine": fill_engine or "unknown",
         "message": "Background filled and saved to your library · drag onto Arena as backdrop.",
     }
 

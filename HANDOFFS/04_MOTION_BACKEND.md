@@ -24,7 +24,7 @@ Anyone who touches Motion **backend** appends a **bold, dated** line at the **bo
 | `motion_retarget` | No | Local MediaPipe / `motion_retarget` |
 | `motion_build_character` | No | Calls character pack handlers |
 | `motion_build_character_preview` | No | 1-credit preview |
-| `motion_save_background` | **Yes** | `MOTION_BG_FILL_PROMPT` + `generate_image_xai` (GO-1/2) |
+| `motion_save_background` | **Pollo first, xAI fallback** | `MOTION_BG_FILL_PROMPT` via `pollo_client` (POYO_API_KEY, cheap model) → `generate_image_xai` if Pollo fails |
 
 ### Handlers (anchors)
 
@@ -59,3 +59,7 @@ motion_analyzer/ — PercfectMotionAnalyzer v2, dual-character split, masks
 | **Agent sessions** | [sessions/INDEX.md](changes/sessions/INDEX.md) |
 
 **New agent touching this lane → create:** `changes/sessions/YYYY-MM-DD_YOURNAME_04_MOTION_BE.md`
+
+---
+
+**2026-07-14 · Grok Build · task 0044f472** — `motion_save_background` now prefers Pollo cheap/fast image model (`pollo_client.py`, env `POYO_API_KEY`, model override `POLLO_CHEAP_IMAGE_MODEL` default `flux/schnell`); existing xAI `generate_image_xai` path retained as automatic fallback. No routes/pages removed. Response includes `fill_engine` (`pollo`|`xai`).
