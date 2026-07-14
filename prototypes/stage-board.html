@@ -1249,7 +1249,9 @@
       const gltf = await new GLTFLoader().loadAsync(url);
       meshRoot = gltf.scene;
       fitMeshToStage(meshRoot);
-      meshRoot.position.y = 0;
+      // Do NOT set position.y here — fitMeshToStage already plants feet on the
+      // floor (-box.min.y * scale). Overwriting with 0 re-floats the character.
+      // (Regression of the 5880b17 fix — keep this comment so it stays dead.)
       meshRoot.position.x = 3.2;
       centerGroup.add(meshRoot);
       document.getElementById('mesh-status').textContent = `Character · ${url.split('/').pop()}`;
