@@ -403,6 +403,7 @@
           <input type="file" id="glb-file" accept=".glb" style="display:none" />
         </label>
         <button type="button" class="btn primary" id="btn-mclaren">Drop McLaren</button>
+        <button type="button" class="btn" id="btn-city-street" title="Photo shell: floor + building sides">City street env</button>
       </div>
     </main>
 
@@ -441,7 +442,7 @@
       console.error(err);
     }
 
-    let THREE, OrbitControls, GLTFLoader;
+    let THREE, OrbitControls, GLTFLoader, buildPhotoShell, defaultCityStage;
     try {
       THREE = await import('three');
       ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
@@ -449,6 +450,13 @@
     } catch (e) {
       showBootError(e);
       throw e;
+    }
+    try {
+      ({ buildPhotoShell, defaultStage: defaultCityStage } = await import(
+        '/static/js/percfect_city_street_stage.js'
+      ));
+    } catch (e) {
+      console.warn('city street stage module optional — not loaded', e);
     }
 
     // ── Board constants (from last 3D game-board proto) ─────────────────────
@@ -1282,6 +1290,7 @@
 
     // ?stage= — second GLB as the ENVIRONMENT (arena, room, colosseum…)
     let stageRoot = null;
+    let cityStreetShell = null;
     async function loadStageGlb(url) {
       if (stageRoot) { boardGroup.remove(stageRoot); stageRoot = null; }
       const gltf = await new GLTFLoader().loadAsync(url);
@@ -1293,6 +1302,45 @@
       stageRoot.scale.setScalar(scale);
       stageRoot.position.set(-center.x * scale, -box.min.y * scale + 0.01, -center.z * scale);
       boardGroup.add(stageRoot);
+    }
+
+    /** Photo-mapped city street: asphalt floor + L/R buildings + skyline back */
+    async function loadCityStreetEnv() {
+      if (!buildPhotoShell) {
+        document.getElementById('mesh-status').textContent = 'City street module failed to load';
+        return;
+      }
+      if (cityStreetShell) {
+        boardGroup.remove(cityStreetShell);
+        cityStreetShell = null;
+      }
+      if (stageRoot) {
+        boardGroup.remove(stageRoot);
+        stageRoot = null;
+      }
+      document.getElementById('mesh-status').textContent = 'Loading city street shell…';
+      let stageCfg = defaultCityStage ? defaultCityStage() : null;
+      try {
+        const res = await fetch('/static/stage/city_street_stage.json', { credentials: 'same-origin' });
+        if (res.ok) stageCfg = { ...(stageCfg || {}), ...(await res.json()) };
+      } catch (_) { /* defaults */ }
+      const texUrl = stageCfg?.environment?.texture || '/static/stage/backgrounds/city_street_day.jpg';
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.crossOrigin = 'anonymous';
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('city street texture failed'));
+        i.src = texUrl;
+      });
+      cityStreetShell = buildPhotoShell(THREE, img, stageCfg || {});
+      boardGroup.add(cityStreetShell);
+      // Match street daylight fog / sky
+      const sky = stageCfg?.environment?.sky || '#a8c8e0';
+      scene.background = new THREE.Color(sky);
+      const fog = stageCfg?.environment?.fog || {};
+      scene.fog = new THREE.Fog(new THREE.Color(fog.color || sky), fog.near ?? 16, fog.far ?? 42);
+      document.getElementById('mesh-status').textContent = 'City street · floor + sides live';
+      say('Rook', 'City street shell up — asphalt floor, brick sides, skyline back. Feet still on Y=0.', 'bridge');
     }
 
     document.getElementById('glb-file').onchange = async (ev) => {
@@ -1311,6 +1359,11 @@
         document.getElementById('mesh-status').textContent = `McLaren failed: ${e.message || e}`;
       });
     });
+    document.getElementById('btn-city-street')?.addEventListener('click', () => {
+      loadCityStreetEnv().catch((e) => {
+        document.getElementById('mesh-status').textContent = `City street failed: ${e.message || e}`;
+      });
+    });
 
     /** Character candidates */
     const DEFAULT_MESHY_GLBS = [
@@ -1321,6 +1374,10 @@
 
     async function tryAutoLoadGlb() {
       const params = new URLSearchParams(location.search);
+      const envParam = (params.get('env') || '').toLowerCase();
+      if (envParam === 'city_street' || envParam === 'city-street' || envParam === '1') {
+        loadCityStreetEnv().catch((e) => console.warn('city street env failed', e));
+      }
       const stageUrl = params.get('stage');
       if (stageUrl) { loadStageGlb(stageUrl).catch((e) => console.warn('stage glb failed', e)); }
 

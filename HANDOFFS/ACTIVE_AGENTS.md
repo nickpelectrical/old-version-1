@@ -44,6 +44,14 @@ When smoke done:
 
 ## Current claims
 
+### 2026-07-13 23:10 · Agent: Grok · Role: BUILD CREW · Lane: 3D Stage (city street shell)
+- Scope: Photo-mapped 3D stage from Nick’s city street plate — floor + L/R sides + back + world grid
+- Will touch: `static/stage/**`, `static/js/percfect_city_street_stage.js`, `prototypes/city-street-stage.html`, `prototypes/stage-board.html`, `app.py` (admin route)
+- Branch: `lane/3d-city-street-stage`
+- Deploy: NO · PR only · Claude reviews
+- Status: IN PROGRESS → shipping PR
+- Does NOT: push main · edit prompts · Stripe/wallet · homepage
+
 ### 2026-07-12 · Agent: Grok · Lane: Backend · Generation Optimization · SHIPPED
 - Scope: GO scale across all xAI surfaces; motion_save_background fill optimized to Photos bar
 - Commit: `414bbe8` → origin/main (Render)

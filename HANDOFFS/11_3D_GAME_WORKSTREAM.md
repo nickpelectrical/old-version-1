@@ -6,7 +6,10 @@ Continue from existing work — do NOT restart. Everything below already has a f
 - Motion: HANDOFFS/04_MOTION*.md + HANDOFFS/pages/04_motion/ (backend + frontend CURRENT +
   full history). templates/percfectmotion.html is live. Pick up where the last motion dev left off.
 - 3D stage: prototypes/stage-board.html (three.js board, orbit/zoom, ?glb= character, ?glb2=
-  second character, ?stage= environment GLB), served admin-only at /proto/stage-board.
+  second character, ?stage= environment GLB, **?env=city_street** photo shell), served admin-only at /proto/stage-board.
+  **City street shell (2026-07-13):** `/proto/city-street-stage` + `static/js/percfect_city_street_stage.js` +
+  `static/stage/city_street_stage.json` + `static/stage/backgrounds/city_street_day.jpg` —
+  floor (asphalt) + L/R building walls + skyline back + world grid (Y=0).
   HANDOFFS/pages/11_3d_stage/ has the prior handoff.
 - Spin studio: prototypes/spin-studio.html (/proto/spin-studio) — dead-center 360 turntable,
   white-bg toggle, for free spin capture.

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "type": "3d_stage",
+  "id": "city_street_day",
+  "name": "City Street · Day",
+  "description": "Urban canyon stage: asphalt floor, brick building side walls, skyline back plane. Photo-mapped environment shell over world-space grid.",
+  "world": {
+    "up": [0, 1, 0],
+    "floor_y": 0,
+    "grid": {
+      "spacing": 1.0,
+      "extent_x": 16,
+      "extent_z": 28,
+      "show_axes": true,
+      "opacity": 0.38
+    }
+  },
+  "camera": {
+    "fov_deg": 48,
+    "position": [0, 2.2, 11],
+    "target": [0, 1.0, -2],
+    "near": 0.1,
+    "far": 120
+  },
+  "floor_plane": {
+    "normal": [0, 1, 0],
+    "point": [0, 0, 0]
+  },
+  "environment": {
+    "kind": "photo_shell",
+    "texture": "/static/stage/backgrounds/city_street_day.jpg",
+    "shell": {
+      "width": 16,
+      "depth": 28,
+      "height": 10,
+      "open_front": true
+    },
+    "crops": {
+      "floor": { "u0": 0.0, "v0": 0.0, "u1": 1.0, "v1": 0.52 },
+      "left": { "u0": 0.0, "v0": 0.22, "u1": 0.38, "v1": 0.95 },
+      "right": { "u0": 0.62, "v0": 0.22, "u1": 1.0, "v1": 0.95 },
+      "back": { "u0": 0.12, "v0": 0.38, "u1": 0.88, "v1": 1.0 }
+    },
+    "fog": { "color": "#8eb4d4", "near": 14, "far": 48 },
+    "sky": "#a8c8e0"
+  },
+  "calibration_source": "manual",
+  "notes": "Characters stand on Y=0 world floor. Environment is a shell skin — not flat 2D compositing."
+}
