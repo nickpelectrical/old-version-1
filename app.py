@@ -3189,6 +3189,14 @@ def proto_stage_board():
     return send_from_directory("prototypes", "stage-board.html")
 
 
+@app.route("/proto/city-street-stage")
+def proto_city_street_stage():
+    """City Street 3D stage — photo-mapped floor + side walls + world grid. ADMIN ONLY."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory("prototypes", "city-street-stage.html")
+
+
 @app.route("/proto/spin-studio")
 def proto_spin_studio():
     """360 spin turntable for GLB characters (free spin capture) — ADMIN ONLY."""

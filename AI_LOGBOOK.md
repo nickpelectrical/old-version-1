@@ -2,6 +2,16 @@
 
 **If you are an AI: read the MAP below first. Then skim recent entries. Log every change you make.**
 
+## 2026-07-13 · Grok · Build Crew · City Street 3D stage (floor + sides)
+
+- Nick plate: urban street photo → real **3D stage shell** (not flat BG paste)
+- **Assets:** `static/stage/backgrounds/city_street_day.jpg` · `static/stage/city_street_stage.json`
+- **Module:** `static/js/percfect_city_street_stage.js` — photo-mapped floor + L/R walls + back + transparent world grid
+- **Viewer:** `prototypes/city-street-stage.html` · admin route `/proto/city-street-stage`
+- **stage-board:** button + `?env=city_street` loads same shell on fight board
+- Branch: `lane/3d-city-street-stage` · PR only · no main push
+- Deploy: NO until Claude + Nick
+
 ## 2026-07-13 · Grok · Archive expand — surfaces + FE/BE per page
 
 - **Job:** Isolate every change per page: front · back · **prompt boxes · styles · backgrounds · interactions**
