@@ -1,5 +1,13 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-14 · Grok · Build Crew · /3d page + Motion put back
+
+- **Motion:** removed jammed Three.js iframe lab — Motion is extract/layover only again
+- **New page:** `/3d` (+ `/studios/3d`, `/studios/3d-games`) → `templates/percfect_3d.html`
+- Heavy board stays on dedicated page; assets still `/motion-lab/*`
+- Hub tile + nav dropdown link to `/3d`
+- Deploy: main
+
 ## 2026-07-14 · Grok · Build Crew · FIX Motion Three.js board 404
 
 - **Bug:** Motion page iframe pointed at `/static/prototypes/stage-board.html` + GLB → **live 404** (files live in repo `prototypes/`, never under Flask `static/`)

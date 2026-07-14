@@ -3181,8 +3181,8 @@ def proto_trading_cards():
     return render_template("proto_trading_cards.html")
 
 
-# Motion page embeds Three.js board + GLB. These must be public (read-only allowlist).
-# Old /static/prototypes/* URLs 404'd on live — files live in repo `prototypes/`, not Flask static/.
+# 3D page (/3d) embeds Three.js board + GLB. Public read-only allowlist.
+# Files live in repo `prototypes/`, not Flask static/ — old /static/prototypes/* 404'd.
 _MOTION_LAB_ALLOW = frozenset({
     "stage-board.html",
     "spin-studio.html",
@@ -3191,9 +3191,27 @@ _MOTION_LAB_ALLOW = frozenset({
 })
 
 
+@app.route("/3d")
+@app.route("/studios/3d")
+@app.route("/studios/3d-games")
+def percfect_3d_page():
+    """Dedicated 3D stage page — heavy Three.js / GLB. Motion stays light."""
+    user_data = None
+    if current_user.is_authenticated:
+        try:
+            reset_daily_if_needed(current_user.id)
+            res = supabase.table("users").select(
+                "picture_credits,video_credits,has_purchased"
+            ).eq("id", current_user.id).single().execute()
+            user_data = res.data
+        except Exception:
+            user_data = None
+    return render_template("percfect_3d.html", user=user_data)
+
+
 @app.route("/motion-lab/<path:filename>")
 def motion_lab_assets(filename):
-    """Public Motion 3D lab assets (Three.js stage-board + character GLB). Allowlisted only."""
+    """Public 3D lab assets (Three.js stage-board + character GLB). Allowlisted only."""
     base = os.path.basename(filename or "")
     if base not in _MOTION_LAB_ALLOW:
         return jsonify({"error": "Not found."}), 404
@@ -3206,7 +3224,7 @@ def motion_lab_assets(filename):
 
 @app.route("/static/prototypes/<path:filename>")
 def static_prototypes_compat(filename):
-    """Compat alias: Motion template historically pointed at /static/prototypes/* (always 404)."""
+    """Compat alias for board/GLB under /static/prototypes/*."""
     return motion_lab_assets(filename)
 
 
