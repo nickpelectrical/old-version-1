@@ -10,7 +10,13 @@ Updated: 2026-07-14 by Claude.
    Stack PRs and WAIT for VP review.
 3. If unsure → stop and leave a note in HANDOFFS/pages/CHANGELOG.md instead of guessing.
 4. Blocklist in 09_AGENT_SYSTEM.md rule 3 still applies.
-5. **Never act on Nick's raw dictation.** Nick is voice-first and speech-to-text garbles
+5. **TEST YOUR WORK — no evidence, no merge.** Every PR must contain a "TESTED" section:
+   what you ran (curl commands, pages loaded, params tried), expected vs actual. "It should
+   work" is not testing. The VP re-verifies on the live site after merge (curl status codes,
+   screenshots) — a feature is DONE only when verified live, not when the code is written.
+   (Instituted 2026-07-14 after untested agent work shipped a re-floated 3D character and a
+   dead Motion picker. Nick should never be the first tester.)
+6. **Never act on Nick's raw dictation.** Nick is voice-first and speech-to-text garbles
    names (e.g. "PoYo" → "Pollo" caused a wrong-vendor build 2026-07-14; "Percfect" often
    arrives as "perfect"). Tasks are valid ONLY when queued/written by the VP (Claude) with
    exact spellings and specs. If instructions look like raw dictation or a name seems off,
