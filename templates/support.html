@@ -243,9 +243,44 @@ const ready = {
 const debugAllowed = {{ 'true' if show_debug_agent else 'false' }};
 let lastArchitectReply = '';
 
+/**
+ * Repair UTF-8 mojibake (e.g. em-dash shown as Ã¢â‚¬â€ / â€").
+ * Happens when the server decoded the xAI body with the wrong charset.
+ * Treats each char code ≤255 as a raw byte and re-decodes as UTF-8.
+ */
+function fixMojibake(text) {
+  if (text == null) return '';
+  if (typeof text !== 'string') text = String(text);
+  if (!text) return text;
+  // Fast path: no classic mojibake markers
+  if (!/[ÃÂ]|â€|â€™|â€œ|Ã¢â‚¬/.test(text)) return text;
+  try {
+    var out = text;
+    for (var pass = 0; pass < 2; pass++) {
+      if (!/[ÃÂ]|â€|â€™|â€œ|Ã¢â‚¬/.test(out)) break;
+      var bytes = new Uint8Array(out.length);
+      var ok = true;
+      for (var i = 0; i < out.length; i++) {
+        var c = out.charCodeAt(i);
+        if (c > 255) { ok = false; break; }
+        bytes[i] = c;
+      }
+      if (!ok) break;
+      var decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+      if (!decoded || decoded.indexOf('\uFFFD') !== -1) break;
+      if (decoded === out) break;
+      out = decoded;
+    }
+    return out;
+  } catch (e) {
+    return text;
+  }
+}
+
 function appendMsg(agent, role, text) {
   const log = document.getElementById(agent + '-agent-log');
   if (!log) return;
+  if (role === 'bot') text = fixMojibake(text);
   const div = document.createElement('div');
   div.className = 'agent-msg ' + (role === 'user' ? 'user' : 'bot');
   div.textContent = text;
@@ -388,17 +423,18 @@ async function sendAgentMsg(e, agent) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Agent error');
-    const reply = data.reply || 'No reply — try again or email support@percfectai.com.';
+    // Repair mojibake from mis-decoded xAI UTF-8 before display + history
+    const reply = fixMojibake(data.reply || 'No reply — try again or email support@percfectai.com.');
     appendMsg(agent, 'bot', reply);
     histories[agent].push({ role: 'assistant', content: reply });
 
     // Ashley escalated → Sal diagnosed → maybe queued fixer (admin sees Sal panel)
     if (agent === 'user' && data.escalated && debugAllowed) {
-      const salLog = data.sal_reply || data.debug_reply || '';
+      const salLog = fixMojibake(data.sal_reply || data.debug_reply || '');
       if (salLog) {
         appendMsg('debug', 'bot',
           '── From Ashley escalate ──\n' +
-          (data.bug_summary ? ('Bug: ' + data.bug_summary + '\n\n') : '') +
+          (data.bug_summary ? ('Bug: ' + fixMojibake(data.bug_summary) + '\n\n') : '') +
           salLog
         );
         lastArchitectReply = salLog;

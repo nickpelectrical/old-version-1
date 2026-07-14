@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from support_encoding import ensure_utf8_text
+
 _lock = threading.Lock()
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 _FILE = _DATA_DIR / "support_escalations.json"
@@ -44,8 +46,19 @@ def _load() -> List[Dict[str, Any]]:
 def _save(rows: List[Dict[str, Any]]) -> None:
     _DATA_DIR.mkdir(parents=True, exist_ok=True)
     tmp = _FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    tmp.write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(_FILE)
+
+
+def _clean_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Repair mojibake on text fields (live + legacy rows)."""
+    if not isinstance(row, dict):
+        return row
+    out = dict(row)
+    for key in ("customer_message", "bug_summary", "ashley_customer_msg", "sal_reply", "queue_error"):
+        if key in out and out[key] is not None:
+            out[key] = ensure_utf8_text(out[key])
+    return out
 
 
 def record_escalation(
@@ -64,13 +77,13 @@ def record_escalation(
         "id": str(uuid.uuid4()),
         "created_at": _now(),
         "status": "open",
-        "customer_message": (customer_message or "").strip()[:4000],
-        "bug_summary": (bug_summary or "").strip()[:500],
-        "ashley_customer_msg": (ashley_customer_msg or "").strip()[:2000],
-        "sal_reply": (sal_reply or "").strip()[:12000],
+        "customer_message": ensure_utf8_text((customer_message or "").strip()[:4000]),
+        "bug_summary": ensure_utf8_text((bug_summary or "").strip()[:500]),
+        "ashley_customer_msg": ensure_utf8_text((ashley_customer_msg or "").strip()[:2000]),
+        "sal_reply": ensure_utf8_text((sal_reply or "").strip()[:12000]),
         "build_task_id": build_task_id,
         "build_queued": bool(build_queued),
-        "queue_error": (queue_error or "")[:300],
+        "queue_error": ensure_utf8_text((queue_error or "")[:300]),
         "user_id": user_id,
     }
     with _lock:
@@ -87,7 +100,7 @@ def list_escalations(limit: int = 12, status: Optional[str] = None) -> List[Dict
     if status:
         st = status.strip().lower()
         rows = [r for r in rows if (r.get("status") or "").lower() == st]
-    return rows[:limit]
+    return [_clean_row(r) for r in rows[:limit]]
 
 
 def format_inbox_for_sal(limit: int = 8) -> str:
@@ -131,5 +144,5 @@ def mark_status(esc_id: str, status: str) -> Optional[Dict[str, Any]]:
                 r["status"] = status
                 r["updated_at"] = _now()
                 _save(rows)
-                return r
+                return _clean_row(r)
     return None

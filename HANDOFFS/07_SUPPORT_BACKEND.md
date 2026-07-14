@@ -1,7 +1,7 @@
 # SUPPORT AGENCY — BACKEND HANDOFF SHEET
 
 **Lane:** Support chat routes, TTS, agent keys, Sal/Ashley escalation  
-**Files:** `app.py` (support routes) · `sal_site_knowledge.py`
+**Files:** `app.py` (support routes) · `sal_site_knowledge.py` · `support_encoding.py` · `support_escalations.py`
 
 **Parent:** [07_SUPPORT_AGENCY.md](07_SUPPORT_AGENCY.md) · **Frontend:** [07_SUPPORT_FRONTEND.md](07_SUPPORT_FRONTEND.md)
 
@@ -32,6 +32,9 @@ _support_agent_key("ashley")  → XAI_ASHLEY_API_KEY
 
 ```python
 # xAI /v1/responses — grok-4.3 + tools (Sal debug path)
+# ALWAYS parse body as UTF-8:
+#   data = json.loads(resp.content.decode("utf-8"))
+#   reply = ensure_utf8_text(reply)  # support_encoding.py
 ```
 
 ### Routes (anchors)
@@ -52,3 +55,7 @@ Admin-only gates on Vanessa/Mira endpoints
 | **Agent sessions** | [sessions/INDEX.md](changes/sessions/INDEX.md) |
 
 **New agent touching this lane → create:** `changes/sessions/YYYY-MM-DD_YOURNAME_07_SUPPORT_BE.md`
+
+---
+
+**2026-07-14 · grok-build · Fix Ashley support-chat mojibake: add `support_encoding.ensure_utf8_text`, apply on escalation store/read + Support UI display; document app.py UTF-8 parse for xAI body. ·** `support_encoding.py` · `support_escalations.py` · `templates/support.html`
