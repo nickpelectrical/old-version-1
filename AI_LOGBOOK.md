@@ -1,5 +1,14 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-14 · Grok · SHIP Vanessa STT live `90d2d92`
+
+- Root cause of "no API key": Render had **zero** XAI_VANESSA / TTS / STT env vars — fixed PUT 200
+- Root cause of dead mic: STT route never on main; browser SpeechRecognition replaced by MediaRecorder → `/studios/support/stt`
+- Commit `90d2d92` → origin/main · Render **live**
+- Smoke: STT/TTS unauth → JSON 404 (admin gate, route exists); `vanessa_voice.js?v=voice-6` 200 with MediaRecorder
+- Test: admin login → hard refresh → Talk → allow mic
+
+
 **If you are an AI: read the MAP below first. Then skim recent entries. Log every change you make.**
 
 ## 2026-07-13 · Grok · Archive expand — surfaces + FE/BE per page
