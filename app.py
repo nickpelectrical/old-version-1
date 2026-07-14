@@ -3207,7 +3207,9 @@ def proto_stage_assets(filename):
 
 @app.route("/proto/card-lab")
 def proto_card_lab():
-    """Card Lab — browser-composited 3D trading card template (no generations)."""
+    """Card Lab — browser-composited 3D trading card template — ADMIN ONLY, under development."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
     return render_template("proto_card_lab.html")
 
 
@@ -3216,6 +3218,214 @@ def proto_card_lab():
 def proto_arena_stage():
     """Same full-page stage as live Arena (kept for short URL / bookmarks)."""
     return render_template("proto_arena_stage.html", **_arena_page_context())
+
+
+@app.route("/proto/dual-agent-fight")
+@app.route("/prototype/dual-agent-fight")
+def proto_dual_agent_fight():
+    """PROTOTYPE: dual-agent fight board + Meshy-6 mesh (not production Motion pipeline)."""
+    path = os.path.join(app.root_path, "frontend_previews", "dual-agent-fight-proto.html")
+    if not os.path.isfile(path):
+        abort(404)
+    return send_from_directory(
+        os.path.join(app.root_path, "frontend_previews"),
+        "dual-agent-fight-proto.html",
+    )
+
+
+@app.route("/proto/game-board-stage")
+@app.route("/prototype/game-board-stage")
+def proto_game_board_stage():
+    """PROTOTYPE: 3D game-board stage (scroll zoom / orbit)."""
+    path = os.path.join(app.root_path, "frontend_previews", "game-board-stage-proto.html")
+    if not os.path.isfile(path):
+        abort(404)
+    return send_from_directory(
+        os.path.join(app.root_path, "frontend_previews"),
+        "game-board-stage-proto.html",
+    )
+
+
+@app.route("/api/lab/agents")
+@app.route("/api/lab/designations")
+def api_lab_agent_designations():
+    """Public seat + persona status for dual-agent lab (no secrets)."""
+    try:
+        from agent_designations import designation_status
+        return jsonify(designation_status())
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/lab/agent/<seat>/chat", methods=["POST"])
+def api_lab_agent_chat(seat: str):
+    """Talk to Rook / Vex / Moss / Knox in-character (chat silo keys only)."""
+    seat = (seat or "").strip().lower()
+    if seat in ("knox", "puppet", "joints"):
+        seat = "skeletal"
+    if seat not in ("bridge", "fight_sim", "motion_guy", "skeletal"):
+        return jsonify({"error": "Unknown seat. Use bridge, fight_sim, motion_guy, or skeletal (Knox)."}), 400
+    try:
+        from agent_designations import (
+            instructions_for_seat,
+            resolve_agent_key,
+            resolve_agent_key_source,
+        )
+        from agent_personas import persona_for_seat
+    except Exception as e:
+        return jsonify({"error": f"Personas unavailable: {e}"}), 500
+
+    key = resolve_agent_key(seat)
+    if not key:
+        return jsonify({
+            "error": "No chat key configured for this seat.",
+            "seat": seat,
+            "hint": "Set XAI_ROOK/VEX/MOSS/SKELETAL (Knox) keys or fall backs.",
+        }), 503
+
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or data.get("input") or "").strip()
+    mode = (data.get("mode") or "talk").strip().lower()
+    if not message:
+        return jsonify({"error": "message required"}), 400
+
+    persona = persona_for_seat(seat)
+    instructions = instructions_for_seat(seat, mode=mode)
+    model = (os.getenv("XAI_LAB_AGENT_MODEL") or os.getenv("XAI_SUPPORT_MODEL") or "grok-4.5").strip()
+
+    payload = {
+        "model": model,
+        "instructions": instructions,
+        "input": message,
+        "stream": False,
+        "temperature": 0.85 if mode == "talk" else 0.55,
+        "max_output_tokens": 4096 if mode in ("plan", "json", "book", "lock") else 2048,
+    }
+    if mode in ("plan", "json", "book", "lock") and seat in ("fight_sim", "motion_guy"):
+        payload["text"] = {"format": {"type": "json_object"}}
+
+    try:
+        import requests as _req
+        r = _req.post(
+            "https://api.x.ai/v1/responses",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json=payload,
+            timeout=90,
+        )
+        body = r.json() if r.content else {}
+        if r.status_code >= 400:
+            return jsonify({
+                "error": (body.get("error") or {}).get("message") or body.get("error") or r.text[:300],
+                "status": r.status_code,
+            }), 502
+        # Parse Responses API text
+        reply = ""
+        for item in body.get("output") or []:
+            if item.get("type") == "message":
+                for c in item.get("content") or []:
+                    if c.get("type") in ("output_text", "text") and c.get("text"):
+                        reply += c["text"]
+        if not reply and isinstance(body.get("output_text"), str):
+            reply = body["output_text"]
+        return jsonify({
+            "seat": seat,
+            "codename": persona.get("codename"),
+            "full_name": persona.get("full_name"),
+            "title": persona.get("title"),
+            "mode": mode,
+            "model": model,
+            "key_env": resolve_agent_key_source(seat),
+            "reply": reply.strip(),
+            "immersion": True,
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/lab/vex/book", methods=["POST"])
+def api_lab_vex_book():
+    """Vex books a fight (JSON plan). Falls back to local fight_pipeline_agent if model fails."""
+    data = request.get_json(silent=True) or {}
+    a_id = (data.get("a") or data.get("fighter_a") or "hero_a").strip()
+    b_id = (data.get("b") or data.get("fighter_b") or "hero_b").strip()
+    a_name = (data.get("a_name") or a_id.replace("_", " ").title()).strip()
+    b_name = (data.get("b_name") or b_id.replace("_", " ").title()).strip()
+    chance = float(data.get("underdog_chance") or 0.12)
+    force_ud = bool(data.get("force_underdog"))
+    seed = data.get("seed")
+
+    message = (
+        f"Book a live card. Corner A: id={a_id} name={a_name}. "
+        f"Corner B: id={b_id} name={b_name}. "
+        f"Underdog house chance={chance}"
+        + (" — force the underdog window this card." if force_ud else ".")
+        + " Customize both characters' sheets first, then the fight."
+    )
+
+    # Try live Vex
+    try:
+        from agent_designations import resolve_agent_key, instructions_for_seat, resolve_agent_key_source
+        key = resolve_agent_key("fight_sim")
+        if key:
+            import requests as _req
+            model = (os.getenv("XAI_LAB_AGENT_MODEL") or "grok-4.5").strip()
+            payload = {
+                "model": model,
+                "instructions": instructions_for_seat("fight_sim", mode="plan"),
+                "input": message,
+                "stream": False,
+                "temperature": 0.7,
+                "max_output_tokens": 4096,
+                "text": {"format": {"type": "json_object"}},
+            }
+            r = _req.post(
+                "https://api.x.ai/v1/responses",
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json=payload,
+                timeout=90,
+            )
+            if r.ok:
+                body = r.json()
+                reply = ""
+                for item in body.get("output") or []:
+                    if item.get("type") == "message":
+                        for c in item.get("content") or []:
+                            if c.get("type") in ("output_text", "text") and c.get("text"):
+                                reply += c["text"]
+                import json as _json
+                plan = _json.loads(reply)
+                plan["_source"] = "vex_live"
+                plan["_key_env"] = resolve_agent_key_source("fight_sim")
+                plan.setdefault("agent", "Vex Moreno")
+                return jsonify(plan)
+    except Exception as e:
+        app.logger.warning("Vex live book failed: %s", e)
+
+    # Local deterministic booker (still "Vex" sheet logic)
+    try:
+        from scripts.fight_pipeline_agent import fill_stats, plan_fight
+    except Exception:
+        # scripts may not be a package — load by path
+        import importlib.util
+        fp = os.path.join(app.root_path, "scripts", "fight_pipeline_agent.py")
+        spec = importlib.util.spec_from_file_location("fight_pipeline_agent", fp)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        fill_stats, plan_fight = mod.fill_stats, mod.plan_fight
+
+    seed_i = int(seed) if seed is not None else None
+    fa = fill_stats(a_id, a_name, seed=seed_i)
+    fb = fill_stats(b_id, b_name, seed=seed_i)
+    if force_ud:
+        # re-roll until underdog or force via high chance
+        plan = plan_fight(fa, fb, seed=seed_i, underdog_chance=1.0)
+    else:
+        plan = plan_fight(fa, fb, seed=seed_i, underdog_chance=chance)
+    plan["_source"] = "vex_local"
+    plan["agent"] = "Vex Moreno"
+    plan["booker_note"] = "Sheet's cut. Ring crew has the book."
+    return jsonify(plan)
+
 
 
 # Trading card art — GTA V + concept art + 3D animated. Logo: percfect_p_crown.jpg (not Rockstar R)
