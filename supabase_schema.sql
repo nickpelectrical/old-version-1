@@ -90,3 +90,15 @@ on conflict (code) do update set
 -- Storage bucket for user uploads (optional, since xAI returns URLs directly)
 -- Create a public bucket named "generations" in Supabase Storage dashboard
 -- if you want to mirror/cache generated files.
+
+-- User-uploaded GLB characters for /3d stage (see migrations/20260715_user_glb_characters.sql)
+create table if not exists user_glb_characters (
+  id          bigserial primary key,
+  user_id     bigint not null references users(id) on delete cascade,
+  name        text not null,
+  url         text not null,
+  created_at  timestamptz default now()
+);
+
+create index if not exists user_glb_characters_user_id_idx
+  on user_glb_characters (user_id);
