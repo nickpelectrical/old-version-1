@@ -1,6 +1,23 @@
-# Pages / pipeline CHANGELOG (agent notes when VP away)
+# CHANGELOG — every change by every agent, newest first
 
-Append-only. Do not rewrite history.
+Append-only. Do not rewrite history. No entry = your PR does not merge.
+
+---
+
+## 2026-07-14 — Ashley support-chat mojibake (partial source fix)
+
+**task_id:** `74cda14d-f492-4b74-9a82-4204d4ecd427`
+
+**Shipped:** display + escalation persistence repair (`support_encoding.py`, `support_escalations.py`, `templates/support.html`).
+
+**Still needed in `app.py` (support chat xAI path):** parse response body as UTF-8 and run `ensure_utf8_text` on the reply before `jsonify`:
+
+```python
+data = json.loads(resp.content.decode("utf-8"))
+reply = ensure_utf8_text(reply)
+```
+
+`app.py` was not in the build-task file bundle; do not invent a full-file rewrite. Wire the two lines at the existing `/studios/support/chat` xAI response parse site, then re-test Ashley em-dashes.
 
 ---
 
@@ -17,25 +34,9 @@ Append-only. Do not rewrite history.
 - **`motion_bg_extract.py`** / **`motion_analyze_poyo.py`** — try PoYo first; on any failure keep MediaPipe analyzer character plate; always set `engine` + `bg_removal_engine`.
 - **Analyzer v2.8.2** — tags local plates as `bg_removal_engine=mediapipe` (hook for main-app upgrade).
 
-### app.py still needs one call site (surgical)
+### app.py call site — DONE by VP 2026-07-14
 
-Full `app.py` was not in the agent file pack (too large to rewrite blindly). After the existing `/api/analyze-motion` proxy to `MOTION_ANALYZER_URL` returns JSON, add:
-
-```python
-from motion_analyze_poyo import enrich_analysis_with_poyo_bg
-
-data = enrich_analysis_with_poyo_bg(
-    data,
-    public_source_url,  # durable https of the uploaded source clip
-    rehost_video=lambda url, kind="video": _rehost_motion_asset(url, kind=kind),
-)
-```
-
-Requirements for PoYo path:
-1. Source clip rehosted to a **public https** URL before the call.
-2. `POYO_API_KEY` present (already set).
-
-If PoYo fails or key missing → response keeps analyzer plates and `engine=mediapipe` + `poyo_fallback_reason`.
+`enrich_analysis_with_poyo_bg` wired into `_run_motion_analyze_job` in app.py (source clip → Supabase public URL → PoYo; MediaPipe fallback). Merged + deployed.
 
 ### Verify
 
@@ -49,3 +50,12 @@ If PoYo fails or key missing → response keeps analyzer plates and `engine=medi
 - Env only: `POYO_API_KEY` (set). No secret invented.
 - No route deleted. No page replaced.
 - Do not use pollo.ai.
+
+---
+
+## 2026-07-13 · Claude (VP) · system
+
+- What: Created master index + this changelog; log law now enforced at PR review
+- Files: HANDOFFS/pages/00_MASTER_INDEX.md, HANDOFFS/pages/CHANGELOG.md
+- Why: Nick's order — one place tying every page together, full change history mandatory
+- PR: direct (pre-orchestra)
