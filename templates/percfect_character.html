@@ -735,6 +735,8 @@ document.addEventListener('click', () => {
   document.querySelectorAll('.char-q, .ref-cell-q').forEach(b => b.classList.remove('open'));
 });
 let finTimer = null;
+/** Bumped by resetBuilder so late in-flight job results cannot repaint a cleared builder. */
+let builderEpoch = 0;
 let _creditPayCallback = null;
 let _embeddedCheckout = null;
 
@@ -1213,6 +1215,7 @@ function regenFront(){
  */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
+  const epoch = builderEpoch;
   const rp = document.getElementById('review-prompt');
   let d = (rp && rp.value.trim()) || descText();
   const errId = (document.getElementById('review-section')?.style.display !== 'none' && state.candidate)
@@ -1254,9 +1257,13 @@ async function _superAccuracyRegen(){
       seedFd,
       {
         deadlineMs: 90000,
-        onProgress: (_x, label) => setFinLabel(label || 'Searching picture of…'),
+        onProgress: (_x, label) => {
+          if (epoch !== builderEpoch) return;
+          setFinLabel(label || 'Searching picture of…');
+        },
       }
     );
+    if (epoch !== builderEpoch) return;
     const seedUrl = seedData.seed_image_url || seedData.reference_image_url || seedData.url;
     if(!seedUrl){
       throw new Error(seedData.error || 'Could not find a picture of that on the web.');
@@ -1274,6 +1281,7 @@ async function _superAccuracyRegen(){
       skipPrecisionSeed: true,
     });
   }catch(e){
+    if (epoch !== builderEpoch) return;
     loudErr(errId, e.message || 'Percfect Precision failed — try again.');
     if(!state.candidate) hide('review-section');
     stopFinProgress();
@@ -1285,6 +1293,7 @@ async function _superAccuracyRegen(){
 function loudErr(id,msg){ err(id,msg); const e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'center'}); }
 async function _generateOne(opts){
   opts = opts || {};
+  const epoch = builderEpoch;
   const superAccuracy = !!opts.superAccuracy;
   if(!state.gender){ loudErr(superAccuracy?'review-err':'gen-err','Pick male or female first.'); return; }
   const d = (opts.description != null ? String(opts.description) : descText()).trim();
@@ -1351,8 +1360,12 @@ async function _generateOne(opts){
     }
     const data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/generate-one', fd, {
       deadlineMs: superAccuracy ? 180000 : 150000,
-      onProgress: (_d, label) => setFinLabel(label || 'Building…'),
+      onProgress: (_d, label) => {
+        if (epoch !== builderEpoch) return;
+        setFinLabel(label || 'Building…');
+      },
     });
+    if (epoch !== builderEpoch) return;
     if(!data.url){
       loudErr(superAccuracy?'review-err':'gen-err', data.error || 'Generation failed. Please try again.');
       if(!state.candidate) hide('review-section');
@@ -1375,9 +1388,11 @@ async function _generateOne(opts){
     adjCredit('img-credits', -(data.charged != null ? data.charged : cost));
     stopFinProgress();
   }catch(e){
+    if (epoch !== builderEpoch) return;
     loudErr(superAccuracy?'review-err':'gen-err', e.message || 'Network error — please try again.');
     if(!state.candidate) hide('review-section');
   } finally {
+    if (epoch !== builderEpoch) return;
     setBtn('gen-btn',false);
     if(loadEl) loadEl.classList.remove('show');
     stopFinProgress();
@@ -1394,6 +1409,7 @@ function approveOne(){ requireAuth(_approveOne); }
 function setReviewDisabled(on){ document.querySelectorAll('#review-section .review-row button').forEach(b=>{ b.disabled=on; }); }
 function endApprove(){ state.busy=false; setReviewDisabled(false); stopFinProgress(); }
 async function _approveOne(){
+  const epoch = builderEpoch;
   if(!state.candidate){ err('review-err','Generate a shot first.'); return; }
   if(state.busy){ return; }
   if(getImgCredits()<PACK_COST){
@@ -1417,15 +1433,20 @@ async function _approveOne(){
     try {
       data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/finalize', fd, {
         deadlineMs: 600000,
-        onProgress: (_d, label) => setFinLabel(label),
+        onProgress: (_d, label) => {
+          if (epoch !== builderEpoch) return;
+          setFinLabel(label);
+        },
       });
     } catch (e) {
+      if (epoch !== builderEpoch) return;
       if (e.data && e.data.needed) {
         openCreditPayModal({needed: e.data.needed || PACK_COST, onPaid: () => _approveOne()});
         endApprove(); return;
       }
       loudErr('fin-err', e.message || 'Build failed.'); endApprove(); return;
     }
+    if (epoch !== builderEpoch) return;
     if((data.images||[]).length<4){
       loudErr('fin-err',data.warning||'Not all 4 angles were generated — try Approve again.');
       endApprove(); return;
@@ -1439,7 +1460,11 @@ async function _approveOne(){
     state.shots = data.images || [];
     loadRoster();
     await runCharacterSpin(true);
-  }catch(e){ loudErr('fin-err','Network error — please try again.'); endApprove(); return; }
+    if (epoch !== builderEpoch) return;
+  }catch(e){
+    if (epoch !== builderEpoch) return;
+    loudErr('fin-err','Network error — please try again.'); endApprove(); return;
+  }
   endApprove();
 }
 
@@ -1458,6 +1483,7 @@ function showCharacterPack(downloadUrl){
 
 /* ── 4 ortho angles + 360° spin (one character pack) ── */
 async function runCharacterSpin(packIncluded){
+  const epoch = builderEpoch;
   if(!state.savedId){ return; }
   if(!packIncluded && getImgCredits()<REGEN_COST){
     openCreditPayModal({needed:REGEN_COST,onPaid:()=>runCharacterSpin(false)});
@@ -1477,8 +1503,12 @@ async function runCharacterSpin(packIncluded){
       const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
       try { d2 = await PercfectStudioJobs.resolveGenerationResponse(res2, {
         deadlineMs: 600000,
-        onProgress: (_d, label) => setFinLabel(label),
+        onProgress: (_d, label) => {
+          if (epoch !== builderEpoch) return;
+          setFinLabel(label);
+        },
       }); } catch (spinErr) {
+        if (epoch !== builderEpoch) return;
         if (spinErr.data && spinErr.data.needed) {
           openCreditPayModal({needed: spinErr.data.needed, onPaid: () => runCharacterSpin(!!packIncluded)});
           show('approval-row');
@@ -1487,11 +1517,13 @@ async function runCharacterSpin(packIncluded){
         throw spinErr;
       }
     } catch (spinErr) {
+      if (epoch !== builderEpoch) return;
       loudErr('fin-err', spinErr.message || '360° spin failed.');
       stopFinProgress();
       show('approval-row');
       return;
     }
+    if (epoch !== builderEpoch) return;
     const spinUrl = d2 && (d2.url || d2.spin_video_url);
     if(spinUrl){
       if(v){ v.src=spinUrl; v.style.display='block'; v.play().catch(()=>{}); }
@@ -1513,7 +1545,9 @@ async function runCharacterSpin(packIncluded){
         CharProfile._storeChar(ch);
       }
       await refreshCredits();
+      if (epoch !== builderEpoch) return;
       await loadRoster();
+      if (epoch !== builderEpoch) return;
       const dlUrl=d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId);
       showCharacterPack(dlUrl);
       if(packIncluded && state.savedId){
@@ -1525,9 +1559,11 @@ async function runCharacterSpin(packIncluded){
       show('approval-row');
     }
   }catch(e){
+    if (epoch !== builderEpoch) return;
     loudErr('fin-err','The 360° spin timed out — your 4 angles are saved. Retry below or from your roster.');
     show('approval-row');
   } finally {
+    if (epoch !== builderEpoch) return;
     stopFinProgress();
   }
 }
@@ -1599,6 +1635,7 @@ function pickRefine(i){
   state.shots.forEach((_,k)=>{ const e=document.getElementById('rpick-'+k); if(e) e.classList.toggle('primary', k===i); });
 }
 async function applyRefine(){
+  const epoch = builderEpoch;
   const correction = document.getElementById('refine-text').value.trim();
   if(!correction){ loudErr('refine-err','Type what to fix first (only if the shot is wrong).'); return; }
   if(state.refineSlot==null || !state.savedId){ loudErr('refine-err','Pick which photo to fix.'); return; }
@@ -1612,11 +1649,16 @@ async function applyRefine(){
     let data;
     try {
       data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/refine', fd, {
-        onProgress: (_d, label) => setFinLabel(label),
+        onProgress: (_d, label) => {
+          if (epoch !== builderEpoch) return;
+          setFinLabel(label);
+        },
       });
     } catch (e) {
+      if (epoch !== builderEpoch) return;
       loudErr('refine-err', e.message || 'Refine failed.'); stopFinProgress(); return;
     }
+    if (epoch !== builderEpoch) return;
     state.shots = data.images;
     renderFinalShots(state.shots);
     adjCredit('img-credits',-1);
@@ -1631,9 +1673,13 @@ async function applyRefine(){
       const res2=await fetch('/studios/percfectcharacter/generate-spin',{method:'POST',body:fd2});
       d2 = await PercfectStudioJobs.resolveGenerationResponse(res2, {
         deadlineMs: 600000,
-        onProgress: (_d, label) => setFinLabel(label),
+        onProgress: (_d, label) => {
+          if (epoch !== builderEpoch) return;
+          setFinLabel(label);
+        },
       });
     } catch (spinErr) {
+      if (epoch !== builderEpoch) return;
       if (spinErr.data && spinErr.data.needed) {
         openCreditPayModal({needed: spinErr.data.needed, onPaid: () => applyRefine()});
         stopFinProgress();
@@ -1643,6 +1689,7 @@ async function applyRefine(){
       stopFinProgress();
       return;
     }
+    if (epoch !== builderEpoch) return;
     if(d2 && d2.url){
       const v=document.getElementById('final-spin'); v.src=d2.url; v.style.display='block';
       document.getElementById('final-spin-ph').style.display='none';
@@ -1654,22 +1701,106 @@ async function applyRefine(){
       loudErr('refine-err',(d2.error||'The 360° re-render failed — your photo was updated; use the 🎥 360° button in your roster to retry.'));
     }
     loadRoster();
-  }catch(e){ loudErr('refine-err','Network error — please try again.'); }
-  finally{ stopFinProgress(); }
+  }catch(e){
+    if (epoch !== builderEpoch) return;
+    loudErr('refine-err','Network error — please try again.');
+  }
+  finally{
+    if (epoch !== builderEpoch) return;
+    stopFinProgress();
+  }
 }
 function setFinLabel(t){ const e=document.getElementById('fin-label'); if(e) e.textContent=t; }
-function startFinProgress(label){ let el=0; const MAX=120; setFinLabel(label||'Building…'); show('fin-wrap'); document.getElementById('fin-bar').style.width='0%'; document.getElementById('fin-elapsed').textContent='0'; finTimer=setInterval(()=>{ el++; document.getElementById('fin-elapsed').textContent=el; document.getElementById('fin-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
+function startFinProgress(label){ let el=0; const MAX=120; setFinLabel(label||'Building…'); show('fin-wrap'); document.getElementById('fin-bar').style.width='0%'; document.getElementById('fin-elapsed').textContent='0'; if(finTimer){clearInterval(finTimer);finTimer=null;} finTimer=setInterval(()=>{ el++; document.getElementById('fin-elapsed').textContent=el; document.getElementById('fin-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
 function stopFinProgress(){ if(finTimer){clearInterval(finTimer);finTimer=null;} const b=document.getElementById('fin-bar'); if(b)b.style.width='100%'; setTimeout(()=>hide('fin-wrap'),400); }
 
-/* ── Reset ── */
+/* ── Reset — full clean first-visit builder (Create another character) ── */
 function resetBuilder(){
-  state.candidate=null; state.prompt=null; state.busy=false;
+  // Detach any in-flight generate / finalize / spin / refine so late results cannot repaint UI
+  builderEpoch += 1;
+
+  // Stop progress immediately (do not leave bar animating)
+  if(finTimer){ clearInterval(finTimer); finTimer = null; }
+  hide('fin-wrap');
+  const finBar = document.getElementById('fin-bar');
+  if(finBar) finBar.style.width = '0%';
+
+  // Core state
+  state.candidate = null;
+  state.prompt = null;
+  state.enginePrompt = null;
+  state.busy = false;
+  state.shots = null;
+  state.savedId = null;
+  state.refineSlot = null;
+  state.pendingSlot = null;
+  state.mode = 'describe';
+
+  // Reference slot: clear state.refs AND re-render empty drop UI
   clearPhoto();
-  document.getElementById('desc').value='';
-  document.getElementById('char-name').value='';
-  const rp=document.getElementById('review-prompt'); if(rp) rp.value='';
-  hide('review-section'); hide('final-section'); hide('review-prompt-wrap');
-  window.scrollTo({top:0,behavior:'smooth'});
+
+  // Form fields
+  const desc = document.getElementById('desc'); if(desc) desc.value = '';
+  const nameEl = document.getElementById('char-name'); if(nameEl) nameEl.value = '';
+  const rp = document.getElementById('review-prompt'); if(rp) rp.value = '';
+  const ep = document.getElementById('editprompt-text'); if(ep) ep.value = '';
+  const rt = document.getElementById('refine-text'); if(rt) rt.value = '';
+
+  // Four pack / gen slots empty
+  document.querySelectorAll('.chars-gen-slot').forEach(el => el.classList.remove('active'));
+  paintGenSlotsFromState();
+
+  // Legacy one-shot display + loading overlay
+  const oneImg = document.getElementById('one-img');
+  if(oneImg){ oneImg.style.display = 'none'; oneImg.removeAttribute('src'); }
+  document.getElementById('one-loading')?.classList.remove('show');
+
+  // Wide stage + 360 spin cleared
+  setWideStill(null);
+  const spin = document.getElementById('final-spin');
+  if(spin){
+    try{ spin.pause(); }catch(_e){}
+    spin.style.display = 'none';
+    spin.removeAttribute('src');
+  }
+  const spinPh = document.getElementById('final-spin-ph');
+  if(spinPh) spinPh.style.display = 'none';
+  const badge = document.getElementById('chars-wide-badge');
+  if(badge) badge.style.display = 'none';
+
+  // Final / refine grids
+  const grid = document.getElementById('final-grid');
+  if(grid) grid.innerHTML = '';
+  const refinePicker = document.getElementById('refine-picker');
+  if(refinePicker) refinePicker.innerHTML = '';
+
+  // Sections + errors
+  hide('review-section');
+  hide('final-section');
+  hide('review-prompt-wrap');
+  hide('char-pack-actions');
+  hide('approval-row');
+  hide('editprompt-section');
+  hide('refine-section');
+  hide('gen-err');
+  hide('review-err');
+  hide('fin-err');
+  hide('editprompt-err');
+  hide('refine-err');
+
+  // Buttons back to idle
+  setBtn('gen-btn', false);
+  setReviewDisabled(false);
+  const saBtns = [
+    document.getElementById('super-accuracy-btn'),
+    document.getElementById('super-accuracy-main-btn'),
+  ].filter(Boolean);
+  saBtns.forEach(b => { b.disabled = false; b.textContent = 'Percfect Precision'; });
+
+  updateGenCostUI();
+  refreshCredits();
+
+  window.scrollTo({top:0, behavior:'smooth'});
 }
 
 /* ── Roster ── */
