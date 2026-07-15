@@ -2,14 +2,89 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Three.js Colosseum</title>
     <style>
-        body { margin: 0; overflow: hidden; background-color: #1a1a1a; }
-        canvas { display: block; }
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: system-ui, sans-serif; }
+        canvas { display: block; touch-action: none; }
+        /* Character locomotion — mobile joystick (primary) + desktop WASD */
+        .joystick-zone {
+            position: fixed;
+            left: 1rem;
+            bottom: 1.25rem;
+            z-index: 20;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.4rem;
+            pointer-events: none;
+        }
+        .joystick-base {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid rgba(227, 212, 182, 0.55);
+            box-shadow: 0 0 28px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(0, 0, 0, 0.35);
+            position: relative;
+            pointer-events: auto;
+            touch-action: none;
+        }
+        .joystick-stick {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #f5e6c8, #c4a574 60%, #6b5344);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        .joystick-hint {
+            font-size: 0.65rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #e3d4b6;
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(227, 212, 182, 0.35);
+            border-radius: 99px;
+            padding: 0.28rem 0.65rem;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        #move-hud {
+            position: fixed;
+            top: 0.75rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            font-size: 0.7rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #e3d4b6;
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(227, 212, 182, 0.3);
+            border-radius: 99px;
+            padding: 0.35rem 0.85rem;
+            pointer-events: none;
+            white-space: nowrap;
+        }
     </style>
 </head>
 <body>
+    <div id="move-hud">Walk · WASD / joystick</div>
+    <div class="joystick-zone" id="joystick-zone" aria-label="Walk character">
+        <div class="joystick-base" id="joystick-base">
+            <div class="joystick-stick" id="joystick-stick"></div>
+        </div>
+        <span class="joystick-hint">Drag to walk</span>
+    </div>
 
     <!-- Import Three.js and OrbitControls -->
     <script type="importmap">
@@ -89,7 +164,7 @@
         scene.add(outerGround);
 
         // --- 5. PROCEDURAL COLOSSEUM GENERATION ---
-        
+
         // Function to create a single archway block shape
         function createArchSegment() {
             const group = new THREE.Group();
@@ -125,15 +200,15 @@
         }
 
         // Build the Colosseum Structure
-        const totalSegments = 40; 
-        const radius = 50; 
+        const totalSegments = 40;
+        const radius = 50;
         const tiers = 3;
 
         for (let t = 0; t < tiers; t++) {
             const tierGroup = new THREE.Group();
-            
+
             // Slightly offset outer tiers outward for realism, and move them up
-            const tierRadius = radius + (t * 1.5); 
+            const tierRadius = radius + (t * 1.5);
             const tierHeightOffset = t * 10;
 
             for (let i = 0; i < totalSegments; i++) {
@@ -168,31 +243,270 @@
             scene.add(bleacher);
         }
 
-        // --- 5.5 CHARACTER (same ?glb= mechanism as stage-board) ---
-        const glbUrl = new URLSearchParams(location.search).get('glb') || '/motion-lab/meshy6_character.glb';
-        new GLTFLoader().load(glbUrl, (gltf) => {
-            const char = gltf.scene;
-            // Scale to ~7 units tall, feet on the arena sand (y=0)
+        // --- 5.5 CHARACTER + LOCOMOTION (same ?glb= mechanism as stage-board) ---
+        const MOVE_SPEED = 10; // larger arena / ~7u character
+        const MOVE_BOUNDS = 32; // stay on sand (arena radius 35)
+        const keysDown = Object.create(null);
+        let joyVec = { x: 0, y: 0 };
+        let joyPointerId = null;
+        let charRoot = null;
+        let charFloorY = 0;
+        let animMixer = null;
+        let idleAction = null;
+        let walkAction = null;
+        let isWalking = false;
+        const _camFwd = new THREE.Vector3();
+        const _camRight = new THREE.Vector3();
+        const _moveDir = new THREE.Vector3();
+        const _worldPos = new THREE.Vector3();
+        const _lookTarget = new THREE.Vector3();
+        const moveHud = document.getElementById('move-hud');
+
+        function findClip(clips, needles) {
+            return clips.find((c) => {
+                const n = (c.name || '').toLowerCase();
+                return needles.some((k) => n.includes(k));
+            }) || null;
+        }
+
+        function disposeAnims() {
+            if (animMixer) animMixer.stopAllAction();
+            animMixer = null;
+            idleAction = null;
+            walkAction = null;
+            isWalking = false;
+        }
+
+        function setupAnims(gltf, root) {
+            disposeAnims();
+            const clips = gltf.animations || [];
+            if (!clips.length) {
+                if (moveHud) moveHud.textContent = 'Walk · slide (no clips) · WASD / joystick';
+                return;
+            }
+            animMixer = new THREE.AnimationMixer(root);
+            const idleClip =
+                findClip(clips, ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose']) || clips[0];
+            const walkClip =
+                findClip(clips, ['walk', 'run', 'jog', 'move', 'locomotion', 'cycle']) ||
+                (clips.length > 1 ? clips.find((c) => c !== idleClip) : null);
+            if (idleClip) {
+                idleAction = animMixer.clipAction(idleClip);
+                idleAction.setEffectiveWeight(1);
+                idleAction.play();
+            }
+            if (walkClip && walkClip !== idleClip) {
+                walkAction = animMixer.clipAction(walkClip);
+                walkAction.setEffectiveWeight(0);
+                walkAction.play();
+            }
+            if (moveHud) {
+                moveHud.textContent = walkAction
+                    ? `Walk · ${walkClip.name} / ${idleClip?.name || 'idle'} · WASD / joystick`
+                    : `Walk · ${idleClip?.name || 'clip'} · WASD / joystick`;
+            }
+        }
+
+        function setWalking(on) {
+            if (on === isWalking) return;
+            isWalking = on;
+            if (!animMixer) return;
+            if (walkAction && idleAction) {
+                if (on) {
+                    idleAction.crossFadeTo(walkAction, 0.2, false);
+                    walkAction.setEffectiveWeight(1);
+                } else {
+                    walkAction.crossFadeTo(idleAction, 0.25, false);
+                    idleAction.setEffectiveWeight(1);
+                }
+            } else if (walkAction) {
+                walkAction.setEffectiveWeight(on ? 1 : 0);
+            }
+        }
+
+        function getMoveInput() {
+            let ix = 0;
+            let iy = 0;
+            if (keysDown.w || keysDown.arrowup) iy += 1;
+            if (keysDown.s || keysDown.arrowdown) iy -= 1;
+            if (keysDown.a || keysDown.arrowleft) ix -= 1;
+            if (keysDown.d || keysDown.arrowright) ix += 1;
+            ix += joyVec.x;
+            iy += joyVec.y;
+            const len = Math.hypot(ix, iy);
+            if (len < 0.08) return { x: 0, y: 0, active: false };
+            if (len > 1) {
+                ix /= len;
+                iy /= len;
+            }
+            return { x: ix, y: iy, active: true };
+        }
+
+        function updateLocomotion(dt) {
+            if (!charRoot) return;
+            // Feet lock — never reintroduce float by zeroing y
+            charRoot.position.y = charFloorY;
+
+            const input = getMoveInput();
+            if (!input.active) {
+                setWalking(false);
+                return;
+            }
+
+            camera.getWorldDirection(_camFwd);
+            _camFwd.y = 0;
+            if (_camFwd.lengthSq() < 1e-6) _camFwd.set(0, 0, -1);
+            else _camFwd.normalize();
+            _camRight.crossVectors(_camFwd, new THREE.Vector3(0, 1, 0)).normalize();
+
+            _moveDir.set(0, 0, 0);
+            _moveDir.addScaledVector(_camRight, input.x);
+            _moveDir.addScaledVector(_camFwd, input.y);
+            if (_moveDir.lengthSq() < 1e-8) {
+                setWalking(false);
+                return;
+            }
+            _moveDir.normalize();
+
+            charRoot.position.x += _moveDir.x * MOVE_SPEED * dt;
+            charRoot.position.z += _moveDir.z * MOVE_SPEED * dt;
+            charRoot.position.y = charFloorY;
+
+            const r = Math.hypot(charRoot.position.x, charRoot.position.z);
+            if (r > MOVE_BOUNDS) {
+                const s = MOVE_BOUNDS / r;
+                charRoot.position.x *= s;
+                charRoot.position.z *= s;
+            }
+
+            const yaw = Math.atan2(_moveDir.x, _moveDir.z);
+            let cur = charRoot.rotation.y;
+            let diff = yaw - cur;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            charRoot.rotation.y = cur + diff * Math.min(1, dt * 10);
+
+            setWalking(true);
+
+            // Orbit target follows character gently
+            charRoot.getWorldPosition(_worldPos);
+            _lookTarget.set(_worldPos.x, _worldPos.y + 3.5, _worldPos.z);
+            controls.target.lerp(_lookTarget, 1 - Math.exp(-2.5 * dt));
+
+            if (moveHud) {
+                moveHud.textContent = `Walk · x ${charRoot.position.x.toFixed(1)} z ${charRoot.position.z.toFixed(1)}`;
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                keysDown[k] = true;
+                if (k.startsWith('arrow')) e.preventDefault();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keysDown[e.key.toLowerCase()] = false;
+        });
+        window.addEventListener('blur', () => {
+            for (const k of Object.keys(keysDown)) keysDown[k] = false;
+            joyVec.x = 0;
+            joyVec.y = 0;
+        });
+
+        (function initJoystick() {
+            const base = document.getElementById('joystick-base');
+            const stick = document.getElementById('joystick-stick');
+            if (!base || !stick) return;
+            const maxR = 40;
+
+            function setStick(dx, dy) {
+                const len = Math.hypot(dx, dy);
+                let nx = dx;
+                let ny = dy;
+                if (len > maxR) {
+                    nx = (dx / len) * maxR;
+                    ny = (dy / len) * maxR;
+                }
+                stick.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
+                joyVec.x = nx / maxR;
+                joyVec.y = -ny / maxR;
+            }
+
+            function endJoy() {
+                joyPointerId = null;
+                joyVec.x = 0;
+                joyVec.y = 0;
+                stick.style.transform = 'translate(-50%, -50%)';
+            }
+
+            base.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                joyPointerId = e.pointerId;
+                base.setPointerCapture?.(e.pointerId);
+                const rect = base.getBoundingClientRect();
+                setStick(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+            });
+            base.addEventListener('pointermove', (e) => {
+                if (joyPointerId !== e.pointerId) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = base.getBoundingClientRect();
+                setStick(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+            });
+            const end = (e) => {
+                if (joyPointerId != null && e.pointerId !== joyPointerId) return;
+                endJoy();
+            };
+            base.addEventListener('pointerup', end);
+            base.addEventListener('pointercancel', end);
+            base.addEventListener('lostpointercapture', end);
+        })();
+
+        function plantCharacter(char, targetH = 7) {
+            // Scale to ~targetH units tall, feet on the arena sand (y=0 plane)
             const box = new THREE.Box3().setFromObject(char);
             const size = box.getSize(new THREE.Vector3());
-            const scale = 7 / (size.y || 1);
+            const scale = targetH / Math.max(0.001, size.y || 1);
             char.scale.setScalar(scale);
             const box2 = new THREE.Box3().setFromObject(char);
+            // Plant feet — do NOT later overwrite position.y with 0 (float bug)
             char.position.y -= box2.min.y;
+            return char.position.y;
+        }
+
+        const glbUrl = new URLSearchParams(location.search).get('glb') || '/motion-lab/meshy6_character.glb';
+        new GLTFLoader().load(glbUrl, (gltf) => {
+            if (charRoot) {
+                disposeAnims();
+                scene.remove(charRoot);
+            }
+            const char = gltf.scene;
+            charFloorY = plantCharacter(char, 7);
             char.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
             scene.add(char);
+            charRoot = char;
+            setupAnims(gltf, char);
             // Frame the character
             camera.position.set(0, 8, 22);
             controls.target.set(0, 3.5, 0);
+            controls.update();
         }, undefined, (err) => console.warn('Character GLB not loaded:', err));
 
         // --- 6. ANIMATION LOOP ---
-        function animate() {
+        let last = performance.now();
+        function animate(now) {
             requestAnimationFrame(animate);
+            const t = now || performance.now();
+            const dt = Math.min(0.05, (t - last) / 1000);
+            last = t;
+            updateLocomotion(dt);
+            if (animMixer) animMixer.update(dt);
             controls.update();
             renderer.render(scene, camera);
         }
-        animate();
+        animate(performance.now());
 
         // --- 7. RESIZE HANDLER ---
         window.addEventListener('resize', () => {
