@@ -138,6 +138,13 @@ from studio_enqueue import enqueue, async_payload
 import character_shop as char_shop
 studio_jobs = StudioJobRunner(supabase, app)
 
+# /api/3d/* — Generate Character (PoYo Meshy-6) + GLB roster (module already in tree)
+try:
+    import three_d_character_gen
+    three_d_character_gen.init_app(app)
+except Exception as _three_d_init_err:
+    app.logger.warning("three_d_character_gen init failed: %s", _three_d_init_err)
+
 _SHOP_FALLBACK = str(Path(__file__).resolve().parent / "static" / "data" / "premade_shop.json")
 
 # ── xAI ───────────────────────────────────────────────────
