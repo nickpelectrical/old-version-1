@@ -1276,33 +1276,74 @@ def composite_on_background(char_urls: list, bg_image: Image.Image) -> str:
 
 
 def generate_character_shots(prompt: str, image_url: str = None, count: int = 4) -> list:
-    """Generate `count` character shots. Text mode tries a single n=count call and falls
-    back to looping; upload (edit) mode loops since edits don't reliably honor n.
+    """Generate `count` character shots (1:1 white-bg product, never warp).
 
-    Uses media pool keys (get_api_key / next_key) — fail-fast image path.
+    Upload/edit path: letterbox ref to square first, then multi-key parallel edits
+    with force_aspect 1:1. Text path: force 1:1 on n=count then fill gaps.
+    Photos studio is untouched — this helper is Characters-only.
     """
-    from xai_keys import get_api_key, next_key
+    from concurrent.futures import ThreadPoolExecutor
+    from xai_keys import get_api_key, load_xai_keys, next_key
 
+    count = max(1, int(count or 1))
     urls = []
     if image_url:
-        for _ in range(count):
+        # Pad (never stretch) so force 1:1 cannot squash a tall person
+        image_url = _letterbox_url_to_square(image_url)
+        pool = load_xai_keys()
+        workers = max(1, min(count, len(pool) if pool else 1))
+
+        def _one(_i):
             try:
-                r = generate_image_xai(prompt, image_url, api_key=next_key())
-                urls.append(r["data"][0]["url"])
-            except Exception:
-                break
+                r = generate_image_xai(
+                    prompt,
+                    image_url,
+                    aspect_ratio="1:1",
+                    force_aspect=True,
+                    api_key=next_key(),
+                )
+                data = (r or {}).get("data") or []
+                return data[0]["url"] if data and data[0].get("url") else None
+            except Exception as e:
+                try:
+                    app.logger.warning("generate_character_shots shot %s failed: %s", _i, e)
+                except Exception:
+                    pass
+                return None
+
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for u in ex.map(_one, range(count)):
+                if u:
+                    urls.append(u)
     else:
         try:
-            r = generate_image_xai(prompt, None, n=count, api_key=get_api_key())
+            r = generate_image_xai(
+                prompt, None, n=count,
+                aspect_ratio="1:1", force_aspect=True, api_key=get_api_key(),
+            )
             urls = [d["url"] for d in (r.get("data") or []) if d.get("url")]
         except Exception:
             urls = []
-        while len(urls) < count:
-            try:
-                r2 = generate_image_xai(prompt, None, n=1, api_key=next_key())
-                urls.append(r2["data"][0]["url"])
-            except Exception:
-                break
+        # Parallel fill remaining slots (multi-key), not a sequential next_key loop
+        need = count - len(urls)
+        if need > 0:
+            pool = load_xai_keys()
+            workers = max(1, min(need, len(pool) if pool else 1))
+
+            def _fill(_i):
+                try:
+                    r2 = generate_image_xai(
+                        prompt, None, n=1,
+                        aspect_ratio="1:1", force_aspect=True, api_key=next_key(),
+                    )
+                    return r2["data"][0]["url"]
+                except Exception:
+                    return None
+
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for u in ex.map(_fill, range(need)):
+                    if u:
+                        urls.append(u)
     if not urls:
         raise Exception("Image generation returned no shots.")
     return urls[:count]
@@ -2758,6 +2799,13 @@ def generate_video_xai(
         break
 
     if job is None:
+        try:
+            app.logger.error(
+                "xAI video submit failed key_tail=%s image=%s err=%s",
+                (key or "")[-8:], (safe_image or "")[:120], (last_submit_err or "")[:600],
+            )
+        except Exception:
+            pass
         raise Exception(last_submit_err or "xAI video generation failed (no model worked).")
 
     job_id = job.get("request_id") or job.get("id")
@@ -2765,6 +2813,13 @@ def generate_video_xai(
         # Synchronous response with URL already
         return job
 
+    try:
+        app.logger.info(
+            "xAI video submitted job=%s key_tail=%s duration=%s image=%s",
+            str(job_id)[:24], (key or "")[-8:], duration, (safe_image or "")[:100],
+        )
+    except Exception:
+        pass
     return _poll_xai_video_job(job_id, headers, max_wait_sec=480.0, label="video")
 
 

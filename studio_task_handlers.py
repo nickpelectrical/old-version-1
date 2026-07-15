@@ -52,12 +52,26 @@ CHARACTER_ASPECT = "1:1"
 
 
 def _generate_character_xai(a, prompt: str, image_url=None, image_urls=None, api_key=None):
-    """Character gen — prompt is build_character_prompt only; 1:1 is API + letterbox."""
+    """Character gen — prompt is build_character_prompt only; 1:1 is API + letterbox.
+
+    CRITICAL: letterbox INPUT refs to square BEFORE force_aspect 1:1 edit.
+    Without that, tall non-square people get warped shorter (model stretches into 1:1).
+    Output is letterboxed again if the model ignored 1:1.
+    """
     refs = []
     if image_urls:
         refs = [u for u in image_urls if u]
     elif image_url:
         refs = [image_url]
+    # Pad refs on white — never stretch — so 1:1 force cannot squash the body
+    squared_refs = []
+    for u in refs:
+        try:
+            sq = a._letterbox_url_to_square(u)
+            squared_refs.append(sq or u)
+        except Exception:
+            squared_refs.append(u)
+    refs = squared_refs
     p = (prompt or "").rstrip()
     kw = {
         "aspect_ratio": CHARACTER_ASPECT,
@@ -1048,13 +1062,36 @@ def handle_spin(user_id: int, payload: dict) -> dict:
             xai_err = f"DIY spin failed: {e}"
 
     if not video_url:
-        key = _job_media_key()
+        # CRITICAL: pin spin to a FRESH media key — never reuse the job-bound photo key.
+        # Pack flow (angles then spin) was burning the same key → rate-limit / silent fail
+        # right after the 3-angle wave. 25-key pool: always take next_key() for video.
+        key = _fresh_media_key()
+        key_tail = (key or "")[-8:] if key else "?"
         result = None
+        try:
+            log = getattr(getattr(a, "app", None), "logger", None)
+            if log:
+                log.info(
+                    "spin xAI start char=%s duration=%s key_tail=%s image=%s",
+                    char_id, duration, key_tail, (image_url or "")[:120],
+                )
+        except Exception:
+            pass
         try:
             result = a.generate_video_xai(
                 a.CHARACTER_SPIN_PROMPT, image_url, duration, api_key=key
             )
         except Exception as e1:
+            xai_err = str(e1)
+            try:
+                log = getattr(getattr(a, "app", None), "logger", None)
+                if log:
+                    log.error(
+                        "spin xAI failed char=%s key_tail=%s err=%s",
+                        char_id, key_tail, xai_err[:800],
+                    )
+            except Exception:
+                pass
             # Soft re-prompt ONLY on moderation — other errors skip a full 2nd video wait
             msg1 = str(e1).lower()
             if any(k in msg1 for k in ("moderat", "rejected", "safety", "policy", "blocked")):
@@ -1063,13 +1100,24 @@ def handle_spin(user_id: int, payload: dict) -> dict:
                     "white studio backdrop, smooth 360 degree spin, character select UI style, "
                     "keep outfit and face identical to reference, no text."
                 )
+                # Second attempt also gets its own key (moderation is per-request, not key)
+                key2 = _fresh_media_key()
                 try:
-                    result = a.generate_video_xai(soft, image_url, duration, api_key=key)
+                    result = a.generate_video_xai(soft, image_url, duration, api_key=key2)
+                    xai_err = None
                 except Exception as e2:
                     xai_err = str(e2) or str(e1)
+                    try:
+                        log = getattr(getattr(a, "app", None), "logger", None)
+                        if log:
+                            log.error(
+                                "spin xAI soft-retry failed char=%s err=%s",
+                                char_id, xai_err[:800],
+                            )
+                    except Exception:
+                        pass
                     result = None
             else:
-                xai_err = str(e1)
                 result = None
 
         if result:
@@ -1084,6 +1132,14 @@ def handle_spin(user_id: int, payload: dict) -> dict:
                     video_url = (out[0] or {}).get("url") if isinstance(out[0], dict) else None
             if video_url:
                 video_url = a._persist_video(video_url)
+            else:
+                xai_err = xai_err or f"xAI returned no video URL: {str(result)[:400]}"
+                try:
+                    log = getattr(getattr(a, "app", None), "logger", None)
+                    if log:
+                        log.error("spin empty result char=%s: %s", char_id, xai_err[:500])
+                except Exception:
+                    pass
 
     # After xAI moderation / failure, fall back to local 4-angle turntable
     if not video_url:
@@ -1912,8 +1968,10 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
     spin_url = None
     spin_err = None
     try:
+        # Fresh video key — do not reuse the photo key from the split job
+        vkey = _fresh_media_key()
         result = a.generate_video_xai(
-            a.CHARACTER_SPIN_PROMPT, primary, 6, api_key=_job_media_key()
+            a.CHARACTER_SPIN_PROMPT, primary, 6, api_key=vkey
         )
         spin_url = (
             (result.get("video") or {}).get("url")
@@ -1925,10 +1983,16 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
             a.supabase.table("characters").update(
                 {"spin_video_url": spin_url}
             ).eq("id", new_id).eq("user_id", user_id).execute()
+        else:
+            spin_err = f"xAI returned no video URL: {str(result)[:200]}"
+            try:
+                a.app.logger.error("split-version spin empty for %s: %s", new_id, spin_err)
+            except Exception:
+                pass
     except Exception as e:
-        spin_err = str(e)[:200]
+        spin_err = str(e)[:400]
         try:
-            a.app.logger.warning("split-version spin failed for %s: %s", new_id, e)
+            a.app.logger.error("split-version spin failed for %s: %s", new_id, e)
         except Exception:
             pass
 
