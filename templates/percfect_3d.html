@@ -71,10 +71,14 @@
 
       <div class="p3d-roster">
         <h3>Your 3D roster</h3>
-        <p class="p3d-roster-hint">Click a character to load it on the stage.</p>
+        <p class="p3d-roster-hint">Click a character to load it as the player on the <strong>selected</strong> stage (street or Colosseum). Full screen keeps the same pick.</p>
+        <p class="p3d-roster-status" id="p3d-roster-status" aria-live="polite">Player: Default Meshy character</p>
         <ul class="p3d-roster-list" id="p3d-roster-list">
-          <li class="p3d-roster-item p3d-roster-default" data-glb="/motion-lab/meshy6_character.glb">
-            <button type="button" class="p3d-roster-btn">Default Meshy character</button>
+          <li class="p3d-roster-item p3d-roster-default is-active" data-glb="/motion-lab/meshy6_character.glb">
+            <button type="button" class="p3d-roster-btn" aria-current="true">
+              Default Meshy character
+              <span class="p3d-roster-meta">builtin · playing</span>
+            </button>
           </li>
         </ul>
       </div>
@@ -243,28 +247,42 @@
   margin: 0; font-size: .95rem; color: #fff;
 }
 .p3d-roster-hint {
-  margin: .3rem 0 .65rem; font-size: .75rem; color: var(--text-muted);
+  margin: .3rem 0 .45rem; font-size: .75rem; color: var(--text-muted); line-height: 1.4;
+}
+.p3d-roster-status {
+  margin: 0 0 .65rem;
+  font-family: var(--font-mono); font-size: .68rem; color: #86efac;
 }
 .p3d-roster-list {
   list-style: none; margin: 0; padding: 0;
-  display: flex; flex-direction: column; gap: .4rem;
+  display: flex; flex-direction: column; gap: .45rem;
   max-height: 320px; overflow: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .p3d-roster-btn {
   width: 100%; text-align: left;
   border-radius: 10px; border: 1px solid rgba(0,255,136,.18);
   background: rgba(0,0,0,.3); color: var(--text);
-  padding: .55rem .7rem; font-size: .8rem; font-family: inherit;
+  /* Mobile-first: ≥44px touch target */
+  min-height: 48px;
+  padding: .7rem .85rem; font-size: .85rem; font-family: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(0,255,136,.2);
 }
 .p3d-roster-btn:hover { border-color: #00ff88; background: rgba(0,255,136,.08); }
+.p3d-roster-btn:focus-visible {
+  outline: 2px solid #00ff88; outline-offset: 2px;
+}
 .p3d-roster-item.is-active .p3d-roster-btn {
-  border-color: #00ff88; background: rgba(0,255,136,.14); color: #fff;
+  border-color: #00ff88; background: rgba(0,255,136,.16); color: #fff;
+  box-shadow: inset 3px 0 0 #00ff88, 0 0 0 1px rgba(0,255,136,.25);
 }
 .p3d-roster-meta {
-  display: block; margin-top: .2rem;
+  display: block; margin-top: .25rem;
   font-family: var(--font-mono); font-size: .62rem; color: var(--text-muted);
 }
+.p3d-roster-item.is-active .p3d-roster-meta { color: #86efac; }
 </style>
 <script>
 (function () {
@@ -276,11 +294,80 @@
   var genConfigured = false;
   var genMock = false;
   var polling = false;
+  var applyTimer = null;
 
-  function applyStage() {
-    var src = currentStageBase + '?glb=' + encodeURIComponent(currentGlb);
-    iframe.src = src;
+  function stageSrc(glb) {
+    return currentStageBase + '?glb=' + encodeURIComponent(glb || currentGlb);
+  }
+
+  /** Push current stage + player GLB into iframe and fullscreen link. */
+  function applyStage(opts) {
+    opts = opts || {};
+    var src = stageSrc(currentGlb);
+    // Fullscreen must always carry the live selection (stage + glb)
+    fullscreen.setAttribute('href', src);
     fullscreen.href = src;
+
+    if (opts.forceReload) {
+      // Force a real navigation even when only the query string changes
+      // (some mobile WebViews skip same-path query updates).
+      if (applyTimer) clearTimeout(applyTimer);
+      iframe.removeAttribute('src');
+      applyTimer = setTimeout(function () {
+        iframe.src = src;
+        applyTimer = null;
+      }, 0);
+    } else if (iframe.getAttribute('src') !== src) {
+      iframe.src = src;
+    }
+  }
+
+  function playerLabelFor(glbUrl) {
+    var li = document.querySelector('.p3d-roster-item[data-glb="' + CSS.escape(glbUrl) + '"]');
+    if (li) {
+      var btn = li.querySelector('.p3d-roster-btn');
+      if (btn) {
+        var text = (btn.childNodes[0] && btn.childNodes[0].textContent) || btn.textContent || '';
+        return text.trim().split('\n')[0].trim() || glbUrl;
+      }
+    }
+    if (glbUrl === DEFAULT_GLB) return 'Default Meshy character';
+    try {
+      return decodeURIComponent(glbUrl.split('/').pop() || glbUrl);
+    } catch (_e) {
+      return glbUrl;
+    }
+  }
+
+  function markRosterActive(glbUrl) {
+    document.querySelectorAll('.p3d-roster-item').forEach(function (li) {
+      var match = li.getAttribute('data-glb') === glbUrl;
+      li.classList.toggle('is-active', match);
+      var btn = li.querySelector('.p3d-roster-btn');
+      if (!btn) return;
+      if (match) btn.setAttribute('aria-current', 'true');
+      else btn.removeAttribute('aria-current');
+      var meta = btn.querySelector('.p3d-roster-meta');
+      if (meta) {
+        var base = meta.getAttribute('data-base') || meta.textContent.replace(/\s*·\s*playing\s*$/i, '').trim();
+        meta.setAttribute('data-base', base);
+        meta.textContent = match ? (base ? base + ' · playing' : 'playing') : base;
+      }
+    });
+    var status = document.getElementById('p3d-roster-status');
+    if (status) {
+      status.textContent = 'Player: ' + playerLabelFor(glbUrl);
+    }
+  }
+
+  /** Select a character as the player on the currently selected stage. */
+  function loadGlb(glbUrl, opts) {
+    opts = opts || {};
+    if (!glbUrl) return;
+    var changed = glbUrl !== currentGlb;
+    currentGlb = glbUrl;
+    applyStage({ forceReload: changed || !!opts.force });
+    markRosterActive(glbUrl);
   }
 
   document.querySelectorAll('.p3d-btn-stage').forEach(function (btn) {
@@ -290,7 +377,9 @@
       });
       btn.classList.add('p3d-btn-active');
       currentStageBase = btn.getAttribute('data-stage-base') || currentStageBase;
-      applyStage();
+      // Keep the same player GLB; reload into the new stage shell
+      applyStage({ forceReload: true });
+      markRosterActive(currentGlb);
     });
   });
 
@@ -319,15 +408,6 @@
     if (msg) m.textContent = msg;
   }
 
-  function loadGlb(glbUrl) {
-    if (!glbUrl) return;
-    currentGlb = glbUrl;
-    applyStage();
-    document.querySelectorAll('.p3d-roster-item').forEach(function (li) {
-      li.classList.toggle('is-active', li.getAttribute('data-glb') === glbUrl);
-    });
-  }
-
   function rosterButton(entry) {
     var li = document.createElement('li');
     li.className = 'p3d-roster-item';
@@ -336,25 +416,58 @@
     btn.type = 'button';
     btn.className = 'p3d-roster-btn';
     var title = entry.name || 'Character';
-    var meta = (entry.source || '') + (entry.created_at ? ' · ' + entry.created_at : '');
-    btn.innerHTML = title + (meta ? '<span class="p3d-roster-meta">' + meta + '</span>' : '');
-    btn.addEventListener('click', function () { loadGlb(entry.glb_url); });
+    var metaParts = [];
+    if (entry.source) metaParts.push(entry.source);
+    if (entry.created_at) metaParts.push(entry.created_at);
+    var metaBase = metaParts.join(' · ');
+    btn.appendChild(document.createTextNode(title));
+    if (metaBase) {
+      var meta = document.createElement('span');
+      meta.className = 'p3d-roster-meta';
+      meta.setAttribute('data-base', metaBase);
+      meta.textContent = metaBase;
+      btn.appendChild(meta);
+    }
+    // Clicks handled by delegated list listener (desktop + mobile)
     li.appendChild(btn);
+    return li;
+  }
+
+  function ensureDefaultRow(list) {
+    var defaultLi = list.querySelector('.p3d-roster-default');
+    if (defaultLi) return defaultLi;
+    var li = rosterButton({
+      name: 'Default Meshy character',
+      glb_url: DEFAULT_GLB,
+      source: 'builtin',
+    });
+    li.classList.add('p3d-roster-default');
+    list.insertBefore(li, list.firstChild);
     return li;
   }
 
   async function refreshRoster() {
     var list = document.getElementById('p3d-roster-list');
-    // Keep default row
     var defaultLi = list.querySelector('.p3d-roster-default');
+    // Preserve default node, rebuild the rest
     list.innerHTML = '';
-    if (defaultLi) list.appendChild(defaultLi);
-    else {
-      list.appendChild(rosterButton({ name: 'Default Meshy character', glb_url: DEFAULT_GLB, source: 'builtin' }));
-      list.querySelector('.p3d-roster-item').classList.add('p3d-roster-default');
+    if (defaultLi) {
+      // Reset meta label (may have had "· playing")
+      var dMeta = defaultLi.querySelector('.p3d-roster-meta');
+      if (dMeta) {
+        dMeta.setAttribute('data-base', 'builtin');
+        dMeta.textContent = 'builtin';
+      }
+      list.appendChild(defaultLi);
+    } else {
+      ensureDefaultRow(list);
     }
 
+    var seen = {};
+    seen[DEFAULT_GLB] = true;
+
     try {
+      // Canonical + task alias (both registered server-side)
       var res = await fetch('/api/3d/characters', {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
@@ -363,17 +476,24 @@
       try { data = await res.json(); } catch (_e) {}
       if (res.status === 401 || res.status === 403) {
         setConfigMsg('Log in to save generated characters to your roster.', 'is-warn');
+        // Still mark default / current selection — do not leave roster unmarked
+        markRosterActive(currentGlb);
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        markRosterActive(currentGlb);
+        return;
+      }
       (data.characters || []).forEach(function (c) {
         if (!c || !c.glb_url) return;
+        if (seen[c.glb_url]) return;
+        seen[c.glb_url] = true;
         list.appendChild(rosterButton(c));
       });
-      // re-mark active
-      loadGlb(currentGlb);
+      // Re-mark active without reloading the stage iframe
+      markRosterActive(currentGlb);
     } catch (_e) {
-      /* roster is best-effort */
+      markRosterActive(currentGlb);
     }
   }
 
@@ -488,7 +608,7 @@
       if (data.glb_url && (data.status === 'done' || data.character)) {
         setProgress(true, '3D character ready');
         await refreshRoster();
-        loadGlb(data.glb_url || (data.character && data.character.glb_url));
+        loadGlb(data.glb_url || (data.character && data.character.glb_url), { force: true });
         setProgress(false);
         return;
       }
@@ -501,7 +621,7 @@
       var glb = done.glb_url || (done.character && done.character.glb_url);
       if (!glb) throw new Error('Job finished without a GLB URL');
       await refreshRoster();
-      loadGlb(glb);
+      loadGlb(glb, { force: true });
       setProgress(true, 'Loaded onto stage');
       setTimeout(function () { setProgress(false); }, 1200);
     } catch (e) {
@@ -513,19 +633,22 @@
     }
   }
 
-  // Default roster click
+  // Delegated roster clicks — works for default + dynamic rows, desktop + mobile
   document.getElementById('p3d-roster-list').addEventListener('click', function (ev) {
     var btn = ev.target.closest('.p3d-roster-btn');
     if (!btn) return;
     var li = btn.closest('.p3d-roster-item');
     if (!li) return;
     var glb = li.getAttribute('data-glb');
-    if (glb) loadGlb(glb);
+    if (glb) loadGlb(glb, { force: true });
   });
 
   document.getElementById('p3d-generate').addEventListener('click', onGenerate);
   document.getElementById('p3d-refresh-roster').addEventListener('click', refreshRoster);
 
+  // Initial sync: default player marked, fullscreen matches iframe
+  markRosterActive(currentGlb);
+  applyStage({ forceReload: false });
   loadConfig();
   refreshRoster();
 })();
