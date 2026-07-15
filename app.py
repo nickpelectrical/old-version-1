@@ -5337,7 +5337,15 @@ def admin_build_tasks():
             limit = int(request.args.get("limit") or 30)
         except ValueError:
             limit = 30
-        tasks = bb.list_tasks(limit=limit, status=status)
+        try:
+            tasks = bb.list_tasks(limit=limit, status=status)
+        except bb.TransientBackendError as e:
+            app.logger.warning("build-tasks list transient: %s", e)
+            return jsonify({"tasks": [], "count": 0, "message": "backend transient", "transient": True})
+        except Exception as e:
+            if bb._is_transient_sb_error(e):
+                return jsonify({"tasks": [], "count": 0, "message": "backend transient", "transient": True})
+            raise
         return jsonify({"tasks": tasks, "count": len(tasks)})
 
     body = request.get_json(silent=True) or {}
@@ -5363,11 +5371,41 @@ def admin_build_tasks():
 @app.route("/studios/admin/build-tasks/claim", methods=["POST"])
 @app.route("/percfectstudios/admin/build-tasks/claim", methods=["POST"])
 def admin_build_tasks_claim():
-    """Worker claims next approved/pending task."""
+    """Worker claims next approved/pending task.
+
+    Never returns uncaught 500 on Supabase httpx disconnect — soft JSON instead.
+    """
     if not _require_admin_or_bridge():
         return jsonify({"error": "Admin or bridge token required."}), 403
     import build_bridge as bb
-    task = bb.claim_next()
+    try:
+        task = bb.claim_next()
+    except bb.TransientBackendError as e:
+        app.logger.warning("build-tasks claim transient backend: %s", e)
+        return jsonify({
+            "ok": True,
+            "task": None,
+            "message": "backend transient",
+            "transient": True,
+            "detail": str(e)[:200],
+        }), 200
+    except Exception as e:
+        # Last-resort: never 500 the worker loop on claim
+        if bb._is_transient_sb_error(e):
+            app.logger.warning("build-tasks claim soft-fail: %s", e)
+            return jsonify({
+                "ok": True,
+                "task": None,
+                "message": "backend transient",
+                "transient": True,
+            }), 200
+        app.logger.exception("build-tasks claim failed: %s", e)
+        return jsonify({
+            "ok": False,
+            "task": None,
+            "error": "claim failed",
+            "message": "backend error",
+        }), 503
     if not task:
         return jsonify({"ok": True, "task": None, "message": "No pending tasks."})
     return jsonify({"ok": True, "task": task})
@@ -5382,7 +5420,16 @@ def admin_build_tasks_complete(task_id):
     body = request.get_json(silent=True) or {}
     status = (body.get("status") or "done").strip().lower()
     result = (body.get("result") or body.get("summary") or "").strip()
-    task = bb.complete_task(task_id, status=status, result=result)
+    try:
+        task = bb.complete_task(task_id, status=status, result=result)
+    except bb.TransientBackendError as e:
+        app.logger.warning("build-tasks complete transient: %s", e)
+        return jsonify({"ok": False, "error": "backend transient", "transient": True}), 503
+    except Exception as e:
+        if bb._is_transient_sb_error(e):
+            return jsonify({"ok": False, "error": "backend transient", "transient": True}), 503
+        app.logger.exception("build-tasks complete failed: %s", e)
+        return jsonify({"ok": False, "error": "complete failed"}), 503
     if not task:
         return jsonify({"error": "Task not found."}), 404
     return jsonify({"ok": True, "task": task})
