@@ -39,7 +39,14 @@ Updated: 2026-07-14 by Claude.
   Meshy 6 (model meshy-6-image-to-3d, same async task API as poyo_client.py, docs
   https://poyo.ai/models/meshy-6-3d). POYO_API_KEY is in local .env; Nick is adding
   it to Render. That key is how the first character (meshy6_character.glb) was made.
-  Build task fa146b12 (2026-07-15) covers the /3d Generate Character feature.
+  Build tasks fa146b12 + 1a41f3d5 + 7347de69 (2026-07-15) cover the /3d Generate
+  Character feature. POYO_API_KEY is now ON RENDER (set 2026-07-15).
+- CHARACTER LIBRARY FACT (do not make Nick re-upload): every character in the
+  roster/library already has FOUR view pictures (front/back/left/right) AND a 360°
+  spin video. Any feature needing character views (3D generation via
+  meshy-6-multi-image-to-3d, thumbnails, etc.) pulls them from the character
+  record automatically. Asking Nick to upload photos of an existing character is
+  a bug.
 - No TTS key on Render. The /3d stage itself does NOT need a key (pure
   three.js + photo). Do not stall claiming "keys aren't right" — if a task truly
   needs a missing key, leave a CHANGELOG note and move to the next task.

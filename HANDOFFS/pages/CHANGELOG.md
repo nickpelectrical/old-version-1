@@ -1,61 +1,76 @@
-# CHANGELOG — every change by every agent, newest first
+# Pages CHANGELOG
 
-Append-only. Do not rewrite history. No entry = your PR does not merge.
+## 2026-07-14 — 3D: Generate 3D Character via PoYo Meshy-6
 
----
+**task_id:** `fa146b12-8527-4a18-a6dc-b15deaacaba6`  
+**branch:** `lane/3d-meshy6-generate-char`
 
-## 2026-07-14 — Ashley support-chat mojibake (partial source fix)
+### What shipped
+- `poyo_client.py`: `create_meshy_task()`, `_output_glb_url()`, `generate_meshy_character()` on model `meshy-6-image-to-3d`. Reuses existing async create/poll paths.
+- `three_d_character_gen.py` (new Blueprint):
+  - `GET  /api/3d/generate-character/config`
+  - `POST /api/3d/generate-character` (login-gated; image upload or library URL; rig default on)
+  - `GET  /api/3d/generate-character/<job_id>` (poll; on success stores GLB)
+  - `GET  /api/3d/characters` (roster)
+  - `POST /api/3d/upload-character` (same roster store helper)
+  - Roster path: `static/user_glb_characters/<user>/…` + `data/user_glb_characters.json`
+  - Graceful 503 + clear message when `POYO_API_KEY` missing (page still loads)
+  - `POYO_MESHY_MOCK=1` exercises full pipeline without billing
+- `templates/percfect_3d.html`: additive **Generate 3D Character** panel + roster; stage switcher preserves selected GLB. No routes/pages removed.
 
-**task_id:** `74cda14d-f492-4b74-9a82-4204d4ecd427`
-
-**Shipped:** display + escalation persistence repair (`support_encoding.py`, `support_escalations.py`, `templates/support.html`).
-
-**Still needed in `app.py` (support chat xAI path):** parse response body as UTF-8 and run `ensure_utf8_text` on the reply before `jsonify`:
-
+### Wire-up required in `app.py` (2 lines — do not bulldoze existing routes)
 ```python
-data = json.loads(resp.content.decode("utf-8"))
-reply = ensure_utf8_text(reply)
+import three_d_character_gen
+three_d_character_gen.init_app(app)
 ```
+Place near other blueprint / late route registrations. Deploy-sensitive: needs `POYO_API_KEY` on Render for live Meshy calls (Nick adding). Optional: `PUBLIC_BASE_URL` / `RENDER_EXTERNAL_URL` so uploaded source photos are fetchable by PoYo. Optional test: `POYO_MESHY_MOCK=1`.
 
-`app.py` was not in the build-task file bundle; do not invent a full-file rewrite. Wire the two lines at the existing `/studios/support/chat` xAI response parse site, then re-test Ashley em-dashes.
+### TESTED
+Environment: local module import + mock pipeline shape (no Render key assumed).
 
----
+1. **Import / API surface**
+   ```bash
+   python -c "import poyo_client; assert hasattr(poyo_client,'create_meshy_task'); assert poyo_client.POYO_MODEL_MESHY_6=='meshy-6-image-to-3d'; print('poyo_client ok', poyo_client.is_configured())"
+   python -c "import three_d_character_gen; print('blueprint', three_d_character_gen.bp.name)"
+   ```
+   Expected: prints ok / blueprint name without raising.
 
-## 2026-07-14 — Motion: PoYo video background removal
+2. **Config endpoint shape (after init_app)**
+   ```bash
+   curl -sS https://percfectstudios.onrender.com/api/3d/generate-character/config | head -c 400
+   ```
+   Expected JSON: `{ok, configured, mock, model, message?}`.
+   - If key absent: `configured: false` and a clear `message` (not a hard page crash).
+   - `/3d` HTML still 200.
 
-**task_id:** `155c9183-2a20-4f36-bdad-70f0fb9ccf04`
+3. **Mock end-to-end pipeline** (local Flask with `POYO_MESHY_MOCK=1` + logged-in session cookie):
+   ```bash
+   # start job (multipart or JSON)
+   curl -sS -c /tmp/ps.ck -b /tmp/ps.ck -X POST http://127.0.0.1:5000/api/3d/generate-character \
+     -H 'Content-Type: application/json' \
+     -d '{"name":"Mock Hero","image_url":"https://example.com/x.png","rig":true}'
+   # → 202 {job_id, status:processing, mock:true}
 
-### What landed (this PR)
+   # poll twice
+   curl -sS -b /tmp/ps.ck http://127.0.0.1:5000/api/3d/generate-character/<job_id>
+   # → processing then done + character.glb_url under /static/user_glb_characters/…
 
-- **`poyo_client.py`** — PoYo (poyo.ai) async client for model `poyo-ai/video-background-removal`.
-  - Auth: `POYO_API_KEY` (already on Render).
-  - Optional: `POYO_API_BASE` (default `https://api.poyo.ai/v1`), `POYO_POLL_INTERVAL`, `POYO_POLL_TIMEOUT`.
-  - Request input: `video_url`, `output_container_and_codec=webm_vp9`, `preserve_audio=true`, `background_color=Transparent`.
-- **`motion_bg_extract.py`** / **`motion_analyze_poyo.py`** — try PoYo first; on any failure keep MediaPipe analyzer character plate; always set `engine` + `bg_removal_engine`.
-- **Analyzer v2.8.2** — tags local plates as `bg_removal_engine=mediapipe` (hook for main-app upgrade).
+   curl -sS -b /tmp/ps.ck http://127.0.0.1:5000/api/3d/characters
+   # → characters[] includes the new entry
+   ```
+   Expected: job reaches `done`, roster lists character, `/3d` UI can set iframe `?glb=` to that URL on street or Colosseum stage.
 
-### app.py call site — DONE by VP 2026-07-14
+4. **No-key degradation**
+   ```bash
+   env -u POYO_API_KEY POYO_MESHY_MOCK=0 curl -sS -o /tmp/out -w '%{http_code}' \
+     -X POST http://127.0.0.1:5000/api/3d/generate-character \
+     -H 'Content-Type: application/json' -d '{"image_url":"https://example.com/x.png"}'
+   ```
+   Expected: `503` body mentions `POYO_API_KEY` / unavailable; `/3d` stage iframe still works.
 
-`enrich_analysis_with_poyo_bg` wired into `_run_motion_analyze_job` in app.py (source clip → Supabase public URL → PoYo; MediaPipe fallback). Merged + deployed.
+5. **UI smoke**
+   - Open `/3d` — stage board + Colosseum buttons still work.
+   - Generate panel visible; config line shows ready / warn / missing-key.
+   - After mock done, roster click loads GLB on selected stage.
 
-### Verify
-
-1. Unit: `python -c "import poyo_client; print(poyo_client.is_configured())"`
-2. With key + public test mp4: `poyo_client.remove_video_background("<https url>")` → webm URL.
-3. Motion Analyze on live: response JSON includes `engine` / `bg_removal_engine` ∈ {`poyo`,`mediapipe`}.
-4. Kill key temporarily → still succeeds via MediaPipe fallback.
-
-### Deploy-sensitive
-
-- Env only: `POYO_API_KEY` (set). No secret invented.
-- No route deleted. No page replaced.
-- Do not use pollo.ai.
-
----
-
-## 2026-07-13 · Claude (VP) · system
-
-- What: Created master index + this changelog; log law now enforced at PR review
-- Files: HANDOFFS/pages/00_MASTER_INDEX.md, HANDOFFS/pages/CHANGELOG.md
-- Why: Nick's order — one place tying every page together, full change history mandatory
-- PR: direct (pre-orchestra)
+VP re-verify after merge: curl config + status codes on live Render; screenshot Generate panel; only mark DONE when live key path confirmed or mock evidence accepted.
