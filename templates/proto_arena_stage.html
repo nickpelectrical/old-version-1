@@ -99,7 +99,7 @@
         <video id="ap-vid" controls loop playsinline></video>
         <div class="ap-result-actions" id="ap-result-actions" hidden>
           <a id="ap-dl" class="btn-outline-accent btn-sm" href="#" onclick="downloadFile(this.dataset.url,'arena-proto.mp4');return false;">↓ Download</a>
-          <button type="button" class="btn-outline-accent btn-sm" onclick="apBackToStage()">↩ Back to stage</button>
+          <button type="button" class="btn-outline-accent btn-sm" onclick="apBackToStage()">▶ Generate another</button>
         </div>
       </div>
       <p class="ap-err" id="ap-err" hidden></p>
@@ -378,14 +378,16 @@ body.arena-proto-page footer { display: none !important; }
 }
 .ap-result[hidden] { display: none !important; }
 .ap-result video {
-  width: min(100%, 920px); max-height: min(55vh, 520px);
+  width: min(100%, 920px); max-height: min(48vh, 460px);
   border-radius: 14px; background: #000; box-shadow: 0 16px 48px rgba(0,0,0,.55);
 }
 .ap-progress { width: min(100%, 400px); }
 .ap-progress-lab { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: .35rem; color: #f5e0b8; }
 .ap-progress-track { height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
 .ap-progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, #e8a54b, #c45c2a); transition: width .3s; }
-.ap-result-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
+/* order:-1 keeps the buttons ABOVE the video so a tall clip can never push them off-screen */
+.ap-result-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; order: -1; }
+.ap-result-actions[hidden] { display: none !important; }
 .ap-err { color: #fecaca; font-size: .85rem; text-align: center; margin: .5rem 0 0; }
 .ap-err[hidden] { display: none !important; }
 
