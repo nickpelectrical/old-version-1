@@ -33,8 +33,10 @@ Updated: 2026-07-14 by Claude.
   heavy Three.js/GLB lives on /3d. Do not re-merge them.
 - Stage technique is FIXED: backdrop photo + flat ground (see percfect-3d-stage skill).
   NEVER go back to the box-crop/photo-shell method — it warps the image.
-- XAI_API_KEYS pool cleaned: 10 verified-working keys on Render (5 dead ones stripped
-  2026-07-14). Nick is minting replacements himself — do not touch the key pool.
+- XAI_API_KEYS pool: 25 verified keys on Render as of 2026-07-15 — the original 15
+  (all alive; slots 07-15 lack grok-imagine-image-quality) plus 10 new full-wildcard
+  keys (percfectai-imgvid-b2-20260715-*) minted via Nick's management key. Every new
+  key has api-key:endpoint:* + api-key:model:*. Do not touch the key pool.
 - MESHY ACCESS EXISTS — it goes through PoYo, not a Meshy account key. PoYo hosts
   Meshy 6 (model meshy-6-image-to-3d, same async task API as poyo_client.py, docs
   https://poyo.ai/models/meshy-6-3d). POYO_API_KEY is in local .env; Nick is adding
