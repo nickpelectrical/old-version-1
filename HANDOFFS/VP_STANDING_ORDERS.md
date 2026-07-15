@@ -84,6 +84,21 @@ Updated: 2026-07-14 by Claude.
 5. Clean "GTA couple in car" image → Photos studio card
 6. Mint 5 replacement xAI image keys (Nick said he's got it)
 
+## THE MACHINERY (documented 2026-07-15 after it silently failed all day — READ THIS)
+Nobody had ever written down how the agent system actually runs. That caused: a
+worker that runs ONE task and exits (needs --loop), a queue on Render ephemeral
+disk wiped by every deploy, and orchestra agents that die when their window closes.
+Current truth:
+- BUILD QUEUE: Supabase table build_tasks (persistent as of 2026-07-15, migration
+  create_build_tasks_queue). API: /studios/admin/build-tasks (bridge token).
+- BRIDGE WORKER: scripts/grok_build_bridge_worker.py — MUST run with --loop and
+  GROK_BUILD_CMD="python3 scripts/grok_coder.py"; on Nick's Mac under a keep-alive
+  shell loop (log: /tmp/grok_worker.log). If approved tasks sit >30min: it's dead.
+- ORCHESTRA: 6 grok TUI windows (Conductor, Build Crew ×2, Debug Forever, Money
+  Tracker, Safety Guard) — interactive, need standby prompts, die with the window.
+- FAILURE RULE: any agent/VP who finds machinery undocumented or broken writes it
+  HERE the same day. Silent infrastructure is forbidden.
+
 ## QA PATROL (instituted 2026-07-15 — Nick's order: he is never the first tester)
 - Task 2f484fee builds scripts/qa_patrol.py: every 2h, read-only sweep of the live
   site (pages, static assets, API health, inline-JS parse, xAI key health) that
