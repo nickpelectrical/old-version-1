@@ -79,3 +79,5 @@ fd.append('name', document.getElementById('char-name').value.trim());
 | **This session** | [2026-07-13_Grok-agent_02_CHARACTERS_FE.md](changes/sessions/2026-07-13_Grok-agent_02_CHARACTERS_FE.md) |
 
 **New agent touching this lane → create new file:** `changes/sessions/YYYY-MM-DD_YOURNAME_02_CHARACTERS_FE.md`
+
+**2026-07-15 · Grok agent · Fix Create-another-character resetBuilder: clear refs+renderRefThumbs, 4 gen slots, wide/spin/output, detach in-flight jobs via builderEpoch, refresh credits · task `93296c80` ·** `templates/percfect_character.html`
