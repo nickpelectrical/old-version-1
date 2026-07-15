@@ -24,8 +24,82 @@ _DATA_DIR = Path(__file__).resolve().parent / "data"
 _FILE = _DATA_DIR / "build_tasks.json"
 
 
+class TransientBackendError(RuntimeError):
+    """Supabase / httpx blip — callers should return soft JSON, not Flask 500."""
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _is_transient_sb_error(exc: BaseException) -> bool:
+    """True for connection drops that should be retried, not 500'd."""
+    name = type(exc).__name__
+    if name in (
+        "RemoteProtocolError",
+        "ReadError",
+        "ConnectError",
+        "ConnectTimeout",
+        "ReadTimeout",
+        "WriteError",
+        "WriteTimeout",
+        "PoolTimeout",
+        "NetworkError",
+        "ProtocolError",
+    ):
+        return True
+    # Module-qualified names (httpx.RemoteProtocolError, httpcore.*)
+    mod = getattr(type(exc), "__module__", "") or ""
+    if "httpx" in mod or "httpcore" in mod:
+        if any(
+            k in name
+            for k in (
+                "RemoteProtocol",
+                "Read",
+                "Connect",
+                "Timeout",
+                "Network",
+                "Protocol",
+                "Write",
+            )
+        ):
+            return True
+    msg = str(exc or "").lower()
+    return any(
+        k in msg
+        for k in (
+            "server disconnected",
+            "connection reset",
+            "connection aborted",
+            "broken pipe",
+            "temporarily unavailable",
+            "connection refused",
+            "timed out",
+            "timeout",
+            "remoteprotocolerror",
+        )
+    )
+
+
+def _sb_call(fn, *, retries: int = 2, delay_sec: float = 0.35):
+    """Run a Supabase callable; retry transient disconnects then raise TransientBackendError."""
+    last: Optional[BaseException] = None
+    attempts = max(1, int(retries) + 1)
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception as e:
+            last = e
+            if not _is_transient_sb_error(e) or i >= attempts - 1:
+                if _is_transient_sb_error(e):
+                    raise TransientBackendError(str(e)) from e
+                raise
+            time.sleep(delay_sec * (i + 1))
+    if last and _is_transient_sb_error(last):
+        raise TransientBackendError(str(last)) from last
+    if last:
+        raise last
+    return None
 
 
 def _file_load() -> List[Dict[str, Any]]:
@@ -111,12 +185,21 @@ def create_task(
 def list_tasks(limit: int = 30, status: Optional[str] = None) -> List[Dict[str, Any]]:
     limit = max(1, min(100, int(limit or 30)))
     if _use_supabase():
-        sb = _sb()
-        q = sb.table("build_tasks").select("*").order("id", desc=True).limit(limit)
-        if status:
-            q = q.eq("status", status)
-        res = q.execute()
-        return [_normalize_sb(r) for r in (res.data or [])]
+        def _list_once():
+            sb = _sb()
+            q = sb.table("build_tasks").select("*").order("id", desc=True).limit(limit)
+            if status:
+                q = q.eq("status", status)
+            res = q.execute()
+            return [_normalize_sb(r) for r in (res.data or [])]
+
+        try:
+            return _sb_call(_list_once, retries=2)
+        except TransientBackendError:
+            pass  # fall back to file
+        except Exception as e:
+            if not _is_transient_sb_error(e):
+                raise
     with _lock:
         rows = _file_load()
     if status:
@@ -138,32 +221,50 @@ def get_task(task_id: str) -> Optional[Dict[str, Any]]:
 
 
 def claim_next() -> Optional[Dict[str, Any]]:
-    """Atomically take oldest approved/pending task → running."""
+    """Atomically take oldest approved/pending task → running.
+
+    Transient Supabase disconnects are retried then raised as TransientBackendError
+    (HTTP handlers must not surface as uncaught 500).
+    """
     if _use_supabase():
-        sb = _sb()
-        for st in ("approved", "pending"):
-            res = (
-                sb.table("build_tasks")
-                .select("*")
-                .eq("status", st)
-                .order("id", desc=False)
-                .limit(1)
-                .execute()
-            )
-            rows = res.data or []
-            if not rows:
-                continue
-            row = rows[0]
-            upd = (
-                sb.table("build_tasks")
-                .update({"status": "running", "claimed_at": _now(), "updated_at": _now()})
-                .eq("id", row["id"])
-                .eq("status", st)
-                .execute()
-            )
-            if upd.data:
-                return _normalize_sb(upd.data[0])
-        return None
+        def _claim_once() -> Optional[Dict[str, Any]]:
+            sb = _sb()
+            if not sb:
+                return None
+            for st in ("approved", "pending"):
+                res = (
+                    sb.table("build_tasks")
+                    .select("*")
+                    .eq("status", st)
+                    .order("id", desc=False)
+                    .limit(1)
+                    .execute()
+                )
+                rows = res.data or []
+                if not rows:
+                    continue
+                row = rows[0]
+                upd = (
+                    sb.table("build_tasks")
+                    .update({"status": "running", "claimed_at": _now(), "updated_at": _now()})
+                    .eq("id", row["id"])
+                    .eq("status", st)
+                    .execute()
+                )
+                if upd.data:
+                    return _normalize_sb(upd.data[0])
+            return None
+
+        try:
+            return _sb_call(_claim_once, retries=2)
+        except TransientBackendError:
+            # Fall through to file queue so workers stay up during Supabase blips
+            pass
+        except Exception as e:
+            if _is_transient_sb_error(e):
+                pass
+            else:
+                raise
 
     with _lock:
         rows = _file_load()
