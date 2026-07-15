@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Dual-Agent Fight Board · PROTOTYPE</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <script type="importmap">
@@ -327,6 +327,63 @@
       color: var(--muted);
     }
     .range-row span { font-family: var(--mono); color: var(--warn); min-width: 2.5rem; }
+
+    /* Character locomotion — mobile joystick (primary) + desktop keys */
+    .joystick-zone {
+      position: absolute;
+      left: 0.65rem;
+      bottom: 3.35rem;
+      z-index: 4;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.35rem;
+      pointer-events: none;
+    }
+    .joystick-base {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.45);
+      border: 2px solid rgba(0, 255, 136, 0.45);
+      box-shadow: 0 0 24px rgba(0, 255, 136, 0.12), inset 0 0 20px rgba(0, 0, 0, 0.35);
+      position: relative;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .joystick-stick {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #86efac, #00ff88 55%, #047857);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .joystick-hint {
+      font-family: var(--mono);
+      font-size: 0.58rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(0, 255, 136, 0.85);
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(0, 255, 136, 0.25);
+      border-radius: 99px;
+      padding: 0.22rem 0.5rem;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    @media (min-width: 900px) {
+      .joystick-zone { opacity: 0.72; }
+      .joystick-zone:hover { opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -335,13 +392,14 @@
     · not wired to live site
     · dual-agent fight board
     · Poyo GLB slot ready
+    · walk: WASD / joystick
   </div>
   <header>
     <h1>Dual-Agent Fight Board</h1>
     <p>
       <b>Bridge</b> talks human. <b>Fight brain</b> (designated slot — swap later) fills stats,
       runs commands, and once in a while fires <b>underdog factor</b> even when the sheet says no.
-      Scroll zoom · drag orbit · same stage DNA as the last 3D game board.
+      Scroll zoom · drag orbit · walk the character (WASD / on-screen joystick).
     </p>
   </header>
 
@@ -391,11 +449,19 @@
     <main class="board-wrap">
       <canvas id="board-canvas"></canvas>
       <div id="boot-error"></div>
+      <!-- Mobile-first walk controls (additive layer; does not replace orbit) -->
+      <div class="joystick-zone" id="joystick-zone" aria-label="Walk character">
+        <div class="joystick-base" id="joystick-base">
+          <div class="joystick-stick" id="joystick-stick"></div>
+        </div>
+        <span class="joystick-hint">Walk · drag / WASD</span>
+      </div>
       <div class="hud">
         <span class="chip" id="hud-cell">Tile —</span>
         <span class="chip" id="hud-world">world (0, 0)</span>
         <span class="chip warn" id="hud-fight">Idle</span>
         <span class="chip hot" id="hud-ud">Underdog: —</span>
+        <span class="chip" id="hud-move">Walk: ready</span>
         <button type="button" class="btn" id="btn-reset">Reset camera</button>
         <button type="button" class="btn" id="btn-clear">Clear board</button>
         <label class="btn" style="display:inline-block;cursor:pointer">
@@ -423,7 +489,7 @@
 
       <h2>Command tape</h2>
       <div class="cmd-log" id="cmd-log">// waiting for fight_sim commands…</div>
-      <p class="hint" id="mesh-status">Center ring ready · scroll zoom · drag orbit</p>
+      <p class="hint" id="mesh-status">Center ring ready · scroll zoom · drag orbit · WASD walk</p>
     </aside>
   </div>
 
@@ -764,6 +830,23 @@
     const pointer = new THREE.Vector2();
     let hoveredTile = null;
     let meshRoot = null;
+
+    // ── Character locomotion layer (additive) ───────────────────────────────
+    const MOVE_SPEED = 2.8; // units/sec for ~1.85m character
+    const MOVE_BOUNDS = 4.2; // stay near board
+    const keysDown = Object.create(null);
+    let joyVec = { x: 0, y: 0 }; // x right, y screen-up (forward intent)
+    let joyPointerId = null;
+    let animMixer = null;
+    let idleAction = null;
+    let walkAction = null;
+    let isWalking = false;
+    let charFloorY = 0; // locked after fitMeshToStage — never overwrite with 0
+    const _camFwd = new THREE.Vector3();
+    const _camRight = new THREE.Vector3();
+    const _moveDir = new THREE.Vector3();
+    const _worldPos = new THREE.Vector3();
+    const _lookTarget = new THREE.Vector3();
 
     const centerGroup = new THREE.Group();
     boardGroup.add(centerGroup);
@@ -1240,8 +1323,236 @@
       root.position.y -= box2.min.y;
     }
 
+    function disposeCharacterAnims() {
+      if (animMixer) {
+        animMixer.stopAllAction();
+        animMixer.uncacheRoot(animMixer.getRoot?.() || meshRoot);
+      }
+      animMixer = null;
+      idleAction = null;
+      walkAction = null;
+      isWalking = false;
+    }
+
+    function findClip(clips, needles) {
+      return clips.find((c) => {
+        const n = (c.name || '').toLowerCase();
+        return needles.some((k) => n.includes(k));
+      }) || null;
+    }
+
+    function setupCharacterAnims(gltf, root) {
+      disposeCharacterAnims();
+      const clips = gltf.animations || [];
+      if (!clips.length) {
+        const hud = document.getElementById('hud-move');
+        if (hud) hud.textContent = 'Walk: slide (no clips)';
+        return;
+      }
+      animMixer = new THREE.AnimationMixer(root);
+      const idleClip =
+        findClip(clips, ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose']) || clips[0];
+      const walkClip =
+        findClip(clips, ['walk', 'run', 'jog', 'move', 'locomotion', 'cycle']) ||
+        (clips.length > 1 ? clips.find((c) => c !== idleClip) : null);
+
+      if (idleClip) {
+        idleAction = animMixer.clipAction(idleClip);
+        idleAction.enabled = true;
+        idleAction.setEffectiveWeight(1);
+        idleAction.play();
+      }
+      if (walkClip && walkClip !== idleClip) {
+        walkAction = animMixer.clipAction(walkClip);
+        walkAction.enabled = true;
+        walkAction.setEffectiveWeight(0);
+        walkAction.play();
+      }
+      const hud = document.getElementById('hud-move');
+      if (hud) {
+        hud.textContent = walkAction
+          ? `Walk: clips (${walkClip.name} / ${idleClip?.name || '—'})`
+          : `Walk: idle only (${idleClip?.name || 'clip'})`;
+      }
+    }
+
+    function setWalking(on) {
+      if (on === isWalking) return;
+      isWalking = on;
+      if (!animMixer) return;
+      if (walkAction && idleAction) {
+        if (on) {
+          idleAction.crossFadeTo(walkAction, 0.2, false);
+          walkAction.setEffectiveWeight(1);
+        } else {
+          walkAction.crossFadeTo(idleAction, 0.25, false);
+          idleAction.setEffectiveWeight(1);
+        }
+      } else if (walkAction) {
+        walkAction.setEffectiveWeight(on ? 1 : 0);
+      }
+    }
+
+    function getMoveInput() {
+      let ix = 0;
+      let iy = 0; // screen-forward intent (W / stick up)
+      if (keysDown.w || keysDown.arrowup) iy += 1;
+      if (keysDown.s || keysDown.arrowdown) iy -= 1;
+      if (keysDown.a || keysDown.arrowleft) ix -= 1;
+      if (keysDown.d || keysDown.arrowright) ix += 1;
+      ix += joyVec.x;
+      iy += joyVec.y;
+      const len = Math.hypot(ix, iy);
+      if (len < 0.08) return { x: 0, y: 0, active: false };
+      if (len > 1) {
+        ix /= len;
+        iy /= len;
+      }
+      return { x: ix, y: iy, active: true };
+    }
+
+    function updateCharacterLocomotion(dt) {
+      if (!meshRoot) return;
+      const input = getMoveInput();
+
+      // Always re-pin feet Y from fit (never reintroduce float bug)
+      meshRoot.position.y = charFloorY;
+
+      if (!input.active) {
+        setWalking(false);
+        const hud = document.getElementById('hud-move');
+        if (hud && !hud.textContent.startsWith('Walk: clips') && !hud.textContent.startsWith('Walk: idle') && !hud.textContent.startsWith('Walk: slide')) {
+          /* keep clip status */
+        }
+        return;
+      }
+
+      // Camera-relative XZ movement (natural on phone while orbiting)
+      camera.getWorldDirection(_camFwd);
+      _camFwd.y = 0;
+      if (_camFwd.lengthSq() < 1e-6) _camFwd.set(0, 0, -1);
+      else _camFwd.normalize();
+      _camRight.crossVectors(_camFwd, new THREE.Vector3(0, 1, 0)).normalize();
+
+      _moveDir.set(0, 0, 0);
+      _moveDir.addScaledVector(_camRight, input.x);
+      _moveDir.addScaledVector(_camFwd, input.y);
+      if (_moveDir.lengthSq() < 1e-8) {
+        setWalking(false);
+        return;
+      }
+      _moveDir.normalize();
+
+      meshRoot.position.x += _moveDir.x * MOVE_SPEED * dt;
+      meshRoot.position.z += _moveDir.z * MOVE_SPEED * dt;
+      meshRoot.position.y = charFloorY;
+
+      // Soft bounds around the board
+      const r = Math.hypot(meshRoot.position.x, meshRoot.position.z);
+      if (r > MOVE_BOUNDS) {
+        const s = MOVE_BOUNDS / r;
+        meshRoot.position.x *= s;
+        meshRoot.position.z *= s;
+      }
+
+      // Face movement direction (Y rotation only)
+      const yaw = Math.atan2(_moveDir.x, _moveDir.z);
+      // Smooth turn
+      let cur = meshRoot.rotation.y;
+      let diff = yaw - cur;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      meshRoot.rotation.y = cur + diff * Math.min(1, dt * 10);
+
+      setWalking(true);
+
+      // Camera gently follows character (orbit still works)
+      meshRoot.getWorldPosition(_worldPos);
+      _lookTarget.set(_worldPos.x, _worldPos.y + 0.85, _worldPos.z);
+      controls.target.lerp(_lookTarget, 1 - Math.exp(-3 * dt));
+
+      const hudM = document.getElementById('hud-move');
+      if (hudM) hudM.textContent = `Walk: ${input.x.toFixed(1)},${input.y.toFixed(1)}`;
+      const hudW = document.getElementById('hud-world');
+      if (hudW) hudW.textContent = `world (${meshRoot.position.x.toFixed(1)}, ${meshRoot.position.z.toFixed(1)})`;
+    }
+
+    // Keyboard (desktop)
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        keysDown[k] = true;
+        // avoid page scroll on arrows when stage focused
+        if (k.startsWith('arrow')) e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keysDown[e.key.toLowerCase()] = false;
+    });
+    window.addEventListener('blur', () => {
+      for (const k of Object.keys(keysDown)) keysDown[k] = false;
+      joyVec.x = 0;
+      joyVec.y = 0;
+    });
+
+    // Virtual joystick (mobile primary)
+    (function initJoystick() {
+      const base = document.getElementById('joystick-base');
+      const stick = document.getElementById('joystick-stick');
+      if (!base || !stick) return;
+      const maxR = 36;
+
+      function setStick(dx, dy) {
+        const len = Math.hypot(dx, dy);
+        let nx = dx;
+        let ny = dy;
+        if (len > maxR) {
+          nx = (dx / len) * maxR;
+          ny = (dy / len) * maxR;
+        }
+        stick.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
+        joyVec.x = nx / maxR;
+        joyVec.y = -ny / maxR; // screen up → forward
+      }
+
+      function endJoy() {
+        joyPointerId = null;
+        joyVec.x = 0;
+        joyVec.y = 0;
+        stick.style.transform = 'translate(-50%, -50%)';
+      }
+
+      base.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        joyPointerId = e.pointerId;
+        base.setPointerCapture?.(e.pointerId);
+        const rect = base.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        setStick(e.clientX - cx, e.clientY - cy);
+      });
+      base.addEventListener('pointermove', (e) => {
+        if (joyPointerId !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = base.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        setStick(e.clientX - cx, e.clientY - cy);
+      });
+      const end = (e) => {
+        if (joyPointerId != null && e.pointerId !== joyPointerId) return;
+        endJoy();
+      };
+      base.addEventListener('pointerup', end);
+      base.addEventListener('pointercancel', end);
+      base.addEventListener('lostpointercapture', end);
+    })();
+
     async function loadGlb(url) {
       if (meshRoot) {
+        disposeCharacterAnims();
         centerGroup.remove(meshRoot);
         meshRoot = null;
       }
@@ -1252,9 +1563,14 @@
       // Do NOT set position.y here — fitMeshToStage already plants feet on the
       // floor (-box.min.y * scale). Overwriting with 0 re-floats the character.
       // (Regression of the 5880b17 fix — keep this comment so it stays dead.)
+      charFloorY = meshRoot.position.y;
       meshRoot.position.x = 3.2;
+      // keep z from fit (centered); only nudge x off-ring
       centerGroup.add(meshRoot);
-      document.getElementById('mesh-status').textContent = `Character · ${url.split('/').pop()}`;
+      setupCharacterAnims(gltf, meshRoot);
+      document.getElementById('mesh-status').textContent =
+        `Character · ${url.split('/').pop()} · WASD / joystick walk`;
+      say('Rook', `Character live — walk with <b>WASD</b> or the <b>joystick</b>.`, 'bridge');
     }
 
     // McLaren / vehicle prop (parked off the fight ring)
@@ -1339,7 +1655,7 @@
       for (const url of candidates) {
         try {
           await loadGlb(url);
-          say('Rook', `Character mesh · <code>${url.split('/').pop()}</code>`, 'bridge');
+          say('Rook', `Character mesh · <code>${url.split('/').pop()}</code> · walk enabled`, 'bridge');
           return;
         } catch (_) { /* next */ }
       }
@@ -1353,7 +1669,9 @@
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       ring.rotation.z += dt * 0.15;
-      if (meshRoot) meshRoot.rotation.y += dt * 0.35;
+      // Locomotion owns character rotation — no auto-spin (was meshRoot.rotation.y += …)
+      updateCharacterLocomotion(dt);
+      if (animMixer) animMixer.update(dt);
       // billboards face camera
       for (const [, g] of figures) {
         const face = g.children[0];
@@ -1375,7 +1693,7 @@
       .then(() => {
         say(
           'Rook',
-          "Bay's live. McLaren drops on the lot (off-ring). Character mesh + fighters still work. Scroll zoom · drag orbit.",
+          "Bay's live. Walk the character with <b>WASD</b> or the <b>on-screen joystick</b> (phone). McLaren drops on the lot. Scroll zoom · drag orbit.",
           'bridge',
         );
         refreshCrewStatus();
