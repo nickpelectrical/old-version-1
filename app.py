@@ -2685,18 +2685,36 @@ def _poll_xai_video_job(
     *,
     max_wait_sec: float = 480.0,
     label: str = "video",
+    max_consecutive_4xx: int = 3,
 ) -> dict:
     """Adaptive poll for xAI video jobs (GO-3).
 
     Old path slept 5s every loop → up to 5s late noticing "done" and wasted wait
     at the start. Now: 1s for first 20s, 2s until 90s, then 3s. Same key headers
     for submit + poll (no extra next_key).
+
+    Fail-fast: N consecutive HTTP 4xx poll responses (esp. 400) raise immediately
+    with a redacted body snippet — do NOT burn the full max_wait_sec (was 480s).
+    5xx / network errors still soft-retry (transient).
     """
     import time
+    import re
 
     t0 = time.time()
     last_err = ""
     first = True
+    consecutive_4xx = 0
+    max_consecutive_4xx = max(1, int(max_consecutive_4xx or 3))
+
+    def _redact_body(text: str, limit: int = 240) -> str:
+        """Include a short body snippet for debugging; strip bearer-looking tokens."""
+        s = (text or "").replace("\n", " ").strip()
+        if not s:
+            return ""
+        s = re.sub(r"(?i)bearer\s+[a-z0-9._\-]+", "Bearer [redacted]", s)
+        s = re.sub(r"(?i)(api[_-]?key|authorization)[\"'=\s:]+[a-z0-9._\-]+", r"\1=[redacted]", s)
+        return s[:limit]
+
     # Immediate first poll, then adaptive delay (never fixed 5s forever)
     while True:
         elapsed = time.time() - t0
@@ -2720,10 +2738,34 @@ def _poll_xai_video_job(
             )
         except requests.RequestException as e:
             last_err = f"poll network: {e}"
+            consecutive_4xx = 0  # network ≠ client error
             continue
         if not poll.ok:
-            last_err = f"poll HTTP {poll.status_code}"
+            snippet = _redact_body(poll.text or "")
+            last_err = f"poll HTTP {poll.status_code}" + (f": {snippet}" if snippet else "")
+            # Client errors (4xx) are terminal after a few retries — 400 was burning 480s
+            if 400 <= int(poll.status_code) < 500:
+                consecutive_4xx += 1
+                try:
+                    app.logger.warning(
+                        "xAI %s poll 4xx job=%s status=%s n=%s/%s body=%s",
+                        label, str(job_id)[:16], poll.status_code,
+                        consecutive_4xx, max_consecutive_4xx, snippet[:120],
+                    )
+                except Exception:
+                    pass
+                if consecutive_4xx >= max_consecutive_4xx:
+                    raise Exception(
+                        f"{label} generation failed: {consecutive_4xx} consecutive "
+                        f"poll HTTP {poll.status_code} "
+                        f"(fail-fast, not waiting {int(max_wait_sec)}s)"
+                        + (f" — {snippet}" if snippet else "")
+                    )
+            else:
+                consecutive_4xx = 0  # 5xx: keep soft-retrying
             continue
+
+        consecutive_4xx = 0  # success HTTP resets streak
         result = poll.json() if poll.content else {}
         status = (result.get("status") or result.get("state") or "").lower()
         err_raw = result.get("error") or result.get("message") or result.get("detail")
