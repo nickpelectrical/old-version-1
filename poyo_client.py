@@ -4,7 +4,8 @@ Auth: POYO_API_KEY env (Bearer).
 Docs: https://docs.poyo.ai
 Models:
   - poyo-ai/video-background-removal ($0.0035/sec)
-  - meshy-6-image-to-3d (image → rigged GLB; ~60 credits)
+  - meshy-6-multi-image-to-3d (1–4 ref images → rigged GLB; ~60 credits)
+    docs: https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
 
 Do NOT confuse with pollo.ai / pollo_client.py (rejected vendor).
 """
@@ -13,14 +14,16 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 import requests
 
 # Overridable for staging / regional endpoints
 POYO_API_BASE = (os.environ.get("POYO_API_BASE") or "https://api.poyo.ai/v1").rstrip("/")
 POYO_MODEL_BG_REMOVAL = "poyo-ai/video-background-removal"
-POYO_MODEL_MESHY_6 = "meshy-6-image-to-3d"
+# Multi-image is the product path (accepts 1–4 views). Single-image id kept as alias only.
+POYO_MODEL_MESHY_6 = "meshy-6-multi-image-to-3d"
+POYO_MODEL_MESHY_6_SINGLE = "meshy-6-image-to-3d"
 
 # Polling defaults (video / 3D jobs can take a few minutes)
 DEFAULT_POLL_INTERVAL_SEC = float(os.environ.get("POYO_POLL_INTERVAL") or 2.5)
@@ -117,47 +120,90 @@ def create_bg_removal_task(
     )
 
 
+def _normalize_image_urls(
+    image_url_or_file: Union[str, Any, None],
+    image_urls: Optional[List[str]] = None,
+    options: Optional[Dict[str, Any]] = None,
+) -> List[str]:
+    """Build ordered 1–4 public image URL list for multi-image Meshy."""
+    opts = dict(options or {})
+    urls: List[str] = []
+
+    if image_urls:
+        for u in image_urls:
+            s = str(u or "").strip()
+            if s:
+                urls.append(s)
+
+    # Named slots from options (front, back, left, right) — only if not already listed
+    if not urls:
+        for key in (
+            "front_image_url",
+            "back_image_url",
+            "left_image_url",
+            "right_image_url",
+            "image_url",
+        ):
+            s = str(opts.get(key) or "").strip()
+            if s and s not in urls:
+                urls.append(s)
+
+    # Positional single arg (legacy)
+    if not urls and isinstance(image_url_or_file, str):
+        s = image_url_or_file.strip()
+        if s:
+            urls.append(s)
+    elif image_url_or_file is not None and not isinstance(image_url_or_file, str) and not urls:
+        raise PoyoError(
+            "create_meshy_task requires public http(s) image URL(s); "
+            "rehost uploads before calling"
+        )
+
+    # Cap 1–4
+    urls = urls[:4]
+    if not urls:
+        raise PoyoError("At least one image_url is required for Meshy-6 multi-image")
+
+    for u in urls:
+        if not (u.startswith("https://") or u.startswith("http://")):
+            raise PoyoError(f"image_url must be a public http(s):// URL (got {u[:48]!r})")
+    return urls
+
+
 def create_meshy_task(
-    image_url_or_file: Union[str, Any],
+    image_url_or_file: Union[str, Any, None] = None,
     options: Optional[Dict[str, Any]] = None,
     *,
+    image_urls: Optional[List[str]] = None,
     timeout: float = 60,
 ) -> Dict[str, Any]:
-    """POST async Meshy-6 image-to-3D task (model id meshy-6-image-to-3d).
+    """POST async Meshy-6 multi-image-to-3D task (model id meshy-6-multi-image-to-3d).
+
+    Accepts 1–4 reference images (front / back / left / right). Front alone is valid.
 
     Args:
-      image_url_or_file: public https image URL (preferred). Local file paths
-        are rejected — rehost first so PoYo can fetch the image.
-      options: optional controls (all optional; sensible defaults applied):
+      image_url_or_file: legacy single public https image URL.
+      image_urls: preferred list of 1–4 public https image URLs (order: front, back, left, right).
+      options: optional controls:
+        - front_image_url / back_image_url / left_image_url / right_image_url
         - topology: str (e.g. "triangle" | "quad")
         - target_polycount: int
         - enable_texture / texture: bool (default True)
         - enable_pbr / pbr: bool (default True)
         - enable_rigging / rig / rigging: bool (default True)
+        - rigging_height_meters / height_meters: float (optional; human height in meters)
         - enable_animation / animation: bool (default False)
-        - name: str (metadata only; not always sent upstream)
+        - name: str (metadata only)
 
     Returns:
       Raw create-task JSON (includes task id).
 
-    Docs: https://poyo.ai/models/meshy-6-3d
+    Docs: https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
+          https://poyo.ai/models/meshy-6-3d
     Cost: ~60 PoYo credits per generation.
     """
     opts = dict(options or {})
-
-    # Resolve image URL
-    image_url = ""
-    if isinstance(image_url_or_file, str):
-        image_url = image_url_or_file.strip()
-    elif image_url_or_file is not None:
-        # File-like not supported at API layer — caller must rehost
-        raise PoyoError(
-            "create_meshy_task requires a public https image URL; "
-            "rehost uploads before calling"
-        )
-
-    if not (image_url.startswith("https://") or image_url.startswith("http://")):
-        raise PoyoError("image_url must be a public http(s):// URL")
+    urls = _normalize_image_urls(image_url_or_file, image_urls=image_urls, options=opts)
 
     def _bool(key_primary: str, *aliases: str, default: bool = True) -> bool:
         for k in (key_primary,) + aliases:
@@ -171,12 +217,22 @@ def create_meshy_task(
     enable_animation = _bool("enable_animation", "animation", default=False)
 
     input_body: Dict[str, Any] = {
-        "image_url": image_url,
+        # Multi-image primary key (1–4). Also send image_url for gateways that
+        # still expect a single field when only one view is provided.
+        "image_urls": urls,
         "enable_texture": enable_texture,
         "enable_pbr": enable_pbr,
         "enable_rigging": enable_rigging,
         "enable_animation": enable_animation,
     }
+    if len(urls) == 1:
+        input_body["image_url"] = urls[0]
+    else:
+        # Named views when we have ordered multi slots (best-effort for gateways)
+        slot_keys = ("front_image_url", "back_image_url", "left_image_url", "right_image_url")
+        for i, u in enumerate(urls):
+            if i < len(slot_keys):
+                input_body[slot_keys[i]] = u
 
     # Optional numeric / string controls
     if opts.get("topology"):
@@ -186,6 +242,18 @@ def create_meshy_task(
             input_body["target_polycount"] = int(opts["target_polycount"])
         except (TypeError, ValueError):
             pass
+
+    # Rigging height (meters) — docs: Rigging Height Meters
+    height_raw = opts.get("rigging_height_meters", opts.get("height_meters", opts.get("rig_height")))
+    if height_raw is not None and str(height_raw).strip() != "":
+        try:
+            h = float(height_raw)
+            if 0.1 <= h <= 5.0:
+                input_body["rigging_height_meters"] = h
+                input_body["height_meters"] = h  # alias some gateways use
+        except (TypeError, ValueError):
+            pass
+
     # Some gateways use shorter key names — send both when set
     if enable_rigging:
         input_body["rigging"] = True
@@ -522,24 +590,29 @@ def remove_video_background(
 
 
 def generate_meshy_character(
-    image_url: str,
+    image_url: Union[str, List[str]],
     options: Optional[Dict[str, Any]] = None,
     *,
     poll_interval_sec: float = DEFAULT_POLL_INTERVAL_SEC,
     poll_timeout_sec: float = DEFAULT_MESHY_POLL_TIMEOUT_SEC,
 ) -> Dict[str, Any]:
-    """Full flow: create Meshy-6 task → poll → return GLB URL.
+    """Full flow: create Meshy-6 multi-image task → poll → return GLB URL.
+
+    image_url may be a single URL string or a list of 1–4 URLs.
 
     Returns:
       {
         "glb_url": str,
         "task_id": str,
         "engine": "poyo",
-        "model": "meshy-6-image-to-3d",
+        "model": "meshy-6-multi-image-to-3d",
         "raw": dict,
       }
     """
-    created = create_meshy_task(image_url, options=options)
+    if isinstance(image_url, list):
+        created = create_meshy_task(image_urls=image_url, options=options)
+    else:
+        created = create_meshy_task(image_url, options=options)
     task_id = _task_id_from_create(created)
 
     inline = _output_glb_url(created)

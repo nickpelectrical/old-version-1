@@ -389,7 +389,11 @@
       if (genMock) {
         setConfigMsg('Mock mode on (POYO_MESHY_MOCK) — pipeline test without billing.', 'is-warn');
       } else if (genConfigured) {
-        setConfigMsg('PoYo Meshy-6 ready · model ' + (data.model || 'meshy-6-image-to-3d'), 'is-ready');
+        setConfigMsg(
+          'PoYo Meshy-6 ready · model ' + (data.model || 'meshy-6-multi-image-to-3d') +
+            ' · library 4-views auto',
+          'is-ready'
+        );
       } else {
         setConfigMsg(
           data.message ||
@@ -399,6 +403,45 @@
       }
     } catch (_e) {
       setConfigMsg('Could not reach generator config (routes may need init_app wire-up).', 'is-err');
+    }
+  }
+
+  async function refreshLibrary() {
+    var sel = document.getElementById('p3d-library-char');
+    if (!sel) return;
+    var prev = sel.value;
+    sel.innerHTML = '<option value="">— Select a character —</option>';
+    try {
+      var res = await fetch('/api/3d/library-characters', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      var data = {};
+      try { data = await res.json(); } catch (_e) {}
+      var hint = document.getElementById('p3d-lib-hint');
+      if (res.status === 401 || res.status === 403) {
+        if (hint) hint.textContent = 'Log in to pick a Characters library card (4 views auto).';
+        return;
+      }
+      libraryChars = data.characters || [];
+      libraryChars.forEach(function (c) {
+        if (!c || c.id == null) return;
+        var opt = document.createElement('option');
+        opt.value = String(c.id);
+        var views = c.view_count != null ? c.view_count : '?';
+        opt.textContent = (c.name || 'Character') + ' · ' + views + ' views' +
+          (c.has_spin ? ' · 360' : '');
+        sel.appendChild(opt);
+      });
+      if (prev) sel.value = prev;
+      if (hint) {
+        hint.textContent = libraryChars.length
+          ? 'Pick a card — backend pulls its 4 ortho shots (no re-upload).'
+          : 'No library characters yet. Build one on Characters, then refresh.';
+      }
+    } catch (_e) {
+      var hint2 = document.getElementById('p3d-lib-hint');
+      if (hint2) hint2.textContent = 'Could not load library characters.';
     }
   }
 
@@ -433,28 +476,43 @@
   async function onGenerate() {
     if (polling) return;
     setError('');
-    var name = (document.getElementById('p3d-name').value || 'Meshy Character').trim();
+    var name = (document.getElementById('p3d-name').value || '').trim();
+    var libraryId = (document.getElementById('p3d-library-char').value || '').trim();
     var fileInput = document.getElementById('p3d-image-file');
     var url = (document.getElementById('p3d-image-url').value || '').trim();
     var rig = document.getElementById('p3d-rig').checked;
-    var file = fileInput.files && fileInput.files[0];
+    var file = fileInput && fileInput.files && fileInput.files[0];
 
-    if (!file && !url && !genMock) {
-      setError('Pick a photo upload or paste a library image URL.');
+    if (!libraryId && !file && !url && !genMock) {
+      setError('Pick a Characters library card (4 views auto), or open Manual views for a front photo.');
       return;
     }
 
     var btn = document.getElementById('p3d-generate');
     polling = true;
     btn.disabled = true;
-    setProgress(true, 'Creating Meshy-6 task…');
+    setProgress(true, libraryId
+      ? 'Pulling 4 library views → creating Meshy-6 multi-image task…'
+      : 'Creating Meshy-6 multi-image task…');
 
     try {
       var res;
-      if (file) {
+      // Preferred path: library character_id (backend pulls 4 views)
+      if (libraryId) {
+        res = await fetch('/api/3d/generate-character', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            character_id: libraryId,
+            name: name || undefined,
+            rig: rig,
+          }),
+        });
+      } else if (file) {
         var fd = new FormData();
         fd.append('image', file);
-        fd.append('name', name);
+        if (name) fd.append('name', name);
         fd.append('rig', rig ? 'true' : 'false');
         if (url) fd.append('image_url', url);
         res = await fetch('/api/3d/generate-character', {
@@ -467,7 +525,7 @@
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ name: name, image_url: url || undefined, rig: rig }),
+          body: JSON.stringify({ name: name || undefined, image_url: url || undefined, rig: rig }),
         });
       }
 
@@ -525,9 +583,22 @@
 
   document.getElementById('p3d-generate').addEventListener('click', onGenerate);
   document.getElementById('p3d-refresh-roster').addEventListener('click', refreshRoster);
+  var libBtn = document.getElementById('p3d-refresh-library');
+  if (libBtn) libBtn.addEventListener('click', refreshLibrary);
+  var libSel = document.getElementById('p3d-library-char');
+  if (libSel) {
+    libSel.addEventListener('change', function () {
+      var id = libSel.value;
+      if (!id) return;
+      var found = libraryChars.filter(function (c) { return String(c.id) === String(id); })[0];
+      var nameEl = document.getElementById('p3d-name');
+      if (found && nameEl && !nameEl.value) nameEl.placeholder = found.name || 'Character';
+    });
+  }
 
   loadConfig();
   refreshRoster();
+  refreshLibrary();
 })();
 </script>
 {% endblock %}
