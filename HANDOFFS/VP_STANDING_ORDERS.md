@@ -35,7 +35,12 @@ Updated: 2026-07-14 by Claude.
   NEVER go back to the box-crop/photo-shell method — it warps the image.
 - XAI_API_KEYS pool cleaned: 10 verified-working keys on Render (5 dead ones stripped
   2026-07-14). Nick is minting replacements himself — do not touch the key pool.
-- No Meshy key and no TTS key on Render. The /3d stage does NOT need a key (pure
+- MESHY ACCESS EXISTS — it goes through PoYo, not a Meshy account key. PoYo hosts
+  Meshy 6 (model meshy-6-image-to-3d, same async task API as poyo_client.py, docs
+  https://poyo.ai/models/meshy-6-3d). POYO_API_KEY is in local .env; Nick is adding
+  it to Render. That key is how the first character (meshy6_character.glb) was made.
+  Build task fa146b12 (2026-07-15) covers the /3d Generate Character feature.
+- No TTS key on Render. The /3d stage itself does NOT need a key (pure
   three.js + photo). Do not stall claiming "keys aren't right" — if a task truly
   needs a missing key, leave a CHANGELOG note and move to the next task.
 - Hero-card page live at /studios/hero-cards (login-gated). Design per Nick's card spec.
