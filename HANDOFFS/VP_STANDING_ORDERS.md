@@ -84,6 +84,13 @@ Updated: 2026-07-14 by Claude.
 5. Clean "GTA couple in car" image → Photos studio card
 6. Mint 5 replacement xAI image keys (Nick said he's got it)
 
+## QA PATROL (instituted 2026-07-15 — Nick's order: he is never the first tester)
+- Task 2f484fee builds scripts/qa_patrol.py: every 2h, read-only sweep of the live
+  site (pages, static assets, API health, inline-JS parse, xAI key health) that
+  auto-files [QA-PATROL] bugs into the build queue with dedupe. Zero credits burned.
+- Any agent finishing a lane with idle time: RUN THE PATROL and claim its findings.
+  A bug Nick reports that the patrol could have caught is a team failure.
+
 ## Known bugs queue (good VP-approved tasks if idle)
 - Ashley support-chat replies contain mojibake (UTF-8 decoded wrong somewhere in
   support_chat pipeline — em-dashes arrive as Ã¢â‚¬â€). Fix as PR.
