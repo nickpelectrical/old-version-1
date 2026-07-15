@@ -47,6 +47,23 @@ def _fresh_media_key() -> str:
     return next_key()
 
 
+def _gen_mark(stage: str, **meta):
+    """Best-effort stage mark for GEN_TIMING (no-op if no timer bound)."""
+    try:
+        from gen_timing import mark
+        mark(stage, **meta)
+    except Exception:
+        pass
+
+
+def _gen_key_tail(api_key: str = None) -> str:
+    try:
+        from gen_timing import key_tail
+        return key_tail(api_key if api_key is not None else _job_media_key())
+    except Exception:
+        return "?"
+
+
 # Square output: aspect_ratio=1:1 + letterbox here — never in prompt strings.
 CHARACTER_ASPECT = "1:1"
 
@@ -129,11 +146,14 @@ def handle_image(user_id: int, payload: dict) -> dict:
     # already bound by studio_jobs (use_key(next_key())) — do NOT call next_key()
     # again here or we double-advance the round-robin and skip a media key.
     import time as _time
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), refs=len(refs or []))
     t0 = _time.time()
     result = _generate_photo_xai(
-        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key()
+        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=mk
     )
     t_xai = _time.time() - t0
+    _gen_mark("xai_done", xai_s=round(t_xai, 2))
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
@@ -142,16 +162,18 @@ def handle_image(user_id: int, payload: dict) -> dict:
             "You were NOT charged a credit. Try rephrasing your prompt."
         )
 
+    _gen_mark("persist_start")
     t1 = _time.time()
     image_url = a._persist_image(image_url)
     t_persist = _time.time() - t1
+    _gen_mark("persist_done", persist_s=round(t_persist, 2))
     try:
         log = getattr(a, "app", None)
         log = getattr(log, "logger", None) or getattr(a, "logger", None)
         if log:
             log.info(
-                "handle_image timing user=%s refs=%s xai=%.1fs persist=%.1fs total=%.1fs",
-                user_id, len(refs or []), t_xai, t_persist, _time.time() - t0,
+                "handle_image timing user=%s refs=%s xai=%.1fs persist=%.1fs total=%.1fs key=%s",
+                user_id, len(refs or []), t_xai, t_persist, _time.time() - t0, _gen_key_tail(mk),
             )
     except Exception:
         pass
@@ -201,6 +223,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     workers = max(1, min(batch_n, len(pool) if pool else 1))
 
     urls = []
+    _gen_mark("xai_start", model="grok-imagine-image", batch_n=batch_n, workers=workers)
 
     def _one(_i):
         try:
@@ -251,6 +274,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
         else:
             empty_waves = 0
 
+    _gen_mark("xai_done", made=len(urls))
     urls = urls[:batch_n]
     made = len(urls)
     if made and not is_admin:
@@ -283,12 +307,37 @@ def handle_video(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
+    import time as _time
+    mk = _job_media_key()
+    _gen_mark(
+        "xai_start",
+        model="grok-imagine-video",
+        key_tail=_gen_key_tail(mk),
+        duration=duration,
+        has_image=1 if image_url else 0,
+    )
+    t0 = _time.time()
     # Reuse job-bound media key (no double next_key)
-    result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
+    result = a.generate_video_xai(prompt, image_url, duration, api_key=mk)
+    t_xai = _time.time() - t0
+    _gen_mark("xai_done", xai_s=round(t_xai, 2))
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
+    _gen_mark("persist_start")
+    t1 = _time.time()
     video_url = a._persist_video(video_url)
+    t_persist = _time.time() - t1
+    _gen_mark("persist_done", persist_s=round(t_persist, 2))
+    try:
+        log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+        if log:
+            log.info(
+                "handle_video timing user=%s duration=%s xai=%.1fs persist=%.1fs key=%s",
+                user_id, duration, t_xai, t_persist, _gen_key_tail(mk),
+            )
+    except Exception:
+        pass
 
     if not is_admin:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
@@ -317,13 +366,18 @@ def handle_extend(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.extend_video_xai(prompt, video_url, secs, api_key=_job_media_key())
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-video-extend", key_tail=_gen_key_tail(mk), secs=secs)
+    result = a.extend_video_xai(prompt, video_url, secs, api_key=mk)
+    _gen_mark("xai_done")
     new_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
     if not new_url:
         raise Exception("no video url returned")
+    _gen_mark("persist_start")
     new_url = a._persist_video(new_url)
+    _gen_mark("persist_done")
 
     if not is_admin:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
@@ -352,11 +406,36 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
+    import time as _time
+    mk = _job_media_key()
+    _gen_mark(
+        "xai_start",
+        model="grok-imagine-video",
+        key_tail=_gen_key_tail(mk),
+        duration=duration,
+        surface="arena",
+    )
+    t0 = _time.time()
+    result = a.generate_video_xai(prompt, composite, duration, api_key=mk)
+    t_xai = _time.time() - t0
+    _gen_mark("xai_done", xai_s=round(t_xai, 2))
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
+    _gen_mark("persist_start")
+    t1 = _time.time()
     video_url = a._persist_video(video_url)
+    t_persist = _time.time() - t1
+    _gen_mark("persist_done", persist_s=round(t_persist, 2))
+    try:
+        log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+        if log:
+            log.info(
+                "handle_arena timing user=%s duration=%s xai=%.1fs persist=%.1fs key=%s",
+                user_id, duration, t_xai, t_persist, _gen_key_tail(mk),
+            )
+    except Exception:
+        pass
 
     if not is_admin:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
@@ -688,6 +767,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         # GO image path: same as Photos — job media key + fail-fast generate_image_xai
         mk = _job_media_key()
         t2 = _time.time()
+        _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), seeds=len(seed_urls))
         if len(seed_urls) > 1:
             filled_raw = a.generate_image_xai(
                 fill_prompt, image_urls=seed_urls, aspect_ratio="1:1", api_key=mk,
@@ -697,9 +777,12 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
                 fill_prompt, seed_url, api_key=mk,
             )["data"][0]["url"]
         t_xai = _time.time() - t2
+        _gen_mark("xai_done", xai_s=round(t_xai, 2))
         t3 = _time.time()
+        _gen_mark("persist_start")
         image_url = a._persist_image(filled_raw)
         t_persist = _time.time() - t3
+        _gen_mark("persist_done", persist_s=round(t_persist, 2))
         try:
             log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
             if log:
@@ -1051,9 +1134,13 @@ def handle_spin(user_id: int, payload: dict) -> dict:
         key = _job_media_key()
         result = None
         try:
+            import time as _time
+            _gen_mark("xai_start", model="grok-imagine-video", key_tail=_gen_key_tail(key), surface="spin")
+            t0 = _time.time()
             result = a.generate_video_xai(
                 a.CHARACTER_SPIN_PROMPT, image_url, duration, api_key=key
             )
+            _gen_mark("xai_done", xai_s=round(_time.time() - t0, 2))
         except Exception as e1:
             # Soft re-prompt ONLY on moderation — other errors skip a full 2nd video wait
             msg1 = str(e1).lower()
@@ -1064,7 +1151,9 @@ def handle_spin(user_id: int, payload: dict) -> dict:
                     "keep outfit and face identical to reference, no text."
                 )
                 try:
+                    _gen_mark("xai_start", model="grok-imagine-video", key_tail=_gen_key_tail(key), surface="spin_soft")
                     result = a.generate_video_xai(soft, image_url, duration, api_key=key)
+                    _gen_mark("xai_done")
                 except Exception as e2:
                     xai_err = str(e2) or str(e1)
                     result = None
@@ -1083,7 +1172,9 @@ def handle_spin(user_id: int, payload: dict) -> dict:
                 if isinstance(out, list) and out:
                     video_url = (out[0] or {}).get("url") if isinstance(out[0], dict) else None
             if video_url:
+                _gen_mark("persist_start")
                 video_url = a._persist_video(video_url)
+                _gen_mark("persist_done")
 
     # After xAI moderation / failure, fall back to local 4-angle turntable
     if not video_url:
@@ -1163,14 +1254,19 @@ def handle_fight(user_id: int, payload: dict) -> dict:
         raise Exception("Couldn't load both characters.")
 
     composite = a.composite_characters(primaries)
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-video", key_tail=_gen_key_tail(mk), surface="fight")
     result = a.generate_video_xai(
-        a.character_action_prompt("fight"), composite, duration, api_key=_job_media_key()
+        a.character_action_prompt("fight"), composite, duration, api_key=mk
     )
+    _gen_mark("xai_done")
     video_url = (result.get("video") or {}).get("url") or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
     if not video_url:
         raise Exception("The fight video didn't generate. You were NOT charged.")
+    _gen_mark("persist_start")
     video_url = a._persist_video(video_url)
+    _gen_mark("persist_done")
 
     if not is_admin:
         if not a._apply_spend(
@@ -1204,11 +1300,16 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
     if bal < cost:
         raise Exception(f"Not enough credits. You have {bal}, need {cost}.")
 
-    result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-video", key_tail=_gen_key_tail(mk), surface="api_video")
+    result = a.generate_video_xai(prompt, image_url, duration, api_key=mk)
+    _gen_mark("xai_done")
     video_url = (result.get("video") or {}).get("url") \
         or result.get("url") \
         or (result.get("data") or [{}])[0].get("url")
+    _gen_mark("persist_start")
     video_url = a._persist_video(video_url)
+    _gen_mark("persist_done")
 
     if not a._apply_spend(
         user_id, user, cost,
@@ -1340,6 +1441,8 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
             f"credit{'s' if cost != 1 else ''} — you have {bal}."
         )
 
+    import time as _time
+
     search_meta = None
     if super_accuracy:
         # Percfect Precision — prompt box is GOOGLE ONLY (a portrait of {name}).
@@ -1394,11 +1497,23 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                     )
                 except Exception:
                     pass
+                _gen_mark(
+                    "xai_start",
+                    model="grok-imagine-image",
+                    key_tail=_gen_key_tail(mk),
+                    surface="character_one_precision",
+                )
+                t0 = _time.time()
                 r = _generate_character_xai(a, prompt, image_url=ref.get("url"), api_key=mk)
+                t_xai = _time.time() - t0
+                _gen_mark("xai_done", xai_s=round(t_xai, 2))
                 data = (r or {}).get("data") or []
                 if not data or not data[0].get("url"):
                     raise Exception("xAI returned no image for this reference.")
+                _gen_mark("persist_start")
+                t1 = _time.time()
                 url = a._persist_image(data[0]["url"])
+                _gen_mark("persist_done", persist_s=round(_time.time() - t1, 2))
                 search_meta = ref
                 source_image = ref.get("url")
                 break
@@ -1427,19 +1542,42 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
         mk = _job_media_key()
         # Characters: one ref max; square via letterbox (no forced API stretch)
+        _gen_mark(
+            "xai_start",
+            model="grok-imagine-image",
+            key_tail=_gen_key_tail(mk),
+            surface="character_one",
+            refs=n,
+        )
+        t0 = _time.time()
         r = _generate_character_xai(
             a,
             prompt,
             image_url=source_image or (source_images[0] if source_images else None),
             api_key=mk,
         )
+        t_xai = _time.time() - t0
+        _gen_mark("xai_done", xai_s=round(t_xai, 2))
         data = (r or {}).get("data") or []
         if not data or not data[0].get("url"):
             raise Exception(
                 "No image was returned — the prompt may have been filtered. "
                 "You were NOT charged. Try rephrasing or attach a photo."
             )
+        _gen_mark("persist_start")
+        t1 = _time.time()
         url = a._persist_image(data[0]["url"])
+        t_persist = _time.time() - t1
+        _gen_mark("persist_done", persist_s=round(t_persist, 2))
+        try:
+            log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+            if log:
+                log.info(
+                    "handle_character_one timing user=%s refs=%s xai=%.1fs persist=%.1fs key=%s",
+                    user_id, n, t_xai, t_persist, _gen_key_tail(mk),
+                )
+        except Exception:
+            pass
 
     if not is_admin:
         if not a._apply_spend(
@@ -1500,11 +1638,14 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     # user's original upload photo.
     extras = a.CHARACTER_POSES[1:]
 
+    import time as _time
+
     def _make_shot(desc):
         # Parallel workers: fresh media key each (no ContextVar across threads)
         # image_url=primary → approved front still the user just approved
+        key = _fresh_media_key()
         rr = _generate_character_xai(
-            a, a.pose_edit_prompt(desc), image_url=primary, api_key=_fresh_media_key()
+            a, a.pose_edit_prompt(desc), image_url=primary, api_key=key
         )
         data = (rr or {}).get("data") or []
         if not data or not data[0].get("url"):
@@ -1513,6 +1654,8 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
 
     results = [None] * len(extras)
     shot_errors = []
+    _gen_mark("xai_start", model="grok-imagine-image", surface="character_finalize", poses=len(extras))
+    t0 = _time.time()
     with ThreadPoolExecutor(max_workers=len(extras)) as ex:
         futs = {ex.submit(_make_shot, desc): (i, key) for i, (key, desc) in enumerate(extras)}
         for fut in futs:
@@ -1521,11 +1664,26 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
                 results[i] = fut.result()
             except Exception as e:
                 shot_errors.append(f"{key}: {e}")
+    _gen_mark("xai_done", xai_s=round(_time.time() - t0, 2), shot_errors=len(shot_errors))
 
     images = [primary] + [r for r in results if r]
+    _gen_mark("persist_start")
+    t1 = _time.time()
     with ThreadPoolExecutor(max_workers=len(images)) as ex:
         images = list(ex.map(a._persist_image, images))
+    _gen_mark("persist_done", persist_s=round(_time.time() - t1, 2))
     primary = images[0]
+
+    try:
+        log = getattr(getattr(a, "app", None), "logger", None) or getattr(a, "logger", None)
+        if log:
+            log.info(
+                "handle_character_finalize timing user=%s extras=%s ok=%s xai=%.1fs persist=%.1fs",
+                user_id, len(extras), sum(1 for r in results if r), _time.time() - t0,
+                _time.time() - t1,
+            )
+    except Exception:
+        pass
 
     if not is_admin:
         spent_img = max(0, len(images) - 1)
@@ -1605,13 +1763,18 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
         "plain white background, consistent face, outfit (except what the fix asks for), "
         "colors and proportions, clean 3D animated style."
     )
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), surface="character_refine")
     r = _generate_character_xai(
-        a, edit_prompt, image_url=images[slot], api_key=_job_media_key()
+        a, edit_prompt, image_url=images[slot], api_key=mk
     )
+    _gen_mark("xai_done")
     data = (r or {}).get("data") or []
     if not data or not data[0].get("url"):
         raise Exception("Refine returned no image. You were NOT charged.")
+    _gen_mark("persist_start")
     images[slot] = a._persist_image(data[0]["url"])
+    _gen_mark("persist_done")
     primary = images[0] if slot == 0 else char.get("primary_image_url")
 
     if not is_admin:
@@ -1712,8 +1875,10 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     )
     pose_extra = f", wearing the same new outfit: {change}"
 
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), surface="character_restyle")
     r0 = _generate_character_xai(
-        a, front_prompt, image_url=src, api_key=_job_media_key()
+        a, front_prompt, image_url=src, api_key=mk
     )
     data0 = (r0 or {}).get("data") or []
     if not data0 or not data0[0].get("url"):
@@ -1744,6 +1909,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
                 results[i] = f.result()
             except Exception as e:
                 shot_errors.append(f"{key}: {e}")
+    _gen_mark("xai_done")
 
     if any(r is None for r in results):
         raise Exception(
@@ -1752,8 +1918,10 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         )
 
     images = [new_front] + list(results)
+    _gen_mark("persist_start")
     with ThreadPoolExecutor(max_workers=len(images)) as ex:
         images = list(ex.map(a._persist_image, images))
+    _gen_mark("persist_done")
     new_front = images[0]
 
     nums = []
@@ -1912,16 +2080,21 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
     spin_url = None
     spin_err = None
     try:
+        mk = _job_media_key()
+        _gen_mark("xai_start", model="grok-imagine-video", key_tail=_gen_key_tail(mk), surface="split_spin")
         result = a.generate_video_xai(
-            a.CHARACTER_SPIN_PROMPT, primary, 6, api_key=_job_media_key()
+            a.CHARACTER_SPIN_PROMPT, primary, 6, api_key=mk
         )
+        _gen_mark("xai_done")
         spin_url = (
             (result.get("video") or {}).get("url")
             or result.get("url")
             or (result.get("data") or [{}])[0].get("url")
         )
         if spin_url:
+            _gen_mark("persist_start")
             spin_url = a._persist_video(spin_url)
+            _gen_mark("persist_done")
             a.supabase.table("characters").update(
                 {"spin_video_url": spin_url}
             ).eq("id", new_id).eq("user_id", user_id).execute()
@@ -1980,9 +2153,14 @@ def handle_princess_image(user_id: int, payload: dict) -> dict:
     full_prompt = payload["full_prompt"]
     guest = bool(payload.get("guest"))
 
-    result = a.generate_image_xai(full_prompt, api_key=_job_media_key())
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), surface="princess")
+    result = a.generate_image_xai(full_prompt, api_key=mk)
+    _gen_mark("xai_done")
     image_url = result["data"][0]["url"]
+    _gen_mark("persist_start")
     image_url = a._persist_image(image_url)
+    _gen_mark("persist_done")
 
     remaining = None
     if guest:
@@ -2018,12 +2196,17 @@ def handle_picture_logo(user_id: int, payload: dict) -> dict:
     if not is_admin and credit_balance(user_data) < 1:
         raise Exception(f"You need 1 credit — you have {credit_balance(user_data)}.")
 
-    result = a.generate_image_xai(prompt, api_key=_job_media_key())
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), surface="logo")
+    result = a.generate_image_xai(prompt, api_key=mk)
+    _gen_mark("xai_done")
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
         raise Exception("No logo was returned — try rewording. You were NOT charged.")
+    _gen_mark("persist_start")
     image_url = a._persist_image(image_url)
+    _gen_mark("persist_done")
 
     if not is_admin:
         if not a._apply_spend(
@@ -2102,20 +2285,25 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
 
     # Multi-ref: character first, then Percfect P👑 logo
     # Reuse job-bound key — avoid double next_key with studio_jobs.
+    mk = _job_media_key()
+    _gen_mark("xai_start", model="grok-imagine-image", key_tail=_gen_key_tail(mk), surface="trading_card")
     result = _generate_photo_xai(
         a,
         full_prompt,
         refs or [source],
         aspect_ratio=payload.get("aspect_ratio") or "3:4",
-        api_key=_job_media_key(),
+        api_key=mk,
     )
+    _gen_mark("xai_done")
     data = (result or {}).get("data") or []
     image_url = data[0].get("url") if data else None
     if not image_url:
         raise Exception(
             "No card art returned (filter or API). You were NOT charged. Try again."
         )
+    _gen_mark("persist_start")
     image_url = a._persist_image(image_url)
+    _gen_mark("persist_done")
 
     if not is_admin:
         if not a._apply_spend(
