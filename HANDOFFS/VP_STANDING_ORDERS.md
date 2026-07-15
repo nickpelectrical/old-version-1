@@ -10,6 +10,12 @@ Updated: 2026-07-14 by Claude.
    Stack PRs and WAIT for VP review.
 3. If unsure → stop and leave a note in HANDOFFS/pages/CHANGELOG.md instead of guessing.
 4. Blocklist in 09_AGENT_SYSTEM.md rule 3 still applies.
+   **PROMPTS: NICK IS THE ONLY PERSON WHO CHANGES PROMPTS. PERIOD.** Every
+   generation prompt string is blocklisted — ARENA_ACTIONS_*, _ACTION_BASE*,
+   ARENA_BACKGROUNDS scene text, MOTION_SCENARIOS, the spin prompt,
+   CHARACTER_* / build_character_prompt, and any other prompt constant.
+   Agents and the VP apply Nick's wording verbatim when he supplies it —
+   never author, "improve", or moderate-proof a prompt yourselves.
 5. **TEST YOUR WORK — no evidence, no merge.** Every PR must contain a "TESTED" section:
    what you ran (curl commands, pages loaded, params tried), expected vs actual. "It should
    work" is not testing. The VP re-verifies on the live site after merge (curl status codes,
