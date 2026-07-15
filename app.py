@@ -277,14 +277,14 @@ MOTION_BG_FILL_PROMPT = (
 # side-by-side into one frame) plus the action prompt below, sent to the video generator.
 _ACTION_BASE = (
     "The characters from the image come together in a single shared scene {bg}. "
-    "{action} Smooth cinematic animation, fluid natural motion, keep each "
+    "{action} Smooth cinematic animation, clean natural motion, keep each "
     "character perfectly consistent in face, body, clothing and proportions, high quality "
     "3D animated style."
 )
 
 _ACTION_BASE_SOLO = (
     "The character from the image performs in a single shared scene {bg}. "
-    "{action} Smooth cinematic animation, fluid natural motion, keep the "
+    "{action} Smooth cinematic animation, clean natural motion, keep the "
     "character perfectly consistent in face, body, clothing and proportions, high quality "
     "3D animated style."
 )
