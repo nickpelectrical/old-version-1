@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  QA Patrol — every 2 hours (launchd)
+
+  Install (on Nick's Mac or a always-on builder):
+    1. Copy this file:
+         cp scripts/com.percfect.qa-patrol.plist.example ~/Library/LaunchAgents/com.percfect.qa-patrol.plist
+    2. Edit WorkingDirectory + ProgramArguments paths if the repo is not at
+         /Users/nickperc/percfectstudios
+    3. Ensure GROK_BUILD_BRIDGE_TOKEN (and optional XAI_API_KEYS) are in the
+         repo .env — the script loads .env / HANDOFFS/keys.txt itself.
+    4. Load:
+         launchctl unload ~/Library/LaunchAgents/com.percfect.qa-patrol.plist 2>/dev/null
+         launchctl load  ~/Library/LaunchAgents/com.percfect.qa-patrol.plist
+    5. Smoke once:
+         python3 /Users/nickperc/percfectstudios/scripts/qa_patrol.py
+
+  Logs: ~/Library/Logs/percfect-qa-patrol.{out,err}.log
+  Findings log: HANDOFFS/QA_PATROL_LOG.md
+  Dedupe state: data/qa_patrol_state.json
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.percfect.qa-patrol</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/Users/nickperc/percfectstudios/scripts/qa_patrol.py</string>
+    <string>--base</string>
+    <string>https://percfectstudios.onrender.com</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/nickperc/percfectstudios</string>
+
+  <key>StartInterval</key>
+  <integer>7200</integer>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/nickperc/Library/Logs/percfect-qa-patrol.out.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/nickperc/Library/Logs/percfect-qa-patrol.err.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- Optional overrides; script also reads repo .env -->
+    <key>QA_PATROL_BASE</key>
+    <string>https://percfectstudios.onrender.com</string>
+  </dict>
+</dict>
+</plist>
