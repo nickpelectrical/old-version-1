@@ -1,4 +1,4 @@
-"""3D character generation via PoYo Meshy-6 — routes for /api/3d/*.
+"""3D character generation via PoYo Meshy-6 multi-image — routes for /api/3d/*.
 
 Wire into app.py (surgical — do NOT replace existing routes):
 
@@ -6,8 +6,8 @@ Wire into app.py (surgical — do NOT replace existing routes):
     three_d_character_gen.init_app(app)
 
 Endpoints:
-  GET  /api/3d/generate-character/config  — {configured, mock}
-  POST /api/3d/generate-character         — start job (login-gated)
+  GET  /api/3d/generate-character/config  — {configured, mock, model}
+  POST /api/3d/generate-character         — start multi-image job (login-gated)
   GET  /api/3d/generate-character/<id>    — poll job; on success stores GLB
   GET  /api/3d/characters                 — list user roster GLBs
   POST /api/3d/upload-character           — manual GLB upload → same roster
@@ -16,6 +16,10 @@ Endpoints:
 Auth: session cookie (same-origin). Admin-first is fine; any logged-in user works.
 Degrades gracefully when POYO_API_KEY is missing (503 + clear message).
 Mock pipeline: set POYO_MESHY_MOCK=1 to exercise end-to-end without a key.
+
+Multi-image model: meshy-6-multi-image-to-3d (1–4 views: front required;
+back / left / right optional). Docs:
+https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
 """
 
 from __future__ import annotations
@@ -42,6 +46,9 @@ DEFAULT_GLB = "/motion-lab/meshy6_character.glb"
 
 # In-process job cache (also file-backed under data/3d_gen_jobs/)
 _JOBS: Dict[str, Dict[str, Any]] = {}
+
+# Ordered multi-image slots (front required; others optional)
+VIEW_SLOTS = ("front", "back", "left", "right")
 
 
 def _repo_root() -> Path:
@@ -315,6 +322,225 @@ def _rehost_upload(file_storage, user_id: str) -> str:
     return rel_url
 
 
+def _absolutize_image_url(image_url: str) -> str:
+    """Ensure PoYo can fetch the image (public http(s))."""
+    image_url = (image_url or "").strip()
+    if not image_url:
+        return ""
+    if image_url.startswith("/") and not image_url.startswith("//"):
+        base = _public_base_url()
+        if not base:
+            raise ValueError("Could not build a public URL for the image. Set PUBLIC_BASE_URL.")
+        return f"{base}{image_url}"
+    return image_url
+
+
+def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict[str, str], str, Optional[str]]:
+    """Pull front/left/right/back from an existing Characters roster row.
+
+    Every library character already has 4 orthographic shots + spin — never ask
+    the user to re-upload. images[] order is CHARACTER_POSES: front, left, right, back.
+
+    Returns (slot_map, character_name, error_message).
+    """
+    if character_id is None or str(character_id).strip() == "":
+        return {}, "", "character_id required"
+    try:
+        from flask_login import current_user  # type: ignore
+        uid_int = None
+        if getattr(current_user, "is_authenticated", False):
+            try:
+                uid_int = int(current_user.id)
+            except (TypeError, ValueError):
+                uid_int = current_user.id
+    except Exception:
+        uid_int = None
+
+    # Prefer app.supabase (same DB as Characters page)
+    try:
+        import app as app_mod
+        sb = getattr(app_mod, "supabase", None)
+    except Exception:
+        sb = None
+    if sb is None:
+        return {}, "", "Characters database unavailable"
+
+    cid = character_id
+    try:
+        if str(cid).isdigit():
+            cid = int(cid)
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        q = (
+            sb.table("characters")
+            .select("id,name,images,primary_image_url,user_id")
+            .eq("id", cid)
+            .limit(1)
+        )
+        # Scope to owner when we have a numeric user id
+        if uid_int is not None:
+            q = q.eq("user_id", uid_int)
+        res = q.execute()
+        row = (res.data or [None])[0]
+    except Exception as e:
+        return {}, "", f"Could not load character: {e}"
+
+    if not row:
+        return {}, "", "Character not found (must be one of your Characters roster cards)."
+
+    images = row.get("images") or []
+    if not isinstance(images, list):
+        images = []
+    images = [u for u in images if isinstance(u, str) and u.strip()]
+    primary = (row.get("primary_image_url") or "").strip()
+    if not images and primary:
+        images = [primary]
+
+    # CHARACTER_POSES order: front, left, right, back
+    pose_order = ("front", "left", "right", "back")
+    slot_map: Dict[str, str] = {}
+    for i, pose in enumerate(pose_order):
+        if i < len(images) and images[i]:
+            slot_map[pose] = images[i].strip()
+    if "front" not in slot_map and primary:
+        slot_map["front"] = primary
+
+    if "front" not in slot_map:
+        return {}, "", "Character has no front image — open Characters and rebuild the pack first."
+
+    # Absolutize via app helper when relative /media or ephemeral
+    try:
+        publicize = getattr(app_mod, "_public_image_url_for_xai", None)
+        if callable(publicize):
+            slot_map = {k: publicize(v) or v for k, v in slot_map.items()}
+    except Exception:
+        pass
+
+    name = (row.get("name") or "Character").strip()[:80] or "Character"
+    return slot_map, name, None
+
+
+def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optional[str]]:
+    """Parse multipart/JSON for front/back/left/right (+ legacy single image).
+
+    CRITICAL: if character_id is set, auto-pull the 4 library views and skip
+    manual upload (manual slots are fallback only).
+
+    Returns (ordered_urls, slot_map, error_message).
+    ordered_urls: only filled slots, order front→back→left→right (max 4).
+    """
+    slot_map: Dict[str, str] = {}
+    err: Optional[str] = None
+
+    def _set_slot(slot: str, url: str) -> None:
+        u = (url or "").strip()
+        if u:
+            slot_map[slot] = u
+
+    # --- Preferred path: existing Characters roster id ---
+    char_id = None
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
+        char_id = (
+            request.form.get("character_id")
+            or request.form.get("char_id")
+            or request.form.get("library_character_id")
+            or ""
+        ).strip() or None
+    else:
+        body0 = request.get_json(silent=True) or {}
+        raw = body0.get("character_id") or body0.get("char_id") or body0.get("library_character_id")
+        if raw is not None and str(raw).strip() != "":
+            char_id = raw
+
+    if char_id is not None:
+        lib_map, _lib_name, lib_err = _views_from_library_character(user_id, char_id)
+        if lib_err:
+            return [], {}, lib_err
+        # VIEW_SLOTS order for Meshy: front, back, left, right
+        for slot in VIEW_SLOTS:
+            if slot in lib_map:
+                slot_map[slot] = lib_map[slot]
+        ordered = [slot_map[s] for s in VIEW_SLOTS if s in slot_map]
+        return ordered, slot_map, None
+
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
+        # Named file fields: image_front / image_back / … and legacy image/file/photo → front
+        for slot in VIEW_SLOTS:
+            f = (
+                request.files.get(f"image_{slot}")
+                or request.files.get(f"{slot}")
+                or request.files.get(f"photo_{slot}")
+            )
+            if f and f.filename:
+                try:
+                    _set_slot(slot, _rehost_upload(f, user_id))
+                except Exception as e:
+                    return [], {}, f"Upload failed ({slot}): {e}"
+            # URL fields alongside files
+            url_field = (
+                request.form.get(f"image_url_{slot}")
+                or request.form.get(f"{slot}_url")
+                or request.form.get(f"url_{slot}")
+                or ""
+            ).strip()
+            if url_field and slot not in slot_map:
+                _set_slot(slot, url_field)
+
+        # Legacy single upload → front
+        if "front" not in slot_map:
+            f = request.files.get("image") or request.files.get("file") or request.files.get("photo")
+            if f and f.filename:
+                try:
+                    _set_slot("front", _rehost_upload(f, user_id))
+                except Exception as e:
+                    return [], {}, f"Upload failed: {e}"
+        legacy_url = (
+            request.form.get("image_url") or request.form.get("url") or ""
+        ).strip()
+        if legacy_url and "front" not in slot_map:
+            _set_slot("front", legacy_url)
+
+        # Optional JSON array of URLs in form field image_urls
+        raw_list = request.form.get("image_urls") or ""
+        if raw_list and not slot_map:
+            try:
+                parsed = json.loads(raw_list)
+                if isinstance(parsed, list):
+                    for i, u in enumerate(parsed[:4]):
+                        if i < len(VIEW_SLOTS) and u:
+                            _set_slot(VIEW_SLOTS[i], str(u).strip())
+            except Exception:
+                pass
+    else:
+        body = request.get_json(silent=True) or {}
+        # Named slots
+        for slot in VIEW_SLOTS:
+            u = (
+                body.get(f"image_url_{slot}")
+                or body.get(f"{slot}_image_url")
+                or body.get(f"{slot}_url")
+                or body.get(slot)
+                or ""
+            )
+            if isinstance(u, str) and u.strip():
+                _set_slot(slot, u.strip())
+        # image_urls array
+        arr = body.get("image_urls") or body.get("images") or []
+        if isinstance(arr, list):
+            for i, u in enumerate(arr[:4]):
+                if i < len(VIEW_SLOTS) and u and VIEW_SLOTS[i] not in slot_map:
+                    _set_slot(VIEW_SLOTS[i], str(u).strip())
+        # Legacy single
+        legacy = str(body.get("image_url") or body.get("url") or "").strip()
+        if legacy and "front" not in slot_map:
+            _set_slot("front", legacy)
+
+    ordered = [slot_map[s] for s in VIEW_SLOTS if s in slot_map]
+    return ordered, slot_map, err
+
+
 def _start_mock_job(user_id: str, name: str, options: Dict[str, Any]) -> Dict[str, Any]:
     job_id = f"mock_{uuid.uuid4().hex[:12]}"
     job = {
@@ -328,7 +554,7 @@ def _start_mock_job(user_id: str, name: str, options: Dict[str, Any]) -> Dict[st
         "mock": True,
         "poyo_task_id": None,
         "polls": 0,
-        "message": "Mock Meshy-6 generation started…",
+        "message": "Mock Meshy-6 multi-image generation started…",
     }
     _save_job(job)
     return job
@@ -350,7 +576,7 @@ def _advance_mock_job(job: Dict[str, Any]) -> Dict[str, Any]:
             job["user_id"],
             glb_url=DEFAULT_GLB,
             name=job.get("name") or "Mock Character",
-            source="meshy-6-mock",
+            source="meshy-6-multi-mock",
             poyo_task_id=job.get("id"),
         )
         job["status"] = "done"
@@ -363,7 +589,7 @@ def _advance_mock_job(job: Dict[str, Any]) -> Dict[str, Any]:
             "id": uuid.uuid4().hex[:12],
             "name": job.get("name") or "Mock Character",
             "glb_url": DEFAULT_GLB,
-            "source": "meshy-6-mock",
+            "source": "meshy-6-multi-mock",
             "created_at": _utc_now(),
             "user_id": job["user_id"],
             "note": f"fallback (store failed: {e})",
@@ -435,9 +661,9 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
             job["user_id"],
             glb_url=glb_url,
             name=job.get("name") or "Meshy Character",
-            source="meshy-6",
+            source="meshy-6-multi",
             poyo_task_id=task_id,
-            extra={"remote_glb_url": glb_url},
+            extra={"remote_glb_url": glb_url, "views": job.get("image_urls")},
         )
     except Exception as e:
         job["status"] = "failed"
@@ -465,7 +691,12 @@ def generate_character_config():
             "configured": poyo_client.is_configured(),
             "mock": _mock_enabled(),
             "model": poyo_client.POYO_MODEL_MESHY_6,
+            "views": list(VIEW_SLOTS),
+            "max_images": 4,
+            "front_required": True,
             "cost_credits_hint": 60,
+            "rigging_default": True,
+            "library_character_views": True,
             "message": (
                 None
                 if poyo_client.is_configured() or _mock_enabled()
@@ -475,9 +706,67 @@ def generate_character_config():
     )
 
 
+@bp.route("/api/3d/library-characters", methods=["GET"])
+def list_library_characters_for_3d():
+    """List the user's Characters roster cards (4-view packs) for 3D generate.
+
+    Does NOT re-upload photos — frontend sends character_id; backend pulls views.
+    """
+    user_id, err = _require_login()
+    if err:
+        return err
+    try:
+        from flask_login import current_user  # type: ignore
+        uid = current_user.id if getattr(current_user, "is_authenticated", False) else None
+    except Exception:
+        uid = None
+    if uid is None:
+        return jsonify(error="Log in required", login_required=True), 401
+    try:
+        import app as app_mod
+        res = (
+            app_mod.supabase.table("characters")
+            .select("id,name,primary_image_url,images,spin_video_url,created_at")
+            .eq("user_id", uid)
+            .order("created_at", desc=True)
+            .limit(50)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception as e:
+        return jsonify(error=f"Could not list characters: {e}", characters=[]), 500
+
+    out = []
+    for r in rows:
+        imgs = r.get("images") or []
+        if not isinstance(imgs, list):
+            imgs = []
+        n_views = len([u for u in imgs if isinstance(u, str) and u])
+        if n_views < 1 and r.get("primary_image_url"):
+            n_views = 1
+        out.append(
+            {
+                "id": r.get("id"),
+                "name": r.get("name") or "Character",
+                "primary_image_url": r.get("primary_image_url"),
+                "view_count": n_views,
+                "has_spin": bool(r.get("spin_video_url")),
+                "ready_for_3d": n_views >= 1,
+            }
+        )
+    return jsonify({"ok": True, "characters": out, "count": len(out)})
+
+
 @bp.route("/api/3d/generate-character", methods=["POST"])
 def generate_character():
-    """Start Meshy-6 image→3D job. Login-gated. Returns {job_id}."""
+    """Start Meshy-6 multi-image→3D job. Login-gated. Returns {job_id}.
+
+    Accepts 1–4 views (front required unless mock):
+      multipart: image_front / image_back / image_left / image_right
+                 + image_url_front / … or legacy image + image_url
+      JSON: image_urls[], or image_url_front / front_image_url / …, or image_url
+      options: rig / enable_rigging (default true), rigging_height_meters, name
+    """
     user_id, err = _require_login()
     if err:
         return err
@@ -497,40 +786,68 @@ def generate_character():
 
     # Parse body (JSON or multipart)
     name = "Character"
-    image_url = ""
     options: Dict[str, Any] = {"rig": True}
+    library_char_id = None
 
-    if request.content_type and "multipart/form-data" in request.content_type:
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
         name = (request.form.get("name") or name).strip() or name
-        image_url = (request.form.get("image_url") or request.form.get("url") or "").strip()
+        library_char_id = (
+            request.form.get("character_id")
+            or request.form.get("char_id")
+            or ""
+        ).strip() or None
         rig_raw = request.form.get("rig", request.form.get("enable_rigging", "true"))
         options["rig"] = str(rig_raw).lower() not in ("0", "false", "no", "off")
-        f = request.files.get("image") or request.files.get("file") or request.files.get("photo")
-        if f and f.filename:
-            try:
-                image_url = _rehost_upload(f, user_id)
-            except Exception as e:
-                return jsonify(error=f"Upload failed: {e}"), 400
+        h_raw = request.form.get("rigging_height_meters") or request.form.get("height_meters")
+        if h_raw not in (None, ""):
+            options["rigging_height_meters"] = h_raw
+        if request.form.get("topology"):
+            options["topology"] = request.form.get("topology")
+        if request.form.get("target_polycount") is not None:
+            options["target_polycount"] = request.form.get("target_polycount")
     else:
         body = request.get_json(silent=True) or {}
         name = str(body.get("name") or name).strip() or name
-        image_url = str(body.get("image_url") or body.get("url") or "").strip()
+        raw_cid = body.get("character_id") or body.get("char_id")
+        if raw_cid is not None and str(raw_cid).strip() != "":
+            library_char_id = raw_cid
         if "rig" in body or "enable_rigging" in body or "rigging" in body:
             options["rig"] = bool(
                 body.get("rig", body.get("enable_rigging", body.get("rigging", True)))
+            )
+        else:
+            # Default ON
+            options["rig"] = True
+        if body.get("rigging_height_meters") is not None or body.get("height_meters") is not None:
+            options["rigging_height_meters"] = body.get(
+                "rigging_height_meters", body.get("height_meters")
             )
         if body.get("topology"):
             options["topology"] = body["topology"]
         if body.get("target_polycount") is not None:
             options["target_polycount"] = body["target_polycount"]
 
-    if not image_url and not mock:
-        return jsonify(error="Provide an image upload or image_url (https library URL)."), 400
+    # Prefer library character name when pulling auto views
+    if library_char_id is not None and (not name or name in ("Character", "Meshy Character")):
+        _lib_map, lib_name, _ = _views_from_library_character(user_id, library_char_id)
+        if lib_name:
+            name = lib_name
+
+    ordered_urls, slot_map, collect_err = _collect_view_urls(user_id)
+    if collect_err:
+        return jsonify(error=collect_err), 400
+
+    if not ordered_urls and not mock:
+        return jsonify(
+            error=(
+                "Pick a Characters library card (uses its 4 views automatically), "
+                "or open Manual views and provide at least a Front photo."
+            )
+        ), 400
 
     # Mock path (pipeline shape test without key / without billing)
-    if mock and (not poyo_client.is_configured() or str(request.args.get("mock") or "") == "1" or True):
-        # Always allow mock when flag set — even if key present (for TESTED evidence)
-        job = _start_mock_job(user_id, name, options)
+    if mock:
+        job = _start_mock_job(user_id, name, {**options, "views": list(slot_map.keys())})
         return jsonify(
             {
                 "ok": True,
@@ -539,22 +856,25 @@ def generate_character():
                 "status": job["status"],
                 "mock": True,
                 "message": job.get("message"),
+                "views": list(slot_map.keys()) or ["front"],
             }
         ), 202
 
-    # Live PoYo path — need a fetchable URL
-    if image_url.startswith("/") and not image_url.startswith("//"):
-        base = _public_base_url()
-        if not base:
-            return jsonify(
-                error="Could not build a public URL for the image. Set PUBLIC_BASE_URL."
-            ), 400
-        image_url = f"{base}{image_url}"
+    # Live PoYo path — absolutize every URL
+    abs_urls: List[str] = []
+    try:
+        for u in ordered_urls:
+            abs_u = _absolutize_image_url(u)
+            if not (abs_u.startswith("https://") or abs_u.startswith("http://")):
+                return jsonify(error=f"image_url must be a public http(s) URL: {u[:64]}"), 400
+            abs_urls.append(abs_u)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
 
-    if not (image_url.startswith("https://") or image_url.startswith("http://")):
-        return jsonify(error="image_url must be a public http(s) URL"), 400
+    if not abs_urls:
+        return jsonify(error="No usable image URLs after rehost."), 400
 
-    meshy_opts = {
+    meshy_opts: Dict[str, Any] = {
         "enable_rigging": bool(options.get("rig", True)),
         "enable_texture": True,
         "enable_pbr": True,
@@ -564,9 +884,31 @@ def generate_character():
         meshy_opts["topology"] = options["topology"]
     if options.get("target_polycount") is not None:
         meshy_opts["target_polycount"] = options["target_polycount"]
+    if options.get("rigging_height_meters") is not None:
+        meshy_opts["rigging_height_meters"] = options["rigging_height_meters"]
+
+    # Attach named slots for gateways that prefer them
+    for i, slot in enumerate(VIEW_SLOTS):
+        if slot in slot_map and i < len(abs_urls):
+            # map by order of filled slots already in abs_urls — re-derive from slot_map order
+            pass
+    # Rebuild abs list strictly in VIEW_SLOTS order from slot_map
+    ordered_abs: List[str] = []
+    named: Dict[str, str] = {}
+    for slot in VIEW_SLOTS:
+        if slot not in slot_map:
+            continue
+        try:
+            au = _absolutize_image_url(slot_map[slot])
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        ordered_abs.append(au)
+        named[f"{slot}_image_url"] = au
+    abs_urls = ordered_abs or abs_urls
+    meshy_opts.update(named)
 
     try:
-        created = poyo_client.create_meshy_task(image_url, options=meshy_opts)
+        created = poyo_client.create_meshy_task(image_urls=abs_urls, options=meshy_opts)
         poyo_task_id = poyo_client._task_id_from_create(created)
     except PoyoError as e:
         return jsonify(error=str(e), configured=True), 502
@@ -582,10 +924,14 @@ def generate_character():
         "updated_at": _utc_now(),
         "name": name,
         "options": meshy_opts,
-        "image_url": image_url,
+        "image_urls": abs_urls,
+        "views": [s for s in VIEW_SLOTS if s in slot_map],
         "mock": False,
         "poyo_task_id": poyo_task_id,
-        "message": "PoYo Meshy-6 task created — generating (often several minutes)…",
+        "message": (
+            f"PoYo Meshy-6 multi-image task created ({len(abs_urls)} view"
+            f"{'s' if len(abs_urls) != 1 else ''}) — generating (often several minutes)…"
+        ),
     }
 
     # Inline completion (rare)
@@ -597,8 +943,9 @@ def generate_character():
                 user_id,
                 glb_url=inline,
                 name=name,
-                source="meshy-6",
+                source="meshy-6-multi",
                 poyo_task_id=poyo_task_id,
+                extra={"remote_glb_url": inline, "views": job["views"]},
             )
             job["status"] = "done"
             job["character"] = entry
@@ -620,6 +967,8 @@ def generate_character():
             "message": job.get("message"),
             "character": job.get("character"),
             "glb_url": job.get("glb_url"),
+            "views": job.get("views"),
+            "image_count": len(abs_urls),
         }
     ), code
 
@@ -655,6 +1004,7 @@ def generate_character_status(job_id: str):
         "glb_url": job.get("glb_url"),
         "poyo_task_id": job.get("poyo_task_id"),
         "updated_at": job.get("updated_at"),
+        "views": job.get("views"),
     }
     return jsonify(payload)
 
@@ -683,7 +1033,7 @@ def upload_character():
     name = "Uploaded Character"
     glb_bytes = None
 
-    if request.content_type and "multipart/form-data" in request.content_type:
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
         name = (request.form.get("name") or name).strip() or name
         f = request.files.get("glb") or request.files.get("file") or request.files.get("character")
         if not f or not f.filename:
