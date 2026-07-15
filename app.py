@@ -5635,6 +5635,16 @@ def percfectstudios():
     return render_template("hub_live.html", user=_studio_user_credits())
 
 
+@app.route("/studios")
+@app.route("/studios/")
+def studios_hub_alias():
+    """Natural hub path — /studios was 404 while product aliases lived under /studios/*.
+
+    Same hub as /percfectstudios. Does not replace or redesign hub_live.html.
+    """
+    return render_template("hub_live.html", user=_studio_user_credits())
+
+
 @app.route("/percfectstudios/hub-legacy")
 def percfectstudios_hub_legacy():
     return render_template("percfect_studio_hub.html", user=_studio_user_credits())
