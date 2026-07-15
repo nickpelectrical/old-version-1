@@ -3294,6 +3294,14 @@ def static_prototypes_compat(filename):
     return motion_lab_assets(filename)
 
 
+
+def _require_admin_proto():
+    """Admin-only gate for lab/proto drafts (same pattern as proto_stage_board)."""
+    if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
+        return jsonify({"error": "Not found."}), 404
+    return None
+
+
 @app.route("/proto/stage-board")
 def proto_stage_board():
     """3D stage board prototype (future 3D page) — ADMIN ONLY, under development."""
@@ -3351,7 +3359,10 @@ def proto_arena_stage():
 @app.route("/proto/dual-agent-fight")
 @app.route("/prototype/dual-agent-fight")
 def proto_dual_agent_fight():
-    """PROTOTYPE: dual-agent fight board + Meshy-6 mesh (not production Motion pipeline)."""
+    """PROTOTYPE: dual-agent fight board + Meshy-6 mesh (not production Motion pipeline). ADMIN ONLY."""
+    denied = _require_admin_proto()
+    if denied:
+        return denied
     path = os.path.join(app.root_path, "frontend_previews", "dual-agent-fight-proto.html")
     if not os.path.isfile(path):
         abort(404)
@@ -3364,7 +3375,10 @@ def proto_dual_agent_fight():
 @app.route("/proto/game-board-stage")
 @app.route("/prototype/game-board-stage")
 def proto_game_board_stage():
-    """PROTOTYPE: 3D game-board stage (scroll zoom / orbit)."""
+    """PROTOTYPE: 3D game-board stage (scroll zoom / orbit). ADMIN ONLY."""
+    denied = _require_admin_proto()
+    if denied:
+        return denied
     path = os.path.join(app.root_path, "frontend_previews", "game-board-stage-proto.html")
     if not os.path.isfile(path):
         abort(404)
@@ -3377,7 +3391,10 @@ def proto_game_board_stage():
 @app.route("/api/lab/agents")
 @app.route("/api/lab/designations")
 def api_lab_agent_designations():
-    """Public seat + persona status for dual-agent lab (no secrets)."""
+    """Seat + persona status for dual-agent lab — ADMIN ONLY (no secrets, still gated)."""
+    denied = _require_admin_proto()
+    if denied:
+        return denied
     try:
         from agent_designations import designation_status
         return jsonify(designation_status())
@@ -3387,7 +3404,10 @@ def api_lab_agent_designations():
 
 @app.route("/api/lab/agent/<seat>/chat", methods=["POST"])
 def api_lab_agent_chat(seat: str):
-    """Talk to Rook / Vex / Moss / Knox in-character (chat silo keys only)."""
+    """Talk to Rook / Vex / Moss / Knox in-character (chat silo keys only). ADMIN ONLY."""
+    denied = _require_admin_proto()
+    if denied:
+        return denied
     seat = (seat or "").strip().lower()
     if seat in ("knox", "puppet", "joints"):
         seat = "skeletal"
@@ -3472,7 +3492,10 @@ def api_lab_agent_chat(seat: str):
 
 @app.route("/api/lab/vex/book", methods=["POST"])
 def api_lab_vex_book():
-    """Vex books a fight (JSON plan). Falls back to local fight_pipeline_agent if model fails."""
+    """Vex books a fight (JSON plan). Falls back to local fight_pipeline_agent if model fails. ADMIN ONLY."""
+    denied = _require_admin_proto()
+    if denied:
+        return denied
     data = request.get_json(silent=True) or {}
     a_id = (data.get("a") or data.get("fighter_a") or "hero_a").strip()
     b_id = (data.get("b") or data.get("fighter_b") or "hero_b").strip()
