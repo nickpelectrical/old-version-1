@@ -54,7 +54,7 @@
       if (cfg.chipsSelector) {
         const chipSel = cfg.chipSelector || '.dur-chip, .style-chip';
         document.querySelectorAll(cfg.chipsSelector + ' ' + chipSel).forEach((c) => {
-          c.classList.remove('selected', 'active');
+          c.classList.remove('selected', 'active', cfg.chipActiveClass || 'selected');
         });
         if (chipEl) chipEl.classList.add(cfg.chipActiveClass || 'selected');
       }

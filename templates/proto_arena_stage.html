@@ -101,6 +101,27 @@
           <a id="ap-dl" class="btn-outline-accent btn-sm" href="#" onclick="downloadFile(this.dataset.url,'arena-proto.mp4');return false;">↓ Download</a>
           <button type="button" class="btn-outline-accent btn-sm" onclick="apBackToStage()">▶ Generate another</button>
         </div>
+
+        {# Extend — restored from percfect_arena (af5ce29); appears once a scene exists #}
+        <div id="ap-extend" class="ap-extend" hidden>
+          <p class="ap-extend-note">⤢ <strong>Extend this video</strong> — adds seamless footage to the end · {{ video_rate|default(6) }} credits per second</p>
+          <div class="ap-extend-row">
+            <span class="ap-extend-prefix">extend this video</span>
+            <textarea id="ap-extend-prompt" class="form-control" rows="2" maxlength="360" placeholder="(optional — e.g. they keep fighting until one bows)"></textarea>
+          </div>
+          <div class="ap-extend-row">
+            <div class="ap-dur" id="ap-ext-chips">
+              <button type="button" class="ap-dur-btn on" onclick="setApExtend(6,this)">+6s</button>
+              <button type="button" class="ap-dur-btn" onclick="setApExtend(10,this)">+10s</button>
+              <button type="button" class="ap-dur-btn" onclick="setApExtend(15,this)">+15s</button>
+            </div>
+            <button type="button" class="btn-outline-accent btn-sm" id="ap-ext-btn" onclick="extendApVideo()">⤢ Extend (<span id="ap-ext-cost">36</span> credits)</button>
+          </div>
+          <div id="ap-ext-wrap" style="display:none">
+            <div class="ap-progress-lab"><span id="ap-ext-progress-label">Extending your video…</span><span><span id="ap-ext-elapsed">0</span>s</span></div>
+            <div class="ap-progress-track"><div class="ap-progress-bar" id="ap-ext-bar"></div></div>
+          </div>
+        </div>
       </div>
       <p class="ap-err" id="ap-err" hidden></p>
     </main>
@@ -388,6 +409,20 @@ body.arena-proto-page footer { display: none !important; }
 /* order:-1 keeps the buttons ABOVE the video so a tall clip can never push them off-screen */
 .ap-result-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; order: -1; }
 .ap-result-actions[hidden] { display: none !important; }
+.ap-extend {
+  width: min(100%, 920px); margin-top: .5rem; padding: .85rem;
+  border: 1px solid rgba(255,255,255,.14); border-radius: 14px;
+  background: rgba(0,0,0,.28); display: flex; flex-direction: column; gap: .55rem;
+}
+.ap-extend[hidden] { display: none !important; }
+.ap-extend-note { font-size: .8rem; color: #f5e0b8; margin: 0; }
+.ap-extend-row { display: flex; gap: .6rem; align-items: flex-start; flex-wrap: wrap; }
+.ap-extend-prefix {
+  font-family: var(--font-mono); font-size: .78rem; color: #e8a54b;
+  background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 10px; padding: .5rem .7rem; white-space: nowrap;
+}
+.ap-extend-row textarea { flex: 1; min-width: 180px; margin: 0; }
 .ap-err { color: #fecaca; font-size: .85rem; text-align: center; margin: .5rem 0 0; }
 .ap-err[hidden] { display: none !important; }
 
@@ -640,6 +675,7 @@ body.arena-proto-page footer { display: none !important; }
     const v = $('ap-vid');
     if (v) { try { v.pause(); } catch (_e) {} v.removeAttribute('src'); v.load(); }
     $('ap-result-actions').hidden = true;
+    $('ap-extend').hidden = true;
     $('ap-progress').hidden = true;
     paintPlayers();
     hint('Back on stage — spin waiting · Generate when ready');
@@ -701,6 +737,7 @@ body.arena-proto-page footer { display: none !important; }
     $('ap-result').hidden = false;
     $('ap-vid').style.display = 'none';
     $('ap-result-actions').hidden = true;
+    $('ap-extend').hidden = true;
     startProgress();
     hint('Generating on the stage…');
 
@@ -734,6 +771,7 @@ body.arena-proto-page footer { display: none !important; }
       v.style.display = 'block';
       $('ap-dl').dataset.url = data.url;
       $('ap-result-actions').hidden = false;
+      $('ap-extend').hidden = false;
       v.play().catch(() => {});
       hint('Scene ready — video is on the stage');
       const vc = $('vid-credits');
@@ -753,6 +791,43 @@ body.arena-proto-page footer { display: none !important; }
     }
   }
   window.apGenerate = apGenerate;
+
+  // Extend — same shared PercfectVideoExtend as PERCFECT VIDEOS (restored from percfect_arena, af5ce29)
+  const apExtend = (window.PercfectVideoExtend
+    ? PercfectVideoExtend.bind({
+        defaultSec: 6,
+        creditsPerSecond: VIDEO_RATE,
+        chipsSelector: '#ap-ext-chips',
+        chipSelector: '.ap-dur-btn',
+        chipActiveClass: 'on',
+        costId: 'ap-ext-cost',
+        btnId: 'ap-ext-btn',
+        promptId: 'ap-extend-prompt',
+        progressWrap: 'ap-ext-wrap',
+        progressBar: 'ap-ext-bar',
+        progressElapsed: 'ap-ext-elapsed',
+        videoId: 'ap-vid',
+        downloadId: 'ap-dl',
+        actionsId: 'ap-result-actions',
+        creditsId: 'vid-credits',
+        noSourceMsg: 'Generate an Arena scene first, then extend it.',
+        getSource: () => {
+          const v = $('ap-vid');
+          const url = (v && v.src && !v.src.startsWith('blob:') && v.src !== window.location.href) ? v.src : '';
+          const clean = url ? url.split('?')[0] : '';
+          return clean ? { url: clean } : null;
+        },
+        onBefore: () => err(''),
+        onError: (msg) => err(msg || 'Extend failed.'),
+        onSuccess: () => { $('ap-extend').hidden = false; hint('Extended — video updated on the stage'); },
+      })
+    : { setDuration() {}, run() { err('Extend unavailable — hard-refresh the page.'); } });
+  try { apExtend.setDuration(6, document.querySelector('#ap-ext-chips .ap-dur-btn.on')); } catch (_e) {}
+  window.setApExtend = function (sec, el) { apExtend.setDuration(sec, el); };
+  window.extendApVideo = function () {
+    if (!LOGGED_IN) { if (typeof openAuthModal === 'function') openAuthModal('signup'); return; }
+    apExtend.run();
+  };
 
   // Boot: Colosseum default
   applyBg('arena');
