@@ -40,6 +40,17 @@ class StudioJobRunner:
         self._waiting = 0
         self._stats_lock = threading.Lock()
         self._postgres_ok: Optional[bool] = None
+        self._boot_at = datetime.datetime.utcnow().isoformat()
+        # Defer orphan reclaim slightly so supabase client is fully ready
+        try:
+            t = threading.Thread(
+                target=self._boot_reclaim_orphans_safe,
+                name="studio-orphan-reclaim",
+                daemon=True,
+            )
+            t.start()
+        except Exception:
+            pass
 
     def _use_postgres(self) -> bool:
         if _queue_backend() != "postgres":
@@ -79,6 +90,88 @@ class StudioJobRunner:
             stats["active"] = self._active
             stats["waiting"] = self._waiting
         return stats
+
+    def _boot_reclaim_orphans_safe(self) -> None:
+        """Background: fail jobs left mid-flight by the previous process (deploy restart)."""
+        time.sleep(1.5)
+        try:
+            with self.app.app_context():
+                n = self.reclaim_orphaned_jobs()
+                if n:
+                    self.app.logger.warning(
+                        "reclaimed %s orphaned generation job(s) after boot (server restart)",
+                        n,
+                    )
+        except Exception as e:
+            try:
+                self.app.logger.warning("orphan job reclaim failed: %s", e)
+            except Exception:
+                pass
+
+    def reclaim_orphaned_jobs(self) -> int:
+        """Mark stuck processing (and optionally stale pending) jobs as failed.
+
+        On Render deploys the in-process worker dies while generation_jobs rows stay
+        status=processing/pending → clients poll forever with no error. Call on boot.
+
+        Returns number of jobs reclaimed.
+        """
+        if not self._use_postgres():
+            return 0
+        err_msg = (
+            "server restarted — please retry "
+            "(not charged if the previous run never finished)"
+        )
+        n = 0
+        now = datetime.datetime.utcnow().isoformat()
+        # 1) All processing jobs are orphaned after process death (no multi-worker
+        #    heartbeat yet — single deploy unit on Render web+worker restart together)
+        try:
+            res = (
+                self.supabase.table("generation_jobs")
+                .update({
+                    "status": "failed",
+                    "error": err_msg[:500],
+                    "finished_at": now,
+                })
+                .eq("status", "processing")
+                .execute()
+            )
+            n += len(res.data or [])
+        except Exception as e:
+            try:
+                self.app.logger.warning("reclaim processing jobs: %s", e)
+            except Exception:
+                pass
+
+        # 2) Pending jobs older than STALE_PENDING_SEC with no worker — fail so UI stops
+        #    (fresh pending from the new process stay open). Default 15 min.
+        try:
+            stale_sec = int(os.getenv("STUDIO_STALE_PENDING_SEC") or "900")
+            cutoff = (
+                datetime.datetime.utcnow() - datetime.timedelta(seconds=max(60, stale_sec))
+            ).isoformat()
+            res2 = (
+                self.supabase.table("generation_jobs")
+                .update({
+                    "status": "failed",
+                    "error": (
+                        "job timed out waiting for a worker — please retry "
+                        "(not charged if never started)"
+                    )[:500],
+                    "finished_at": now,
+                })
+                .eq("status", "pending")
+                .lt("created_at", cutoff)
+                .execute()
+            )
+            n += len(res2.data or [])
+        except Exception as e:
+            try:
+                self.app.logger.warning("reclaim stale pending jobs: %s", e)
+            except Exception:
+                pass
+        return n
 
     # --- storage backend (legacy / local dev) ---
 

@@ -180,6 +180,7 @@
           data.error ||
           (data.result && (data.result.error || data.result.message)) ||
           'Generation failed.';
+        // Surface restart/orphan failures clearly (server reclaim on boot)
         throw new Error(errMsg);
       }
       if (st === 'done' || st === 'completed' || st === 'success') {
@@ -196,7 +197,10 @@
       }
       await new Promise((r) => setTimeout(r, interval));
     }
-    throw new Error('Still rendering — check Your PERCFECT PHOTOS below in a minute (refresh the page).');
+    throw new Error(
+      'Still rendering past the time limit — refresh and check Your PERCFECT PHOTOS, ' +
+        'or retry. If a deploy just ran, the old job was stopped; start a new one.'
+    );
   };
 
   api.resolveGenerationResponse = async function resolveGenerationResponse(res, opts) {
