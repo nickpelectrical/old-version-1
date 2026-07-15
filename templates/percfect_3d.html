@@ -31,12 +31,13 @@
     ></iframe>
   </div>
 
-  <!-- Generate 3D Character (PoYo Meshy-6) — additive panel; does not replace stage -->
+  <!-- Generate 3D Character (PoYo Meshy-6 multi-image) — additive panel; does not replace stage -->
   <section class="p3d-gen" id="p3d-gen" aria-label="Generate 3D Character">
     <div class="p3d-gen-head">
       <h2>Generate 3D Character</h2>
       <p class="p3d-gen-sub">
-        Photo → rigged GLB via PoYo Meshy-6 (~60 credits). Appears in your roster and loads on the selected stage.
+        Multi-view photo → rigged GLB via PoYo Meshy-6 multi-image (~60 credits).
+        Front is required; Back / Left / Right improve quality. Lands in your roster and loads on the selected stage.
       </p>
       <p class="p3d-gen-config" id="p3d-gen-config">Checking generator…</p>
     </div>
@@ -46,16 +47,41 @@
         <label class="p3d-label" for="p3d-name">Name</label>
         <input class="p3d-input" id="p3d-name" type="text" maxlength="80" placeholder="My character" value="Meshy Character" />
 
-        <label class="p3d-label" for="p3d-image-file">Photo upload</label>
-        <input class="p3d-input" id="p3d-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
-
-        <label class="p3d-label" for="p3d-image-url">…or library / public image URL</label>
-        <input class="p3d-input" id="p3d-image-url" type="url" placeholder="https://…" />
+        <p class="p3d-label" style="margin-top:1rem">Reference views <span class="p3d-req">Front required</span></p>
+        <div class="p3d-slots" id="p3d-slots">
+          <div class="p3d-slot" data-slot="front">
+            <div class="p3d-slot-head"><span class="p3d-slot-title">Front</span><span class="p3d-slot-badge p3d-slot-req">Required</span></div>
+            <input class="p3d-input p3d-slot-file" id="p3d-file-front" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <input class="p3d-input p3d-slot-url" id="p3d-url-front" type="url" placeholder="…or library / public URL" />
+            <p class="p3d-slot-preview" id="p3d-prev-front" hidden></p>
+          </div>
+          <div class="p3d-slot" data-slot="back">
+            <div class="p3d-slot-head"><span class="p3d-slot-title">Back</span><span class="p3d-slot-badge">Optional</span></div>
+            <input class="p3d-input p3d-slot-file" id="p3d-file-back" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <input class="p3d-input p3d-slot-url" id="p3d-url-back" type="url" placeholder="…or library / public URL" />
+            <p class="p3d-slot-preview" id="p3d-prev-back" hidden></p>
+          </div>
+          <div class="p3d-slot" data-slot="left">
+            <div class="p3d-slot-head"><span class="p3d-slot-title">Left</span><span class="p3d-slot-badge">Optional</span></div>
+            <input class="p3d-input p3d-slot-file" id="p3d-file-left" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <input class="p3d-input p3d-slot-url" id="p3d-url-left" type="url" placeholder="…or library / public URL" />
+            <p class="p3d-slot-preview" id="p3d-prev-left" hidden></p>
+          </div>
+          <div class="p3d-slot" data-slot="right">
+            <div class="p3d-slot-head"><span class="p3d-slot-title">Right</span><span class="p3d-slot-badge">Optional</span></div>
+            <input class="p3d-input p3d-slot-file" id="p3d-file-right" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <input class="p3d-input p3d-slot-url" id="p3d-url-right" type="url" placeholder="…or library / public URL" />
+            <p class="p3d-slot-preview" id="p3d-prev-right" hidden></p>
+          </div>
+        </div>
 
         <label class="p3d-check">
           <input id="p3d-rig" type="checkbox" checked />
-          Rig character (default on)
+          Enable rigging (default on)
         </label>
+
+        <label class="p3d-label" for="p3d-height">Rigging height (meters, optional)</label>
+        <input class="p3d-input" id="p3d-height" type="number" min="0.5" max="3" step="0.05" placeholder="e.g. 1.70 — leave blank for API default" />
 
         <div class="p3d-gen-actions">
           <button class="p3d-btn p3d-btn-primary" id="p3d-generate" type="button">Generate 3D Character</button>
@@ -84,7 +110,7 @@
   <p class="p3d-hint">
     Assets: <code>/motion-lab/stage-board.html</code> · <code>meshy6_character.glb</code>
     · URL for this page: <strong>/3d</strong>
-    · Generate: PoYo <code>meshy-6-image-to-3d</code>
+    · Generate: PoYo <code>meshy-6-multi-image-to-3d</code> (1–4 views)
   </p>
 </div>
 
@@ -193,6 +219,7 @@
   font-size: .72rem; font-weight: 700; letter-spacing: .04em;
   text-transform: uppercase; color: #86efac;
 }
+.p3d-req { color: #fbbf24; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .p3d-input {
   width: 100%; box-sizing: border-box;
   border-radius: 10px; border: 1px solid rgba(0,255,136,.22);
@@ -202,6 +229,44 @@
 .p3d-input:focus {
   outline: none; border-color: #00ff88;
   box-shadow: 0 0 0 2px rgba(0,255,136,.15);
+}
+.p3d-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .65rem;
+  margin-top: .35rem;
+}
+@media (max-width: 560px) {
+  .p3d-slots { grid-template-columns: 1fr; }
+}
+.p3d-slot {
+  border-radius: 12px;
+  border: 1px solid rgba(0,255,136,.16);
+  background: rgba(0,0,0,.22);
+  padding: .55rem .6rem .65rem;
+}
+.p3d-slot-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: .4rem;
+}
+.p3d-slot-title {
+  font-size: .78rem; font-weight: 700; color: #fff;
+}
+.p3d-slot-badge {
+  font-family: var(--font-mono); font-size: .6rem;
+  color: var(--text-muted);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 99px; padding: .12rem .45rem;
+}
+.p3d-slot-badge.p3d-slot-req {
+  color: #fbbf24; border-color: rgba(251,191,36,.35);
+}
+.p3d-slot-file { margin-bottom: .35rem; font-size: .75rem; }
+.p3d-slot-url { font-size: .78rem; }
+.p3d-slot-preview {
+  margin: .4rem 0 0;
+  font-family: var(--font-mono); font-size: .62rem; color: #9ecbff;
+  word-break: break-all;
 }
 .p3d-check {
   display: flex; align-items: center; gap: .5rem;
@@ -269,6 +334,7 @@
 <script>
 (function () {
   var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
+  var SLOTS = ['front', 'back', 'left', 'right'];
   var currentGlb = DEFAULT_GLB;
   var currentStageBase = '/motion-lab/stage-board.html';
   var iframe = document.getElementById('p3d-iframe');
@@ -343,6 +409,40 @@
     return li;
   }
 
+  function slotHasValue(slot) {
+    var fileEl = document.getElementById('p3d-file-' + slot);
+    var urlEl = document.getElementById('p3d-url-' + slot);
+    var file = fileEl && fileEl.files && fileEl.files[0];
+    var url = (urlEl && urlEl.value || '').trim();
+    return !!(file || url);
+  }
+
+  function updateSlotPreview(slot) {
+    var fileEl = document.getElementById('p3d-file-' + slot);
+    var urlEl = document.getElementById('p3d-url-' + slot);
+    var prev = document.getElementById('p3d-prev-' + slot);
+    if (!prev) return;
+    var file = fileEl && fileEl.files && fileEl.files[0];
+    var url = (urlEl && urlEl.value || '').trim();
+    if (file) {
+      prev.hidden = false;
+      prev.textContent = 'File: ' + file.name;
+    } else if (url) {
+      prev.hidden = false;
+      prev.textContent = 'URL set';
+    } else {
+      prev.hidden = true;
+      prev.textContent = '';
+    }
+  }
+
+  SLOTS.forEach(function (slot) {
+    var fileEl = document.getElementById('p3d-file-' + slot);
+    var urlEl = document.getElementById('p3d-url-' + slot);
+    if (fileEl) fileEl.addEventListener('change', function () { updateSlotPreview(slot); });
+    if (urlEl) urlEl.addEventListener('input', function () { updateSlotPreview(slot); });
+  });
+
   async function refreshRoster() {
     var list = document.getElementById('p3d-roster-list');
     // Keep default row
@@ -386,10 +486,11 @@
       var data = await res.json();
       genConfigured = !!data.configured;
       genMock = !!data.mock;
+      var model = data.model || 'meshy-6-multi-image-to-3d';
       if (genMock) {
         setConfigMsg('Mock mode on (POYO_MESHY_MOCK) — pipeline test without billing.', 'is-warn');
       } else if (genConfigured) {
-        setConfigMsg('PoYo Meshy-6 ready · model ' + (data.model || 'meshy-6-image-to-3d'), 'is-ready');
+        setConfigMsg('PoYo Meshy-6 multi-image ready · model ' + model + ' · 1–4 views', 'is-ready');
       } else {
         setConfigMsg(
           data.message ||
@@ -434,40 +535,61 @@
     if (polling) return;
     setError('');
     var name = (document.getElementById('p3d-name').value || 'Meshy Character').trim();
-    var fileInput = document.getElementById('p3d-image-file');
-    var url = (document.getElementById('p3d-image-url').value || '').trim();
     var rig = document.getElementById('p3d-rig').checked;
-    var file = fileInput.files && fileInput.files[0];
+    var heightRaw = (document.getElementById('p3d-height').value || '').trim();
 
-    if (!file && !url && !genMock) {
-      setError('Pick a photo upload or paste a library image URL.');
+    if (!slotHasValue('front') && !genMock) {
+      setError('Front view is required — upload a photo or paste a library image URL.');
       return;
     }
+
+    var hasAnyFile = SLOTS.some(function (s) {
+      var el = document.getElementById('p3d-file-' + s);
+      return el && el.files && el.files[0];
+    });
 
     var btn = document.getElementById('p3d-generate');
     polling = true;
     btn.disabled = true;
-    setProgress(true, 'Creating Meshy-6 task…');
+    setProgress(true, 'Creating Meshy-6 multi-image task…');
 
     try {
       var res;
-      if (file) {
+      if (hasAnyFile) {
         var fd = new FormData();
-        fd.append('image', file);
         fd.append('name', name);
         fd.append('rig', rig ? 'true' : 'false');
-        if (url) fd.append('image_url', url);
+        if (heightRaw) fd.append('rigging_height_meters', heightRaw);
+        SLOTS.forEach(function (slot) {
+          var fileEl = document.getElementById('p3d-file-' + slot);
+          var urlEl = document.getElementById('p3d-url-' + slot);
+          var file = fileEl && fileEl.files && fileEl.files[0];
+          var url = (urlEl && urlEl.value || '').trim();
+          if (file) fd.append('image_' + slot, file);
+          if (url) fd.append('image_url_' + slot, url);
+        });
         res = await fetch('/api/3d/generate-character', {
           method: 'POST',
           body: fd,
           credentials: 'same-origin',
         });
       } else {
+        var body = { name: name, rig: rig };
+        if (heightRaw) body.rigging_height_meters = parseFloat(heightRaw);
+        var urls = [];
+        SLOTS.forEach(function (slot) {
+          var url = (document.getElementById('p3d-url-' + slot).value || '').trim();
+          if (url) {
+            body['image_url_' + slot] = url;
+            urls.push(url);
+          }
+        });
+        if (urls.length) body.image_urls = urls;
         res = await fetch('/api/3d/generate-character', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ name: name, image_url: url || undefined, rig: rig }),
+          body: JSON.stringify(body),
         });
       }
 
@@ -496,7 +618,10 @@
       var jobId = data.job_id || data.id;
       if (!jobId) throw new Error('No job_id returned from generator');
 
-      setProgress(true, data.message || 'Generating… often several minutes');
+      var viewNote = data.image_count
+        ? (' · ' + data.image_count + ' view' + (data.image_count === 1 ? '' : 's'))
+        : '';
+      setProgress(true, (data.message || 'Generating… often several minutes') + viewNote);
       var done = await pollJob(jobId);
       var glb = done.glb_url || (done.character && done.character.glb_url);
       if (!glb) throw new Error('Job finished without a GLB URL');
