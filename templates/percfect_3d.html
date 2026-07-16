@@ -4,22 +4,23 @@
 {% block content %}
 <div class="p3d">
   <header class="p3d-hero">
-    <p class="p3d-badge"><span class="p3d-dot"></span> Dedicated 3D page · not Motion</p>
+    <p class="p3d-badge"><span class="p3d-dot"></span> Dedicated 3D page · PNG / JPEG → Meshy · Three.js stage</p>
     <h1>3D Stage</h1>
     <p class="p3d-sub">
-      Three.js board · green world grid · orbit / zoom · character GLB.
-      Heavy 3D lives here so Motion stays light.
+      Import angle photos as <strong>PNG or JPEG</strong> → PoYo Meshy-6 builds a rigged GLB →
+      it lands on the green stage. Heavy 3D lives here so Motion stays light.
     </p>
     <div class="p3d-actions">
       <button class="p3d-btn p3d-btn-stage p3d-btn-active" data-stage-base="/motion-lab/stage-board.html" type="button">🏙️ Stage board</button>
       <button class="p3d-btn p3d-btn-stage" data-stage-base="/motion-lab/colosseum-stage.html" type="button">🏟️ Colosseum</button>
       <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/stage-board.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Open full screen ↗</a>
-      <a class="p3d-btn" href="/studios/percfectmotion">← Motion (extract / layover)</a>
-      <a class="p3d-btn" href="/">Studios hub</a>
+      <a class="p3d-btn" href="/studios/percfectcharacter">← Characters</a>
+      <a class="p3d-btn" href="/studios/percfectmotion">Motion</a>
     </div>
   </header>
 
-  <div class="p3d-stage-wrap">
+  <div class="p3d-stage-wrap" id="p3d-stage-wrap">
+    <div class="p3d-stage-flash" id="p3d-stage-flash" aria-hidden="true"></div>
     <iframe
       id="p3d-iframe"
       class="p3d-iframe"
@@ -31,53 +32,137 @@
     ></iframe>
   </div>
 
-  <!-- Generate 3D Character (PoYo Meshy-6) — additive panel; does not replace stage -->
+  <!-- ═══ Generate: multi-view PNG/JPEG import → PoYo Meshy-6 ═══ -->
   <section class="p3d-gen" id="p3d-gen" aria-label="Generate 3D Character">
     <div class="p3d-gen-head">
-      <h2>Generate 3D Character</h2>
-      <p class="p3d-gen-sub">
-        Photo → rigged GLB via PoYo Meshy-6 (~60 credits). Appears in your roster and loads on the selected stage.
-      </p>
+      <div>
+        <h2>Build a 3D character</h2>
+        <p class="p3d-gen-sub">
+          Drop <strong>front · back · left · right</strong> photos (PNG or JPEG).
+          Meshy-6 multi-image sculpts a textured, rigged GLB onto your roster and this stage.
+          ~60 credits · several minutes · not a local blob mesh.
+        </p>
+      </div>
       <p class="p3d-gen-config" id="p3d-gen-config">Checking generator…</p>
+    </div>
+
+    <!-- Path A: library character (4 ortho views auto) -->
+    <div class="p3d-path p3d-path-lib">
+      <div class="p3d-path-label">
+        <span class="p3d-path-num">A</span>
+        <div>
+          <strong>From Characters library</strong>
+          <span>Uses the 4 roster angles already on the card — no re-upload.</span>
+        </div>
+      </div>
+      <div class="p3d-lib-row">
+        <select class="p3d-input" id="p3d-library-char" aria-label="Library character">
+          <option value="">— Select a character —</option>
+        </select>
+        <button type="button" class="p3d-btn" id="p3d-refresh-library">Refresh</button>
+      </div>
+      <p class="p3d-lib-hint" id="p3d-lib-hint">Log in to load your roster cards.</p>
+    </div>
+
+    <div class="p3d-or"><span>or import photos</span></div>
+
+    <!-- Path B: manual multi-view drop -->
+    <div class="p3d-path p3d-path-manual">
+      <div class="p3d-path-label">
+        <span class="p3d-path-num">B</span>
+        <div>
+          <strong>Import angles · PNG / JPEG</strong>
+          <span>Front is required. Back / left / right make the sculpture dramatically better.</span>
+        </div>
+      </div>
+
+      <div class="p3d-views" id="p3d-views">
+        {% for slot, label, hint in [
+          ('front', 'Front', 'Required · face camera'),
+          ('back', 'Back', 'Optional · opposite'),
+          ('left', 'Left', 'Optional · profile'),
+          ('right', 'Right', 'Optional · profile'),
+        ] %}
+        <label class="p3d-view" data-slot="{{ slot }}" id="p3d-view-{{ slot }}">
+          <input type="file" id="p3d-file-{{ slot }}" name="image_{{ slot }}"
+                 accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
+                 data-slot="{{ slot }}" hidden />
+          <div class="p3d-view-preview" id="p3d-prev-{{ slot }}">
+            <span class="p3d-view-ph">{{ label[0] }}</span>
+          </div>
+          <div class="p3d-view-meta">
+            <strong>{{ label }}{% if slot == 'front' %} <em>*</em>{% endif %}</strong>
+            <small>{{ hint }}</small>
+          </div>
+          <button type="button" class="p3d-view-clear" data-clear="{{ slot }}" hidden title="Remove">×</button>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="p3d-drop-hint" id="p3d-drop-hint">
+        Drag images onto a cell · or drop <strong>multiple files at once</strong> on the grid
+        (order: front → back → left → right).
+      </p>
     </div>
 
     <div class="p3d-gen-grid">
       <div class="p3d-gen-form">
         <label class="p3d-label" for="p3d-name">Name</label>
-        <input class="p3d-input" id="p3d-name" type="text" maxlength="80" placeholder="My character" value="Meshy Character" />
+        <input class="p3d-input" id="p3d-name" type="text" maxlength="80" placeholder="e.g. Wolverine" value="" />
 
-        <label class="p3d-label" for="p3d-image-file">Photo upload</label>
-        <input class="p3d-input" id="p3d-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+        <details class="p3d-advanced">
+          <summary>Advanced · single URL / one photo only</summary>
+          <label class="p3d-label" for="p3d-image-file">Single photo (→ front)</label>
+          <input class="p3d-input" id="p3d-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+          <label class="p3d-label" for="p3d-image-url">Public image URL</label>
+          <input class="p3d-input" id="p3d-image-url" type="url" placeholder="https://…" />
+        </details>
 
-        <label class="p3d-label" for="p3d-image-url">…or library / public image URL</label>
-        <input class="p3d-input" id="p3d-image-url" type="url" placeholder="https://…" />
-
-        <label class="p3d-check">
-          <input id="p3d-rig" type="checkbox" checked />
-          Rig character (default on)
-        </label>
+        <div class="p3d-opts">
+          <label class="p3d-check">
+            <input id="p3d-rig" type="checkbox" checked />
+            Rig skeleton (recommended)
+          </label>
+          <label class="p3d-check p3d-height">
+            Height (m)
+            <input class="p3d-input p3d-input-sm" id="p3d-height" type="number" min="0.5" max="2.5" step="0.05" value="1.7" />
+          </label>
+        </div>
 
         <div class="p3d-gen-actions">
-          <button class="p3d-btn p3d-btn-primary" id="p3d-generate" type="button">Generate 3D Character</button>
+          <button class="p3d-btn p3d-btn-primary p3d-btn-lg" id="p3d-generate" type="button">
+            Generate 3D Character
+          </button>
+          <button class="p3d-btn" id="p3d-clear-views" type="button">Clear photos</button>
           <button class="p3d-btn" id="p3d-refresh-roster" type="button">Refresh roster</button>
         </div>
 
+        <!-- Staged progress -->
         <div class="p3d-progress" id="p3d-progress" hidden>
+          <ol class="p3d-steps" id="p3d-steps">
+            <li data-step="1" class="is-active">Import views</li>
+            <li data-step="2">Meshy sculpt</li>
+            <li data-step="3">Texture &amp; rig</li>
+            <li data-step="4">On stage</li>
+          </ol>
           <div class="p3d-progress-bar"><span id="p3d-progress-fill"></span></div>
           <p class="p3d-progress-msg" id="p3d-progress-msg">Starting…</p>
         </div>
         <p class="p3d-gen-error" id="p3d-gen-error" hidden></p>
+        <p class="p3d-gen-ok" id="p3d-gen-ok" hidden></p>
       </div>
 
       <div class="p3d-roster">
         <h3>Your 3D roster</h3>
-        <p class="p3d-roster-hint">Click a character to load it as the player on the <strong>selected</strong> stage (street or Colosseum). Full screen keeps the same pick.</p>
+        <p class="p3d-roster-hint">
+          Click a character to load it as the player on the <strong>selected</strong> stage.
+          Full screen keeps the same pick.
+        </p>
         <p class="p3d-roster-status" id="p3d-roster-status" aria-live="polite">Player: Default Meshy character</p>
         <ul class="p3d-roster-list" id="p3d-roster-list">
           <li class="p3d-roster-item p3d-roster-default is-active" data-glb="/motion-lab/meshy6_character.glb">
             <button type="button" class="p3d-roster-btn" aria-current="true">
               Default Meshy character
-              <span class="p3d-roster-meta">builtin · playing</span>
+              <span class="p3d-roster-meta" data-base="builtin">builtin · playing</span>
             </button>
           </li>
         </ul>
@@ -86,9 +171,9 @@
   </section>
 
   <p class="p3d-hint">
-    Assets: <code>/motion-lab/stage-board.html</code> · <code>meshy6_character.glb</code>
-    · URL for this page: <strong>/3d</strong>
-    · Generate: PoYo <code>meshy-6-image-to-3d</code>
+    Pipeline: <code>PNG/JPEG import</code> → <code>/api/3d/generate-character</code>
+    → PoYo <code>meshy-6-multi-image-to-3d</code> → GLB roster →
+    <code>/motion-lab/stage-board.html</code>
   </p>
 </div>
 
@@ -118,9 +203,10 @@
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
 .p3d-sub {
-  margin: .55rem auto 0; max-width: 560px;
-  color: var(--text-muted); font-size: .9rem; line-height: 1.5;
+  margin: .55rem auto 0; max-width: 620px;
+  color: var(--text-muted); font-size: .9rem; line-height: 1.55;
 }
+.p3d-sub strong { color: #c4f5d8; font-weight: 700; }
 .p3d-actions {
   display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center;
   margin-top: 1rem;
@@ -130,8 +216,7 @@
   padding: .45rem .85rem; border-radius: 10px;
   border: 1px solid rgba(0,255,136,.28);
   color: var(--text); background: rgba(0,255,136,.06);
-  cursor: pointer;
-  font-family: inherit;
+  cursor: pointer; font-family: inherit;
 }
 .p3d-btn:hover { background: rgba(0,255,136,.14); color: #fff; }
 .p3d-btn:disabled { opacity: .55; cursor: not-allowed; }
@@ -139,7 +224,13 @@
   background: #00ff88; color: #041008; border-color: #00ff88;
 }
 .p3d-btn-primary:hover { filter: brightness(1.06); color: #041008; }
+.p3d-btn-lg { padding: .7rem 1.25rem; font-size: .9rem; font-weight: 800; }
+.p3d-btn-stage.p3d-btn-active {
+  background: rgba(0,255,136,.2); border-color: #00ff88; color: #fff;
+}
+
 .p3d-stage-wrap {
+  position: relative;
   border-radius: 18px; overflow: hidden;
   border: 1px solid rgba(0,255,136,.3);
   background: #05070d;
@@ -150,44 +241,162 @@
   display: block; width: 100%; height: min(78vh, 760px);
   border: 0; background: #0a1528;
 }
-.p3d-hint {
-  margin: .85rem 0 0; text-align: center;
-  font-family: var(--font-mono); font-size: .68rem; color: var(--text-muted);
+.p3d-stage-flash {
+  pointer-events: none; position: absolute; inset: 0; z-index: 2;
+  background: radial-gradient(circle at 50% 40%, rgba(0,255,136,.35), transparent 55%);
+  opacity: 0; transition: opacity .5s ease;
 }
-.p3d-hint code { color: #9ecbff; }
-.p3d-hint strong { color: #00ff88; }
-.p3d-btn-stage.p3d-btn-active {
-  background: rgba(0,255,136,.2); border-color: #00ff88; color: #fff;
+.p3d-stage-flash.is-on { opacity: 1; animation: p3d-flash 1.2s ease-out forwards; }
+@keyframes p3d-flash {
+  0% { opacity: .9; }
+  100% { opacity: 0; }
 }
 
-/* Generate panel */
 .p3d-gen {
   margin-top: 1.5rem;
-  border-radius: 18px;
+  border-radius: 20px;
   border: 1px solid rgba(0,255,136,.22);
-  background: linear-gradient(180deg, rgba(0,255,136,.05), rgba(5,7,13,.9));
-  padding: 1.15rem 1.1rem 1.25rem;
+  background:
+    radial-gradient(ellipse 80% 40% at 10% 0%, rgba(0,255,136,.08), transparent 50%),
+    linear-gradient(180deg, rgba(0,255,136,.04), rgba(5,7,13,.95));
+  padding: 1.25rem 1.15rem 1.4rem;
+}
+.p3d-gen-head {
+  display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
+  align-items: flex-start; justify-content: space-between;
 }
 .p3d-gen-head h2 {
-  margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em; color: #fff;
+  margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; color: #fff;
 }
 .p3d-gen-sub {
-  margin: .35rem 0 0; color: var(--text-muted); font-size: .85rem; line-height: 1.45;
+  margin: .4rem 0 0; color: var(--text-muted); font-size: .86rem; line-height: 1.5;
   max-width: 640px;
 }
 .p3d-gen-config {
-  margin: .55rem 0 0;
+  margin: 0;
   font-family: var(--font-mono); font-size: .68rem;
-  color: #9ecbff;
+  color: #9ecbff; max-width: 280px; text-align: right; line-height: 1.4;
 }
 .p3d-gen-config.is-ready { color: #86efac; }
 .p3d-gen-config.is-warn { color: #fbbf24; }
 .p3d-gen-config.is-err { color: #fca5a5; }
+
+.p3d-path {
+  margin-top: 1.15rem;
+  padding: 1rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.06);
+  background: rgba(0,0,0,.22);
+}
+.p3d-path-label {
+  display: flex; gap: .75rem; align-items: flex-start; margin-bottom: .85rem;
+}
+.p3d-path-num {
+  flex: 0 0 auto;
+  width: 28px; height: 28px; border-radius: 8px;
+  display: grid; place-items: center;
+  font-family: var(--font-mono); font-weight: 700; font-size: .75rem;
+  background: rgba(0,255,136,.15); color: #00ff88; border: 1px solid rgba(0,255,136,.35);
+}
+.p3d-path-label strong { display: block; color: #fff; font-size: .92rem; }
+.p3d-path-label span { display: block; color: var(--text-muted); font-size: .78rem; margin-top: .15rem; line-height: 1.4; }
+
+.p3d-lib-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.p3d-lib-row .p3d-input { flex: 1; min-width: 200px; }
+.p3d-lib-hint { margin: .55rem 0 0; font-size: .75rem; color: var(--text-muted); }
+
+.p3d-or {
+  display: flex; align-items: center; gap: .75rem;
+  margin: 1rem 0 .25rem; color: var(--text-muted);
+  font-family: var(--font-mono); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase;
+}
+.p3d-or::before, .p3d-or::after {
+  content: ''; flex: 1; height: 1px; background: rgba(255,255,255,.08);
+}
+
+/* Multi-view drop grid — the heart of the masterpiece */
+.p3d-views {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: .65rem;
+}
+@media (max-width: 720px) {
+  .p3d-views { grid-template-columns: repeat(2, 1fr); }
+}
+.p3d-view {
+  position: relative;
+  display: flex; flex-direction: column;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(0,255,136,.28);
+  background: rgba(0,0,0,.35);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, transform .15s, box-shadow .15s;
+  min-height: 168px;
+}
+.p3d-view:hover {
+  border-color: rgba(0,255,136,.55);
+  background: rgba(0,255,136,.05);
+}
+.p3d-view.is-drag {
+  border-color: #00ff88;
+  border-style: solid;
+  background: rgba(0,255,136,.12);
+  box-shadow: 0 0 0 3px rgba(0,255,136,.18);
+  transform: scale(1.02);
+}
+.p3d-view.has-file {
+  border-style: solid;
+  border-color: rgba(0,255,136,.45);
+}
+.p3d-view-preview {
+  flex: 1;
+  min-height: 110px;
+  display: grid; place-items: center;
+  background:
+    linear-gradient(135deg, rgba(0,255,136,.04), transparent 50%),
+    repeating-linear-gradient(0deg, transparent, transparent 11px, rgba(255,255,255,.02) 11px, rgba(255,255,255,.02) 12px),
+    repeating-linear-gradient(90deg, transparent, transparent 11px, rgba(255,255,255,.02) 11px, rgba(255,255,255,.02) 12px);
+  overflow: hidden;
+}
+.p3d-view-preview img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  min-height: 110px;
+}
+.p3d-view-ph {
+  font-family: var(--font-mono); font-size: 1.6rem; font-weight: 700;
+  color: rgba(0,255,136,.25); letter-spacing: .05em;
+}
+.p3d-view-meta {
+  padding: .45rem .55rem .55rem;
+  border-top: 1px solid rgba(255,255,255,.05);
+}
+.p3d-view-meta strong {
+  display: block; font-size: .78rem; color: #e8fff2; font-weight: 700;
+}
+.p3d-view-meta strong em { color: #00ff88; font-style: normal; }
+.p3d-view-meta small {
+  display: block; margin-top: .12rem;
+  font-size: .65rem; color: var(--text-muted); line-height: 1.3;
+}
+.p3d-view-clear {
+  position: absolute; top: 6px; right: 6px;
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.2);
+  background: rgba(0,0,0,.65); color: #fff;
+  font-size: 1rem; line-height: 1; cursor: pointer;
+  z-index: 2;
+}
+.p3d-view-clear:hover { background: #f87171; border-color: #f87171; }
+.p3d-drop-hint {
+  margin: .65rem 0 0; font-size: .74rem; color: var(--text-muted); line-height: 1.45;
+}
+
 .p3d-gen-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 1.1rem;
-  margin-top: 1rem;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 1.15rem;
+  margin-top: 1.15rem;
 }
 @media (max-width: 820px) {
   .p3d-gen-grid { grid-template-columns: 1fr; }
@@ -207,29 +416,67 @@
   outline: none; border-color: #00ff88;
   box-shadow: 0 0 0 2px rgba(0,255,136,.15);
 }
+.p3d-input-sm { width: 5rem; padding: .35rem .5rem; }
+.p3d-advanced {
+  margin-top: .85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.06);
+  padding: .35rem .65rem .65rem;
+  background: rgba(0,0,0,.15);
+}
+.p3d-advanced summary {
+  cursor: pointer; color: var(--text-muted); font-size: .75rem;
+  font-family: var(--font-mono); padding: .35rem 0;
+}
+.p3d-opts {
+  display: flex; flex-wrap: wrap; gap: .75rem 1.25rem;
+  align-items: center; margin-top: .85rem;
+}
 .p3d-check {
   display: flex; align-items: center; gap: .5rem;
-  margin: .85rem 0 .4rem; font-size: .85rem; color: var(--text);
-  cursor: pointer;
+  font-size: .85rem; color: var(--text); cursor: pointer;
 }
+.p3d-height { gap: .45rem; }
 .p3d-gen-actions {
-  display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem;
+  display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem;
 }
+
 .p3d-progress {
-  margin-top: .9rem;
-  padding: .75rem .8rem;
-  border-radius: 12px;
-  border: 1px solid rgba(0,255,136,.2);
-  background: rgba(0,0,0,.28);
+  margin-top: 1rem;
+  padding: .9rem .95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(0,255,136,.25);
+  background: rgba(0,0,0,.35);
+}
+.p3d-steps {
+  list-style: none; margin: 0 0 .75rem; padding: 0;
+  display: flex; flex-wrap: wrap; gap: .4rem;
+}
+.p3d-steps li {
+  font-family: var(--font-mono); font-size: .62rem; letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: .28rem .55rem; border-radius: 99px;
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--text-muted); background: rgba(0,0,0,.25);
+}
+.p3d-steps li.is-active {
+  color: #041008; background: #00ff88; border-color: #00ff88; font-weight: 700;
+}
+.p3d-steps li.is-done {
+  color: #86efac; border-color: rgba(0,255,136,.4); background: rgba(0,255,136,.1);
 }
 .p3d-progress-bar {
-  height: 6px; border-radius: 99px; background: rgba(0,255,136,.12); overflow: hidden;
+  height: 7px; border-radius: 99px; background: rgba(0,255,136,.12); overflow: hidden;
 }
 .p3d-progress-bar span {
   display: block; height: 100%; width: 18%;
   background: linear-gradient(90deg, #00ff88, #67e8f9);
   border-radius: 99px;
   animation: p3d-indeterminate 1.4s ease-in-out infinite;
+}
+.p3d-progress-bar.is-pct span {
+  animation: none;
+  transition: width .4s ease;
 }
 @keyframes p3d-indeterminate {
   0% { transform: translateX(-120%); width: 30%; }
@@ -238,14 +485,16 @@
 }
 .p3d-progress-msg {
   margin: .55rem 0 0;
-  font-family: var(--font-mono); font-size: .72rem; color: #9ecbff; line-height: 1.4;
+  font-family: var(--font-mono); font-size: .72rem; color: #9ecbff; line-height: 1.45;
 }
 .p3d-gen-error {
   margin: .7rem 0 0; color: #fca5a5; font-size: .82rem; line-height: 1.4;
 }
-.p3d-roster h3 {
-  margin: 0; font-size: .95rem; color: #fff;
+.p3d-gen-ok {
+  margin: .7rem 0 0; color: #86efac; font-size: .85rem; line-height: 1.45; font-weight: 600;
 }
+
+.p3d-roster h3 { margin: 0; font-size: .95rem; color: #fff; }
 .p3d-roster-hint {
   margin: .3rem 0 .45rem; font-size: .75rem; color: var(--text-muted); line-height: 1.4;
 }
@@ -256,24 +505,18 @@
 .p3d-roster-list {
   list-style: none; margin: 0; padding: 0;
   display: flex; flex-direction: column; gap: .45rem;
-  max-height: 320px; overflow: auto;
+  max-height: 360px; overflow: auto;
   -webkit-overflow-scrolling: touch;
 }
 .p3d-roster-btn {
   width: 100%; text-align: left;
   border-radius: 10px; border: 1px solid rgba(0,255,136,.18);
   background: rgba(0,0,0,.3); color: var(--text);
-  /* Mobile-first: ≥44px touch target */
   min-height: 48px;
   padding: .7rem .85rem; font-size: .85rem; font-family: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: rgba(0,255,136,.2);
+  cursor: pointer; touch-action: manipulation;
 }
 .p3d-roster-btn:hover { border-color: #00ff88; background: rgba(0,255,136,.08); }
-.p3d-roster-btn:focus-visible {
-  outline: 2px solid #00ff88; outline-offset: 2px;
-}
 .p3d-roster-item.is-active .p3d-roster-btn {
   border-color: #00ff88; background: rgba(0,255,136,.16); color: #fff;
   box-shadow: inset 3px 0 0 #00ff88, 0 0 0 1px rgba(0,255,136,.25);
@@ -283,10 +526,18 @@
   font-family: var(--font-mono); font-size: .62rem; color: var(--text-muted);
 }
 .p3d-roster-item.is-active .p3d-roster-meta { color: #86efac; }
+
+.p3d-hint {
+  margin: .95rem 0 0; text-align: center;
+  font-family: var(--font-mono); font-size: .66rem; color: var(--text-muted); line-height: 1.5;
+}
+.p3d-hint code { color: #9ecbff; }
 </style>
+
 <script>
 (function () {
   var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
+  var SLOTS = ['front', 'back', 'left', 'right'];
   var currentGlb = DEFAULT_GLB;
   var currentStageBase = '/motion-lab/stage-board.html';
   var iframe = document.getElementById('p3d-iframe');
@@ -295,22 +546,21 @@
   var genMock = false;
   var polling = false;
   var applyTimer = null;
+  var libraryChars = [];
+  /** @type {Record<string, File|null>} */
+  var viewFiles = { front: null, back: null, left: null, right: null };
+  var objectUrls = {};
 
   function stageSrc(glb) {
-    return currentStageBase + '?glb=' + encodeURIComponent(glb || currentGlb);
+    return currentStageBase + '?glb=' + encodeURIComponent(glb || currentGlb) + '&car=0';
   }
 
-  /** Push current stage + player GLB into iframe and fullscreen link. */
   function applyStage(opts) {
     opts = opts || {};
     var src = stageSrc(currentGlb);
-    // Fullscreen must always carry the live selection (stage + glb)
     fullscreen.setAttribute('href', src);
     fullscreen.href = src;
-
     if (opts.forceReload) {
-      // Force a real navigation even when only the query string changes
-      // (some mobile WebViews skip same-path query updates).
       if (applyTimer) clearTimeout(applyTimer);
       iframe.removeAttribute('src');
       applyTimer = setTimeout(function () {
@@ -320,6 +570,15 @@
     } else if (iframe.getAttribute('src') !== src) {
       iframe.src = src;
     }
+  }
+
+  function flashStage() {
+    var el = document.getElementById('p3d-stage-flash');
+    if (!el) return;
+    el.classList.remove('is-on');
+    void el.offsetWidth;
+    el.classList.add('is-on');
+    setTimeout(function () { el.classList.remove('is-on'); }, 1300);
   }
 
   function playerLabelFor(glbUrl) {
@@ -332,11 +591,8 @@
       }
     }
     if (glbUrl === DEFAULT_GLB) return 'Default Meshy character';
-    try {
-      return decodeURIComponent(glbUrl.split('/').pop() || glbUrl);
-    } catch (_e) {
-      return glbUrl;
-    }
+    try { return decodeURIComponent(glbUrl.split('/').pop() || glbUrl); }
+    catch (_e) { return glbUrl; }
   }
 
   function markRosterActive(glbUrl) {
@@ -355,12 +611,9 @@
       }
     });
     var status = document.getElementById('p3d-roster-status');
-    if (status) {
-      status.textContent = 'Player: ' + playerLabelFor(glbUrl);
-    }
+    if (status) status.textContent = 'Player: ' + playerLabelFor(glbUrl);
   }
 
-  /** Select a character as the player on the currently selected stage. */
   function loadGlb(glbUrl, opts) {
     opts = opts || {};
     if (!glbUrl) return;
@@ -368,6 +621,7 @@
     currentGlb = glbUrl;
     applyStage({ forceReload: changed || !!opts.force });
     markRosterActive(glbUrl);
+    if (opts.celebrate) flashStage();
   }
 
   document.querySelectorAll('.p3d-btn-stage').forEach(function (btn) {
@@ -377,7 +631,6 @@
       });
       btn.classList.add('p3d-btn-active');
       currentStageBase = btn.getAttribute('data-stage-base') || currentStageBase;
-      // Keep the same player GLB; reload into the new stage shell
       applyStage({ forceReload: true });
       markRosterActive(currentGlb);
     });
@@ -389,23 +642,163 @@
     el.classList.remove('is-ready', 'is-warn', 'is-err');
     if (kind) el.classList.add(kind);
   }
-
   function setError(msg) {
     var el = document.getElementById('p3d-gen-error');
-    if (!msg) {
-      el.hidden = true;
-      el.textContent = '';
-      return;
-    }
+    var ok = document.getElementById('p3d-gen-ok');
+    if (ok) { ok.hidden = true; ok.textContent = ''; }
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
     el.hidden = false;
     el.textContent = msg;
   }
-
-  function setProgress(on, msg) {
+  function setOk(msg) {
+    var el = document.getElementById('p3d-gen-ok');
+    setError('');
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.textContent = msg;
+  }
+  function setStep(n) {
+    document.querySelectorAll('#p3d-steps li').forEach(function (li) {
+      var s = parseInt(li.getAttribute('data-step'), 10);
+      li.classList.toggle('is-active', s === n);
+      li.classList.toggle('is-done', s < n);
+    });
+  }
+  function setProgress(on, msg, step) {
     var wrap = document.getElementById('p3d-progress');
     var m = document.getElementById('p3d-progress-msg');
     wrap.hidden = !on;
     if (msg) m.textContent = msg;
+    if (step) setStep(step);
+  }
+
+  /* ── View file slots ───────────────────────────────────────── */
+  function revokeUrl(slot) {
+    if (objectUrls[slot]) {
+      try { URL.revokeObjectURL(objectUrls[slot]); } catch (_e) {}
+      delete objectUrls[slot];
+    }
+  }
+  function renderPreview(slot) {
+    var cell = document.getElementById('p3d-view-' + slot);
+    var prev = document.getElementById('p3d-prev-' + slot);
+    var clearBtn = cell && cell.querySelector('[data-clear="' + slot + '"]');
+    var file = viewFiles[slot];
+    revokeUrl(slot);
+    prev.innerHTML = '';
+    if (file) {
+      cell.classList.add('has-file');
+      if (clearBtn) clearBtn.hidden = false;
+      var url = URL.createObjectURL(file);
+      objectUrls[slot] = url;
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = slot;
+      prev.appendChild(img);
+    } else {
+      cell.classList.remove('has-file');
+      if (clearBtn) clearBtn.hidden = true;
+      var ph = document.createElement('span');
+      ph.className = 'p3d-view-ph';
+      ph.textContent = slot.charAt(0).toUpperCase();
+      prev.appendChild(ph);
+    }
+  }
+  function setSlotFile(slot, file) {
+    if (!SLOTS.includes(slot)) return;
+    if (file && !/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|gif)$/i.test(file.name || '')) {
+      setError('Use PNG or JPEG images for ' + slot + '.');
+      return;
+    }
+    viewFiles[slot] = file || null;
+    var input = document.getElementById('p3d-file-' + slot);
+    // Keep native input in sync when possible (can't set FileList easily; FormData uses viewFiles)
+    if (input && !file) input.value = '';
+    renderPreview(slot);
+    setError('');
+  }
+  function clearAllViews() {
+    SLOTS.forEach(function (s) { setSlotFile(s, null); });
+    var single = document.getElementById('p3d-image-file');
+    if (single) single.value = '';
+  }
+  function countViews() {
+    return SLOTS.filter(function (s) { return !!viewFiles[s]; }).length;
+  }
+
+  SLOTS.forEach(function (slot) {
+    var input = document.getElementById('p3d-file-' + slot);
+    var cell = document.getElementById('p3d-view-' + slot);
+    if (input) {
+      input.addEventListener('change', function () {
+        setSlotFile(slot, input.files && input.files[0]);
+      });
+    }
+    if (cell) {
+      cell.addEventListener('click', function (e) {
+        if (e.target.closest('[data-clear]')) return;
+        if (input) input.click();
+      });
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        cell.addEventListener(ev, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          cell.classList.add('is-drag');
+        });
+      });
+      cell.addEventListener('dragleave', function (e) {
+        e.preventDefault();
+        cell.classList.remove('is-drag');
+      });
+      cell.addEventListener('drop', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        cell.classList.remove('is-drag');
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) setSlotFile(slot, f);
+      });
+    }
+    var clearBtn = document.querySelector('[data-clear="' + slot + '"]');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        setSlotFile(slot, null);
+      });
+    }
+  });
+
+  // Multi-file drop on the whole grid: fill empty slots in order
+  var viewsGrid = document.getElementById('p3d-views');
+  if (viewsGrid) {
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      viewsGrid.addEventListener(ev, function (e) {
+        if (e.target.closest('.p3d-view')) return;
+        e.preventDefault();
+      });
+    });
+    viewsGrid.addEventListener('drop', function (e) {
+      if (e.target.closest('.p3d-view')) return; // handled per-cell
+      e.preventDefault();
+      var files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+      files = files.filter(function (f) {
+        return /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif)$/i.test(f.name || '');
+      });
+      if (!files.length) return;
+      var empty = SLOTS.filter(function (s) { return !viewFiles[s]; });
+      var targets = empty.length ? empty : SLOTS.slice();
+      files.slice(0, 4).forEach(function (f, i) {
+        if (targets[i]) setSlotFile(targets[i], f);
+      });
+    });
+  }
+
+  document.getElementById('p3d-clear-views').addEventListener('click', clearAllViews);
+
+  // Legacy single file → front
+  var singleInput = document.getElementById('p3d-image-file');
+  if (singleInput) {
+    singleInput.addEventListener('change', function () {
+      var f = singleInput.files && singleInput.files[0];
+      if (f) setSlotFile('front', f);
+    });
   }
 
   function rosterButton(entry) {
@@ -418,7 +811,8 @@
     var title = entry.name || 'Character';
     var metaParts = [];
     if (entry.source) metaParts.push(entry.source);
-    if (entry.created_at) metaParts.push(entry.created_at);
+    if (entry.views && entry.views.length) metaParts.push(entry.views.length + ' views');
+    if (entry.created_at) metaParts.push(String(entry.created_at).slice(0, 10));
     var metaBase = metaParts.join(' · ');
     btn.appendChild(document.createTextNode(title));
     if (metaBase) {
@@ -428,46 +822,25 @@
       meta.textContent = metaBase;
       btn.appendChild(meta);
     }
-    // Clicks handled by delegated list listener (desktop + mobile)
     li.appendChild(btn);
-    return li;
-  }
-
-  function ensureDefaultRow(list) {
-    var defaultLi = list.querySelector('.p3d-roster-default');
-    if (defaultLi) return defaultLi;
-    var li = rosterButton({
-      name: 'Default Meshy character',
-      glb_url: DEFAULT_GLB,
-      source: 'builtin',
-    });
-    li.classList.add('p3d-roster-default');
-    list.insertBefore(li, list.firstChild);
     return li;
   }
 
   async function refreshRoster() {
     var list = document.getElementById('p3d-roster-list');
     var defaultLi = list.querySelector('.p3d-roster-default');
-    // Preserve default node, rebuild the rest
     list.innerHTML = '';
     if (defaultLi) {
-      // Reset meta label (may have had "· playing")
       var dMeta = defaultLi.querySelector('.p3d-roster-meta');
       if (dMeta) {
         dMeta.setAttribute('data-base', 'builtin');
         dMeta.textContent = 'builtin';
       }
       list.appendChild(defaultLi);
-    } else {
-      ensureDefaultRow(list);
     }
-
     var seen = {};
     seen[DEFAULT_GLB] = true;
-
     try {
-      // Canonical + task alias (both registered server-side)
       var res = await fetch('/api/3d/characters', {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
@@ -476,21 +849,16 @@
       try { data = await res.json(); } catch (_e) {}
       if (res.status === 401 || res.status === 403) {
         setConfigMsg('Log in to save generated characters to your roster.', 'is-warn');
-        // Still mark default / current selection — do not leave roster unmarked
         markRosterActive(currentGlb);
         return;
       }
-      if (!res.ok) {
-        markRosterActive(currentGlb);
-        return;
-      }
+      if (!res.ok) { markRosterActive(currentGlb); return; }
       (data.characters || []).forEach(function (c) {
         if (!c || !c.glb_url) return;
         if (seen[c.glb_url]) return;
         seen[c.glb_url] = true;
         list.appendChild(rosterButton(c));
       });
-      // Re-mark active without reloading the stage iframe
       markRosterActive(currentGlb);
     } catch (_e) {
       markRosterActive(currentGlb);
@@ -507,22 +875,21 @@
       genConfigured = !!data.configured;
       genMock = !!data.mock;
       if (genMock) {
-        setConfigMsg('Mock mode on (POYO_MESHY_MOCK) — pipeline test without billing.', 'is-warn');
+        setConfigMsg('Mock mode (POYO_MESHY_MOCK) — no billing.', 'is-warn');
       } else if (genConfigured) {
         setConfigMsg(
-          'PoYo Meshy-6 ready · model ' + (data.model || 'meshy-6-multi-image-to-3d') +
-            ' · library 4-views auto',
+          'PoYo Meshy-6 ready · ' + (data.model || 'meshy-6-multi-image-to-3d') +
+            ' · import PNG/JPEG angles or library card',
           'is-ready'
         );
       } else {
         setConfigMsg(
-          data.message ||
-            'POYO_API_KEY not set — generation disabled until key is on Render. Stage still works.',
+          data.message || 'POYO_API_KEY not set — generation disabled. Stage still works.',
           'is-err'
         );
       }
     } catch (_e) {
-      setConfigMsg('Could not reach generator config (routes may need init_app wire-up).', 'is-err');
+      setConfigMsg('Could not reach generator config.', 'is-err');
     }
   }
 
@@ -531,6 +898,7 @@
     if (!sel) return;
     var prev = sel.value;
     sel.innerHTML = '<option value="">— Select a character —</option>';
+    var hint = document.getElementById('p3d-lib-hint');
     try {
       var res = await fetch('/api/3d/library-characters', {
         credentials: 'same-origin',
@@ -538,7 +906,6 @@
       });
       var data = {};
       try { data = await res.json(); } catch (_e) {}
-      var hint = document.getElementById('p3d-lib-hint');
       if (res.status === 401 || res.status === 403) {
         if (hint) hint.textContent = 'Log in to pick a Characters library card (4 views auto).';
         return;
@@ -560,13 +927,13 @@
           : 'No library characters yet. Build one on Characters, then refresh.';
       }
     } catch (_e) {
-      var hint2 = document.getElementById('p3d-lib-hint');
-      if (hint2) hint2.textContent = 'Could not load library characters.';
+      if (hint) hint.textContent = 'Could not load library characters.';
     }
   }
 
   async function pollJob(jobId) {
     var deadline = Date.now() + 15 * 60 * 1000;
+    var started = Date.now();
     while (Date.now() < deadline) {
       var res = await fetch('/api/3d/generate-character/' + encodeURIComponent(jobId), {
         credentials: 'same-origin',
@@ -577,9 +944,7 @@
       if (res.status === 401 || res.status === 403) {
         throw new Error(data.error || 'Log in to continue.');
       }
-      if (res.status === 404) {
-        throw new Error(data.error || 'Job not found');
-      }
+      if (res.status === 404) throw new Error(data.error || 'Job not found');
       var st = String(data.status || '').toLowerCase();
       if (st === 'failed' || st === 'error') {
         throw new Error(data.error || data.message || 'Generation failed');
@@ -587,24 +952,31 @@
       if (st === 'done' || st === 'completed' || st === 'success') {
         return data;
       }
-      setProgress(true, data.message || 'Generating 3D character… this can take several minutes');
+      var elapsed = Math.round((Date.now() - started) / 1000);
+      var step = elapsed < 20 ? 2 : 3;
+      setProgress(
+        true,
+        data.message || ('Meshy sculpting… ' + elapsed + 's · often 2–8 minutes'),
+        step
+      );
       await new Promise(function (r) { setTimeout(r, 3000); });
     }
-    throw new Error('Timed out waiting for Meshy-6 — try again or check roster later.');
+    throw new Error('Timed out waiting for Meshy-6 — check roster later or retry.');
   }
 
   async function onGenerate() {
     if (polling) return;
     setError('');
+    setOk('');
     var name = (document.getElementById('p3d-name').value || '').trim();
     var libraryId = (document.getElementById('p3d-library-char').value || '').trim();
-    var fileInput = document.getElementById('p3d-image-file');
     var url = (document.getElementById('p3d-image-url').value || '').trim();
     var rig = document.getElementById('p3d-rig').checked;
-    var file = fileInput && fileInput.files && fileInput.files[0];
+    var height = document.getElementById('p3d-height').value;
+    var nViews = countViews();
 
-    if (!libraryId && !file && !url && !genMock) {
-      setError('Pick a Characters library card (4 views auto), or open Manual views for a front photo.');
+    if (!libraryId && nViews < 1 && !url && !genMock) {
+      setError('Import a Front PNG/JPEG (and ideally Back / Left / Right), or pick a Characters library card.');
       return;
     }
 
@@ -612,12 +984,11 @@
     polling = true;
     btn.disabled = true;
     setProgress(true, libraryId
-      ? 'Pulling 4 library views → creating Meshy-6 multi-image task…'
-      : 'Creating Meshy-6 multi-image task…');
+      ? 'Pulling library views…'
+      : ('Uploading ' + Math.max(nViews, url ? 1 : 0) + ' view(s)…'), 1);
 
     try {
       var res;
-      // Preferred path: library character_id (backend pulls 4 views)
       if (libraryId) {
         res = await fetch('/api/3d/generate-character', {
           method: 'POST',
@@ -627,13 +998,18 @@
             character_id: libraryId,
             name: name || undefined,
             rig: rig,
+            rigging_height_meters: height || undefined,
           }),
         });
-      } else if (file) {
+      } else if (nViews > 0) {
+        // Multi-slot multipart — the real PNG/JPEG import pipeline
         var fd = new FormData();
-        fd.append('image', file);
+        SLOTS.forEach(function (slot) {
+          if (viewFiles[slot]) fd.append('image_' + slot, viewFiles[slot], viewFiles[slot].name);
+        });
         if (name) fd.append('name', name);
         fd.append('rig', rig ? 'true' : 'false');
+        if (height) fd.append('rigging_height_meters', height);
         if (url) fd.append('image_url', url);
         res = await fetch('/api/3d/generate-character', {
           method: 'POST',
@@ -645,43 +1021,50 @@
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ name: name || undefined, image_url: url || undefined, rig: rig }),
+          body: JSON.stringify({
+            name: name || undefined,
+            image_url: url || undefined,
+            rig: rig,
+            rigging_height_meters: height || undefined,
+          }),
         });
       }
 
       var data = {};
       try { data = await res.json(); } catch (_e) {}
 
-      if (res.status === 503) {
-        throw new Error(data.error || 'POYO_API_KEY not configured');
-      }
+      if (res.status === 503) throw new Error(data.error || 'POYO_API_KEY not configured');
       if (res.status === 401 || res.status === 403) {
         throw new Error(data.error || 'Log in to generate 3D characters.');
       }
-      if (!res.ok) {
-        throw new Error(data.error || ('Generate failed (' + res.status + ')'));
-      }
+      if (!res.ok) throw new Error(data.error || ('Generate failed (' + res.status + ')'));
 
-      // Immediate done (inline)
+      setProgress(true, 'Meshy-6 task created…', 2);
+
       if (data.glb_url && (data.status === 'done' || data.character)) {
-        setProgress(true, '3D character ready');
+        setProgress(true, '3D character ready', 4);
         await refreshRoster();
-        loadGlb(data.glb_url || (data.character && data.character.glb_url), { force: true });
-        setProgress(false);
+        loadGlb(data.glb_url || (data.character && data.character.glb_url), { force: true, celebrate: true });
+        setOk('Live on stage · ' + (data.name || name || 'character'));
+        setTimeout(function () { setProgress(false); }, 1400);
         return;
       }
 
       var jobId = data.job_id || data.id;
       if (!jobId) throw new Error('No job_id returned from generator');
 
-      setProgress(true, data.message || 'Generating… often several minutes');
+      var viewsNote = (data.views && data.views.length)
+        ? (' · views: ' + data.views.join(', '))
+        : '';
+      setProgress(true, (data.message || 'Sculpting…') + viewsNote, 2);
       var done = await pollJob(jobId);
       var glb = done.glb_url || (done.character && done.character.glb_url);
       if (!glb) throw new Error('Job finished without a GLB URL');
+      setProgress(true, 'Loading onto stage…', 4);
       await refreshRoster();
-      loadGlb(glb, { force: true });
-      setProgress(true, 'Loaded onto stage');
-      setTimeout(function () { setProgress(false); }, 1200);
+      loadGlb(glb, { force: true, celebrate: true });
+      setOk('Masterpiece landed · ' + (done.name || name || 'character') + ' · rigged GLB on stage');
+      setTimeout(function () { setProgress(false); }, 1600);
     } catch (e) {
       setProgress(false);
       setError((e && e.message) || String(e));
@@ -691,7 +1074,6 @@
     }
   }
 
-  // Delegated roster clicks — works for default + dynamic rows, desktop + mobile
   document.getElementById('p3d-roster-list').addEventListener('click', function (ev) {
     var btn = ev.target.closest('.p3d-roster-btn');
     if (!btn) return;
@@ -712,11 +1094,10 @@
       if (!id) return;
       var found = libraryChars.filter(function (c) { return String(c.id) === String(id); })[0];
       var nameEl = document.getElementById('p3d-name');
-      if (found && nameEl && !nameEl.value) nameEl.placeholder = found.name || 'Character';
+      if (found && nameEl && !nameEl.value) nameEl.value = found.name || '';
     });
   }
 
-  // Initial sync: default player marked, fullscreen matches iframe
   markRosterActive(currentGlb);
   applyStage({ forceReload: false });
   loadConfig();
