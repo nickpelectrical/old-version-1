@@ -465,8 +465,8 @@
         <button type="button" class="btn" id="btn-reset">Reset camera</button>
         <button type="button" class="btn" id="btn-clear">Clear board</button>
         <label class="btn" style="display:inline-block;cursor:pointer">
-          Load GLB (Poyo)
-          <input type="file" id="glb-file" accept=".glb" style="display:none" />
+          Load / drop GLB
+          <input type="file" id="glb-file" accept=".glb,.gltf" style="display:none" />
         </label>
         <button type="button" class="btn primary" id="btn-mclaren">Drop McLaren</button>
       </div>
@@ -502,7 +502,7 @@
       el.textContent =
         'Board failed to start.\n\n' +
         'Open this exact URL (not the .glb file, not file://):\n' +
-        'http://127.0.0.1:8765/frontend_previews/dual-agent-fight-proto.html\n\n' +
+        'http://127.0.0.1:8777/prototypes/stage-board.html\n\n' +
         msg;
       console.error(err);
     }
@@ -1613,28 +1613,60 @@
       boardGroup.add(stageRoot);
     }
 
-    document.getElementById('glb-file').onchange = async (ev) => {
-      const file = ev.target.files?.[0];
+    async function loadGlbFile(file) {
       if (!file) return;
       try {
         await loadGlb(URL.createObjectURL(file));
+        say('Rook', `Dropped <code>${file.name}</code> on the 3JS board.`, 'bridge');
       } catch (e) {
         document.getElementById('mesh-status').textContent = `GLB failed: ${e.message || e}`;
       }
+    }
+
+    document.getElementById('glb-file').onchange = async (ev) => {
+      await loadGlbFile(ev.target.files?.[0]);
     };
 
-    const MCLAREN_URL = '/motion-lab/mclaren_765lt.glb';
+    // Drop .glb anywhere on the board (Three.js stage)
+    const boardWrap = document.querySelector('.board-wrap') || document.getElementById('board-canvas');
+    if (boardWrap) {
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((ev) => {
+        boardWrap.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+      });
+      boardWrap.addEventListener('dragover', () => {
+        boardWrap.style.outline = '2px solid #00ff88';
+      });
+      boardWrap.addEventListener('dragleave', () => {
+        boardWrap.style.outline = '';
+      });
+      boardWrap.addEventListener('drop', async (e) => {
+        boardWrap.style.outline = '';
+        const f = e.dataTransfer?.files?.[0];
+        if (f) await loadGlbFile(f);
+      });
+    }
+
+    const MCLAREN_URL = '/prototypes/mclaren_765lt.glb';
     document.getElementById('btn-mclaren')?.addEventListener('click', () => {
       loadCarGlb(MCLAREN_URL).catch((e) => {
-        document.getElementById('mesh-status').textContent = `McLaren failed: ${e.message || e}`;
+        // fall back to motion-lab path if present
+        loadCarGlb('/motion-lab/mclaren_765lt.glb').catch((e2) => {
+          document.getElementById('mesh-status').textContent = `McLaren failed: ${e2.message || e2}`;
+        });
       });
     });
 
-    /** Character candidates — /motion-lab/* is the live public allowlist (prototypes/) */
+    /** Character candidates — local prototypes first (no Blender) */
     const DEFAULT_MESHY_GLBS = [
+      './meshy6_character.glb',
+      './character.glb',
+      '/prototypes/meshy6_character.glb',
+      '/prototypes/character.glb',
       '/motion-lab/meshy6_character.glb',
       '/static/prototypes/meshy6_character.glb',
-      '/proto/stage-assets/meshy6_character.glb',
       '../prototypes/meshy6_character.glb',
     ];
 
@@ -1715,7 +1747,7 @@
             'You opened this as a local file (file://).\n\n' +
             'That breaks the 3D board.\n\n' +
             'In Chrome/Safari go to:\n' +
-            'http://127.0.0.1:8765/frontend_previews/dual-agent-fight-proto.html';
+            'http://127.0.0.1:8777/prototypes/stage-board.html';
         }
       });
     }

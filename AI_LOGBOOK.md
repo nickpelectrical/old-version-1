@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-16 · Grok · /3d masterpiece multi-view PNG/JPEG import
+
+- **Rebuilt** `templates/percfect_3d.html` generate panel around the real pipeline:
+  - Path A: Characters library card (4 ortho views auto)
+  - Path B: Front/Back/Left/Right **drop cells** for PNG/JPEG (multipart `image_front`…)
+- Progress choreography: Import → Meshy sculpt → Texture & rig → On stage + stage flash
+- Multi-file grid drop fills slots in order; previews + clear per cell
+- Backend already supported slots — UI now matches `three_d_character_gen._collect_view_urls`
+- Not the local Char3D hull/blob path
+
 ## 2026-07-14 · Grok · Build Crew · /3d page + Motion put back
 
 - **Motion:** removed jammed Three.js iframe lab — Motion is extract/layover only again
