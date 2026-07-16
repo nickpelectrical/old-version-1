@@ -1,5 +1,113 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-16 · Grok · ETERNAL RIVALS foundation (admin-only 3D fighter controller)
+
+- **What:** Controllable fighter on the existing flat-ground Three.js stage technique.
+  One `CharacterController` command API; Driver A (keyboard/touch) + Driver B (agent queue poll).
+  Basic combat (HP, range hits, block/dodge, hit_react/ko). Two fighters (player + dummy).
+  Private page `/studios/3d/rivals` — admin-gated, **not** in nav, no public links, no deploy.
+- **Files:**
+  - `static/js/rivals/character_controller.js` — load any rigged GLB; move/turn/idle + fight actions; clips or procedural fallback; feet on floor
+  - `static/js/rivals/combat.js` — health + attack windows
+  - `static/js/rivals/user_driver.js` — WASD/JKL + joystick + touch pads
+  - `static/js/rivals/agent_driver.js` — polls agent queue → same `command()`
+  - `static/js/rivals/rivals_config.json` (+ copy under `static/data/`) — **Nick owns wording/tuning**
+  - `prototypes/rivals-stage.html` — dedicated stage UI (backdrop + flat ground; does not change public `/3d`)
+  - `app.py` — admin routes: `GET /studios/3d/rivals`, `POST /studios/3d/agent/command`, `GET|POST /studios/3d/agent/commands`
+- Did **not** touch CHARACTER_*/ARENA_*/MOTION_* prompts, landing/hub, or public stage-board technique.
+  No git commit/push/deploy.
+- **TESTED:**
+  - `python3 -c "import ast; ast.parse(open('app.py').read())"` → OK
+  - Unauth `GET /studios/3d/rivals` → **302** → `/login?next=/studios/3d/rivals`
+  - Unauth `GET /studios/3d/agent/commands` → **401**
+  - `GET /static/js/rivals/*.js` + both config paths → **200**
+  - `GET /3d` still **200**; public template has no rivals links
+  - Restarted local Flask on :5051 (was not reloading without debug) so routes registered
+  - `/check-work` verifier → **VERDICT: PASS**
+
+## 2026-07-16 · Grok · Fix multi-ref Photos edits silently dropping refs 2–3
+
+- **Bug:** `generate_image_xai` multi-image branch POSTed `"images": [{url, type:image_url}…]`;
+  when rejected, fell back to first ref only while prompt still had `<IMAGE_2>`/`<IMAGE_3>`.
+- **Fix (`app.py` `generate_image_xai` ~2548):**
+  1. Attempt order for multi-ref (`/v1/images/edits`, max 3):
+     - `multi:images-url (documented)` — official REST: `"images": [{"url": u}, …]` (no type)
+     - `multi:images-image_url-key (compat)` — same array, per-item `image_url` key
+     - `multi:images-url-typed (legacy)` — previous typed objects kept as fallback
+     - `multi->single-ref fallback` — only if every multi shape fails
+  2. `app.logger.info` which payload shape succeeded (label + model + ref count).
+  3. Single-ref fallback remaps prompt via `_align_photo_prompt_and_refs(prompt, [urls[0]])`
+     so no `<IMAGE_N>` tag references a missing image.
+- Did **not** touch CHARACTER_*/ARENA_*/MOTION_*/spin prompt constants. No commit/push/deploy.
+- **TESTED:** `python3 -c "import ast; ast.parse(open('app.py').read())"` → OK;
+  unit checks on `_align_photo_prompt_and_refs` single-ref / 3-ref / gap remap; shape-order
+  string assertions present in `app.py`. Live multi-ref gen not run (no deploy / no key burn).
+
+## 2026-07-16 · Claude (VP) · Dashboard unified wallet + 4 tasks queued to Build Crew
+
+- `templates/dashboard.html`: removed the separate "Video Credits" tile — we sell ONE
+  wallet (Nick's order). Now a single "Credits" tile = picture_credits + video_credits,
+  Images/Videos Today kept. NOT deployed; login-gated so visual check after deploy.
+- Queued to build_tasks (VP-spec'd, PRs only, TESTED required):
+  2ad7f7ae multi-ref Photos xAI payload shape (silent 1-ref fallback bug) ·
+  4fab4613 honest progress bars + error surfacing ·
+  a44c7f2f Motion mobile picker accept="video/*" ·
+  e6a705ac Arena 1:1 player box.
+
+## 2026-07-16 · Claude · Fixes: stuck jobs, double-click multi-gen, phase-2 parallel spin, library logo
+
+- `studio_jobs.py` `_status_postgres`: **stale-job reaper** — job in `processing`
+  >15 min = worker died; flips to failed with honest "worker lost this job, not
+  charged, retry" the next time anyone polls it. (Live incident: 2 arena jobs stuck
+  "processing" 12h+ on 2026-07-16 — that was the endless spinner with no error.
+  Cleared those 2 rows in prod DB by hand with the same message.)
+- `studio_jobs.py` `_create_postgres`: **double-click guard** — same user + same
+  kind with a live (pending/processing) job created <60s ago → returns the existing
+  job id instead of enqueueing a duplicate. One click = one generation; triple
+  clicks all poll the same job. Best-effort (any dedupe error falls through to
+  normal enqueue).
+- `studio_task_handlers.py` `handle_motion_build_character` (character phase 2):
+  **360 spin now renders IN PARALLEL with the 3 angle photos** (spin only needs the
+  approved front image; video + photos use separate keys from the pool). Spin
+  attaches to the character after finalize; on parallel-spin failure falls back to
+  the old sequential `handle_spin` (which keeps the moderation soft-retry + local
+  4-angle turntable rescue). Roughly halves phase-2 wall time.
+- `templates/partials/user_library_sidebar.html`: **library FAB icon → the P-crown
+  logo** (`percfect_p_crown.jpg` — it was already in `static/assets/brand/`, just
+  never referenced). object-fit cover, inherits FAB radius.
+- TESTED: syntax on all touched py; app boots + serves `/studios/percfectcharacter`
+  200 on local :5051 with edits loaded; crown asset serves 200 (438KB jpeg). FAB
+  render is login-gated so visual check needs Nick's login. NOT deployed.
+
+## 2026-07-16 · Claude · Fix: xAI videos finishing but never reaching the Library
+
+**Root cause:** when a video job exceeded the 480s poll window (or polling errored),
+the worker raised and dropped the job — the xAI job id was never saved, so videos
+that finished on xAI's side were lost forever. No recovery path existed.
+
+- `app.py`:
+  - New `XaiVideoPending` exception — `_poll_xai_video_job` raises it on timeout,
+    carrying the xAI job id + API key instead of a plain string error
+  - New `_record_pending_video()` → inserts `generations` row `type=video_pending`,
+    `output_url=xai-job://<id>#tail=<key_tail>&cost=<unbilled_cost>`
+  - New `_reclaim_pending_videos(user_id)` → re-polls each pending row once with the
+    same key; finished → `_persist_video` + flip row to `type=video` + bill the
+    carried cost (best-effort); failed on xAI → `type=video_failed`; still
+    rendering → left for next sweep. Runs on `/api/my-library` and
+    `/percfectstudios/library` loads (one GET per pending row, max 20)
+  - New `_extract_video_url()` — shared 3-shape URL unwrap
+  - Both library serializers now skip `video_pending`/`video_failed`/`xai-job://`
+    rows so they never render as broken tiles
+- `studio_jobs.py` `_process_claimed`: catches `XaiVideoPending` → records the
+  pending row (cost carried, 0 for admins since timeout path never billed) and
+  finishes the job with an honest "still rendering, will appear in your 📚 Library"
+  message instead of a failure
+- Inline (local-dev storage queue) path intentionally untouched — production uses
+  the postgres worker
+- **NOT deployed** — working copy `~/percfectstudios-main-3d` only. TESTED: syntax
+  (ast.parse) on app.py/studio_jobs.py/studio_task_handlers.py; full flow needs a
+  live timeout-then-finish video to verify reclaim end-to-end.
+
 ## 2026-07-16 · Grok · /3d masterpiece multi-view PNG/JPEG import
 
 - **Rebuilt** `templates/percfect_3d.html` generate panel around the real pipeline:

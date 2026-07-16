@@ -87,7 +87,7 @@
       <div class="progress-wrap" id="fin-wrap" style="display:none">
         <div class="progress-top"><span id="fin-label">Building…</span><span class="progress-time"><span id="fin-elapsed">0</span>s</span></div>
         <div class="progress-track"><div class="progress-bar" id="fin-bar"></div></div>
-        <div class="progress-hint">Usually 60–120 seconds · do not refresh</div>
+        <div class="progress-hint">Queued → Rendering → Done · do not refresh</div>
       </div>
     </div>
 
@@ -1259,6 +1259,7 @@ async function _superAccuracyRegen(){
         deadlineMs: 90000,
         onProgress: (_x, label) => {
           if (epoch !== builderEpoch) return;
+          finProgress(_x);
           setFinLabel(label || 'Searching picture of…');
         },
       }
@@ -1362,6 +1363,7 @@ async function _generateOne(opts){
       deadlineMs: superAccuracy ? 180000 : 150000,
       onProgress: (_d, label) => {
         if (epoch !== builderEpoch) return;
+        finProgress(_d);
         setFinLabel(label || 'Building…');
       },
     });
@@ -1435,6 +1437,7 @@ async function _approveOne(){
         deadlineMs: 600000,
         onProgress: (_d, label) => {
           if (epoch !== builderEpoch) return;
+          finProgress(_d);
           setFinLabel(label);
         },
       });
@@ -1505,6 +1508,7 @@ async function runCharacterSpin(packIncluded){
         deadlineMs: 600000,
         onProgress: (_d, label) => {
           if (epoch !== builderEpoch) return;
+          finProgress(_d);
           setFinLabel(label);
         },
       }); } catch (spinErr) {
@@ -1651,6 +1655,7 @@ async function applyRefine(){
       data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/refine', fd, {
         onProgress: (_d, label) => {
           if (epoch !== builderEpoch) return;
+          finProgress(_d);
           setFinLabel(label);
         },
       });
@@ -1675,6 +1680,7 @@ async function applyRefine(){
         deadlineMs: 600000,
         onProgress: (_d, label) => {
           if (epoch !== builderEpoch) return;
+          finProgress(_d);
           setFinLabel(label);
         },
       });
@@ -1711,8 +1717,26 @@ async function applyRefine(){
   }
 }
 function setFinLabel(t){ const e=document.getElementById('fin-label'); if(e) e.textContent=t; }
-function startFinProgress(label){ let el=0; const MAX=120; setFinLabel(label||'Building…'); show('fin-wrap'); document.getElementById('fin-bar').style.width='0%'; document.getElementById('fin-elapsed').textContent='0'; if(finTimer){clearInterval(finTimer);finTimer=null;} finTimer=setInterval(()=>{ el++; document.getElementById('fin-elapsed').textContent=el; document.getElementById('fin-bar').style.width=Math.min(95,(el/MAX)*100)+'%'; },1000); }
-function stopFinProgress(){ if(finTimer){clearInterval(finTimer);finTimer=null;} const b=document.getElementById('fin-bar'); if(b)b.style.width='100%'; setTimeout(()=>hide('fin-wrap'),400); }
+/* Stage-driven progress (queued → rendering → done) — replaces the old seconds counter. */
+let finStage = null;
+function startFinProgress(label){
+  setFinLabel(label||'Building…'); show('fin-wrap');
+  const b=document.getElementById('fin-bar'); if(b)b.style.width='0%';
+  // hide the legacy seconds readout entirely
+  const sec=document.getElementById('fin-elapsed'); if(sec&&sec.parentElement) sec.parentElement.style.display='none';
+  if(finTimer){clearInterval(finTimer);finTimer=null;}
+  finStage = (window.PercfectStudioJobs && PercfectStudioJobs.makeStageProgress)
+    ? PercfectStudioJobs.makeStageProgress({ bar:'fin-bar' })
+    : null;
+  if(finStage) finStage({status:'queued'});
+}
+function finProgress(data){ if(finStage&&data) finStage(data); }
+function stopFinProgress(){
+  if(finTimer){clearInterval(finTimer);finTimer=null;}
+  if(finStage&&finStage.done) finStage.done();
+  const b=document.getElementById('fin-bar'); if(b)b.style.width='100%';
+  setTimeout(()=>hide('fin-wrap'),400);
+}
 
 /* ── Reset — full clean first-visit builder (Create another character) ── */
 function resetBuilder(){

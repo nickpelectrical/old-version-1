@@ -530,6 +530,31 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             f"Full pack (sides + back + 360) needs {pack_cost} credits — you have {bal}."
         )
 
+    # ── Kick off the 360 spin video NOW, in parallel with the 3 angle photos ──
+    # The xAI spin only needs the approved FRONT image (the 4 angles are just the
+    # local-turntable fallback), and one is video while the other is photos, so
+    # with the key pool there is zero reason to run them back-to-back. This
+    # halves phase-2 wall time. char_id doesn't exist yet — attach after finalize.
+    spin_image = primary
+    if hasattr(a, "_public_image_url_for_xai"):
+        spin_image = a._public_image_url_for_xai(primary)
+    spin_duration = int(getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)
+
+    def _early_spin() -> str:
+        result = a.generate_video_xai(
+            a.CHARACTER_SPIN_PROMPT, spin_image, spin_duration,
+            api_key=_fresh_media_key(),
+        )
+        url = (result.get("video") or {}).get("url") \
+            or result.get("url") \
+            or (result.get("data") or [{}])[0].get("url")
+        if not url:
+            raise Exception(f"xAI returned no spin video URL: {str(result)[:300]}")
+        return a._persist_video(url)
+
+    spin_ex = ThreadPoolExecutor(max_workers=1)
+    spin_fut = spin_ex.submit(_early_spin)
+
     # ── Finalize angles ──
     try:
         fin = handle_character_finalize(user_id, {
@@ -541,6 +566,8 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             "is_admin": True,  # pack billed once after spin
         })
     except Exception as e:
+        spin_fut.cancel()
+        spin_ex.shutdown(wait=False)
         raise Exception(
             f"Sides/back failed: {e}. You were NOT charged the pack."
         ) from e
@@ -556,16 +583,40 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             + (f" {fin.get('warning')}" if fin.get("warning") else "")
         )
 
-    # ── 360 spin ──
+    # ── 360 spin: collect the parallel render started before the angles ──
     video_url = None
     spin_error = None
     try:
-        spin = handle_spin(user_id, {"char_id": char_id, "is_admin": True})
-        video_url = spin.get("url")
-        if not video_url:
-            raise Exception("No spin video URL returned.")
+        video_url = spin_fut.result()
+        # Attach to the just-created character (what handle_spin would have done)
+        try:
+            a.supabase.table("characters").update({
+                "spin_video_url": video_url,
+            }).eq("id", char_id).execute()
+            a.supabase.table("generations").insert({
+                "user_id": user_id, "type": "video",
+                "prompt": a.CHARACTER_SPIN_PROMPT, "output_url": video_url,
+                "created_at": datetime.datetime.utcnow().isoformat(),
+            }).execute()
+        except Exception:
+            pass
     except Exception as e:
         spin_error = str(e)
+    finally:
+        spin_ex.shutdown(wait=False)
+
+    if not video_url:
+        # Parallel render failed (often moderation) — handle_spin has the full
+        # rescue path: soft re-prompt on moderation + local 4-angle turntable
+        try:
+            spin = handle_spin(user_id, {"char_id": char_id, "is_admin": True})
+            video_url = spin.get("url")
+            if video_url:
+                spin_error = None
+            else:
+                raise Exception("No spin video URL returned.")
+        except Exception as e:
+            spin_error = f"{spin_error + ' · ' if spin_error else ''}{e}"
 
     charged = 0
     if video_url and not is_admin:

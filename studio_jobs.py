@@ -143,6 +143,36 @@ class StudioJobRunner:
     # --- postgres backend ---
 
     def _create_postgres(self, user_id: int, kind: str, payload: dict) -> str:
+        # Double-click guard: one click must mean one generation. If this user
+        # already has a live job of the same kind created <60s ago, hand back THAT
+        # job id instead of enqueueing a duplicate (live incident 2026-07-16: two
+        # arena videos fired 13s apart from one button). All click paths converge
+        # on the same job, so the UI still gets a job to poll.
+        try:
+            cutoff = (
+                datetime.datetime.utcnow() - datetime.timedelta(seconds=60)
+            ).isoformat()
+            dup = (
+                self.supabase.table("generation_jobs")
+                .select("id")
+                .eq("user_id", user_id)
+                .eq("kind", kind)
+                .in_("status", ["pending", "processing"])
+                .gte("created_at", cutoff)
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+            if dup.data:
+                existing = str(dup.data[0].get("id") or "")
+                if existing:
+                    self.app.logger.info(
+                        "dedupe: user %s re-clicked %s within 60s → reusing job %s",
+                        user_id, kind, existing,
+                    )
+                    return existing
+        except Exception:
+            pass  # dedupe is best-effort — never block a legit generation
         row = self.supabase.table("generation_jobs").insert({
             "user_id": user_id,
             "kind": kind,
@@ -201,6 +231,24 @@ class StudioJobRunner:
         if status == "failed":
             return {**base, "status": "failed", "error": job.get("error") or "Generation failed."}
         if status == "processing":
+            # Stale-job reaper: a worker claimed this job but died/hung — without
+            # this, the row stays "processing" forever and the user's spinner never
+            # ends (live incident 2026-07-16: arena jobs stuck 12h+). Video poll
+            # worst-case is 8 min, so 15 min of processing = the job is lost.
+            started = job.get("started_at") or job.get("created_at")
+            try:
+                t0 = datetime.datetime.fromisoformat(str(started).replace("Z", "+00:00"))
+                age = (datetime.datetime.now(datetime.timezone.utc) - t0).total_seconds()
+            except Exception:
+                age = 0
+            if age > 15 * 60:
+                msg = ("The worker lost this job (server restart or crash mid-render). "
+                       "You were NOT charged — please retry.")
+                try:
+                    self._finish_postgres(job_id, error=msg)
+                except Exception:
+                    pass
+                return {**base, "status": "failed", "error": msg}
             return {**base, "status": "processing"}
         if status == "pending":
             ahead = self._queue_ahead_postgres(job_id)
@@ -350,8 +398,34 @@ class StudioJobRunner:
                 result = self._dispatch(kind, user_id, payload)
                 self._finish_postgres(job_id, result=result)
             except Exception as exc:
-                self.app.logger.exception("worker %s job %s failed", worker_id, job_id)
-                self._finish_postgres(job_id, error=str(exc))
+                import app as app_module
+                pending_cls = getattr(app_module, "XaiVideoPending", None)
+                if pending_cls is not None and isinstance(exc, pending_cls):
+                    # Video still rendering on xAI — record it so the Library
+                    # reclaim sweep delivers it once xAI finishes (never charged yet,
+                    # so the cost rides along and is billed at reclaim time).
+                    try:
+                        app_module._record_pending_video(
+                            user_id,
+                            (payload or {}).get("prompt") or "",
+                            exc.job_id,
+                            exc.key,
+                            cost=0 if payload.get("is_admin") else int(payload.get("cost") or 0),
+                        )
+                        self.app.logger.info(
+                            "worker %s job %s → video_pending (xai job %s)",
+                            worker_id, job_id, exc.job_id,
+                        )
+                    except Exception:
+                        self.app.logger.exception("recording pending video failed for job %s", job_id)
+                    self._finish_postgres(
+                        job_id,
+                        error="Your video is taking longer than usual — it's still rendering "
+                              "and will appear in your 📚 Library automatically once ready.",
+                    )
+                else:
+                    self.app.logger.exception("worker %s job %s failed", worker_id, job_id)
+                    self._finish_postgres(job_id, error=str(exc))
             finally:
                 if key_token is not None:
                     reset_key(key_token)

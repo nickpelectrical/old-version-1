@@ -2530,39 +2530,56 @@ def generate_image_xai(
     for mi, model in enumerate(models):
         # Build one or more payload shapes. Image-edits: object form first, then
         # image_url field (some keys/models only accept one shape).
-        attempts = []
+        attempts = []  # list of (shape_label, payload)
         if urls:
             endpoint = f"{XAI_BASE_URL}/images/edits"
             if len(urls) == 1:
-                attempts.append(_with_aspect({
+                attempts.append(("single:image-obj", _with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "image": {"url": urls[0], "type": "image_url"},
-                }))
-                attempts.append(_with_aspect({
+                })))
+                attempts.append(("single:image_url", _with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "image_url": urls[0],
-                }))
+                })))
             else:
-                attempts.append(_with_aspect({
+                # Official REST API (docs.x.ai …/inference/images): multi-ref uses
+                # field "images" (array, max 3), each item {url} or {file_id}.
+                # Mutually exclusive with singular "image". Documented shape FIRST.
+                attempts.append(("multi:images-url (documented)", _with_aspect({
+                    "model": model,
+                    "prompt": prompt,
+                    "images": [{"url": u} for u in urls],
+                })))
+                # Same array field; each item also accepts image_url key (compat).
+                attempts.append(("multi:images-image_url-key (compat)", _with_aspect({
+                    "model": model,
+                    "prompt": prompt,
+                    "images": [{"image_url": u} for u in urls],
+                })))
+                # Pre-fix legacy: typed objects (single-edit curl style with type).
+                attempts.append(("multi:images-url-typed (legacy)", _with_aspect({
                     "model": model,
                     "prompt": prompt,
                     "images": [{"url": u, "type": "image_url"} for u in urls],
-                }))
-                # Fall back to first ref only if multi-image rejected
-                attempts.append(_with_aspect({
+                })))
+                # Last resort: first ref only. Remap/strip <IMAGE_N> so no tag
+                # references a missing image (same densify+remap as Photos).
+                _, _p1 = _align_photo_prompt_and_refs(prompt or "", [urls[0]])
+                attempts.append(("multi->single-ref fallback", _with_aspect({
                     "model": model,
-                    "prompt": prompt,
+                    "prompt": _p1,
                     "image": {"url": urls[0], "type": "image_url"},
-                }))
+                })))
         else:
             endpoint = f"{XAI_BASE_URL}/images/generations"
-            attempts.append(_with_aspect({
+            attempts.append(("text-only", _with_aspect({
                 "model": model,
                 "prompt": prompt,
                 "n": n,
-            }))
+            })))
 
         # GO-1 fail-fast: happy path ~5–15s. Never stack 70s+70s on shapes/models.
         # Text-only: 35s. Refs/edits: 45s. Multi-n: 55s. One timeout = fail (no 2nd wait).
@@ -2576,7 +2593,7 @@ def generate_image_xai(
         status_code = None
         body = ""
         timed_out = False
-        for payload in attempts:
+        for shape_label, payload in attempts:
             resp = None
             try:
                 resp = requests.post(
@@ -2595,6 +2612,13 @@ def generate_image_xai(
             if resp is None:
                 continue
             if resp.ok:
+                try:
+                    app.logger.info(
+                        "xAI image payload shape succeeded: %s (model=%s, refs=%d)",
+                        shape_label, model, len(urls),
+                    )
+                except Exception:
+                    pass
                 return resp.json()
 
             status_code = resp.status_code
@@ -2679,6 +2703,124 @@ def generate_image_fal(prompt: str, num_images: int = 10) -> list:
     raise Exception("fal generation timed out")
 
 
+class XaiVideoPending(Exception):
+    """A video job timed out on our side but is (probably) still rendering on xAI.
+
+    Carries the xAI job id + API key so the job can be recorded as `video_pending`
+    in `generations` and reclaimed later by `_reclaim_pending_videos` — instead of
+    the finished video being lost on xAI's side forever."""
+
+    def __init__(self, job_id: str, key: str, message: str):
+        super().__init__(message)
+        self.job_id = job_id
+        self.key = key
+
+
+def _extract_video_url(result: dict) -> str:
+    """xAI video responses have shipped 3 shapes — check them all."""
+    return (
+        (result.get("video") or {}).get("url")
+        or result.get("url")
+        or (result.get("data") or [{}])[0].get("url")
+        or ""
+    )
+
+
+def _record_pending_video(user_id: int, prompt: str, job_id: str, key: str, cost: int = 0) -> None:
+    """Save a timed-out-but-still-rendering xAI video job so the Library reclaim
+    sweep can finish it later. Row is type=video_pending; output_url packs the
+    xAI job id, key tail (to re-poll with the same key), and unpaid cost."""
+    tail = (key or "")[-8:]
+    supabase.table("generations").insert({
+        "user_id": user_id,
+        "type": "video_pending",
+        "prompt": prompt or "",
+        "output_url": f"xai-job://{job_id}#tail={tail}&cost={int(cost or 0)}",
+        "created_at": datetime.datetime.utcnow().isoformat(),
+    }).execute()
+
+
+def _reclaim_pending_videos(user_id: int) -> int:
+    """One-shot reconcile of this user's `video_pending` rows against xAI.
+
+    For each pending row: re-poll the xAI job once with the same key; if the video
+    finished, persist it to Supabase storage and flip the row to a real `video`
+    (best-effort charging the recorded cost); if xAI reports failure, mark the row
+    failed. Still-rendering rows are left alone. Returns how many were recovered.
+    Called from the Library endpoints — cheap (one GET per pending row) and safe
+    (every failure path just leaves the row for the next sweep)."""
+    from xai_keys import load_xai_keys
+
+    recovered = 0
+    try:
+        res = (
+            supabase.table("generations")
+            .select("id,prompt,output_url")
+            .eq("user_id", user_id)
+            .eq("type", "video_pending")
+            .limit(20)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception:
+        return 0
+    if not rows:
+        return 0
+
+    keys = load_xai_keys()
+    for row in rows:
+        try:
+            ref = row.get("output_url") or ""
+            if not ref.startswith("xai-job://"):
+                continue
+            body, _, frag = ref[len("xai-job://"):].partition("#")
+            job_id = body
+            params = dict(p.split("=", 1) for p in frag.split("&") if "=" in p)
+            tail = params.get("tail") or ""
+            cost = int(params.get("cost") or 0)
+            key = next((k for k in keys if k.endswith(tail)), None) if tail else None
+            if not job_id or not key:
+                continue
+            poll = requests.get(
+                f"{XAI_BASE_URL}/videos/{job_id}",
+                headers={"Authorization": f"Bearer {key}"},
+                timeout=12,
+            )
+            if not poll.ok:
+                continue
+            result = poll.json() if poll.content else {}
+            status = (result.get("status") or result.get("state") or "").lower()
+            if status in ("failed", "cancelled", "canceled", "error"):
+                supabase.table("generations").update(
+                    {"type": "video_failed"}
+                ).eq("id", row["id"]).execute()
+                continue
+            url = _extract_video_url(result)
+            if status in ("done", "succeeded", "completed", "complete") and url:
+                url = _persist_video(url)
+                supabase.table("generations").update(
+                    {"type": "video", "output_url": url}
+                ).eq("id", row["id"]).execute()
+                recovered += 1
+                if cost > 0:
+                    # Charge now — generation was never billed when it timed out.
+                    # Best-effort: the video is delivered either way.
+                    try:
+                        ures = supabase.table("users").select(
+                            "picture_credits,video_credits,videos_today"
+                        ).eq("id", user_id).single().execute()
+                        udata = ures.data or {}
+                        _apply_spend(user_id, udata, cost, {
+                            "videos_today": int(udata.get("videos_today") or 0) + 1,
+                        })
+                    except Exception:
+                        app.logger.warning("reclaim: charge %s failed for user %s", cost, user_id)
+            # any other status: still rendering — next sweep gets it
+        except Exception as e:
+            app.logger.warning("reclaim pending video row %s failed: %s", row.get("id"), e)
+    return recovered
+
+
 def _poll_xai_video_job(
     job_id: str,
     headers: dict,
@@ -2752,9 +2894,18 @@ def _poll_xai_video_job(
             raise Exception(f"{label} generation failed: {err_txt}")
         # pending / processing / queued — keep waiting
 
-    raise Exception(
-        f"{label} generation timed out after {int(max_wait_sec)}s."
-        + (f" ({last_err})" if last_err else "")
+    # The xAI job is still rendering — it will very likely finish AFTER we stop
+    # waiting. Raise a typed error carrying the job id + key so the worker can
+    # record it and the Library reclaim sweep can pick the video up later,
+    # instead of the finished video silently dying on xAI's side.
+    key = (headers.get("Authorization") or "").replace("Bearer", "").strip()
+    raise XaiVideoPending(
+        job_id=str(job_id),
+        key=key,
+        message=(
+            f"{label} generation timed out after {int(max_wait_sec)}s."
+            + (f" ({last_err})" if last_err else "")
+        ),
     )
 
 
@@ -3359,6 +3510,136 @@ def proto_dual_agent_fight():
         os.path.join(app.root_path, "frontend_previews"),
         "dual-agent-fight-proto.html",
     )
+
+
+# ── ETERNAL RIVALS foundation (admin-only, private — NOT in nav) ─────────
+# Character controller lives client-side (static/js/rivals/*). Agent driver
+# polls this in-process queue. No WebSocket / no new heavy deps.
+# Persona + combat tuning: static/data/rivals_config.json (Nick owns wording).
+import threading as _rivals_threading
+
+_RIVALS_AGENT_LOCK = _rivals_threading.Lock()
+_RIVALS_AGENT_SEQ = 0
+_RIVALS_AGENT_QUEUE: list = []  # [{id, character_id, action, params, ts}]
+_RIVALS_ALLOWED_ACTIONS = frozenset({
+    "move", "turn", "idle",
+    "attack_light", "attack_heavy", "block", "dodge", "hit_react", "ko",
+    "set_health",
+})
+
+
+def _rivals_require_admin():
+    """Admin-only gate for rivals page + agent queue. Hide from non-admins."""
+    if not current_user.is_authenticated:
+        return None  # caller redirects to login for HTML, 401 for API
+    if not getattr(current_user, "is_admin", False):
+        return False
+    return True
+
+
+@app.route("/studios/3d/rivals")
+def rivals_3d_page():
+    """ETERNAL RIVALS — controllable fighter on 3D stage. ADMIN ONLY, not in nav."""
+    gate = _rivals_require_admin()
+    if gate is None:
+        return redirect(url_for("login", next=request.path))
+    if gate is False:
+        # Hide existence from non-admin logged-in users
+        return jsonify({"error": "Not found."}), 404
+    path = os.path.join(app.root_path, "prototypes", "rivals-stage.html")
+    if not os.path.isfile(path):
+        abort(404)
+    return send_from_directory(os.path.join(app.root_path, "prototypes"), "rivals-stage.html")
+
+
+@app.route("/studios/3d/agent/command", methods=["POST"])
+def rivals_agent_command():
+    """Queue an agent command for the rivals stage. Admin only.
+    JSON body: {character_id, action, params}
+    """
+    gate = _rivals_require_admin()
+    if gate is None:
+        return jsonify({"error": "Log in as admin.", "login_required": True}), 401
+    if gate is False:
+        return jsonify({"error": "Admin only."}), 403
+
+    body = request.get_json(silent=True) or {}
+    character_id = str(body.get("character_id") or body.get("characterId") or "player").strip()[:64]
+    action = str(body.get("action") or body.get("op") or body.get("command") or "").strip().lower()
+    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+    if body.get("args") and isinstance(body.get("args"), dict) and not params:
+        params = body["args"]
+
+    if not action or action not in _RIVALS_ALLOWED_ACTIONS:
+        return jsonify({
+            "error": "Invalid action.",
+            "allowed": sorted(_RIVALS_ALLOWED_ACTIONS),
+        }), 400
+    if not character_id:
+        return jsonify({"error": "character_id required."}), 400
+
+    global _RIVALS_AGENT_SEQ
+    with _RIVALS_AGENT_LOCK:
+        _RIVALS_AGENT_SEQ += 1
+        cmd = {
+            "id": _RIVALS_AGENT_SEQ,
+            "character_id": character_id,
+            "action": action,
+            "params": params,
+            "ts": time.time(),
+        }
+        _RIVALS_AGENT_QUEUE.append(cmd)
+        # Cap memory: keep last 200
+        if len(_RIVALS_AGENT_QUEUE) > 200:
+            del _RIVALS_AGENT_QUEUE[:-200]
+        qlen = len(_RIVALS_AGENT_QUEUE)
+    return jsonify({"ok": True, "id": cmd["id"], "queued": qlen, "command": cmd})
+
+
+@app.route("/studios/3d/agent/commands", methods=["GET", "POST"])
+def rivals_agent_commands():
+    """Poll (or clear) the agent command queue. Admin only.
+    GET ?since=N&consume=1  → commands with id > since; consume drains them.
+    GET/POST ?clear=1       → empty the queue.
+    """
+    gate = _rivals_require_admin()
+    if gate is None:
+        return jsonify({"error": "Log in as admin.", "login_required": True}), 401
+    if gate is False:
+        return jsonify({"error": "Admin only."}), 403
+
+    clear = str(request.args.get("clear") or "").strip() in ("1", "true", "yes")
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        if body.get("clear") or clear:
+            clear = True
+
+    if clear:
+        with _RIVALS_AGENT_LOCK:
+            _RIVALS_AGENT_QUEUE.clear()
+        return jsonify({"ok": True, "cleared": True, "commands": [], "since": _RIVALS_AGENT_SEQ})
+
+    try:
+        since = int(request.args.get("since") or 0)
+    except (TypeError, ValueError):
+        since = 0
+    consume = str(request.args.get("consume") or "1").strip() in ("1", "true", "yes")
+
+    with _RIVALS_AGENT_LOCK:
+        cmds = [c for c in _RIVALS_AGENT_QUEUE if int(c.get("id") or 0) > since]
+        if consume and cmds:
+            keep_ids = {c["id"] for c in cmds}
+            _RIVALS_AGENT_QUEUE[:] = [c for c in _RIVALS_AGENT_QUEUE if c.get("id") not in keep_ids]
+        latest = _RIVALS_AGENT_SEQ
+        remaining = len(_RIVALS_AGENT_QUEUE)
+
+    return jsonify({
+        "ok": True,
+        "commands": cmds,
+        "since": latest,
+        "remaining": remaining,
+        "consume": consume,
+    })
 
 
 @app.route("/proto/game-board-stage")
@@ -5876,6 +6157,11 @@ def my_library():
 
     # ── Generations → photos / videos / backgrounds ──
     try:
+        # Finish any videos that timed out here but completed on xAI's side
+        _reclaim_pending_videos(uid)
+    except Exception:
+        app.logger.exception("my-library pending-video reclaim failed for user %s", uid)
+    try:
         gres = (
             supabase.table("generations")
             .select("id,type,prompt,output_url,preview_url,created_at")
@@ -5889,6 +6175,9 @@ def my_library():
                 gtype = (g.get("type") or "").lower()
                 url = g.get("output_url") or g.get("preview_url") or ""
                 if not url:
+                    continue
+                # Still rendering on xAI / dead jobs — not showable media
+                if gtype in ("video_pending", "video_failed") or url.startswith("xai-job://"):
                     continue
                 prompt = g.get("prompt") or ""
                 item = {
@@ -6020,6 +6309,10 @@ def studio_library():
     even when images finished and appeared in the 📚 sidebar.
     """
     try:
+        _reclaim_pending_videos(current_user.id)
+    except Exception:
+        app.logger.exception("studio_library pending-video reclaim failed")
+    try:
         res = (
             supabase.table("generations")
             .select("id,type,prompt,output_url,preview_url,created_at")
@@ -6038,6 +6331,8 @@ def studio_library():
         if not url:
             continue
         gtype = (g.get("type") or "image").lower()
+        if gtype in ("video_pending", "video_failed") or url.startswith("xai-job://"):
+            continue
         # Normalize exotic types to image/video for the studio grids
         if gtype not in ("image", "video"):
             if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):

@@ -239,5 +239,50 @@
 
   api.queueLabel = queueLabel;
 
+  /**
+   * Stage-based progress driver (replaces elapsed-seconds counters).
+   * Returns an onProgress(data, label) function that fills a bar by job STAGE:
+   *   queued/pending ~10% (shows "N ahead" when known), processing 40%→90%
+   *   slow creep, saving/done 100%.
+   * opts: { bar: el|id, label: el|id, prefix: string }  (all optional)
+   * Call the returned fn's .done() on success, .reset() to clear.
+   */
+  api.makeStageProgress = function makeStageProgress(opts) {
+    opts = opts || {};
+    const $ = (x) => (typeof x === 'string' ? document.getElementById(x) : x || null);
+    let pct = 0;
+    function paint(p, text) {
+      pct = Math.max(pct, p); // never go backwards
+      const bar = $(opts.bar);
+      const lab = $(opts.label);
+      if (bar) bar.style.width = pct + '%';
+      if (lab && text) lab.textContent = (opts.prefix || '') + text;
+    }
+    function onProgress(data, label) {
+      const st = String((data && data.status) || '').toLowerCase();
+      if (st === 'queued' || st === 'pending' || !st) {
+        paint(10, label || queueLabel(data || {}));
+      } else if (st === 'processing' || st === 'running') {
+        // slow creep 40 → 90 while the render is actually happening
+        const next = pct < 40 ? 40 : Math.min(90, pct + 1.5);
+        pct = 0; // allow paint() to take `next` exactly
+        paint(next, label || 'Rendering…');
+      } else if (st === 'saving') {
+        paint(95, 'Saving…');
+      } else if (st === 'done' || st === 'completed' || st === 'success') {
+        paint(100, 'Done');
+      } else {
+        paint(Math.min(90, pct || 10), label || 'Working…');
+      }
+    }
+    onProgress.done = function (text) { pct = 0; paint(100, text || 'Done'); };
+    onProgress.reset = function () {
+      pct = 0;
+      const bar = $(opts.bar);
+      if (bar) bar.style.width = '0%';
+    };
+    return onProgress;
+  };
+
   global.PercfectStudioJobs = api;
 })(window);

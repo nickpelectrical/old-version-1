@@ -62,21 +62,21 @@
       if (cost) cost.textContent = creditCost(sec);
     }
 
+    // Stage-based progress: filled from real job status (queued/processing/done),
+    // not elapsed seconds. Returns onProgress fn stored on `stageProg`.
+    let stageProg = null;
     function startProgress() {
-      let elapsed = 0;
-      const max = progressMaxSec(extendSec);
       const wrap = document.getElementById(cfg.progressWrap);
       const bar = document.getElementById(cfg.progressBar);
       const el = document.getElementById(cfg.progressElapsed);
       if (wrap) wrap.style.display = '';
       if (bar) bar.style.width = '0%';
-      if (el) el.textContent = '0';
-      if (timer) clearInterval(timer);
-      timer = setInterval(() => {
-        elapsed++;
-        if (el) el.textContent = elapsed;
-        if (bar) bar.style.width = Math.min(95, (elapsed / max) * 100) + '%';
-      }, 1000);
+      if (el) { el.textContent = ''; el.style.display = 'none'; }
+      if (timer) { clearInterval(timer); timer = null; }
+      stageProg = (global.PercfectStudioJobs && global.PercfectStudioJobs.makeStageProgress)
+        ? global.PercfectStudioJobs.makeStageProgress({ bar: cfg.progressBar })
+        : null;
+      if (stageProg) stageProg({ status: 'queued' });
     }
 
     function stopProgress() {
@@ -124,7 +124,9 @@
         let data;
         try {
           data = global.PercfectStudioJobs
-            ? await global.PercfectStudioJobs.resolveGenerationResponse(res)
+            ? await global.PercfectStudioJobs.resolveGenerationResponse(res, {
+                onProgress: (d, label) => { if (stageProg) stageProg(d, label); },
+              })
             : await res.json();
         } catch (e) {
           if (cfg.onError) cfg.onError(e.message || 'Extend failed. You were not charged.');
@@ -149,9 +151,9 @@
           deductCredits(cfg.creditsId, charged);
         }
         if (cfg.onSuccess) cfg.onSuccess(data);
-      } catch (_e) {
+      } catch (e) {
         if (cfg.onError) {
-          cfg.onError('Connection lost during extend — wait 30s and try again (not charged if it failed early).');
+          cfg.onError((e && e.message) || 'Connection lost during extend — wait 30s and try again (not charged if it failed early).');
         }
       } finally {
         stopProgress();

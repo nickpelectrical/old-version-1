@@ -93,7 +93,7 @@
       {# Result video replaces the stage row #}
       <div class="ap-result" id="ap-result" hidden>
         <div class="ap-progress" id="ap-progress" hidden>
-          <div class="ap-progress-lab"><span id="ap-progress-label">Creating scene…</span><span id="ap-elapsed">0</span>s</div>
+          <div class="ap-progress-lab"><span id="ap-progress-label">Creating scene…</span><span id="ap-elapsed" hidden></span></div>
           <div class="ap-progress-track"><div class="ap-progress-bar" id="ap-bar"></div></div>
         </div>
         <video id="ap-vid" controls loop playsinline></video>
@@ -319,7 +319,8 @@ body.arena-proto-page footer { display: none !important; }
 }
 .ap-p-tag.p2 { background: rgba(244,63,94,.22); color: #fb7185; border-color: rgba(244,63,94,.4); }
 .ap-p-body {
-  width: 100%; aspect-ratio: 3/4; max-height: min(42vh, 340px);
+  /* Characters are generated strictly 1:1 — box must match or art floats */
+  width: 100%; aspect-ratio: 1/1; max-height: min(42vh, 340px);
   display: flex; align-items: flex-end; justify-content: center;
   border-radius: 14px;
   background: rgba(0,0,0,.25);
@@ -682,19 +683,15 @@ body.arena-proto-page footer { display: none !important; }
   }
   window.apBackToStage = apBackToStage;
 
+  // Stage-based progress: bar fill is driven by real job status (queued /
+  // processing / done) via onProgress — not elapsed seconds.
+  let apStageProg = null;
   function startProgress() {
-    let el = 0;
     $('ap-progress').hidden = false;
     $('ap-bar').style.width = '0%';
-    $('ap-elapsed').textContent = '0';
-    if (timer) clearInterval(timer);
-    timer = setInterval(() => {
-      el++;
-      $('ap-elapsed').textContent = String(el);
-      $('ap-bar').style.width = Math.min(95, (el / 120) * 100) + '%';
-      if (el === 20) $('ap-progress-label').textContent = 'Still rendering…';
-      if (el === 60) $('ap-progress-label').textContent = 'Composing scene…';
-    }, 1000);
+    if (timer) { clearInterval(timer); timer = null; }
+    apStageProg = PercfectStudioJobs.makeStageProgress({ bar: 'ap-bar', label: 'ap-progress-label' });
+    apStageProg({ status: 'queued' }, 'Creating scene…');
   }
   function stopProgress() {
     if (timer) { clearInterval(timer); timer = null; }
@@ -756,8 +753,8 @@ body.arena-proto-page footer { display: none !important; }
       let data;
       try {
         data = await PercfectStudioJobs.resolveGenerationResponse(res, {
-          onProgress: (_d, label) => {
-            if (label) $('ap-progress-label').textContent = label;
+          onProgress: (d, label) => {
+            if (apStageProg) apStageProg(d, label);
           },
         });
       } catch (e) {
@@ -780,7 +777,7 @@ body.arena-proto-page footer { display: none !important; }
         if (!isNaN(n)) vc.textContent = String(Math.max(0, n - data.charged));
       }
     } catch (e) {
-      err('Network error — try again');
+      err((e && e.message) || 'Network error — try again');
       apBackToStage();
     } finally {
       btn.disabled = false;
