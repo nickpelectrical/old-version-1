@@ -1,0 +1,14 @@
+{
+  "name": "percfect-samantha-voice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Samantha xAI Voice Agent client for Percfect ops",
+  "scripts": {
+    "start": "node connect.mjs",
+    "hello": "node connect.mjs Hello Samantha, who are you?"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

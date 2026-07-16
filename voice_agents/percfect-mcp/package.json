@@ -1,0 +1,19 @@
+{
+  "name": "percfect-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Remote MCP server for Percfect site ops (Samantha / Grok Build)",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "ALLOW_UNAUTH=1 node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "express": "^5.1.0",
+    "zod": "^3.25.0"
+  }
+}

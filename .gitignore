@@ -16,3 +16,4 @@ kodi_addon/
 # Agent secrets — never commit
 HANDOFFS/keys.txt
 keys.txt
+voice_agents/**/node_modules/

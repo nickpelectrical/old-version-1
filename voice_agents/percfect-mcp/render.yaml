@@ -1,0 +1,17 @@
+# Optional Render Blueprint for remote Percfect MCP
+# Dashboard alternative: New Web Service → this folder → start: npm start
+services:
+  - type: web
+    name: percfect-mcp
+    runtime: node
+    plan: free
+    rootDir: voice_agents/percfect-mcp
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: PERCFECT_BASE_URL
+        value: https://percfectstudios.onrender.com
+      - key: MCP_AUTH_TOKEN
+        generateValue: true
+      - key: GROK_BUILD_BRIDGE_TOKEN
+        sync: false
