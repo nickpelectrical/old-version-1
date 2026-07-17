@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - ".github/workflows/ship-3d-multi-boards.yml"
+      - "scripts/ship_3d_multi_boards.py"
 
 permissions:
   contents: write
