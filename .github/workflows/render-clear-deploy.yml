@@ -1,0 +1,48 @@
+name: render-clear-deploy
+on:
+  workflow_dispatch:
+    inputs:
+      render_api_key:
+        required: true
+        type: string
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clear-cache deploy
+        env:
+          RENDER_API_KEY: ${{ github.event.inputs.render_api_key }}
+          SERVICE_ID: srv-d8tpb5n7f7vs73fdvur0
+        run: |
+          set -euo pipefail
+          RESP=$(curl -sS -X POST \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
+            -d '{"clearCache":"clear"}')
+          echo "$RESP" | head -c 1500
+          echo
+          DEPLOY_ID=$(echo "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('id') or d.get('deploy',{}).get('id') or '')")
+          echo "DEPLOY_ID=$DEPLOY_ID"
+          for i in $(seq 1 60); do
+            sleep 15
+            ST=$(curl -sS -H "Authorization: Bearer ${RENDER_API_KEY}" -H "Accept: application/json" \
+              "https://api.render.com/v1/services/${SERVICE_ID}/deploys/${DEPLOY_ID}" \
+              | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('status') or d.get('deploy',{}).get('status') or 'unknown')" || echo unknown)
+            echo "[$i] status=$ST"
+            case "$ST" in live|succeeded|successful) break ;; failed|canceled|cancelled) exit 1 ;; esac
+            BODY=$(curl -sS -L --max-time 25 "https://percfectstudios.onrender.com/percfectstudios/videos" || true)
+            if echo "$BODY" | grep -q "PERCFECT VIDEOS" && ! echo "$BODY" | grep -q "LIVE · videos.html"; then
+              echo "LIVE HARDWIRED OK"
+              exit 0
+            fi
+          done
+          BODY=$(curl -sS -L --max-time 25 "https://percfectstudios.onrender.com/percfectstudios/videos" || true)
+          echo "$BODY" | head -c 600
+          if echo "$BODY" | grep -q "PERCFECT VIDEOS" && ! echo "$BODY" | grep -q "LIVE · videos.html"; then
+            echo "LIVE HARDWIRED OK"
+            exit 0
+          fi
+          echo "NOT LIVE YET"
+          exit 1
