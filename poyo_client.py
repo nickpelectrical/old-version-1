@@ -4,7 +4,7 @@ Auth: POYO_API_KEY env (Bearer).
 Docs: https://docs.poyo.ai
 Models:
   - poyo-ai/video-background-removal ($0.0035/sec)
-  - meshy-6-multi-image-to-3d (1–4 ref images → rigged GLB; ~60 credits)
+  - meshy-6-multi-image-to-3d (1–4 ref images → rigged+animated GLB; ~$0.30 flat)
     docs: https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
 
 Do NOT confuse with pollo.ai / pollo_client.py (rejected vendor).
@@ -19,7 +19,14 @@ from typing import Any, Dict, List, Optional, Union
 import requests
 
 # Overridable for staging / regional endpoints
-POYO_API_BASE = (os.environ.get("POYO_API_BASE") or "https://api.poyo.ai/v1").rstrip("/")
+def _poyo_api_base() -> str:
+    """Official docs use https://api.poyo.ai (NOT /v1). Strip accidental /v1 suffix."""
+    raw = (os.environ.get("POYO_API_BASE") or "https://api.poyo.ai").strip().rstrip("/")
+    if raw.endswith("/v1"):
+        raw = raw[:-3].rstrip("/")
+    return raw or "https://api.poyo.ai"
+
+POYO_API_BASE = _poyo_api_base()
 POYO_MODEL_BG_REMOVAL = "poyo-ai/video-background-removal"
 # Multi-image is the product path (accepts 1–4 views). Single-image id kept as alias only.
 POYO_MODEL_MESHY_6 = "meshy-6-multi-image-to-3d"
@@ -190,9 +197,9 @@ def create_meshy_task(
         - target_polycount: int
         - enable_texture / texture: bool (default True)
         - enable_pbr / pbr: bool (default True)
-        - enable_rigging / rig / rigging: bool (default True)
+        - enable_rigging / rig / rigging: bool (default True) — ALWAYS ON for Percfect
         - rigging_height_meters / height_meters: float (optional; human height in meters)
-        - enable_animation / animation: bool (default False)
+        - enable_animation / animation: bool (default True) — ALWAYS ON; same price as base
         - name: str (metadata only)
 
     Returns:
@@ -200,7 +207,9 @@ def create_meshy_task(
 
     Docs: https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
           https://poyo.ai/models/meshy-6-3d
-    Cost: ~60 PoYo credits per generation.
+    Cost (Nick verified 2026-07-16): ~$0.30 flat per multi-image Meshy-6 job.
+      Rigging + animation included — NO extra fee for enable_animation.
+      Product path: 4 ortho shots (front/back/left/right) from Characters library.
     """
     opts = dict(options or {})
     urls = _normalize_image_urls(image_url_or_file, image_urls=image_urls, options=opts)
@@ -213,17 +222,24 @@ def create_meshy_task(
 
     enable_texture = _bool("enable_texture", "texture", default=True)
     enable_pbr = _bool("enable_pbr", "pbr", default=True)
-    enable_rigging = _bool("enable_rigging", "rigging", "rig", default=True)
-    enable_animation = _bool("enable_animation", "animation", default=False)
+    # ALWAYS — hard-forced. No opt-out. Same ~$0.30; no extra for either (Nick).
+    enable_rigging = True
+    enable_animation = True
 
     input_body: Dict[str, Any] = {
-        # Multi-image primary key (1–4). Also send image_url for gateways that
-        # still expect a single field when only one view is provided.
+        # Official Meshy-6 multi-image field (1–4 URLs). Order: front, back, left, right preferred.
         "image_urls": urls,
+        # Official docs.poyo.ai fields + aliases for older gateways
+        "should_texture": enable_texture,
         "enable_texture": enable_texture,
         "enable_pbr": enable_pbr,
-        "enable_rigging": enable_rigging,
-        "enable_animation": enable_animation,
+        "should_remesh": True if opts.get("should_remesh", True) else False,
+        "symmetry_mode": str(opts.get("symmetry_mode") or "auto"),
+        "topology": str(opts.get("topology") or "triangle"),
+        "enable_rigging": True,
+        "enable_animation": True,
+        # NEVER safety filter on Meshy — hard-forced OFF (Nick). No opt-in.
+        "enable_safety_checker": False,
     }
     if len(urls) == 1:
         input_body["image_url"] = urls[0]
@@ -267,17 +283,23 @@ def create_meshy_task(
         "input": input_body,
     }
 
+    # Always use root host (never /v1) for official Meshy submit
+    base = _poyo_api_base()
     last_err: Optional[Exception] = None
-    for path in ("/task", "/tasks", "/generate", "/generations"):
-        url = f"{POYO_API_BASE}{path}"
+    for path in ("/api/generate/submit", "/v1/task", "/v1/tasks", "/task", "/tasks"):
+        url = f"{base}{path}"
         try:
             r = requests.post(url, json=payload, headers=_headers(), timeout=timeout)
         except requests.RequestException as e:
             last_err = e
             continue
         if r.status_code in (404, 405):
-            last_err = PoyoError(f"PoYo {path} not found ({r.status_code})")
+            last_err = PoyoError(f"PoYo {path} not found ({r.status_code}) url={url}")
             continue
+        # Auth / validation errors: stop immediately (don't pretend endpoint missing)
+        if r.status_code in (401, 403, 400, 402, 422):
+            body = (r.text or "")[:500]
+            raise PoyoError(f"PoYo Meshy create failed HTTP {r.status_code}: {body}")
         if not r.ok:
             body = (r.text or "")[:400]
             raise PoyoError(f"PoYo Meshy create failed HTTP {r.status_code}: {body}")
@@ -290,17 +312,17 @@ def create_meshy_task(
         return data
 
     raise PoyoError(
-        f"PoYo Meshy create endpoint unreachable at {POYO_API_BASE} "
+        f"PoYo Meshy create endpoint unreachable at {base} "
         f"({last_err})"
     )
 
 
 def _task_id_from_create(data: Dict[str, Any]) -> str:
+    # Official submit: { code, data: { task_id, status, created_time } }
     for key in ("id", "task_id", "taskId", "generation_id"):
         val = data.get(key)
         if val:
             return str(val)
-    # Nested shapes
     for nest in ("task", "data", "result"):
         inner = data.get(nest)
         if isinstance(inner, dict):
@@ -317,8 +339,8 @@ def get_task(task_id: str, *, timeout: float = 45) -> Dict[str, Any]:
         raise PoyoError("empty task_id")
 
     last_err: Optional[Exception] = None
-    for path in (f"/task/{task_id}", f"/tasks/{task_id}", f"/generations/{task_id}"):
-        url = f"{POYO_API_BASE}{path}"
+    for path in (f"/api/generate/status/{task_id}", f"/v1/task/{task_id}", f"/task/{task_id}", f"/tasks/{task_id}"):
+        url = f"{_poyo_api_base()}{path}"
         try:
             r = requests.get(url, headers=_headers(), timeout=timeout)
         except requests.RequestException as e:
@@ -461,6 +483,47 @@ def _collect_url_candidates(data: Dict[str, Any]) -> list:
 
 def _output_glb_url(data: Dict[str, Any]) -> Optional[str]:
     """Extract result GLB / 3D model URL from completed Meshy task payload."""
+    # Official status shape: data.files[] with label model_glb / file_type 3d
+    try:
+        root = data.get("data") if isinstance(data.get("data"), dict) else data
+        files = None
+        if isinstance(root, dict):
+            files = root.get("files") or data.get("files")
+        if isinstance(files, list):
+            # Prefer labeled model_glb, then any 3d/glb
+            ranked = []
+            for f in files:
+                if not isinstance(f, dict):
+                    continue
+                url = (f.get("file_url") or f.get("url") or "").strip()
+                if not url.startswith("http"):
+                    continue
+                label = str(f.get("label") or "").lower()
+                fmt = str(f.get("format") or "").lower()
+                ftype = str(f.get("file_type") or "").lower()
+                name = str(f.get("file_name") or "").lower()
+                score = 0
+                # PREFER RIGGED + ANIMATED for stage/fight (bones required to move)
+                if "rigged_character_glb" in label or "rigged" in label:
+                    score += 300
+                if "animation_glb" in label or ("animation" in label and "glb" in (label + fmt + name)):
+                    score += 250  # walk/idle clips when present
+                if "model_glb" in label or label == "glb":
+                    score += 100  # unrigged mesh fallback only
+                if fmt == "glb" or url.lower().endswith(".glb") or name.endswith(".glb"):
+                    score += 50
+                if ftype == "3d":
+                    score += 20
+                # Prefer FBX less for web Three.js (GLB first)
+                if fmt == "fbx" or name.endswith(".fbx"):
+                    score -= 40
+                ranked.append((score, url, label or name or "file"))
+            ranked.sort(key=lambda x: -x[0])
+            if ranked and ranked[0][0] > 0:
+                return ranked[0][1]
+    except Exception:
+        pass
+
     candidates = _collect_url_candidates(data)
 
     # Prefer explicit .glb links
@@ -508,12 +571,19 @@ def poll_until_done(
         if st in terminal_ok:
             return last
         if st in terminal_bad:
+            data_inner = last.get("data") if isinstance(last.get("data"), dict) else {}
             err = (
                 last.get("error")
                 or last.get("message")
                 or last.get("fail_reason")
+                or data_inner.get("error")
+                or data_inner.get("message")
+                or data_inner.get("fail_reason")
+                or data_inner.get("error_message")
                 or st
             )
+            if isinstance(err, dict):
+                err = err.get("message") or err.get("type") or str(err)
             raise PoyoError(f"PoYo task {task_id} {st}: {err}")
         if time.time() - t0 > timeout_sec:
             raise PoyoError(
@@ -645,3 +715,89 @@ def generate_meshy_character(
         "model": POYO_MODEL_MESHY_6,
         "raw": final,
     }
+
+
+# ---------------------------------------------------------------------------
+# Compatibility layer for routes/3d_characters.py (restored 2026-07-16 —
+# the blueprint imports these names; their removal broke ALL /api/3d routes)
+# ---------------------------------------------------------------------------
+
+def is_mock() -> bool:
+    """Mock mode: no real PoYo calls (POYO_MOCK=1)."""
+    return (os.environ.get("POYO_MOCK") or "").strip().lower() in {"1", "true", "yes"}
+
+
+def poyo_model() -> str:
+    return POYO_MODEL_MESHY_6
+
+
+def get_task_status(task_id: str, *, timeout: float = 45) -> Dict[str, Any]:
+    return get_task(task_id, timeout=timeout)
+
+
+def download_url_to_path(url: str, dest, *, timeout: float = 300) -> None:
+    """Stream a result file (GLB) to a local path."""
+    import pathlib
+
+    dest = pathlib.Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with requests.get(url, stream=True, timeout=timeout) as r:
+        r.raise_for_status()
+        with open(dest, "wb") as f:
+            for chunk in r.iter_content(chunk_size=1 << 16):
+                if chunk:
+                    f.write(chunk)
+
+
+def _rehost_data_uri(uri: str) -> str:
+    """data: URI → public Supabase URL (PoYo only fetches http(s))."""
+    import base64 as _b64
+    import uuid as _uuid
+
+    header, _, b64 = uri.partition(",")
+    mime = "image/png"
+    if header.startswith("data:") and ";" in header:
+        mime = header[5:].split(";", 1)[0] or mime
+    raw = _b64.b64decode(b64)
+    sb_url = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+    sb_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_KEY") or ""
+    if not sb_url or not sb_key:
+        raise PoyoError("Cannot rehost uploaded image: Supabase storage not configured")
+    ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}.get(mime, "png")
+    path = f"webref/{_uuid.uuid4().hex}.{ext}"
+    r = requests.post(
+        f"{sb_url}/storage/v1/object/previews/{path}",
+        headers={"Authorization": f"Bearer {sb_key}", "Content-Type": mime, "x-upsert": "true"},
+        data=raw,
+        timeout=60,
+    )
+    if not r.ok:
+        raise PoyoError(f"Image rehost failed HTTP {r.status_code}: {(r.text or '')[:200]}")
+    return f"{sb_url}/storage/v1/object/public/previews/{path}"
+
+
+def create_image_to_3d_task(
+    image_url: Union[str, List[str], None] = None,
+    *,
+    enable_animation: bool = True,
+    options: Optional[Dict[str, Any]] = None,
+    **_ignored: Any,
+) -> Dict[str, Any]:
+    """Route-facing shim: accepts single URL, list of 1–4, or data: URIs.
+
+    Rigging + animation always on, safety checker off (create_meshy_task
+    hard-codes those). data: URIs are rehosted to public URLs first.
+    """
+    if is_mock():
+        return {"id": "mock-task", "status": "succeeded", "model_url": "/static/rigged_fighter.glb"}
+
+    urls = image_url if isinstance(image_url, list) else [image_url]
+    resolved: List[str] = []
+    for u in urls:
+        s = str(u or "").strip()
+        if not s:
+            continue
+        if s.startswith("data:"):
+            s = _rehost_data_uri(s)
+        resolved.append(s)
+    return create_meshy_task(image_urls=resolved, options=dict(options or {}))
