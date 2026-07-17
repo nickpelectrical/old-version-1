@@ -10,8 +10,11 @@
       Select a <strong>Characters library</strong> card (4 Supabase angles) →
       <strong>Generate Meshy-6 body</strong> via PoYo → GLB docks here.
     </p>
-    <div class="p3d-actions">
-      <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Full screen ↗</a>
+        <div class="p3d-actions">
+      <button type="button" class="p3d-btn p3d-btn-primary" id="p3d-stage-colosseum" data-stage="/motion-lab/colosseum-stage.html">Colosseum (multi)</button>
+      <button type="button" class="p3d-btn" id="p3d-stage-field" data-stage="/motion-lab/agent-field.html">Field (crew)</button>
+      <button type="button" class="p3d-btn" id="p3d-stage-single" data-stage="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb">Single body</button>
+      <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/colosseum-stage.html" target="_blank" rel="noopener">Full screen ↗</a>
       <a class="p3d-btn" href="/studios/percfectcharacter">Characters</a>
     </div>
   </header>
@@ -21,8 +24,8 @@
     <iframe
       id="p3d-iframe"
       class="p3d-iframe"
-      title="Percfect agent stage"
-      src="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb"
+      title="Percfect 3D board"
+      src="/motion-lab/colosseum-stage.html"
       loading="eager"
       allow="fullscreen"
       referrerpolicy="no-referrer"
@@ -30,6 +33,19 @@
   </div>
 
   <!-- ═══ Generate: Select character → PoYo Meshy-6 ═══ -->
+  
+  <script>
+  (function () {
+    var iframe = document.getElementById("p3d-iframe");
+    var fs = document.getElementById("p3d-fullscreen");
+    function setStage(url) { if (!iframe || !url) return; iframe.src = url; if (fs) fs.href = url; }
+    ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-single"].forEach(function (id) {
+      var b = document.getElementById(id); if (!b) return;
+      b.addEventListener("click", function () { setStage(b.getAttribute("data-stage")); });
+    });
+  })();
+  </script>
+
   <section class="p3d-gen" id="p3d-gen" aria-label="Generate 3D Character">
     <div class="p3d-two-btns">
       <button type="button" class="p3d-btn p3d-btn-lg p3d-btn-select" id="p3d-select-character">
@@ -591,7 +607,7 @@
   var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
   var SLOTS = ['front', 'back', 'left', 'right'];
   var currentGlb = DEFAULT_GLB;
-  var currentStageBase = '/motion-lab/agent-stage.html';
+  var currentStageBase = '/motion-lab/colosseum-stage.html';
   var iframe = document.getElementById('p3d-iframe');
   var fullscreen = document.getElementById('p3d-fullscreen');
   var genConfigured = false;
@@ -1384,7 +1400,7 @@
   }
 
   markRosterActive(currentGlb);
-  applyStage({ forceReload: false });
+  if (fullscreen && iframe && iframe.getAttribute('src')) { fullscreen.href = iframe.getAttribute('src'); }
   loadConfig();
   refreshRoster();
   refreshLibrary();

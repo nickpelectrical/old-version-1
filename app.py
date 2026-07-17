@@ -3411,6 +3411,7 @@ _MOTION_LAB_ALLOW = frozenset({
     "rigged_fighter.glb",
     "iron_man.glb",
     "mclaren_765lt.glb",
+    "shot_meshy6_multi.glb",
 })
 
 

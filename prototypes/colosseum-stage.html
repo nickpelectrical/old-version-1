@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Three.js Colosseum</title>
+    <title>COLOSSEUM · multi-body</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: system-ui, sans-serif; }
         canvas { display: block; touch-action: none; }
@@ -476,23 +476,36 @@
             return char.position.y;
         }
 
-        const glbUrl = new URLSearchParams(location.search).get('glb') || '/motion-lab/meshy6_character.glb';
-        new GLTFLoader().load(glbUrl, (gltf) => {
-            if (charRoot) {
-                disposeAnims();
-                scene.remove(charRoot);
-            }
-            const char = gltf.scene;
-            charFloorY = plantCharacter(char, 7);
-            char.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-            scene.add(char);
-            charRoot = char;
-            setupAnims(gltf, char);
-            // Frame the character
-            camera.position.set(0, 8, 22);
-            controls.target.set(0, 3.5, 0);
-            controls.update();
-        }, undefined, (err) => console.warn('Character GLB not loaded:', err));
+        // Multi-body sand roster
+        const params = new URLSearchParams(location.search);
+        const pilotGlb = params.get('glb') || '/motion-lab/meshy6_character.glb';
+        const ROSTER = [
+            { id: 'pilot', url: pilotGlb, x: 0, z: 0, h: 7 },
+            { id: 'a', url: '/motion-lab/meshy6_character.glb', x: -10, z: 6, h: 6.5 },
+            { id: 'b', url: '/motion-lab/meshy6_character.glb', x: 10, z: 6, h: 6.5 },
+            { id: 'c', url: '/motion-lab/meshy6_character.glb', x: -8, z: -8, h: 6.2 },
+            { id: 'd', url: '/motion-lab/meshy6_character.glb', x: 8, z: -8, h: 6.2 },
+            { id: 'e', url: '/motion-lab/meshy6_character.glb', x: 0, z: 12, h: 6.2 },
+        ];
+        const loader = new GLTFLoader(); let loadedBodies = 0;
+        function loadOne(entry, makePilot) {
+            return new Promise((resolve) => {
+                loader.load(entry.url, (gltf) => {
+                    const char = gltf.scene; char.name = entry.id;
+                    plantCharacter(char, entry.h || 6.5);
+                    char.position.x = entry.x || 0; char.position.z = entry.z || 0;
+                    const box = new THREE.Box3().setFromObject(char); char.position.y -= box.min.y;
+                    char.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+                    scene.add(char); loadedBodies += 1;
+                    if (makePilot) { charRoot = char; charFloorY = char.position.y; setupAnims(gltf, char);
+                        camera.position.set(0, 14, 36); controls.target.set(0, 3.5, 0); controls.update(); }
+                    if (moveHud) moveHud.textContent = 'Colosseum · ' + loadedBodies + ' bodies · pilot WASD';
+                    resolve(true);
+                }, undefined, () => resolve(false));
+            });
+        }
+        (async () => { await loadOne(ROSTER[0], true); for (let i = 1; i < ROSTER.length; i++) await loadOne(ROSTER[i], false); })();
+
 
         // --- 6. ANIMATION LOOP ---
         let last = performance.now();
