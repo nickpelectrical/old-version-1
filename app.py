@@ -3403,6 +3403,7 @@ _MOTION_LAB_ALLOW = frozenset({
     "stage-board.html",
     "agent-stage.html",
     "agent-hop-in.html",
+    "agent-field.html",
     "colosseum-stage.html",
     "spin-studio.html",
     "rivals-stage.html",
@@ -3560,6 +3561,25 @@ def rivals_3d_page():
     if not os.path.isfile(path):
         abort(404)
     return send_from_directory(os.path.join(app.root_path, "prototypes"), "rivals-stage.html")
+
+
+@app.route("/studios/3d/field")
+@app.route("/studios/3d/crew")
+def agent_field_page():
+    """AGENT FIELD — full crew walking Mario-style on grass. ADMIN ONLY, not in nav.
+
+    Tonight war: placeholders until Nick drops anime bodies (glb_url per seat in
+    static/js/rivals/agent_field_config.json).
+    """
+    gate = _rivals_require_admin()
+    if gate is None:
+        return redirect(url_for("login", next=request.path))
+    if gate is False:
+        return jsonify({"error": "Not found."}), 404
+    path = os.path.join(app.root_path, "prototypes", "agent-field.html")
+    if not os.path.isfile(path):
+        abort(404)
+    return send_from_directory(os.path.join(app.root_path, "prototypes"), "agent-field.html")
 
 
 @app.route("/studios/3d/agent/command", methods=["POST"])
@@ -6035,7 +6055,17 @@ def percfect_photos_mock():
 @app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/videos")
 def percfect_videos():
-    """PERCFECT VIDEOS — full studio (animate, extend, library)."""
+    """PERCFECT VIDEOS — WAN 2.2 first (moderated); expressive paywalled."""
+    return render_template(
+        "videos_live.html",
+        user=_studio_user_credits(),
+        studio_mode="videos",
+    )
+
+
+@app.route("/percfectstudios/videos-legacy")
+def percfect_videos_legacy():
+    """Old all-in-one studio shell (kept for bookmarks)."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
@@ -6570,8 +6600,10 @@ def generate_batch():
 @login_required
 def generate_video():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
-    user_data = res.data
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today,has_purchased"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
 
     prompt = request.form.get("prompt", "").strip()
     # Video API: one start frame only
@@ -6579,12 +6611,39 @@ def generate_video():
     duration = int(request.form.get("duration", 6))
     duration = max(5, min(15, duration))
 
+    # First model on Videos page: WAN 2.2 (moderated by default)
+    model = (request.form.get("model") or request.args.get("model") or "wan-2.2").strip().lower()
+    expressive_raw = (request.form.get("expressive") or request.form.get("unmoderated") or "").strip().lower()
+    expressive = expressive_raw in ("1", "true", "yes", "on")
+
+    # Paywall: unmoderated / more expressive content requires a purchase
+    has_purchased = bool(user_data.get("has_purchased")) or bool(
+        getattr(current_user, "is_admin", False)
+    )
+    if expressive and not has_purchased:
+        return jsonify({
+            "error": "Expressive video is locked behind a purchase.",
+            "moderation_blocked": False,
+            "unlock_expressive": True,
+            "paywall": True,
+            "message": (
+                "Content moderation stays ON for free users. "
+                "Buy credits once to unlock more expressive WAN 2.2 video."
+            ),
+            "buy_url": "/buy-credits",
+        }), 402
+
     cost = video_cost(duration)
+    # Small surcharge for expressive path (paid unlock still spends gen credits)
+    if expressive:
+        cost = max(cost, cost + VIDEO_CREDITS_PER_SECOND)  # +1s worth
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
         return jsonify({
             "error": f"Not enough credits. This {duration}s video needs {cost} credits "
                      f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}.",
+            "unlock_expressive": not has_purchased,
+            "buy_url": "/buy-credits",
         }), 402
 
     if not prompt and image_url:
@@ -6598,6 +6657,9 @@ def generate_video():
         "duration": duration,
         "cost": cost,
         "is_admin": current_user.is_admin,
+        "model": model,
+        "expressive": expressive,
+        "unmoderated": expressive,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 
@@ -6975,6 +7037,12 @@ def redeem_promo():
 
 
 # ── Stripe: Buy Credits ───────────────────────────────────
+@app.route("/pricing")
+def pricing_redirect():
+    """Legacy/bot URL — real packs live on buy-credits (login) or homepage #pricing."""
+    return redirect(url_for("buy_credits"))
+
+
 @app.route("/buy-credits")
 @login_required
 def buy_credits():
