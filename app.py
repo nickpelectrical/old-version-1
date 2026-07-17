@@ -3401,9 +3401,14 @@ def proto_trading_cards():
 # Files live in repo `prototypes/`, not Flask static/ — old /static/prototypes/* 404'd.
 _MOTION_LAB_ALLOW = frozenset({
     "stage-board.html",
+    "agent-stage.html",
+    "agent-hop-in.html",
     "colosseum-stage.html",
     "spin-studio.html",
+    "rivals-stage.html",
     "meshy6_character.glb",
+    "rigged_fighter.glb",
+    "iron_man.glb",
     "mclaren_765lt.glb",
 })
 
@@ -3428,15 +3433,20 @@ def percfect_3d_page():
 
 @app.route("/motion-lab/<path:filename>")
 def motion_lab_assets(filename):
-    """Public 3D lab assets (Three.js stage-board + character GLB). Allowlisted only."""
+    """Public 3D lab assets (agent stage + character GLB). Allowlisted only.
+
+    Looks in static/motion-lab first, then prototypes/ (legacy).
+    """
     base = os.path.basename(filename or "")
     if base not in _MOTION_LAB_ALLOW:
         return jsonify({"error": "Not found."}), 404
-    proto_dir = os.path.join(app.root_path, "prototypes")
-    path = os.path.join(proto_dir, base)
-    if not os.path.isfile(path):
-        return jsonify({"error": "Not found."}), 404
-    return send_from_directory(proto_dir, base)
+    for rel in (
+        os.path.join(app.root_path, "static", "motion-lab", base),
+        os.path.join(app.root_path, "prototypes", base),
+    ):
+        if os.path.isfile(rel):
+            return send_from_directory(os.path.dirname(rel), base)
+    return jsonify({"error": "Not found."}), 404
 
 
 @app.route("/static/prototypes/<path:filename>")
