@@ -4,22 +4,32 @@ on:
   push:
     paths:
       - ".github/workflows/verify-videos-route.yml"
+      - "app.py"
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Show percfect_videos and grep templates
+      - name: Show percfect_videos template
         run: |
           set -euo pipefail
           echo "HEAD=$(git rev-parse HEAD)"
-          echo "--- grep product templates ---"
-          rg -n "videos_live|percfectstudios.html|def percfect_videos" app.py | head -40
-          echo "--- function body ---"
           python3 - <<'PY'
           from pathlib import Path
           import re
           t = Path("app.py").read_text()
+          print("--- matches ---")
+          for i, line in enumerate(t.splitlines(), 1):
+              if any(k in line for k in ("videos_live", "percfectstudios.html", "def percfect_videos", "studio_mode")):
+                  if "videos" in line.lower() or "percfect_videos" in line or "studio_mode" in line and "videos" in t[max(0,t.find(line)-200):t.find(line)+200]:
+                      if "video" in line.lower() or "percfectstudios" in line or "def percfect_videos" in line:
+                          print(f"{i}:{line}")
           m = re.search(r"def percfect_videos\(\):[\s\S]*?(?=\ndef |\n@app\.route)", t)
+          print("--- function ---")
           print(m.group(0) if m else "NOT FOUND")
+          body = m.group(0) if m else ""
+          assert 'percfectstudios.html' in body, 'product must use percfectstudios.html'
+          assert 'studio_mode="videos"' in body, 'product must set studio_mode videos'
+          assert 'videos_live.html' not in body, 'product must not use videos_live'
+          print("OK product hardwired")
           PY
