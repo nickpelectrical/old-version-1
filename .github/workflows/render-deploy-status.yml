@@ -1,0 +1,33 @@
+name: render-deploy-status
+
+on:
+  workflow_dispatch:
+    inputs:
+      render_api_key:
+        required: true
+        type: string
+      service_id:
+        required: true
+        default: srv-d8tpb5n7f7vs73fdvur0
+        type: string
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List recent deploys
+        env:
+          RENDER_API_KEY: ${{ github.event.inputs.render_api_key }}
+          SERVICE_ID: ${{ github.event.inputs.service_id }}
+        run: |
+          set -euo pipefail
+          curl -sS -H "Authorization: Bearer ${RENDER_API_KEY}" -H "Accept: application/json" \
+            "https://api.render.com/v1/services/${SERVICE_ID}/deploys?limit=5" | tee /tmp/deploys.json
+          echo
+          python3 - <<'PY'
+          import json
+          data=json.load(open("/tmp/deploys.json"))
+          for row in data:
+              d=row.get("deploy") or row
+              print(d.get("id"), d.get("status"), d.get("commit",{}).get("id","")[:12], (d.get("commit") or {}).get("message","")[:80])
+          PY
