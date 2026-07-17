@@ -4,5 +4,15 @@
       "source": "/(.*)",
       "destination": "https://percfectstudios.onrender.com/$1"
     }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "0" },
+        { "key": "CDN-Cache-Control", "value": "private, no-store" },
+        { "key": "Cache-Control", "value": "private, no-store, must-revalidate" }
+      ]
+    }
   ]
 }
