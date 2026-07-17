@@ -100,16 +100,15 @@
         </div>
         <div class="field">
           <label for="wan-length">Video length</label>
-          <select id="wan-length" class="select">
-            <option>5 seconds</option>
-            <option selected>6 seconds</option>
-            <option>10 seconds</option>
+          <!-- Nick: WAN is fixed 200s — no other choice -->
+          <select id="wan-length" class="select" disabled aria-readonly="true">
+            <option selected value="200">200 seconds</option>
           </select>
         </div>
         <div class="row">
-          <button type="button" class="btn btn-primary" id="btn-wan">▶ Generate video <span class="cost">· WAN 2.2 · ~6 credits/s</span></button>
+          <button type="button" class="btn btn-primary" id="btn-wan">▶ Generate video <span class="cost">· WAN 2.2 · 200s · ~6 credits/s</span></button>
         </div>
-        <p class="field-hint" id="wan-status">WAN 2.2 via Replicate · under Extend · same credits as above.</p>
+        <p class="field-hint" id="wan-status">WAN 2.2 via Replicate · under Extend · fixed 200 seconds.</p>
       </section>
 
       <section class="stack">
@@ -167,8 +166,8 @@
     el.style.color=ok===false?'#fb7185':(ok?'#34d399':'');
   }
   function wanSecs(){
-    const s=$('wan-length'); if(!s) return 6;
-    const t=s.value||''; const m=t.match(/(\d+)/); return m?parseInt(m[1],10):6;
+    // Fixed: 200 seconds only (Nick)
+    return 200;
   }
 
   // Top generator (unchanged path) — Grok / default

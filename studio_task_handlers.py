@@ -301,9 +301,14 @@ def handle_video(user_id: int, payload: dict) -> dict:
     used_model = "grok-imagine-video"
     if model in ("wan-2.2", "wan", "wan2.2", "12.2"):
         # Replicate WAN 2.2 (NOT fal) — Videos page under Extend only
+        # Duration forced to 200s — no other choice (Nick)
         import replicate_wan
         if not replicate_wan.is_configured():
-            raise Exception("REPLICATE_API_TOKEN not configured — WAN 2.2 unavailable.")
+            raise Exception(
+                "REPLICATE_API_TOKEN not configured — set the Replicate key for WAN 2.2."
+            )
+        duration = int(getattr(replicate_wan, "WAN_DURATION_SEC", 200) or 200)
+        cost = int(payload.get("cost") or a.video_cost(duration))
         result = replicate_wan.generate_video_wan_replicate(
             prompt, image_url=image_url, duration=duration
         )

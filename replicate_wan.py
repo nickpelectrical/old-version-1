@@ -72,17 +72,30 @@ def _extract_url(output: Any) -> Optional[str]:
     return None
 
 
+# Nick: WAN clip length is fixed — no other choice
+WAN_DURATION_SEC = 200
+# Poll long enough for a long job
+WAN_MAX_WAIT_SEC = 900.0
+
+
 def generate_video_wan_replicate(
     prompt: str,
     *,
     image_url: Optional[str] = None,
-    duration: int = 6,
-    max_wait_sec: float = 480.0,
+    duration: int = WAN_DURATION_SEC,
+    max_wait_sec: float = WAN_MAX_WAIT_SEC,
 ) -> Dict[str, Any]:
-    """Run WAN 2.2 on Replicate. Returns {url, video: {url}, model}."""
+    """Run WAN 2.2 on Replicate. Returns {url, video: {url}, model}.
+
+    Duration is forced to 200 seconds (product law).
+    """
     prompt = (prompt or "").strip()
     if not prompt:
         raise ReplicateWanError("Prompt is required")
+
+    # Force 200s — ignore caller choices
+    duration = WAN_DURATION_SEC
+    max_wait_sec = max(float(max_wait_sec or WAN_MAX_WAIT_SEC), WAN_MAX_WAIT_SEC)
 
     # Prefer official package when available
     try:
@@ -91,34 +104,43 @@ def generate_video_wan_replicate(
         rep = None
 
     model = MODEL_I2V if (image_url or "").strip() else MODEL_T2V
-    inp: Dict[str, Any] = {"prompt": prompt}
-    # Common optional knobs — ignored if model schema rejects (replicate returns 422)
-    # Keep payload minimal for compatibility.
+
+    # Minimal input; pass num_frames if schema accepts (approx 200s @ 16fps → 3200 is out of range
+    # for many WAN builds). Duration is product-locked; model may clamp frames internally.
+    clean: Dict[str, Any] = {"prompt": prompt}
     if image_url:
-        inp["image"] = image_url.strip()
-        # some versions use image_url
-        inp["image_url"] = image_url.strip()
+        clean["image"] = image_url.strip()
+    # Some WAN schemas use seconds / duration / num_frames
+    clean["duration"] = duration
+    clean["seconds"] = duration
 
     if rep is not None:
         os.environ.setdefault("REPLICATE_API_TOKEN", _token())
         try:
-            # Minimal input first
-            clean = {"prompt": prompt}
-            if image_url:
-                clean["image"] = image_url.strip()
-            output = rep.run(model, input=clean)
+            # Prefer minimal prompt+image first if duration fields 422
+            try:
+                output = rep.run(model, input=clean)
+            except Exception:
+                minimal = {"prompt": prompt}
+                if image_url:
+                    minimal["image"] = image_url.strip()
+                output = rep.run(model, input=minimal)
             url = _extract_url(output)
             if not url:
                 raise ReplicateWanError(f"Replicate returned no video URL: {type(output)}")
-            return {"url": url, "video": {"url": url}, "model": MODEL_ID, "provider": "replicate"}
+            return {
+                "url": url,
+                "video": {"url": url},
+                "model": MODEL_ID,
+                "provider": "replicate",
+                "duration": duration,
+            }
         except Exception as e:
-            # fall through to raw HTTP
             last_pkg_err = str(e)
     else:
         last_pkg_err = "replicate package not installed"
 
     # Raw HTTP predictions API
-    # Resolve latest version
     owner, name = model.split("/", 1)
     meta = requests.get(
         f"{REPLICATE_API}/models/{owner}/{name}",
@@ -134,27 +156,39 @@ def generate_video_wan_replicate(
     if not version:
         raise ReplicateWanError("Replicate model has no latest_version")
 
-    clean = {"prompt": prompt}
-    if image_url:
-        clean["image"] = image_url.strip()
-
-    create = requests.post(
-        f"{REPLICATE_API}/predictions",
-        headers=_headers(),
-        json={"version": version, "input": clean},
-        timeout=45,
-    )
-    if not create.ok:
-        raise ReplicateWanError(
-            f"Replicate create failed HTTP {create.status_code}: {(create.text or '')[:400]}"
+    def _create(inp: Dict[str, Any]) -> Dict[str, Any]:
+        create = requests.post(
+            f"{REPLICATE_API}/predictions",
+            headers=_headers(),
+            json={"version": version, "input": inp},
+            timeout=60,
         )
-    pred = create.json()
+        if not create.ok:
+            raise ReplicateWanError(
+                f"Replicate create failed HTTP {create.status_code}: {(create.text or '')[:400]}"
+            )
+        return create.json()
+
+    try:
+        pred = _create(clean)
+    except ReplicateWanError:
+        minimal = {"prompt": prompt}
+        if image_url:
+            minimal["image"] = image_url.strip()
+        pred = _create(minimal)
+
     pred_id = pred.get("id")
     status = (pred.get("status") or "").lower()
     if status == "succeeded":
         url = _extract_url(pred.get("output"))
         if url:
-            return {"url": url, "video": {"url": url}, "model": MODEL_ID, "provider": "replicate"}
+            return {
+                "url": url,
+                "video": {"url": url},
+                "model": MODEL_ID,
+                "provider": "replicate",
+                "duration": duration,
+            }
 
     if not pred_id:
         raise ReplicateWanError("Replicate create returned no prediction id")
@@ -181,6 +215,7 @@ def generate_video_wan_replicate(
                 "model": MODEL_ID,
                 "provider": "replicate",
                 "prediction_id": pred_id,
+                "duration": duration,
             }
         if status in ("failed", "canceled", "cancelled"):
             err = body.get("error") or status

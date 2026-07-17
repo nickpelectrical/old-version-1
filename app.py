@@ -6606,8 +6606,15 @@ def generate_video():
     prompt = request.form.get("prompt", "").strip()
     # Video API: one start frame only
     image_url = _get_form_image_url()
-    duration = int(request.form.get("duration", 6))
-    duration = max(5, min(15, duration))
+    # model: default grok (top). wan-2.2 = Replicate WAN under Extend only.
+    model = (request.form.get("model") or "grok").strip().lower()
+
+    if model in ("wan-2.2", "wan", "wan2.2", "12.2"):
+        # Nick: WAN is fixed 200 seconds — no other choice
+        duration = 200
+    else:
+        duration = int(request.form.get("duration", 6))
+        duration = max(5, min(15, duration))
 
     cost = video_cost(duration)
     bal = _user_credits(user_data)
@@ -6622,8 +6629,6 @@ def generate_video():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
-    # model: default grok (top). wan-2.2 = Replicate WAN under Extend only.
-    model = (request.form.get("model") or "grok").strip().lower()
     payload = {
         "prompt": prompt,
         "image_url": image_url,
