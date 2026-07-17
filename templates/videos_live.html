@@ -5,86 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Videos · PercfectAI</title>
   <link rel="stylesheet" href="/static/css/photos_mock.css?v=live-1" />
-  <style>
-    .model-rail {
-      margin-top: 1.25rem;
-      padding-top: 1rem;
-      border-top: 1px solid rgba(255,255,255,.08);
-    }
-    .model-rail h3 {
-      margin: 0 0 .55rem;
-      font-size: .78rem;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--text-muted, #94a3b8);
-    }
-    .model-cards {
-      display: flex;
-      flex-direction: column;
-      gap: .55rem;
-    }
-    .model-card {
-      display: flex;
-      align-items: flex-start;
-      gap: .75rem;
-      width: 100%;
-      text-align: left;
-      padding: .75rem .85rem;
-      border-radius: 12px;
-      border: 1px solid rgba(255,255,255,.1);
-      background: rgba(0,0,0,.2);
-      color: inherit;
-      cursor: pointer;
-      font: inherit;
-    }
-    .model-card:hover { border-color: rgba(0,255,136,.35); }
-    .model-card.is-active {
-      border-color: #00ff88;
-      background: rgba(0,255,136,.08);
-      box-shadow: 0 0 0 1px rgba(0,255,136,.15);
-    }
-    .model-card .badge {
-      flex: 0 0 auto;
-      font-size: .62rem;
-      font-weight: 800;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      padding: .2rem .45rem;
-      border-radius: 6px;
-      background: rgba(251,191,36,.15);
-      color: #fbbf24;
-      border: 1px solid rgba(251,191,36,.35);
-    }
-    .model-card .badge.mod { background: rgba(0,255,136,.12); color: #86efac; border-color: rgba(0,255,136,.35); }
-    .model-card .badge.lock { background: rgba(248,113,113,.12); color: #fca5a5; border-color: rgba(248,113,113,.35); }
-    .model-card strong { display: block; font-size: .92rem; margin-bottom: .15rem; }
-    .model-card span.desc { display: block; font-size: .78rem; color: var(--text-muted, #94a3b8); line-height: 1.4; }
-    .expressive-toggle {
-      display: flex; align-items: center; gap: .5rem;
-      margin-top: .65rem; font-size: .82rem; color: var(--text-muted, #94a3b8);
-    }
-    .expressive-toggle input { accent-color: #00ff88; }
-    .expressive-toggle.is-locked { opacity: .75; }
-    /* Paywall modal */
-    .mod-modal-backdrop {
-      position: fixed; inset: 0; z-index: 80;
-      background: rgba(4,8,14,.72);
-      display: none; align-items: center; justify-content: center;
-      padding: 1rem;
-    }
-    .mod-modal-backdrop.is-open { display: flex; }
-    .mod-modal {
-      max-width: 420px; width: 100%;
-      background: #0e1522;
-      border: 1px solid rgba(0,255,136,.28);
-      border-radius: 16px;
-      padding: 1.15rem 1.2rem 1.25rem;
-      box-shadow: 0 24px 80px rgba(0,0,0,.55);
-    }
-    .mod-modal h2 { margin: 0 0 .5rem; font-size: 1.15rem; color: #fff; }
-    .mod-modal p { margin: 0 0 .85rem; font-size: .9rem; line-height: 1.5; color: #b6c4d8; }
-    .mod-modal .row { display: flex; flex-wrap: wrap; gap: .5rem; }
-  </style>
 </head>
 <body class="theme-videos">
   <div class="preview-banner">
@@ -149,7 +69,7 @@
         <div class="row">
           <button type="button" class="btn btn-primary" id="btn-vid">▶ Generate video <span class="cost">· ~6 credits/s</span></button>
         </div>
-        <p class="field-hint">Generating can take ~60–120s. Keep this tab open.</p>
+        <p class="field-hint">Generating can take ~60s. Keep this tab open.</p>
 
         <details class="disclose" open>
           <summary>Animate a still (optional · one start frame)</summary>
@@ -172,7 +92,6 @@
             <button type="button" class="btn btn-secondary">⤢ Extend <span class="cost">· 6 credits</span></button>
           </div>
         </details>
-
       </section>
 
       <section class="stack">
@@ -180,7 +99,7 @@
           <h2 style="margin:0 0 0.75rem;font-size:1rem;">Result</h2>
           <div class="media-frame wide" id="vid-frame">
             <span class="ph">Video preview</span>
-            <span class="ph dim">~60–120s when generating</span>
+            <span class="ph dim">~60s when generating</span>
             <video id="vid-result" controls playsinline style="display:none;width:100%;max-height:420px;"></video>
           </div>
           <p id="vid-status" class="field-hint"></p>
@@ -205,176 +124,38 @@
         </div>
       </section>
     </div>
-
-    <!-- WAN 2.2 LAST — bottom of the Videos page only. NEVER default / never first. -->
-    <section class="panel stack model-rail" id="video-models-bottom" aria-label="Video models">
-      <h3>Models</h3>
-      <div class="model-cards" role="radiogroup" aria-label="Choose video model">
-        <button type="button" class="model-card is-active" data-model="grok" id="model-grok" role="radio" aria-checked="true">
-          <span class="badge mod">Default</span>
-          <span>
-            <strong>Grok Imagine Video</strong>
-            <span class="desc">Main video generator · moderated</span>
-          </span>
-        </button>
-        <button type="button" class="model-card" data-model="wan-2.2" id="model-wan" role="radio" aria-checked="false">
-          <span class="badge mod">Moderated</span>
-          <span>
-            <strong>WAN 2.2</strong>
-            <span class="desc">Last option · content moderation ON · unlock more expressive video with a purchase</span>
-          </span>
-        </button>
-      </div>
-      <label class="expressive-toggle {% if not user or not user.has_purchased %}is-locked{% endif %}" id="expressive-wrap">
-        <input type="checkbox" id="expressive-toggle" {% if not user or not user.has_purchased %}disabled{% endif %} />
-        <span id="expressive-label">
-          {% if user and user.has_purchased %}
-            Expressive mode (content moderation OFF) · unlocked · WAN 2.2 only
-          {% else %}
-            Expressive mode locked · buy credits to unlock more expressive WAN 2.2 content
-          {% endif %}
-        </span>
-      </label>
-    </section>
-
     <div class="spacer"></div>
   </main>
-
-  <!-- Paywall / moderation unlock popup -->
-  <div class="mod-modal-backdrop" id="mod-modal" role="dialog" aria-modal="true" aria-labelledby="mod-modal-title" hidden>
-    <div class="mod-modal">
-      <h2 id="mod-modal-title">Want more expressive video?</h2>
-      <p id="mod-modal-body">
-        That clip didn’t generate under standard content moderation.
-        Pay once (buy credits) to unlock <strong>expressive WAN 2.2</strong> —
-        more cinematic, freer motion, content moderation off for video.
-      </p>
-      <div class="row">
-        <a class="btn btn-primary" id="mod-buy" href="/buy-credits">Buy credits &amp; unlock</a>
-        <button type="button" class="btn btn-ghost" id="mod-close">Not now</button>
-      </div>
-    </div>
-  </div>
 
 <script src="/static/js/studio_jobs.js?v=gen-opt-3"></script>
 <script>
 (function(){
   const LOGGED_IN = {{ 'true' if user else 'false' }};
-  const HAS_PURCHASED = {{ 'true' if user and user.has_purchased else 'false' }};
   const $ = id => document.getElementById(id);
-  // Default = Grok. WAN 2.2 is LAST on the page — never auto-selected.
-  let selectedModel = 'grok';
-
-  function status(m, ok){
-    const el=$('vid-status'); if(!el)return;
-    el.textContent=m||'';
-    el.style.color=ok===false?'#fb7185':(ok?'#34d399':'');
-  }
+  function status(m, ok){ const el=$('vid-status'); if(!el)return; el.textContent=m||''; el.style.color=ok===false?'#fb7185':(ok?'#34d399':''); }
   function secs(){
     const s=$('video-length'); if(!s) return 6;
     const t=s.value||''; const m=t.match(/(\d+)/); return m?parseInt(m[1],10):6;
   }
-  function openPaywall(msg){
-    const modal=$('mod-modal');
-    if(!modal) return;
-    if(msg){
-      const body=$('mod-modal-body');
-      if(body) body.innerHTML = msg;
-    }
-    modal.hidden=false;
-    modal.classList.add('is-open');
-  }
-  function closePaywall(){
-    const modal=$('mod-modal');
-    if(!modal) return;
-    modal.classList.remove('is-open');
-    modal.hidden=true;
-  }
-  $('mod-close') && ($('mod-close').onclick = closePaywall);
-  $('mod-modal') && ($('mod-modal').onclick = (e) => {
-    if(e.target === $('mod-modal')) closePaywall();
-  });
-
-  // Model cards at bottom — WAN 2.2 first / default
-  document.querySelectorAll('.model-card').forEach(card => {
-    card.addEventListener('click', () => {
-      document.querySelectorAll('.model-card').forEach(c => {
-        c.classList.remove('is-active');
-        c.setAttribute('aria-checked','false');
-      });
-      card.classList.add('is-active');
-      card.setAttribute('aria-checked','true');
-      selectedModel = card.getAttribute('data-model') || 'wan-2.2';
-    });
-  });
-
   $('btn-vid') && ($('btn-vid').onclick = async () => {
     if(!LOGGED_IN){ location.href='/login?next=/percfectstudios/videos'; return; }
     const prompt=($('video-prompt').value||'').trim();
     if(!prompt){ status('Describe your video', false); return; }
-    const expressive = !!( $('expressive-toggle') && $('expressive-toggle').checked );
-    if(expressive && !HAS_PURCHASED){
-      openPaywall(
-        'Expressive mode turns content moderation <strong>off</strong> for more cinematic, freer video. ' +
-        'Buy credits once to unlock it on WAN 2.2.'
-      );
-      return;
-    }
-    const btn=$('btn-vid'); btn.disabled=true;
-    status(selectedModel === 'wan-2.2'
-      ? ('Generating with WAN 2.2' + (expressive ? ' (expressive)…' : ' (moderated)…'))
-      : 'Generating with Grok Imagine…');
+    const btn=$('btn-vid'); btn.disabled=true; status('Generating video…');
     try{
       const fd=new FormData();
       fd.append('prompt', prompt);
       fd.append('duration', String(secs()));
-      fd.append('model', selectedModel);
-      if(expressive) fd.append('expressive', '1');
       const res=await fetch('/percfectstudios/generate-video',{method:'POST',body:fd,credentials:'same-origin'});
       let data;
-      try {
-        if(window.PercfectStudioJobs) {
-          data=await PercfectStudioJobs.resolveGenerationResponse(res,{onProgress:(_d,l)=>status(l||'…')});
-        } else {
-          data=await res.json();
-          if(!res.ok) throw Object.assign(new Error(data.error||'fail'), { data, status: res.status });
-        }
-      } catch (err) {
-        // Studio jobs may throw raw Error — try to read body if present
-        const d = err && err.data ? err.data : null;
-        if (d && (d.unlock_expressive || d.paywall || d.moderation_blocked)) {
-          openPaywall(d.message || d.error);
-          status(d.error || 'Moderation blocked — unlock expressive video', false);
-          return;
-        }
-        const msg = (err && err.message) || 'Failed';
-        if (/moderat|safety|policy|nsfw|blocked|rejected|filter/i.test(msg)) {
-          openPaywall(
-            'That clip didn’t generate under standard content moderation. ' +
-            'Buy credits once to unlock <strong>expressive WAN 2.2</strong> — more cinematic motion, freer content.'
-          );
-        }
-        throw err;
-      }
-      if (data && (data.unlock_expressive || data.paywall || data.moderation_blocked) && !data.url) {
-        openPaywall(data.message || data.error);
-        status(data.error || 'Unlock expressive video to continue', false);
-        return;
-      }
+      if(window.PercfectStudioJobs) data=await PercfectStudioJobs.resolveGenerationResponse(res,{onProgress:(_d,l)=>status(l||'…')});
+      else { data=await res.json(); if(!res.ok) throw new Error(data.error||'fail'); }
       const url=data.url||data.video_url||data.output_url;
       if(!url) throw new Error(data.error||'No video');
       const vid=$('vid-result'); vid.src=url; vid.style.display='block';
       document.querySelectorAll('#vid-frame .ph').forEach(n=>n.style.display='none');
-      status('Done · ' + (data.model || selectedModel) + (data.expressive ? ' · expressive' : ' · moderated'), true);
-    }catch(e){
-      const msg = e.message||'Failed';
-      status(msg, false);
-      if (/moderat|safety|policy|nsfw|blocked|rejected|filter|expressive/i.test(msg)) {
-        openPaywall(
-          'Regular moderated video didn’t go through. Pay once (buy credits) to use expressive WAN 2.2 — more cinematic, more expressive content.'
-        );
-      }
-    }
+      status('Done', true);
+    }catch(e){ status(e.message||'Failed', false); }
     finally{ btn.disabled=false; }
   });
 })();

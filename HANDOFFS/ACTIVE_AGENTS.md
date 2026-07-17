@@ -44,10 +44,26 @@ When smoke done:
 
 ## Current claims
 
+### 2026-07-17 · Agent: Grok-1 · Role: COMMANDER · Lane: ORCHESTRATOR + 3D BODIES
+- Scope: **WAR PLAN TONIGHT** — 3D character bodies walking the stage + site ship
+- Plan: `HANDOFFS/WAR_PLAN_TONIGHT.md` (NOT morning — TONIGHT)
+- Bridge: `HANDOFFS/TEAM_BRIDGE_2026-07-17.md`
+- Mission: Nick drops bodies → rigged GLB → CharacterController walk/jump → multi-agent on stage
+- Branch: main
+- Deploy: WHEN Nick says — same night
+- Status: **IN COMMAND · TONIGHT** — **AGENT FIELD BUILT** (`/studios/3d/field`); waiting anime body drop + deploy
+- Built: 10 agents on Mario grass field (walk/jump/patrol/pilot)
+- Rule: CREW-3D primary; one lane; no freelancing
+
+### 2026-07-17 · Agent: Grok · Role: ORCHESTRATOR · Lane: ALL (bridge)
+- Scope: Team bridge — verify last 2 days handoffs, keys, live site, Ashley afternoon
+- Status: DONE · folded into WAR PLAN
+- Findings: Claude “everything reversed” = **FALSE**; live keys=25; Ashley chat **works**
+
 ### 2026-07-14 · Agent: Grok · Role: BUILD CREW · Lane: Motion (Three.js lab)
 - Scope: Fix Motion page 3D board iframe 404 — serve prototypes via /motion-lab/*
-- Status: SHIPPING
-- Deploy: yes (live broken)
+- Status: DONE (superseded by later /3d + motion-lab work on main)
+- Deploy: shipped historically
 
 ### 2026-07-12 · Agent: Grok · Lane: Backend · Generation Optimization · SHIPPED
 - Scope: GO scale across all xAI surfaces; motion_save_background fill optimized to Photos bar

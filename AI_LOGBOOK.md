@@ -1,5 +1,47 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-17 · Grok-1 · FILE CLEANUP — GLBs home under Percfect Studios
+
+- Nick: clean mess; Bridge / MY GROK / Cody tools separate; **website 3D belongs only in percfectstudios**.
+- **Canonical library:** `percfectstudios/assets_3d/` (characters/ stages/ vehicles/ _incoming/ docs/)
+- **Map:** `HANDOFFS/FILE_HOMES.md` + `assets_3d/README.md` + inventory manifest
+- **Deduped:** 19 duplicate/stray GLBs moved → `~/DUPLICATES_SAFE_TO_DELETE/glb_cleanup_20260717/` (not deleted forever)
+- **Site serve:** motion-lab still has meshy6 / iron_man / mclaren (hardlinked from masters where possible)
+- **Drop anime bodies tonight:** `assets_3d/_incoming/`
+- Did not touch Bridge or MY GROK app code.
+
+## 2026-07-17 · Grok-1 · AGENT FIELD — full crew Mario walk on grass (TONIGHT)
+
+- Nick: full team as characters on a field, animated, Super Mario energy, anime bodies when he drops them, blow budget, break chains.
+- **Built:** `prototypes/agent-field.html` + `static/js/rivals/agent_field_config.json`
+- **Routes:** `GET /studios/3d/field` · `/studios/3d/crew` (admin-only, same gate as rivals)
+- **Allowlist:** `agent-field.html` on `/motion-lab/`
+- **Crew of 10** walk/patrol/jump; WASD pilot; Rally / Scatter / All jump
+- Placeholder GLB + unique tint until Nick sets per-seat `glb_url` (anime bodies)
+- Not deployed until Nick says. Local ready.
+
+## 2026-07-17 · Grok-1 · COMMAND — WAR PLAN IS TONIGHT (3D bodies walking)
+
+- Nick correction: **not tomorrow — TONIGHT.** Bodies for agents/characters → animated walk on stage.
+- **Plan:** `HANDOFFS/WAR_PLAN_TONIGHT.md`
+- Pipeline ready: 4-view/GLB → Meshy rigged → `/3d` + `/studios/3d/rivals` CharacterController (walk gait + jump live `f22b05a`).
+- Waiting: Nick drops bodies + names which agent each body is.
+- Ship same night when he says deploy.
+
+## 2026-07-17 · Grok-1 · COMMAND — War plan (superseded: was morning, now TONIGHT)
+
+- Original morning plan filed; Nick ordered TONIGHT. See WAR_PLAN_TONIGHT.md.
+
+## 2026-07-17 · Grok · TEAM BRIDGE — keys/site/handoffs/Ashley (Claude panic check)
+
+- **Nick:** bridge all teams, fix site, last 2 days history, keys, Ashley afternoon.
+- **Live dbox:** `P2_DEGRADED_OR_OK` — homepage/studio/photos/character/motion/3d/support 200; task-handlers **key_count=25** image pool; deploy `f22b05a`.
+- **Claude “everything reversed”:** **FALSE** on main. `5c37915` already has reaper/dedupe/video reclaim/multi-ref/arena 1:1/motion picker. His uncommitted cooldown+trim-stitch were never on main (not reversed — never shipped).
+- **Ashley:** live chat **PASS** (replied). Phone number recorded in standing orders; **not wired**. No afternoon recording/escalation log. Local escalations empty.
+- **Keys:** image pool clean (0 chat keys inside). Local .env: Vanessa unique; Mira/Sal/Ashley/TTS **share one value** — fix when Nick mints person keys.
+- **Code:** `app.py` `/pricing` → redirect `/buy-credits` (was 404). Not deployed until Nick says.
+- **Doc:** `HANDOFFS/TEAM_BRIDGE_2026-07-17.md` + ACTIVE_AGENTS claim.
+
 ## 2026-07-16 · Grok · ETERNAL RIVALS foundation (admin-only 3D fighter controller)
 
 - **What:** Controllable fighter on the existing flat-ground Three.js stage technique.

@@ -119,3 +119,41 @@ Current truth:
   (copy the pattern from proto_stage_board in app.py) BEFORE any commit.
 - requirements.txt: confirm numpy + opencv-python-headless are pinned (local venv needed
   manual install for picture_percfect.py — Render may be one deploy away from the same crash).
+
+## SHIPPED 2026-07-17: Rivals arena real walk gait + jump (commit f22b05a on main)
+LAUNCHED FROM: `main`, pushed to origin/main (`9d1dfa2..f22b05a`) — this IS what
+Render deploys. Not on a side branch. Test on the live site once Render finishes
+the deploy from this push (check Render dashboard for build status).
+
+WHAT WAS ACTUALLY BROKEN (for anyone who touches this again): Nick reported "no
+punches kicks walk run jump" on the /studios/3d/rivals arena. Root cause: main's
+static/js/rivals/character_controller.js already HAD punch/kick/block/dodge
+logic — but its fallback for a character GLB with no baked "walk" clip was a 3cm
+vertical body-bob (`position.y` sine wave), not real leg movement. Looked like
+nothing was happening. Confirmed via `grep -c "punch|kick|walk"` = 27 hits before
+this fix — the code existed, the walk visual didn't.
+
+WHAT CHANGED (2 files only, everything else Grok built on main is untouched):
+- static/js/rivals/character_controller.js — added leg-bone lookup (UpperLeg_L/R,
+  LowerLeg_L/R, Foot_L/R + common Meshy rig aliases) and a real skeletal gait:
+  thigh swing, knee bend on the trailing leg, foot pivot, counter-swinging arms.
+  Falls back to the old body-bob ONLY if a character's rig has no leg bones at all.
+- static/js/rivals/user_driver.js — added Jump, bound to Shift. Jump did not
+  exist on ANY branch before today (not main, not my earlier deploy/percfect-mcp
+  work either) — this is new, not a restore.
+- Jump is real physics (velocity + gravity), layered the same way dodge/knockback
+  already were in the update loop — guarded so the walk-bob code never fights it.
+
+NOT MERGED, STILL PARKED on branch `deploy/percfect-mcp` (do not blindly merge —
+conflicts with main's newer PoYo/Meshy work in app.py, routes/3d_characters.py,
+poyo_client.py, templates/percfect_3d.html): the 60s generation cooldown, the
+trim-and-stitch video extend pipeline, the two-button /3d Generate page redesign,
+and the earlier poyo_client.py compat-function fix. These are separate, real,
+tested features that still need a deliberate one-file-at-a-time reconciliation
+with whatever Grok has since built on main — NOT a bulk merge. Ask Nick before
+attempting; the last blind merge attempt on this got aborted mid-way today.
+
+TEST PLAN for whoever verifies this on live: log in as admin → /studios/3d/rivals
+→ WASD to walk (legs should visibly swing, not just bob) → Shift to jump (real
+arc up and back down) → J/K for light/heavy attack, L to block, Space/I to dodge
+still work as before (untouched).

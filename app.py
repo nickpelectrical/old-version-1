@@ -6600,10 +6600,8 @@ def generate_batch():
 @login_required
 def generate_video():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select(
-        "picture_credits,video_credits,videos_today,has_purchased"
-    ).eq("id", current_user.id).single().execute()
-    user_data = res.data or {}
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
     # Video API: one start frame only
@@ -6611,39 +6609,12 @@ def generate_video():
     duration = int(request.form.get("duration", 6))
     duration = max(5, min(15, duration))
 
-    # Default generator = Grok. WAN 2.2 is last on the Videos page (never default).
-    model = (request.form.get("model") or request.args.get("model") or "grok").strip().lower()
-    expressive_raw = (request.form.get("expressive") or request.form.get("unmoderated") or "").strip().lower()
-    expressive = expressive_raw in ("1", "true", "yes", "on")
-
-    # Paywall: unmoderated / more expressive content requires a purchase
-    has_purchased = bool(user_data.get("has_purchased")) or bool(
-        getattr(current_user, "is_admin", False)
-    )
-    if expressive and not has_purchased:
-        return jsonify({
-            "error": "Expressive video is locked behind a purchase.",
-            "moderation_blocked": False,
-            "unlock_expressive": True,
-            "paywall": True,
-            "message": (
-                "Content moderation stays ON for free users. "
-                "Buy credits once to unlock more expressive WAN 2.2 video."
-            ),
-            "buy_url": "/buy-credits",
-        }), 402
-
     cost = video_cost(duration)
-    # Small surcharge for expressive path (paid unlock still spends gen credits)
-    if expressive:
-        cost = max(cost, cost + VIDEO_CREDITS_PER_SECOND)  # +1s worth
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
         return jsonify({
             "error": f"Not enough credits. This {duration}s video needs {cost} credits "
                      f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}.",
-            "unlock_expressive": not has_purchased,
-            "buy_url": "/buy-credits",
         }), 402
 
     if not prompt and image_url:
@@ -6651,15 +6622,13 @@ def generate_video():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
+    # xAI Grok video only — fal / fal-WAN removed (fal moderates; not product path)
     payload = {
         "prompt": prompt,
         "image_url": image_url,
         "duration": duration,
         "cost": cost,
         "is_admin": current_user.is_admin,
-        "model": model,
-        "expressive": expressive,
-        "unmoderated": expressive,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 
