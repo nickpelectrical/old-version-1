@@ -4,20 +4,15 @@
 {% block content %}
 <div class="p3d">
   <header class="p3d-hero">
-    <p class="p3d-badge"><span class="p3d-dot"></span> Dedicated 3D page · Characters library (Supabase) → Meshy → stage</p>
+    <p class="p3d-badge"><span class="p3d-dot"></span> Library 4 angles → PoYo Meshy-6 → body on stage</p>
     <h1>3D Stage</h1>
     <p class="p3d-sub">
-      Pick a <strong>Characters library</strong> card (4 angles already on Supabase) →
-      Generate pulls those public URLs → PoYo Meshy-6 → rigged GLB docks on this stage.
-      No local file pick required.
+      Select a <strong>Characters library</strong> card (4 Supabase angles) →
+      <strong>Generate Meshy-6 body</strong> via PoYo → GLB docks here.
     </p>
     <div class="p3d-actions">
-      <button class="p3d-btn p3d-btn-stage p3d-btn-active" data-stage-base="/motion-lab/stage-board.html" type="button">🏙️ Stage board</button>
-      <button class="p3d-btn p3d-btn-stage" data-stage-base="/motion-lab/colosseum-stage.html" type="button">🏟️ Colosseum</button>
-      <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/stage-board.html?glb=/motion-lab/rigged_fighter.glb&car=0&player=1" target="_blank" rel="noopener">Open full screen ↗</a>
-      <a class="p3d-btn p3d-btn-primary" href="/studios/3d/rivals" target="_blank" rel="noopener">⚔️ Arena fight (rigged)</a>
-      <a class="p3d-btn" href="/studios/percfectcharacter">← Characters</a>
-      <a class="p3d-btn" href="/studios/percfectmotion">Motion</a>
+      <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb" target="_blank" rel="noopener">Full screen ↗</a>
+      <a class="p3d-btn" href="/studios/percfectcharacter">Characters</a>
     </div>
   </header>
 
@@ -26,25 +21,25 @@
     <iframe
       id="p3d-iframe"
       class="p3d-iframe"
-      title="Percfect 3D stage board"
-      src="/motion-lab/stage-board.html?glb=/motion-lab/rigged_fighter.glb&car=0&player=1"
+      title="Percfect agent stage"
+      src="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb"
       loading="eager"
       allow="fullscreen"
       referrerpolicy="no-referrer"
     ></iframe>
   </div>
 
-  <!-- ═══ Generate: two buttons — Select character → Generate ═══ -->
+  <!-- ═══ Generate: Select character → PoYo Meshy-6 ═══ -->
   <section class="p3d-gen" id="p3d-gen" aria-label="Generate 3D Character">
     <div class="p3d-two-btns">
       <button type="button" class="p3d-btn p3d-btn-lg p3d-btn-select" id="p3d-select-character">
         🎭 Select character
       </button>
       <button class="p3d-btn p3d-btn-primary p3d-btn-lg" id="p3d-generate" type="button">
-        ⚡ Generate
+        ⚡ Generate Meshy-6 body (PoYo)
       </button>
     </div>
-    <p class="p3d-gen-config" id="p3d-gen-config" hidden>Checking generator…</p>
+    <p class="p3d-gen-config" id="p3d-gen-config">Checking PoYo Meshy-6…</p>
 
     <!-- Character picker (opens from Select character) -->
     <div class="p3d-path p3d-path-lib" id="p3d-picker" hidden>
@@ -118,27 +113,14 @@
       <div class="p3d-roster">
         <h3>Your 3D roster</h3>
         <p class="p3d-roster-hint">
-          Click a character to load it as the player on the <strong>selected</strong> stage.
-          Full screen keeps the same pick.
+          Click a body to dock it on stage after PoYo finishes.
         </p>
-        <p class="p3d-roster-status" id="p3d-roster-status" aria-live="polite">Player: Default Meshy character</p>
+        <p class="p3d-roster-status" id="p3d-roster-status" aria-live="polite">Body: meshy6 · ready for Generate</p>
         <ul class="p3d-roster-list" id="p3d-roster-list">
-          <li class="p3d-roster-item p3d-roster-default is-active" data-glb="/motion-lab/rigged_fighter.glb">
+          <li class="p3d-roster-item p3d-roster-default is-active" data-glb="/motion-lab/meshy6_character.glb">
             <button type="button" class="p3d-roster-btn" aria-current="true">
-              Rigged fighter (bones + Idle)
-              <span class="p3d-roster-meta" data-base="rigged">rigged · playing</span>
-            </button>
-          </li>
-          <li class="p3d-roster-item" data-glb="/motion-lab/iron_man.glb">
-            <button type="button" class="p3d-roster-btn">
-              Iron Man mesh (no bones)
-              <span class="p3d-roster-meta" data-base="static">static</span>
-            </button>
-          </li>
-          <li class="p3d-roster-item" data-glb="/motion-lab/meshy6_character.glb">
-            <button type="button" class="p3d-roster-btn">
-              Default Meshy character
-              <span class="p3d-roster-meta" data-base="builtin">builtin</span>
+              Paid Meshy-6 body
+              <span class="p3d-roster-meta" data-base="meshy6">meshy6 · playing</span>
             </button>
           </li>
         </ul>
@@ -147,8 +129,8 @@
   </section>
 
   <p class="p3d-hint">
-    Pipeline: <code>Characters library (Supabase)</code> → <code>POST /api/3d/generate-character {character_id}</code>
-    → PoYo <code>meshy-6-multi-image-to-3d</code> → GLB roster → stage dock
+    <code>character_id</code> → <code>POST /api/3d/generate-character</code> → PoYo
+    <code>meshy-6-multi-image-to-3d</code> → dock GLB
   </p>
 </div>
 
@@ -606,10 +588,10 @@
 
 <script>
 (function () {
-  var DEFAULT_GLB = '/motion-lab/rigged_fighter.glb';
+  var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
   var SLOTS = ['front', 'back', 'left', 'right'];
   var currentGlb = DEFAULT_GLB;
-  var currentStageBase = '/motion-lab/stage-board.html';
+  var currentStageBase = '/motion-lab/agent-stage.html';
   var iframe = document.getElementById('p3d-iframe');
   var fullscreen = document.getElementById('p3d-fullscreen');
   var genConfigured = false;
@@ -622,11 +604,10 @@
   var objectUrls = {};
 
   function stageSrc(glb) {
-    return (
-      currentStageBase +
-      '?glb=' + encodeURIComponent(glb || currentGlb) +
-      '&car=0&player=1'
-    );
+    var base = currentStageBase || '/motion-lab/agent-stage.html';
+    var q = '?glb=' + encodeURIComponent(glb || currentGlb);
+    if (base.indexOf('stage-board') !== -1) q += '&car=0&player=1';
+    return base + q;
   }
 
   /** Prefer postMessage dock into live stage; fall back to iframe reload */
@@ -688,7 +669,7 @@
         return text.trim().split('\n')[0].trim() || glbUrl;
       }
     }
-    if (glbUrl === DEFAULT_GLB) return 'Rigged fighter';
+    if (glbUrl === DEFAULT_GLB) return 'Meshy-6 body';
     try { return decodeURIComponent(glbUrl.split('/').pop() || glbUrl); }
     catch (_e) { return glbUrl; }
   }
@@ -733,7 +714,7 @@
   // Stage board confirms load
   window.addEventListener('message', function (ev) {
     var d = ev.data;
-    if (!d || d.source !== 'percfect-stage-board') return;
+    if (!d || (d.source !== 'percfect-agent-stage' && d.source !== 'percfect-stage-board')) return;
     if (d.type === 'glb-loaded' && d.url) {
       var status = document.getElementById('p3d-roster-status');
       if (status) {
@@ -756,6 +737,8 @@
 
   function setConfigMsg(text, kind) {
     var el = document.getElementById('p3d-gen-config');
+    if (!el) return;
+    el.hidden = false;
     el.textContent = text;
     el.classList.remove('is-ready', 'is-warn', 'is-err');
     if (kind) el.classList.add(kind);
@@ -1268,7 +1251,9 @@
     }
 
     if (!libraryId) {
-      setError('Pick a Characters library card (Supabase) first. Build a 4-angle pack on Characters if the list is empty.');
+      var pickerEl = document.getElementById('p3d-picker');
+      if (pickerEl) pickerEl.hidden = false;
+      setError('Pick a Characters library card first (4 angles). Then hit Generate Meshy-6 body (PoYo).');
       setReadyMsg('Select a library card with 4/4 angles', 'is-warn');
       return;
     }
@@ -1321,12 +1306,12 @@
         throw new Error(detail);
       }
 
-      setProgress(true, 'Meshy-6 task created…', 2);
+      setProgress(true, 'PoYo Meshy-6 task created…', 2);
 
       function dockReady(glb, label) {
         setProgress(true, 'Docking GLB onto stage…', 4);
-        loadGlb(glb, { celebrate: true });
-        setOk('Docked on stage · ' + (label || name || 'character') + ' · WASD walk');
+        loadGlb(glb, { celebrate: true, forceReload: true });
+        setOk('Body docked · ' + (label || name || 'character') + ' · agent stage');
         setTimeout(function () { setProgress(false); }, 1600);
       }
 

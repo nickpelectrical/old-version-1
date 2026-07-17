@@ -1,13 +1,15 @@
 """PoYo (poyo.ai) API client — video background removal + Meshy-6 3D.
 
 Auth: POYO_API_KEY env (Bearer).
-Docs: https://docs.poyo.ai
-Models:
-  - poyo-ai/video-background-removal ($0.0035/sec)
-  - meshy-6-multi-image-to-3d (1–4 ref images → rigged+animated GLB; ~$0.30 flat)
-    docs: https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
+Docs: https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
 
-Do NOT confuse with pollo.ai / pollo_client.py (rejected vendor).
+Product 3D path (Percfect /3d Generate button):
+  model:  meshy-6-multi-image-to-3d
+  submit: POST https://api.poyo.ai/api/generate/submit
+  status: GET  https://api.poyo.ai/api/generate/status/{task_id}
+  input:  { "image_urls": [1..4 public https URLs] }
+
+Do NOT use pollo.ai. Do NOT use api.poyo.ai/v1.
 """
 
 from __future__ import annotations
@@ -283,38 +285,26 @@ def create_meshy_task(
         "input": input_body,
     }
 
-    # Always use root host (never /v1) for official Meshy submit
+    # Official only: POST /api/generate/submit (docs.poyo.ai Meshy 6 3D)
     base = _poyo_api_base()
-    last_err: Optional[Exception] = None
-    for path in ("/api/generate/submit", "/v1/task", "/v1/tasks", "/task", "/tasks"):
-        url = f"{base}{path}"
-        try:
-            r = requests.post(url, json=payload, headers=_headers(), timeout=timeout)
-        except requests.RequestException as e:
-            last_err = e
-            continue
-        if r.status_code in (404, 405):
-            last_err = PoyoError(f"PoYo {path} not found ({r.status_code}) url={url}")
-            continue
-        # Auth / validation errors: stop immediately (don't pretend endpoint missing)
-        if r.status_code in (401, 403, 400, 402, 422):
-            body = (r.text or "")[:500]
-            raise PoyoError(f"PoYo Meshy create failed HTTP {r.status_code}: {body}")
-        if not r.ok:
-            body = (r.text or "")[:400]
-            raise PoyoError(f"PoYo Meshy create failed HTTP {r.status_code}: {body}")
-        try:
-            data = r.json()
-        except Exception as e:
-            raise PoyoError(f"PoYo Meshy create returned non-JSON: {e}") from e
-        if not isinstance(data, dict):
-            raise PoyoError("PoYo Meshy create returned unexpected payload")
-        return data
-
-    raise PoyoError(
-        f"PoYo Meshy create endpoint unreachable at {base} "
-        f"({last_err})"
-    )
+    url = f"{base}/api/generate/submit"
+    try:
+        r = requests.post(url, json=payload, headers=_headers(), timeout=timeout)
+    except requests.RequestException as e:
+        raise PoyoError(f"PoYo Meshy-6 submit network error: {e}") from e
+    if r.status_code in (401, 403, 400, 402, 422):
+        body = (r.text or "")[:500]
+        raise PoyoError(f"PoYo Meshy-6 create failed HTTP {r.status_code}: {body}")
+    if not r.ok:
+        body = (r.text or "")[:400]
+        raise PoyoError(f"PoYo Meshy-6 create failed HTTP {r.status_code}: {body}")
+    try:
+        data = r.json()
+    except Exception as e:
+        raise PoyoError(f"PoYo Meshy-6 create returned non-JSON: {e}") from e
+    if not isinstance(data, dict):
+        raise PoyoError("PoYo Meshy-6 create returned unexpected payload")
+    return data
 
 
 def _task_id_from_create(data: Dict[str, Any]) -> str:
@@ -333,34 +323,26 @@ def _task_id_from_create(data: Dict[str, Any]) -> str:
 
 
 def get_task(task_id: str, *, timeout: float = 45) -> Dict[str, Any]:
-    """GET task status / result."""
+    """GET task status / result — official GET /api/generate/status/{task_id}."""
     task_id = str(task_id or "").strip()
     if not task_id:
         raise PoyoError("empty task_id")
 
-    last_err: Optional[Exception] = None
-    for path in (f"/api/generate/status/{task_id}", f"/v1/task/{task_id}", f"/task/{task_id}", f"/tasks/{task_id}"):
-        url = f"{_poyo_api_base()}{path}"
-        try:
-            r = requests.get(url, headers=_headers(), timeout=timeout)
-        except requests.RequestException as e:
-            last_err = e
-            continue
-        if r.status_code in (404, 405):
-            last_err = PoyoError(f"PoYo poll {path} not found")
-            continue
-        if not r.ok:
-            body = (r.text or "")[:400]
-            raise PoyoError(f"PoYo poll failed HTTP {r.status_code}: {body}")
-        try:
-            data = r.json()
-        except Exception as e:
-            raise PoyoError(f"PoYo poll returned non-JSON: {e}") from e
-        if not isinstance(data, dict):
-            raise PoyoError("PoYo poll returned unexpected payload")
-        return data
-
-    raise PoyoError(f"PoYo poll endpoint unreachable ({last_err})")
+    url = f"{_poyo_api_base()}/api/generate/status/{task_id}"
+    try:
+        r = requests.get(url, headers=_headers(), timeout=timeout)
+    except requests.RequestException as e:
+        raise PoyoError(f"PoYo Meshy-6 status network error: {e}") from e
+    if not r.ok:
+        body = (r.text or "")[:400]
+        raise PoyoError(f"PoYo Meshy-6 poll failed HTTP {r.status_code}: {body}")
+    try:
+        data = r.json()
+    except Exception as e:
+        raise PoyoError(f"PoYo Meshy-6 poll returned non-JSON: {e}") from e
+    if not isinstance(data, dict):
+        raise PoyoError("PoYo Meshy-6 poll returned unexpected payload")
+    return data
 
 
 def _status_of(data: Dict[str, Any]) -> str:
