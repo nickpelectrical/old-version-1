@@ -1,0 +1,6 @@
+2026-07-17
+Product: GET /percfectstudios/videos → percfectstudios.html studio_mode=videos
+Mock only: GET /percfectstudios/videos-mock → videos_live.html
+Markers: PERCFECT VIDEOS, Generate, Start frame, Extend (+6)
+Not: LIVE · videos.html, WAN 200s block
+Functional fix commit: cf254b244e9e5d57d4fc17ac7322022fa1c55ced
