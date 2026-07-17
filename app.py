@@ -6622,13 +6622,15 @@ def generate_video():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
-    # xAI Grok video only — fal / fal-WAN removed (fal moderates; not product path)
+    # model: default grok (top). wan-2.2 = Replicate WAN under Extend only.
+    model = (request.form.get("model") or "grok").strip().lower()
     payload = {
         "prompt": prompt,
         "image_url": image_url,
         "duration": duration,
         "cost": cost,
         "is_admin": current_user.is_admin,
+        "model": model,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 

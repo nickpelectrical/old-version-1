@@ -293,15 +293,31 @@ def handle_video(user_id: int, payload: dict) -> dict:
     duration = int(payload.get("duration") or 6)
     cost = int(payload.get("cost") or a.video_cost(duration))
     is_admin = bool(payload.get("is_admin"))
+    model = (payload.get("model") or "grok").strip().lower()
 
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    # Grok / xAI only — NO fal / NO fal WAN (fal moderates; product needs unmoderated path later)
-    result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
-    video_url = (result.get("video") or {}).get("url") \
-        or result.get("url") \
-        or (result.get("data") or [{}])[0].get("url")
+    used_model = "grok-imagine-video"
+    if model in ("wan-2.2", "wan", "wan2.2", "12.2"):
+        # Replicate WAN 2.2 (NOT fal) — Videos page under Extend only
+        import replicate_wan
+        if not replicate_wan.is_configured():
+            raise Exception("REPLICATE_API_TOKEN not configured — WAN 2.2 unavailable.")
+        result = replicate_wan.generate_video_wan_replicate(
+            prompt, image_url=image_url, duration=duration
+        )
+        video_url = (result.get("video") or {}).get("url") or result.get("url")
+        used_model = "wan-2.2"
+    else:
+        # Top-of-page default: Grok / xAI
+        result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
+        video_url = (result.get("video") or {}).get("url") \
+            or result.get("url") \
+            or (result.get("data") or [{}])[0].get("url")
+
+    if not video_url:
+        raise Exception("Video generator returned no URL.")
     video_url = a._persist_video(video_url)
 
     if not is_admin:
@@ -316,7 +332,7 @@ def handle_video(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    return {"url": video_url, "type": "video", "charged": cost}
+    return {"url": video_url, "type": "video", "charged": cost, "model": used_model}
 
 
 @register("extend")

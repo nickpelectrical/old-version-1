@@ -92,6 +92,24 @@
             <button type="button" class="btn btn-secondary">⤢ Extend <span class="cost">· 6 credits</span></button>
           </div>
         </details>
+
+        <!-- WAN 2.2 ONLY — under Extend. Same field layout as top. Do not restyle top. Replicate. -->
+        <div class="field" style="margin-top:1.25rem;">
+          <label for="wan-prompt">Describe your video <span style="opacity:.7;font-weight:500;">· WAN 2.2</span></label>
+          <textarea id="wan-prompt" class="textarea" placeholder="Ocean waves crashing in slow motion…"></textarea>
+        </div>
+        <div class="field">
+          <label for="wan-length">Video length</label>
+          <select id="wan-length" class="select">
+            <option>5 seconds</option>
+            <option selected>6 seconds</option>
+            <option>10 seconds</option>
+          </select>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="btn-wan">▶ Generate video <span class="cost">· WAN 2.2 · ~6 credits/s</span></button>
+        </div>
+        <p class="field-hint" id="wan-status">WAN 2.2 via Replicate · under Extend · same credits as above.</p>
       </section>
 
       <section class="stack">
@@ -137,6 +155,23 @@
     const s=$('video-length'); if(!s) return 6;
     const t=s.value||''; const m=t.match(/(\d+)/); return m?parseInt(m[1],10):6;
   }
+  function showResult(url, okMsg){
+    const vid=$('vid-result');
+    if(vid && url){ vid.src=url; vid.style.display='block'; }
+    document.querySelectorAll('#vid-frame .ph').forEach(n=>n.style.display='none');
+    status(okMsg||'Done', true);
+  }
+  function wanStatus(m, ok){
+    const el=$('wan-status'); if(!el)return;
+    el.textContent=m||'';
+    el.style.color=ok===false?'#fb7185':(ok?'#34d399':'');
+  }
+  function wanSecs(){
+    const s=$('wan-length'); if(!s) return 6;
+    const t=s.value||''; const m=t.match(/(\d+)/); return m?parseInt(m[1],10):6;
+  }
+
+  // Top generator (unchanged path) — Grok / default
   $('btn-vid') && ($('btn-vid').onclick = async () => {
     if(!LOGGED_IN){ location.href='/login?next=/percfectstudios/videos'; return; }
     const prompt=($('video-prompt').value||'').trim();
@@ -152,10 +187,34 @@
       else { data=await res.json(); if(!res.ok) throw new Error(data.error||'fail'); }
       const url=data.url||data.video_url||data.output_url;
       if(!url) throw new Error(data.error||'No video');
-      const vid=$('vid-result'); vid.src=url; vid.style.display='block';
-      document.querySelectorAll('#vid-frame .ph').forEach(n=>n.style.display='none');
-      status('Done', true);
+      showResult(url, 'Done');
     }catch(e){ status(e.message||'Failed', false); }
+    finally{ btn.disabled=false; }
+  });
+
+  // WAN 2.2 under Extend only — Replicate
+  $('btn-wan') && ($('btn-wan').onclick = async () => {
+    if(!LOGGED_IN){ location.href='/login?next=/percfectstudios/videos'; return; }
+    const prompt=($('wan-prompt').value||'').trim();
+    if(!prompt){ wanStatus('Describe your video', false); return; }
+    const btn=$('btn-wan'); btn.disabled=true; wanStatus('Generating WAN 2.2…'); status('Generating WAN 2.2…');
+    try{
+      const fd=new FormData();
+      fd.append('prompt', prompt);
+      fd.append('duration', String(wanSecs()));
+      fd.append('model', 'wan-2.2');
+      const res=await fetch('/percfectstudios/generate-video',{method:'POST',body:fd,credentials:'same-origin'});
+      let data;
+      if(window.PercfectStudioJobs) data=await PercfectStudioJobs.resolveGenerationResponse(res,{onProgress:(_d,l)=>{ wanStatus(l||'…'); status(l||'…'); }});
+      else { data=await res.json(); if(!res.ok) throw new Error(data.error||'fail'); }
+      const url=data.url||data.video_url||data.output_url;
+      if(!url) throw new Error(data.error||'No video');
+      showResult(url, 'Done · WAN 2.2');
+      wanStatus('Done · WAN 2.2', true);
+    }catch(e){
+      wanStatus(e.message||'Failed', false);
+      status(e.message||'Failed', false);
+    }
     finally{ btn.disabled=false; }
   });
 })();
