@@ -1,4 +1,14 @@
-"""3D character generation via PoYo Meshy-6 + per-user GLB library."""
+"""3D character generation via PoYo Meshy-6 multi-image + per-user GLB library.
+
+NOTE: Live /api/3d/* is registered by three_d_character_gen.py (library
+character_id path). This blueprint is the alternate/compat module for
+direct image upload → PoYo Meshy-6. Do not double-register both on the
+same app without different prefixes.
+
+Product model: meshy-6-multi-image-to-3d
+  POST https://api.poyo.ai/api/generate/submit
+  GET  https://api.poyo.ai/api/generate/status/{task_id}
+"""
 
 from __future__ import annotations
 
@@ -11,18 +21,21 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, List, Optional
 from urllib.parse import urlparse
 
 import requests
-from flask import Blueprint, current_app, jsonify, request, send_from_directory
+from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from poyo_client import (
     PoyoError,
-    create_image_to_3d_task,
+    _output_glb_url,
+    _status_of,
+    _task_id_from_create,
+    create_meshy_task,
     download_url_to_path,
-    get_task_status,
+    get_task,
     is_configured,
     is_mock,
     poyo_model,
@@ -36,6 +49,8 @@ _jobs_lock = threading.Lock()
 _jobs: dict[str, dict[str, Any]] = {}
 
 _SAFE_NAME = re.compile(r"[^a-zA-Z0-9._-]+")
+_TERMINAL_OK = frozenset({"success", "succeeded", "completed", "complete", "done", "finished"})
+_TERMINAL_BAD = frozenset({"failed", "error", "canceled", "cancelled", "rejected"})
 
 
 def _utc_now() -> str:
@@ -51,7 +66,7 @@ def _library_path() -> Path:
     p = root / "data" / "user_3d_characters.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     if not p.exists():
-        p.write_text("{\"users\": {}}\n", encoding="utf-8")
+        p.write_text('{"users": {}}\n', encoding="utf-8")
     return p
 
 
@@ -86,7 +101,7 @@ def _public_character(c: dict[str, Any]) -> dict[str, Any]:
         "name": c.get("name") or "Character",
         "glb_url": c.get("glb_url") or c.get("model_url") or "",
         "thumbnail_url": c.get("thumbnail_url") or c.get("poster_url") or "",
-        "source": c.get("source") or "meshy-6",
+        "source": c.get("source") or "meshy-6-multi",
         "created_at": c.get("created_at"),
         "rigged": bool(c.get("rigged", True)),
         "poyo_task_id": c.get("poyo_task_id"),
@@ -99,7 +114,6 @@ def _append_character(user_id: str, character: dict[str, Any]) -> dict[str, Any]
     bucket = users.setdefault(str(user_id), {"characters": []})
     chars = bucket.setdefault("characters", [])
     chars.insert(0, character)
-    # cap library size per user
     bucket["characters"] = chars[:100]
     _write_library(lib)
     return character
@@ -120,8 +134,8 @@ def _update_job(job_id: str, **fields: Any) -> None:
         job["updated_at"] = time.time()
 
 
-def _resolve_image_to_data_uri(image_url: str | None, file_storage) -> str:
-    """Return a data URI or passthrough https URL for PoYo."""
+def _resolve_one_image(image_url: str | None, file_storage) -> str:
+    """Return public https URL or data URI for one image."""
     if file_storage and getattr(file_storage, "filename", None):
         raw = file_storage.read()
         if not raw:
@@ -144,28 +158,22 @@ def _resolve_image_to_data_uri(image_url: str | None, file_storage) -> str:
         return image_url
 
     parsed = urlparse(image_url)
-    # Local /static path → read from disk as data URI (PoYo needs fetchable or data)
     if image_url.startswith("/static/") or (
         parsed.path.startswith("/static/") and not parsed.scheme
     ):
-        rel = image_url[1:] if image_url.startswith("/") else image_url
-        # strip query
-        rel = rel.split("?", 1)[0]
-        disk = Path(current_app.root_path) / rel
+        # Local static → data URI (create_meshy rehosts data: to public URL)
+        root = Path(current_app.root_path)
+        rel = parsed.path if parsed.path.startswith("/static/") else image_url
+        disk = root / rel.lstrip("/")
         if not disk.is_file():
-            raise ValueError(f"Local image not found: {image_url}")
+            raise ValueError(f"Local image not found: {rel}")
         raw = disk.read_bytes()
-        ext = disk.suffix.lower()
-        mime = {
-            ".png": "image/png",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".webp": "image/webp",
-            ".gif": "image/gif",
-        }.get(ext, "image/png")
         import base64
+        import mimetypes
 
-        return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+        mime = mimetypes.guess_type(str(disk))[0] or "image/png"
+        b64 = base64.b64encode(raw).decode("ascii")
+        return f"data:{mime};base64,{b64}"
 
     if parsed.scheme in ("http", "https"):
         return image_url
@@ -173,14 +181,86 @@ def _resolve_image_to_data_uri(image_url: str | None, file_storage) -> str:
     raise ValueError("image_url must be https:// or /static/… path or data URI")
 
 
-def _worker(app, job_id: str, user_id: str, image_ref: str, name: str, rig: bool) -> None:
+def _collect_image_refs() -> List[str]:
+    """Collect 1–4 image refs from JSON or multipart (front/back/left/right order preferred)."""
+    refs: List[str] = []
+
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
+        # Named slots
+        for key in (
+            "image_front",
+            "image_back",
+            "image_left",
+            "image_right",
+            "image",
+            "file",
+        ):
+            f = request.files.get(key)
+            if f and getattr(f, "filename", None):
+                refs.append(_resolve_one_image(None, f))
+            if len(refs) >= 4:
+                break
+        # URL slots
+        if not refs:
+            for key in (
+                "image_url_front",
+                "image_url_back",
+                "image_url_left",
+                "image_url_right",
+                "image_url",
+                "image",
+            ):
+                u = (request.form.get(key) or "").strip()
+                if u:
+                    refs.append(_resolve_one_image(u, None))
+                if len(refs) >= 4:
+                    break
+    else:
+        data = request.get_json(silent=True) or {}
+        # Preferred: image_urls list
+        raw_list = data.get("image_urls") or data.get("images") or []
+        if isinstance(raw_list, list):
+            for u in raw_list[:4]:
+                if u:
+                    refs.append(_resolve_one_image(str(u), None))
+        if not refs:
+            for key in (
+                "image_url_front",
+                "image_url_back",
+                "image_url_left",
+                "image_url_right",
+                "image_url",
+                "image",
+            ):
+                u = data.get(key)
+                if u:
+                    refs.append(_resolve_one_image(str(u), None))
+                if len(refs) >= 4:
+                    break
+
+    # Cap 1–4
+    refs = [r for r in refs if r][:4]
+    return refs
+
+
+def _worker(app, job_id: str, user_id: str, image_refs: List[str], name: str, rig: bool) -> None:
     with app.app_context():
         try:
-            _update_job(job_id, status="running", message="Submitting to PoYo Meshy-6…", progress=5)
-            created = create_image_to_3d_task(image_url=image_ref, enable_animation=rig)
-            poyo_task_id = str(created.get("id") or created.get("task_id") or "")
-            if not poyo_task_id:
-                raise PoyoError("PoYo create returned no task id")
+            _update_job(
+                job_id,
+                status="running",
+                message="Submitting to PoYo Meshy-6 multi-image…",
+                progress=5,
+            )
+            opts = {
+                "enable_rigging": True,
+                "enable_animation": bool(rig),
+                "enable_safety_checker": False,
+                "should_texture": True,
+                "enable_pbr": True,
+            }
+            created = create_meshy_task(image_urls=image_refs, options=opts)
+            poyo_task_id = _task_id_from_create(created)
             _update_job(
                 job_id,
                 poyo_task_id=poyo_task_id,
@@ -188,39 +268,39 @@ def _worker(app, job_id: str, user_id: str, image_ref: str, name: str, rig: bool
                 progress=15,
             )
 
-            # Poll up to ~12 minutes
-            deadline = time.time() + 12 * 60
+            deadline = time.time() + 15 * 60
             model_url = None
             last_status = ""
             while time.time() < deadline:
-                st = get_task_status(poyo_task_id)
-                status = str(st.get("status") or "").lower()
+                raw = get_task(poyo_task_id)
+                status = _status_of(raw)
                 last_status = status
-                prog = st.get("progress")
-                msg = st.get("error") or st.get("message") or f"Meshy-6 status: {status or 'pending'}"
-                fields: dict[str, Any] = {"message": str(msg)[:240], "poyo_status": status}
+                # progress if present
+                data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+                prog = data.get("progress") if isinstance(data, dict) else None
+                msg = f"Meshy-6 status: {status or 'pending'}"
+                fields: dict[str, Any] = {"message": msg[:240], "poyo_status": status}
                 if isinstance(prog, (int, float)):
-                    fields["progress"] = max(15, min(90, int(prog)))
+                    # progress may be 0–1 or 0–100
+                    p = float(prog)
+                    if p <= 1.0:
+                        p *= 100
+                    fields["progress"] = max(15, min(90, int(p)))
                 _update_job(job_id, **fields)
 
-                if status in {"success", "succeeded", "completed", "complete", "done"}:
-                    model_url = (
-                        st.get("model_url")
-                        or st.get("glb_url")
-                        or (st.get("output") or {}).get("model")
-                        or (st.get("result") or {}).get("model_url")
-                    )
-                    # nested data
-                    if not model_url and isinstance(st.get("data"), dict):
-                        model_url = st["data"].get("model_url") or st["data"].get("glb_url")
+                if status in _TERMINAL_OK:
+                    model_url = _output_glb_url(raw)
                     break
-                if status in {"failed", "error", "canceled", "cancelled"}:
-                    raise PoyoError(str(st.get("error") or st.get("message") or f"Task {status}"))
+                if status in _TERMINAL_BAD:
+                    err = ""
+                    if isinstance(data, dict):
+                        err = str(data.get("error") or data.get("message") or "")
+                    raise PoyoError(err or f"Task {status}")
                 time.sleep(3.0)
 
             if not model_url:
                 raise PoyoError(
-                    f"Meshy-6 finished without model_url (last status={last_status or 'timeout'})"
+                    f"Meshy-6 finished without GLB URL (last status={last_status or 'timeout'})"
                 )
 
             _update_job(job_id, status="running", message="Downloading GLB…", progress=92)
@@ -235,11 +315,12 @@ def _worker(app, job_id: str, user_id: str, image_ref: str, name: str, rig: bool
                 "name": name,
                 "glb_url": public_url,
                 "source_model_url": str(model_url)[:500],
-                "source": "meshy-6",
+                "source": "meshy-6-multi",
                 "poyo_task_id": poyo_task_id,
-                "rigged": rig,
+                "rigged": True,
                 "created_at": _utc_now(),
                 "user_id": user_id,
+                "view_count": len(image_refs),
             }
             _append_character(user_id, character)
             _update_job(
@@ -266,12 +347,15 @@ def generate_config():
     """Public-ish config probe for the /3d panel (no secrets)."""
     return jsonify(
         {
+            "ok": True,
             "configured": is_configured(),
             "mock": is_mock(),
             "model": poyo_model(),
             "provider": "poyo",
+            "max_images": 4,
+            "views": ["front", "back", "left", "right"],
             "message": (
-                "PoYo Meshy-6 ready"
+                "PoYo Meshy-6 multi-image ready"
                 if is_configured()
                 else "POYO_API_KEY not set — generation disabled until key is on Render"
             ),
@@ -283,11 +367,7 @@ def generate_config():
 @bp.get("/my-characters")
 @login_required
 def list_user_characters():
-    """List default-eligible user GLBs for the /3d roster picker.
-
-    /api/3d/characters — canonical
-    /api/3d/my-characters — alias (task 8 / character-as-player)
-    """
+    """List default-eligible user GLBs for the /3d roster picker."""
     uid = _user_id()
     lib = _read_library()
     chars = lib.get("users", {}).get(str(uid), {}).get("characters") or []
@@ -298,7 +378,8 @@ def list_user_characters():
 @bp.post("/generate-character")
 @login_required
 def generate_character():
-    if not is_configured():
+    """Start PoYo Meshy-6 multi-image job (1–4 image_urls or uploads)."""
+    if not is_configured() and not is_mock():
         return jsonify(
             {
                 "error": "POYO_API_KEY not configured",
@@ -308,26 +389,28 @@ def generate_character():
 
     name = "Meshy Character"
     rig = True
-    image_url = None
-    file_storage = None
-
-    if request.content_type and "multipart/form-data" in request.content_type:
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
         name = (request.form.get("name") or name).strip()[:80] or name
         rig = str(request.form.get("rig", "true")).lower() not in {"0", "false", "no"}
-        image_url = request.form.get("image_url") or request.form.get("image")
-        file_storage = request.files.get("image") or request.files.get("file")
     else:
         data = request.get_json(silent=True) or {}
         name = str(data.get("name") or name).strip()[:80] or name
         rig = bool(data.get("rig", True))
-        image_url = data.get("image_url") or data.get("image")
 
-    # Mock path with no image still works (poyo_client ignores image)
     try:
-        if is_mock() and not file_storage and not image_url:
-            image_ref = "https://example.com/mock-character.png"
+        if is_mock():
+            image_refs = ["https://example.com/mock-character.png"]
         else:
-            image_ref = _resolve_image_to_data_uri(image_url, file_storage)
+            image_refs = _collect_image_refs()
+            if not image_refs:
+                return jsonify(
+                    {
+                        "error": (
+                            "Need 1–4 images for PoYo Meshy-6 multi-image. "
+                            "Send image_urls[] or multipart image_front/back/left/right."
+                        )
+                    }
+                ), 400
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     except Exception as e:
@@ -344,6 +427,7 @@ def generate_character():
             "message": "Queued",
             "progress": 0,
             "name": name,
+            "views": len(image_refs),
             "created_at": time.time(),
             "updated_at": time.time(),
         }
@@ -351,13 +435,12 @@ def generate_character():
     app = current_app._get_current_object()
     t = threading.Thread(
         target=_worker,
-        args=(app, job_id, uid, image_ref, name, rig),
+        args=(app, job_id, uid, image_refs, name, rig),
         daemon=True,
         name=f"poyo-meshy6-{job_id}",
     )
     t.start()
 
-    # In mock mode the worker finishes almost instantly — brief wait for snappy UX
     if is_mock():
         for _ in range(20):
             job = _get_job(job_id)
@@ -384,7 +467,9 @@ def generate_character():
             "ok": True,
             "job_id": job_id,
             "status": "queued",
-            "message": "Meshy-6 task started — poll GET /api/3d/generate-character/<job_id>",
+            "views": len(image_refs),
+            "model": poyo_model(),
+            "message": "PoYo Meshy-6 task started — poll GET /api/3d/generate-character/<job_id>",
             "poll_url": f"/api/3d/generate-character/{job_id}",
         }
     ), 202
@@ -417,8 +502,13 @@ def generate_character_status(job_id: str):
 
 
 def init_app(app) -> None:
-    """Register blueprint + ensure library file exists."""
-    # Avoid double-register
+    """Register blueprint only if three_d_character_gen is not already owning /api/3d."""
+    # Prefer the library character_id product blueprint when present
+    if "three_d_character_gen" in app.blueprints:
+        logger.info(
+            "routes.3d_characters: skip register — three_d_character_gen owns /api/3d"
+        )
+        return
     if "p3d_characters" not in app.blueprints:
         app.register_blueprint(bp)
     try:
