@@ -1,0 +1,34 @@
+name: render-deploy-kick
+
+on:
+  workflow_dispatch:
+    inputs:
+      render_api_key:
+        description: Render API key (not stored)
+        required: true
+        type: string
+      service_id:
+        description: Render service id
+        required: true
+        default: srv-d8tpb5n7f7vs73fdvur0
+        type: string
+
+jobs:
+  kick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        env:
+          RENDER_API_KEY: ${{ github.event.inputs.render_api_key }}
+          SERVICE_ID: ${{ github.event.inputs.service_id }}
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /tmp/render_deploy.json -w "%{http_code}" \
+            -X POST "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache":"do_not_clear"}')
+          echo "HTTP $code"
+          cat /tmp/render_deploy.json
+          test "$code" = "201" -o "$code" = "200"
