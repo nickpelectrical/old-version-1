@@ -1,26 +1,38 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import re
 
 def main():
     app = Path('app.py')
     t = app.read_text(encoding='utf-8')
-    changed = False
-    if 'agent-field.html' not in t:
-        for needle in ('"agent-hop-in.html",', '"agent-stage.html",', '"colosseum-stage.html",'):
-            if needle in t:
-                t = t.replace(needle, needle + '\n    "agent-field.html",', 1)
-                changed = True
-                break
-        if not changed:
-            raise SystemExit('cannot insert agent-field')
-    if 'shot_meshy6_multi.glb' not in t:
-        for needle in ('"mclaren_765lt.glb",', '"meshy6_character.glb",'):
-            if needle in t:
-                t = t.replace(needle, needle + '\n    "shot_meshy6_multi.glb",', 1)
-                break
-    app.write_text(t, encoding='utf-8')
-    print('agent-field', 'agent-field.html' in app.read_text())
-    print('shot', 'shot_meshy6_multi.glb' in app.read_text())
+    m = re.search(r'_MOTION_LAB_ALLOW = frozenset\(\{([\s\S]*?)\}\)', t)
+    if not m:
+        raise SystemExit('allow missing')
+    block = m.group(0)
+    if '"agent-field.html"' not in block:
+        # insert after colosseum-stage if present else after agent-stage
+        if '"colosseum-stage.html",' in block:
+            new_block = block.replace(
+                '"colosseum-stage.html",',
+                '"colosseum-stage.html",\n    "agent-field.html",',
+                1,
+            )
+        elif '"agent-stage.html",' in block:
+            new_block = block.replace(
+                '"agent-stage.html",',
+                '"agent-stage.html",\n    "agent-field.html",',
+                1,
+            )
+        else:
+            raise SystemExit('no insert point in allow')
+        t = t[:m.start()] + new_block + t[m.end():]
+        app.write_text(t, encoding='utf-8')
+        print('inserted agent-field into allowlist')
+    else:
+        print('agent-field already in allowlist frozenset')
+    # verify
+    m2 = re.search(r'_MOTION_LAB_ALLOW = frozenset\(\{([\s\S]*?)\}\)', app.read_text(encoding='utf-8'))
+    print('verify', '"agent-field.html"' in m2.group(0))
     print('DONE')
 
 if __name__ == '__main__':
