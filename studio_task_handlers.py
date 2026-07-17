@@ -293,8 +293,8 @@ def handle_video(user_id: int, payload: dict) -> dict:
     duration = int(payload.get("duration") or 6)
     cost = int(payload.get("cost") or a.video_cost(duration))
     is_admin = bool(payload.get("is_admin"))
-    # Product models: wan-2.2 (first, moderated default) | grok (xAI)
-    model = (payload.get("model") or "wan-2.2").strip().lower()
+    # Product models: grok (default) | wan-2.2 (LAST on Videos page, moderated unless paywalled expressive)
+    model = (payload.get("model") or "grok").strip().lower()
     # Content moderation ON unless paywalled expressive unlock
     expressive = bool(payload.get("expressive") or payload.get("unmoderated"))
     moderated = not expressive

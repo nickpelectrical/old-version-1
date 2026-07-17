@@ -6055,7 +6055,7 @@ def percfect_photos_mock():
 @app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/videos")
 def percfect_videos():
-    """PERCFECT VIDEOS — WAN 2.2 first (moderated); expressive paywalled."""
+    """PERCFECT VIDEOS — Grok default; WAN 2.2 last on page (moderated; expressive paywalled)."""
     return render_template(
         "videos_live.html",
         user=_studio_user_credits(),
@@ -6611,8 +6611,8 @@ def generate_video():
     duration = int(request.form.get("duration", 6))
     duration = max(5, min(15, duration))
 
-    # First model on Videos page: WAN 2.2 (moderated by default)
-    model = (request.form.get("model") or request.args.get("model") or "wan-2.2").strip().lower()
+    # Default generator = Grok. WAN 2.2 is last on the Videos page (never default).
+    model = (request.form.get("model") or request.args.get("model") or "grok").strip().lower()
     expressive_raw = (request.form.get("expressive") or request.form.get("unmoderated") or "").strip().lower()
     expressive = expressive_raw in ("1", "true", "yes", "on")
 

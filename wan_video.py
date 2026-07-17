@@ -22,10 +22,10 @@ FAL_QUEUE = "https://queue.fal.run"
 WAN_T2V = "fal-ai/wan/v2.2-a14b/text-to-video"
 WAN_I2V = "fal-ai/wan/v2.2-a14b/image-to-video"
 
-# UI / product constants
+# UI / product constants — LAST on Videos page, never the default generator
 MODEL_ID = "wan-2.2"
 MODEL_LABEL = "WAN 2.2"
-MODEL_TAGLINE = "First model · moderated by default · more expressive when unlocked"
+MODEL_TAGLINE = "Last model on Videos page · moderated by default · more expressive when unlocked"
 
 
 class WanVideoError(RuntimeError):

@@ -173,36 +173,6 @@
           </div>
         </details>
 
-        <!-- Models at BOTTOM of videos panel: WAN 2.2 first, moderated by default -->
-        <div class="model-rail" aria-label="Video models">
-          <h3>Models</h3>
-          <div class="model-cards" role="radiogroup" aria-label="Choose video model">
-            <button type="button" class="model-card is-active" data-model="wan-2.2" id="model-wan" role="radio" aria-checked="true">
-              <span class="badge mod">Moderated</span>
-              <span>
-                <strong>WAN 2.2</strong>
-                <span class="desc">First model · content moderation ON · unlock more expressive video with a purchase</span>
-              </span>
-            </button>
-            <button type="button" class="model-card" data-model="grok" id="model-grok" role="radio" aria-checked="false">
-              <span class="badge mod">Moderated</span>
-              <span>
-                <strong>Grok Imagine Video</strong>
-                <span class="desc">xAI path · same credit rate · also moderated</span>
-              </span>
-            </button>
-          </div>
-          <label class="expressive-toggle {% if not user or not user.has_purchased %}is-locked{% endif %}" id="expressive-wrap">
-            <input type="checkbox" id="expressive-toggle" {% if not user or not user.has_purchased %}disabled{% endif %} />
-            <span id="expressive-label">
-              {% if user and user.has_purchased %}
-                Expressive mode (content moderation OFF) · unlocked
-              {% else %}
-                Expressive mode locked · buy credits to unlock more expressive content
-              {% endif %}
-            </span>
-          </label>
-        </div>
       </section>
 
       <section class="stack">
@@ -235,6 +205,38 @@
         </div>
       </section>
     </div>
+
+    <!-- WAN 2.2 LAST — bottom of the Videos page only. NEVER default / never first. -->
+    <section class="panel stack model-rail" id="video-models-bottom" aria-label="Video models">
+      <h3>Models</h3>
+      <div class="model-cards" role="radiogroup" aria-label="Choose video model">
+        <button type="button" class="model-card is-active" data-model="grok" id="model-grok" role="radio" aria-checked="true">
+          <span class="badge mod">Default</span>
+          <span>
+            <strong>Grok Imagine Video</strong>
+            <span class="desc">Main video generator · moderated</span>
+          </span>
+        </button>
+        <button type="button" class="model-card" data-model="wan-2.2" id="model-wan" role="radio" aria-checked="false">
+          <span class="badge mod">Moderated</span>
+          <span>
+            <strong>WAN 2.2</strong>
+            <span class="desc">Last option · content moderation ON · unlock more expressive video with a purchase</span>
+          </span>
+        </button>
+      </div>
+      <label class="expressive-toggle {% if not user or not user.has_purchased %}is-locked{% endif %}" id="expressive-wrap">
+        <input type="checkbox" id="expressive-toggle" {% if not user or not user.has_purchased %}disabled{% endif %} />
+        <span id="expressive-label">
+          {% if user and user.has_purchased %}
+            Expressive mode (content moderation OFF) · unlocked · WAN 2.2 only
+          {% else %}
+            Expressive mode locked · buy credits to unlock more expressive WAN 2.2 content
+          {% endif %}
+        </span>
+      </label>
+    </section>
+
     <div class="spacer"></div>
   </main>
 
@@ -260,7 +262,8 @@
   const LOGGED_IN = {{ 'true' if user else 'false' }};
   const HAS_PURCHASED = {{ 'true' if user and user.has_purchased else 'false' }};
   const $ = id => document.getElementById(id);
-  let selectedModel = 'wan-2.2';
+  // Default = Grok. WAN 2.2 is LAST on the page — never auto-selected.
+  let selectedModel = 'grok';
 
   function status(m, ok){
     const el=$('vid-status'); if(!el)return;
