@@ -1,0 +1,126 @@
+name: p0-fix-videos-product-route
+
+on:
+  push:
+    paths:
+      - ".github/workflows/p0-fix-videos-product-route.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Patch percfect_videos product route
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("app.py")
+          t = p.read_text(encoding="utf-8")
+
+          # Bound product function: def percfect_videos() ... until next def/route at col 0
+          start = t.find("def percfect_videos():")
+          if start < 0:
+              raise SystemExit("def percfect_videos() not found")
+
+          rest = t[start:]
+          # Stop at next top-level def or blank-line+@app after function body
+          m = re.search(r"\n(?=def |@app\.route)", rest[1:])
+          if not m:
+              raise SystemExit("could not find end of percfect_videos")
+          end_rel = 1 + m.start()
+          old_func = rest[:end_rel]
+
+          # Preserve leading decorators by only replacing from def ...
+          # Decorators sit BEFORE def; start is at def. Keep routes above start.
+
+          new_func = (
+              'def percfect_videos():\n'
+              '    """PERCFECT VIDEOS — full studio (animate, extend, library). Hardwired board.\n'
+              '\n'
+              '    Product path = percfectstudios.html videos mode (July 16 Claude test state).\n'
+              '    Not the thin videos_live mock.\n'
+              '    """\n'
+              '    return render_template(\n'
+              '        "percfectstudios.html",\n'
+              '        user=_studio_user_credits(),\n'
+              '        studio_mode="videos",\n'
+              '    )\n'
+          )
+
+          new_t = t[:start] + new_func + rest[end_rel:]
+
+          # Ensure videos-mock exists and still serves thin mock
+          if "def percfect_videos_mock():" not in new_t:
+              insert_at = new_t.find("def percfect_videos_legacy():")
+              if insert_at < 0:
+                  # insert after product function
+                  insert_at = start + len(new_func)
+                  mock_block = (
+                      '\n\n@app.route("/percfectstudios/videos-mock")\n'
+                      'def percfect_videos_mock():\n'
+                      '    """Thin mock shell — design reference only, not product."""\n'
+                      '    return render_template(\n'
+                      '        "videos_live.html",\n'
+                      '        user=_studio_user_credits(),\n'
+                      '    )\n'
+                  )
+                  new_t = new_t[:insert_at] + mock_block + new_t[insert_at:]
+              else:
+                  # find end of legacy, insert after
+                  leg = new_t[insert_at:]
+                  m2 = re.search(r"\n(?=def |@app\.route)", leg[1:])
+                  if m2:
+                      pos = insert_at + 1 + m2.start()
+                      mock_block = (
+                          '\n@app.route("/percfectstudios/videos-mock")\n'
+                          'def percfect_videos_mock():\n'
+                          '    """Thin mock shell — design reference only, not product."""\n'
+                          '    return render_template(\n'
+                          '        "videos_live.html",\n'
+                          '        user=_studio_user_credits(),\n'
+                          '    )\n\n'
+                      )
+                      new_t = new_t[:pos] + mock_block + new_t[pos:]
+
+          # Verify product route
+          idx = new_t.find("def percfect_videos():")
+          snippet = new_t[idx:idx + 450]
+          print("=== product function ===")
+          print(snippet)
+          if '"percfectstudios.html"' not in snippet:
+              raise SystemExit("patch failed: product not hardwired")
+          if 'studio_mode="videos"' not in snippet:
+              raise SystemExit("patch failed: missing studio_mode")
+          if '"videos_live.html"' in snippet:
+              raise SystemExit("patch failed: product still videos_live")
+
+          p.write_text(new_t, encoding="utf-8")
+          print("PATCHED app.py OK")
+          PY
+
+      - name: Commit and push app.py only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.py
+          if git diff --cached --quiet; then
+            echo "No app.py change needed — already fixed"
+            exit 0
+          fi
+          git commit -m "$(cat <<'EOF'
+          P0: /percfectstudios/videos serves hardwired PERCFECT VIDEOS board
+
+          Product path uses percfectstudios.html studio_mode=videos (Generate, Start frame, Extend +6).
+          videos-mock keeps videos_live.html thin shell.
+          EOF
+          )"
+          git push origin HEAD:main
