@@ -24,6 +24,7 @@ export class UserDriver {
       attack_heavy: ['k'],
       block: ['l'],
       dodge: [' ', 'space', 'i'],
+      jump: ['shift', 'shiftleft', 'shiftright'],
     };
 
     this._onKeyDown = (e) => this._key(e, true);
@@ -104,6 +105,11 @@ export class UserDriver {
     if (this.keyMap.dodge.includes(k) || this.keyMap.dodge.includes(code) || k === ' ') {
       e.preventDefault();
       this.controller.command('dodge');
+      return;
+    }
+    if (this.keyMap.jump.includes(k) || this.keyMap.jump.includes(code)) {
+      e.preventDefault();
+      this.controller.command('jump');
     }
   }
 

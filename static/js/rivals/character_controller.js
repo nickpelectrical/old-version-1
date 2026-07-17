@@ -165,6 +165,7 @@ export class CharacterController {
     if (a === 'attack_light' || a === 'attack_heavy') return this._cmdAttack(a, params);
     if (a === 'block') return this._cmdBlock(params);
     if (a === 'dodge') return this._cmdDodge(params);
+    if (a === 'jump') return this._cmdJump(params);
     if (a === 'hit_react') return this._cmdHitReact(params);
     if (a === 'ko') return this._cmdKo(params);
     if (a === 'set_health') {
@@ -210,8 +211,21 @@ export class CharacterController {
     this.root = root;
     this.parent.add(root);
 
-    this._rightArm = findBone(root, ['rightarm', 'right_arm', 'arm_r', 'r_arm', 'hand_r', 'righthand']);
+    this._rightArm = findBone(root, ['rightarm', 'right_arm', 'arm_r', 'r_arm', 'hand_r', 'righthand', 'upperarm_r']);
+    this._leftArm = findBone(root, ['upperarm_l', 'leftarm', 'left_arm', 'arm_l', 'l_arm']);
     this._spine = findBone(root, ['spine', 'chest', 'torso', 'hips', 'pelvis']);
+    // Leg bones — Meshy rigs name them UpperLeg_L / LowerLeg_L / Foot_L (plus common aliases).
+    // Added 2026-07-17: real skeletal walk gait when a rig has no baked walk clip
+    // (previously fell back to a 3cm body-bob only — looked like nothing moved).
+    this._legs = {
+      upperL: findBone(root, ['upperleg_l', 'leftupleg', 'upleg_l', 'thigh_l', 'l_thigh']),
+      upperR: findBone(root, ['upperleg_r', 'rightupleg', 'upleg_r', 'thigh_r', 'r_thigh']),
+      lowerL: findBone(root, ['lowerleg_l', 'leftleg', 'calf_l', 'shin_l', 'l_calf']),
+      lowerR: findBone(root, ['lowerleg_r', 'rightleg', 'calf_r', 'shin_r', 'r_calf']),
+      footL: findBone(root, ['foot_l', 'leftfoot', 'l_foot']),
+      footR: findBone(root, ['foot_r', 'rightfoot', 'r_foot']),
+    };
+    this._hasLegRig = !!(this._legs.upperL || this._legs.upperR);
 
     this._setupClips(gltf, root);
     this.facing = root.rotation.y;
@@ -447,6 +461,18 @@ export class CharacterController {
     return { ok: true, action: 'dodge', duration_ms: dur, clip: played };
   }
 
+  _cmdJump(params) {
+    if (!this.alive || this.state === 'ko') return { ok: false, error: 'ko' };
+    if (this._jumpVel != null) return { ok: false, error: 'already airborne' };
+    const height = Number(params.height ?? 1.4); // initial velocity for this apex (m/s)
+    this._jumpVel = height;
+    this._jumpY = 0;
+    if (this.state !== 'attack_light' && this.state !== 'attack_heavy' && this.state !== 'block') {
+      this.state = 'jump';
+    }
+    return { ok: true, action: 'jump' };
+  }
+
   _cmdHitReact(params) {
     if (this.state === 'ko') return { ok: false, error: 'ko' };
     const combat = this.config.combat || {};
@@ -505,6 +531,18 @@ export class CharacterController {
 
     // Always pin feet
     this.root.position.y = this._charFloorY;
+
+    // Jump (added 2026-07-17 — was entirely missing): real vertical velocity + gravity
+    if (this._jumpVel != null) {
+      this._jumpVel -= 9.8 * dt;
+      this._jumpY = (this._jumpY || 0) + this._jumpVel * dt;
+      if (this._jumpY <= 0) {
+        this._jumpY = 0;
+        this._jumpVel = null;
+        if (this.state === 'jump') this._setIdle();
+      }
+      this.root.position.y = this._charFloorY + this._jumpY;
+    }
 
     // Dodge velocity
     if (this._dodgeVel && now < this._dodgeVel.until) {
@@ -633,11 +671,42 @@ export class CharacterController {
     if (!this.root) return;
     this._proceduralT += dt;
 
-    // Walk bob if no walk clip
+    // Walk: real skeletal gait when the rig has leg bones and no walk clip
     if (this.state === 'walk' && !this.actions.walk) {
-      this.root.position.y = this._charFloorY + Math.abs(Math.sin(this._proceduralT * 10)) * 0.03;
-    } else if (this.state === 'idle' && !this.actions.idle) {
+      if (this._hasLegRig) {
+        const w = this._proceduralT * 8;          // stride frequency
+        const swing = Math.sin(w) * 0.55;         // thigh swing (rad)
+        const L = this._legs;
+        if (L.upperL) L.upperL.rotation.x = swing;
+        if (L.upperR) L.upperR.rotation.x = -swing;
+        // knee bends on the leg swinging backward
+        if (L.lowerL) L.lowerL.rotation.x = Math.max(0, -Math.sin(w)) * 0.9 + 0.06;
+        if (L.lowerR) L.lowerR.rotation.x = Math.max(0, Math.sin(w)) * 0.9 + 0.06;
+        if (L.footL) L.footL.rotation.x = -swing * 0.35;
+        if (L.footR) L.footR.rotation.x = swing * 0.35;
+        // arms counter-swing
+        if (this._leftArm) this._leftArm.rotation.x = -swing * 0.5;
+        if (this._rightArm && this.state !== 'attack_light' && this.state !== 'attack_heavy') {
+          this._rightArm.rotation.x = swing * 0.5;
+        }
+        // slight hip bob, two beats per stride (skip while airborne — jump owns position.y)
+        if (this._jumpVel == null) this.root.position.y = this._charFloorY + Math.abs(Math.sin(w)) * 0.02;
+      } else if (this._jumpVel == null) {
+        this.root.position.y = this._charFloorY + Math.abs(Math.sin(this._proceduralT * 10)) * 0.03;
+      }
+    } else if (this.state === 'idle' && !this.actions.idle && this._jumpVel == null) {
       this.root.position.y = this._charFloorY + Math.sin(this._proceduralT * 2) * 0.008;
+    }
+
+    // Relax limbs back to rest when not mid-stride (prevents a frozen mid-step pose)
+    if (this.state !== 'walk' && this._hasLegRig) {
+      const L = this._legs;
+      for (const b of [L.upperL, L.upperR, L.lowerL, L.lowerR, L.footL, L.footR, this._leftArm]) {
+        if (b) b.rotation.x *= 0.82;
+      }
+      if (this._rightArm && this.state !== 'attack_light' && this.state !== 'attack_heavy' && this.state !== 'block') {
+        this._rightArm.rotation.x *= 0.82;
+      }
     }
 
     // Attack lunge / arm swing
