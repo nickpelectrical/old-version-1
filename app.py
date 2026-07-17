@@ -6055,13 +6055,16 @@ def percfect_photos_mock():
 @app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
 @app.route("/studio/videos")
 def percfect_videos():
-    """PERCFECT VIDEOS — Grok default; WAN 2.2 last on page (moderated; expressive paywalled)."""
+    """PERCFECT VIDEOS — full studio (animate, extend, library). Hardwired board.
+
+    Product path = percfectstudios.html videos mode (July 16 Claude test state).
+    Not the thin videos_live mock.
+    """
     return render_template(
-        "videos_live.html",
+        "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="videos",
     )
-
 
 @app.route("/percfectstudios/videos-legacy")
 def percfect_videos_legacy():
