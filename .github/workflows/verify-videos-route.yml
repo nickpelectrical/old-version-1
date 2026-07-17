@@ -1,0 +1,25 @@
+name: verify-videos-route
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/verify-videos-route.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show percfect_videos and grep templates
+        run: |
+          set -euo pipefail
+          echo "HEAD=$(git rev-parse HEAD)"
+          echo "--- grep product templates ---"
+          rg -n "videos_live|percfectstudios.html|def percfect_videos" app.py | head -40
+          echo "--- function body ---"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          t = Path("app.py").read_text()
+          m = re.search(r"def percfect_videos\(\):[\s\S]*?(?=\ndef |\n@app\.route)", t)
+          print(m.group(0) if m else "NOT FOUND")
+          PY
