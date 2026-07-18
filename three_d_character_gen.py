@@ -1,32 +1,20 @@
 """3D character generation via PoYo Meshy-6 multi-image — routes for /api/3d/*.
 
-Wire into app.py (surgical — do NOT replace existing routes):
-
+Wire into app.py:
     import three_d_character_gen
     three_d_character_gen.init_app(app)
 
-Endpoints:
-  GET  /api/3d/generate-character/config  — {configured, mock, model}
-  POST /api/3d/generate-character         — start multi-image job (login-gated)
-  GET  /api/3d/generate-character/<id>    — poll job; on success stores GLB
-  GET  /api/3d/characters                 — list user roster GLBs
-  POST /api/3d/upload-character           — manual GLB upload → same roster
-    (only registered if not already present on the app)
-
-Auth: session cookie (same-origin). Admin-first is fine; any logged-in user works.
-Degrades gracefully when POYO_API_KEY is missing (503 + clear message).
-Mock pipeline: set POYO_MESHY_MOCK=1 to exercise end-to-end without a key.
-
-Multi-image model: meshy-6-multi-image-to-3d (1–4 views: front required;
-back / left / right optional). Docs:
-https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d
+Implementation split across:
+  three_d_character_gen.py          — helpers, job store, CDN poll fallback
+  three_d_character_gen_routes.py   — Flask route handlers
+  three_d_character_gen_init.py     — init_app wiring
 """
-
 from __future__ import annotations
 
 import json
 import os
 import re
+import sys
 import time
 import uuid
 from datetime import datetime, timezone
@@ -40,15 +28,10 @@ import poyo_client
 from poyo_client import PoyoError
 
 bp = Blueprint("three_d_character_gen", __name__)
-
-# Default fallback character used by mock mode + empty roster seed
 DEFAULT_GLB = "/motion-lab/meshy6_character.glb"
-
-# In-process job cache (also file-backed under data/3d_gen_jobs/)
 _JOBS: Dict[str, Dict[str, Any]] = {}
-
-# Ordered multi-image slots (front required; others optional)
 VIEW_SLOTS = ("front", "back", "left", "right")
+_routes_registered = False
 
 
 def _repo_root() -> Path:
@@ -68,7 +51,6 @@ def _jobs_dir() -> Path:
 
 
 def _chars_root() -> Path:
-    """On-disk GLB roster (same path family as upload-character flow)."""
     d = _repo_root() / "static" / "user_glb_characters"
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -88,7 +70,6 @@ def _safe_segment(value: str) -> str:
 
 
 def _current_user_id() -> Optional[str]:
-    """Resolve logged-in user from common session keys used in this app."""
     for key in ("user_id", "uid", "userId", "id", "email", "username", "user"):
         val = session.get(key)
         if val is None:
@@ -101,10 +82,8 @@ def _current_user_id() -> Optional[str]:
         s = str(val).strip()
         if s:
             return s
-    # Flask-Login style
     try:
         from flask_login import current_user  # type: ignore
-
         if getattr(current_user, "is_authenticated", False):
             for attr in ("id", "user_id", "email", "username"):
                 v = getattr(current_user, attr, None)
@@ -122,18 +101,13 @@ def _is_admin(user_id: Optional[str] = None) -> bool:
     if role in ("admin", "owner", "superadmin"):
         return True
     uid = (user_id or _current_user_id() or "").lower()
-    admin_emails = (
-        os.environ.get("ADMIN_EMAILS")
-        or os.environ.get("ADMIN_EMAIL")
-        or ""
-    ).lower()
+    admin_emails = (os.environ.get("ADMIN_EMAILS") or os.environ.get("ADMIN_EMAIL") or "").lower()
     if uid and uid in admin_emails:
         return True
     return False
 
 
 def _require_login() -> Tuple[Optional[str], Optional[Any]]:
-    """Return (user_id, error_response). error_response is a Flask response if denied."""
     uid = _current_user_id()
     if not uid:
         return None, (jsonify(error="Log in to generate 3D characters.", login_required=True), 401)
@@ -179,24 +153,23 @@ def store_user_glb_character(
     poyo_task_id: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Persist a GLB into the user roster (shared by upload + generate flows)."""
     user_id = str(user_id or "anon")
     char_id = uuid.uuid4().hex[:12]
     user_dir = _chars_root() / _safe_segment(user_id)
     user_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{char_id}.glb"
     dest = user_dir / filename
-
     if glb_bytes is None:
         url = (glb_url or "").strip()
         if not url:
             raise ValueError("store_user_glb_character requires glb_bytes or glb_url")
         if url.startswith("/") and not url.startswith("//"):
-            local = _repo_root() / "static" / url.lstrip("/")
-            alt = _repo_root() / url.lstrip("/")
-            static_ml = _repo_root() / "static" / url.lstrip("/")
             picked = None
-            for candidate in (local, alt, static_ml, _repo_root() / "static" / "motion-lab" / Path(url).name):
+            for candidate in (
+                _repo_root() / "static" / url.lstrip("/"),
+                _repo_root() / url.lstrip("/"),
+                _repo_root() / "static" / "motion-lab" / Path(url).name,
+            ):
                 if candidate.is_file():
                     picked = candidate
                     break
@@ -211,13 +184,10 @@ def store_user_glb_character(
             glb_bytes = r.content
         else:
             raise ValueError("glb_url must be http(s) or site-relative path")
-
     if not glb_bytes or len(glb_bytes) < 64:
         raise ValueError("GLB payload too small or empty")
-
     dest.write_bytes(glb_bytes)
     public_url = f"/static/user_glb_characters/{_safe_segment(user_id)}/{filename}"
-
     entry: Dict[str, Any] = {
         "id": char_id,
         "name": (name or "Character").strip()[:80] or "Character",
@@ -230,25 +200,20 @@ def store_user_glb_character(
         entry["poyo_task_id"] = poyo_task_id
     if extra:
         entry["extra"] = extra
-
     reg = _load_registry()
     bucket = reg.setdefault(user_id, [])
     bucket.insert(0, entry)
     reg[user_id] = bucket[:100]
     _save_registry(reg)
-
-    index_path = user_dir / "index.json"
     try:
-        index_path.write_text(json.dumps(reg[user_id], indent=2), encoding="utf-8")
+        (user_dir / "index.json").write_text(json.dumps(reg[user_id], indent=2), encoding="utf-8")
     except Exception:
         pass
-
     return entry
 
 
 def list_user_characters(user_id: str) -> List[Dict[str, Any]]:
-    reg = _load_registry()
-    return list(reg.get(str(user_id), []))
+    return list(_load_registry().get(str(user_id), []))
 
 
 def _job_path(job_id: str) -> Path:
@@ -282,7 +247,6 @@ def _load_job(job_id: str) -> Optional[Dict[str, Any]]:
 
 
 def _public_base_url() -> str:
-    """Absolute origin for rehosting uploads so PoYo can fetch them."""
     env = (
         os.environ.get("PUBLIC_BASE_URL")
         or os.environ.get("SITE_URL")
@@ -298,7 +262,6 @@ def _public_base_url() -> str:
 
 
 def _rehost_upload(file_storage, user_id: str) -> str:
-    """Save uploaded image under static/ and return a public https URL when possible."""
     raw = file_storage.read()
     if not raw:
         raise ValueError("Empty upload")
@@ -312,13 +275,10 @@ def _rehost_upload(file_storage, user_id: str) -> str:
     dest.write_bytes(raw)
     rel_url = f"/static/user_glb_characters/{_safe_segment(user_id)}/sources/{name}"
     base = _public_base_url()
-    if base:
-        return f"{base}{rel_url}"
-    return rel_url
+    return f"{base}{rel_url}" if base else rel_url
 
 
 def _absolutize_image_url(image_url: str) -> str:
-    """Ensure PoYo can fetch the image (public http(s))."""
     image_url = (image_url or "").strip()
     if not image_url:
         return ""
@@ -331,7 +291,6 @@ def _absolutize_image_url(image_url: str) -> str:
 
 
 def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict[str, str], str, Optional[str]]:
-    """Pull front/left/right/back from an existing Characters roster row."""
     if character_id is None or str(character_id).strip() == "":
         return {}, "", "character_id required"
     try:
@@ -344,7 +303,6 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
                 uid_int = current_user.id
     except Exception:
         uid_int = None
-
     try:
         import app as app_mod
         sb = getattr(app_mod, "supabase", None)
@@ -352,31 +310,22 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
         sb = None
     if sb is None:
         return {}, "", "Characters database unavailable"
-
     cid = character_id
     try:
         if str(cid).isdigit():
             cid = int(cid)
     except (TypeError, ValueError):
         pass
-
     try:
-        q = (
-            sb.table("characters")
-            .select("id,name,images,primary_image_url,user_id")
-            .eq("id", cid)
-            .limit(1)
-        )
+        q = sb.table("characters").select("id,name,images,primary_image_url,user_id").eq("id", cid).limit(1)
         if uid_int is not None:
             q = q.eq("user_id", uid_int)
         res = q.execute()
         row = (res.data or [None])[0]
     except Exception as e:
         return {}, "", f"Could not load character: {e}"
-
     if not row:
         return {}, "", "Character not found (must be one of your Characters roster cards)."
-
     images = row.get("images") or []
     if not isinstance(images, list):
         images = []
@@ -384,7 +333,6 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
     primary = (row.get("primary_image_url") or "").strip()
     if not images and primary:
         images = [primary]
-
     pose_order = ("front", "left", "right", "back")
     slot_map: Dict[str, str] = {}
     for i, pose in enumerate(pose_order):
@@ -392,23 +340,19 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
             slot_map[pose] = images[i].strip()
     if "front" not in slot_map and primary:
         slot_map["front"] = primary
-
     if "front" not in slot_map:
         return {}, "", "Character has no front image — open Characters and rebuild the pack first."
-
     try:
         publicize = getattr(app_mod, "_public_image_url_for_xai", None)
         if callable(publicize):
             slot_map = {k: publicize(v) or v for k, v in slot_map.items()}
     except Exception:
         pass
-
     name = (row.get("name") or "Character").strip()[:80] or "Character"
     return slot_map, name, None
 
 
 def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optional[str]]:
-    """Parse multipart/JSON for front/back/left/right (+ legacy single image)."""
     slot_map: Dict[str, str] = {}
     err: Optional[str] = None
 
@@ -419,18 +363,12 @@ def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optiona
 
     char_id = None
     if request.content_type and "multipart/form-data" in (request.content_type or ""):
-        char_id = (
-            request.form.get("character_id")
-            or request.form.get("char_id")
-            or request.form.get("library_character_id")
-            or ""
-        ).strip() or None
+        char_id = (request.form.get("character_id") or request.form.get("char_id") or request.form.get("library_character_id") or "").strip() or None
     else:
         body0 = request.get_json(silent=True) or {}
         raw = body0.get("character_id") or body0.get("char_id") or body0.get("library_character_id")
         if raw is not None and str(raw).strip() != "":
             char_id = raw
-
     if char_id is not None:
         lib_map, _lib_name, lib_err = _views_from_library_character(user_id, char_id)
         if lib_err:
@@ -438,30 +376,18 @@ def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optiona
         for slot in VIEW_SLOTS:
             if slot in lib_map:
                 slot_map[slot] = lib_map[slot]
-        ordered = [slot_map[s] for s in VIEW_SLOTS if s in slot_map]
-        return ordered, slot_map, None
-
+        return [slot_map[s] for s in VIEW_SLOTS if s in slot_map], slot_map, None
     if request.content_type and "multipart/form-data" in (request.content_type or ""):
         for slot in VIEW_SLOTS:
-            f = (
-                request.files.get(f"image_{slot}")
-                or request.files.get(f"{slot}")
-                or request.files.get(f"photo_{slot}")
-            )
+            f = request.files.get(f"image_{slot}") or request.files.get(slot) or request.files.get(f"photo_{slot}")
             if f and f.filename:
                 try:
                     _set_slot(slot, _rehost_upload(f, user_id))
                 except Exception as e:
                     return [], {}, f"Upload failed ({slot}): {e}"
-            url_field = (
-                request.form.get(f"image_url_{slot}")
-                or request.form.get(f"{slot}_url")
-                or request.form.get(f"url_{slot}")
-                or ""
-            ).strip()
+            url_field = (request.form.get(f"image_url_{slot}") or request.form.get(f"{slot}_url") or request.form.get(f"url_{slot}") or "").strip()
             if url_field and slot not in slot_map:
                 _set_slot(slot, url_field)
-
         if "front" not in slot_map:
             f = request.files.get("image") or request.files.get("file") or request.files.get("photo")
             if f and f.filename:
@@ -472,27 +398,10 @@ def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optiona
         legacy_url = (request.form.get("image_url") or request.form.get("url") or "").strip()
         if legacy_url and "front" not in slot_map:
             _set_slot("front", legacy_url)
-
-        raw_list = request.form.get("image_urls") or ""
-        if raw_list and not slot_map:
-            try:
-                parsed = json.loads(raw_list)
-                if isinstance(parsed, list):
-                    for i, u in enumerate(parsed[:4]):
-                        if i < len(VIEW_SLOTS) and u:
-                            _set_slot(VIEW_SLOTS[i], str(u).strip())
-            except Exception:
-                pass
     else:
         body = request.get_json(silent=True) or {}
         for slot in VIEW_SLOTS:
-            u = (
-                body.get(f"image_url_{slot}")
-                or body.get(f"{slot}_image_url")
-                or body.get(f"{slot}_url")
-                or body.get(slot)
-                or ""
-            )
+            u = body.get(f"image_url_{slot}") or body.get(f"{slot}_image_url") or body.get(f"{slot}_url") or body.get(slot) or ""
             if isinstance(u, str) and u.strip():
                 _set_slot(slot, u.strip())
         arr = body.get("image_urls") or body.get("images") or []
@@ -503,26 +412,12 @@ def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optiona
         legacy = str(body.get("image_url") or body.get("url") or "").strip()
         if legacy and "front" not in slot_map:
             _set_slot("front", legacy)
-
-    ordered = [slot_map[s] for s in VIEW_SLOTS if s in slot_map]
-    return ordered, slot_map, err
+    return [slot_map[s] for s in VIEW_SLOTS if s in slot_map], slot_map, err
 
 
 def _start_mock_job(user_id: str, name: str, options: Dict[str, Any]) -> Dict[str, Any]:
     job_id = f"mock_{uuid.uuid4().hex[:12]}"
-    job = {
-        "id": job_id,
-        "user_id": user_id,
-        "status": "processing",
-        "created_at": _utc_now(),
-        "updated_at": _utc_now(),
-        "name": name,
-        "options": options,
-        "mock": True,
-        "poyo_task_id": None,
-        "polls": 0,
-        "message": "Mock Meshy-6 multi-image generation started…",
-    }
+    job = {"id": job_id, "user_id": user_id, "status": "processing", "created_at": _utc_now(), "updated_at": _utc_now(), "name": name, "options": options, "mock": True, "poyo_task_id": None, "polls": 0, "message": "Mock Meshy-6 multi-image generation started…"}
     _save_job(job)
     return job
 
@@ -536,29 +431,14 @@ def _advance_mock_job(job: Dict[str, Any]) -> Dict[str, Any]:
         job["message"] = f"Mock generating 3D character… (step {polls}/2)"
         _save_job(job)
         return job
-
     try:
-        entry = store_user_glb_character(
-            job["user_id"],
-            glb_url=DEFAULT_GLB,
-            name=job.get("name") or "Mock Character",
-            source="meshy-6-multi-mock",
-            poyo_task_id=job.get("id"),
-        )
+        entry = store_user_glb_character(job["user_id"], glb_url=DEFAULT_GLB, name=job.get("name") or "Mock Character", source="meshy-6-multi-mock", poyo_task_id=job.get("id"))
         job["status"] = "done"
         job["message"] = "Mock generation complete"
         job["character"] = entry
         job["glb_url"] = entry["glb_url"]
     except Exception as e:
-        entry = {
-            "id": uuid.uuid4().hex[:12],
-            "name": job.get("name") or "Mock Character",
-            "glb_url": DEFAULT_GLB,
-            "source": "meshy-6-multi-mock",
-            "created_at": _utc_now(),
-            "user_id": job["user_id"],
-            "note": f"fallback (store failed: {e})",
-        }
+        entry = {"id": uuid.uuid4().hex[:12], "name": job.get("name") or "Mock Character", "glb_url": DEFAULT_GLB, "source": "meshy-6-multi-mock", "created_at": _utc_now(), "user_id": job["user_id"], "note": f"fallback (store failed: {e})"}
         reg = _load_registry()
         reg.setdefault(job["user_id"], []).insert(0, entry)
         _save_registry(reg)
@@ -573,7 +453,6 @@ def _advance_mock_job(job: Dict[str, Any]) -> Dict[str, Any]:
 def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
     if job.get("status") in ("done", "failed"):
         return job
-
     task_id = job.get("poyo_task_id")
     if not task_id:
         job["status"] = "failed"
@@ -581,7 +460,6 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
         job["updated_at"] = _utc_now()
         _save_job(job)
         return job
-
     try:
         data = poyo_client.get_task(task_id)
     except PoyoError as e:
@@ -589,23 +467,12 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
         job["updated_at"] = _utc_now()
         _save_job(job)
         return job
-
     st = poyo_client._status_of(data)
     terminal_ok = {"succeeded", "success", "completed", "complete", "done", "finished"}
     terminal_bad = {"failed", "error", "canceled", "cancelled", "rejected"}
-
     if st in terminal_bad:
         data_inner = data.get("data") if isinstance(data.get("data"), dict) else {}
-        err = (
-            data.get("error")
-            or data.get("message")
-            or data.get("fail_reason")
-            or data_inner.get("error")
-            or data_inner.get("message")
-            or data_inner.get("fail_reason")
-            or data_inner.get("error_message")
-            or st
-        )
+        err = data.get("error") or data.get("message") or data.get("fail_reason") or data_inner.get("error") or data_inner.get("message") or data_inner.get("fail_reason") or data_inner.get("error_message") or st
         if isinstance(err, dict):
             err = err.get("message") or err.get("type") or str(err)
         job["status"] = "failed"
@@ -613,7 +480,6 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
         job["updated_at"] = _utc_now()
         _save_job(job)
         return job
-
     if st not in terminal_ok:
         job["status"] = "processing"
         job["message"] = f"Generating 3D character… ({st or 'running'})"
@@ -621,7 +487,6 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
         job["updated_at"] = _utc_now()
         _save_job(job)
         return job
-
     glb_url = poyo_client._output_glb_url(data)
     if not glb_url:
         job["status"] = "failed"
@@ -629,35 +494,16 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
         job["updated_at"] = _utc_now()
         _save_job(job)
         return job
-
     try:
-        entry = store_user_glb_character(
-            job["user_id"],
-            glb_url=glb_url,
-            name=job.get("name") or "Meshy Character",
-            source="meshy-6-multi",
-            poyo_task_id=task_id,
-            extra={"remote_glb_url": glb_url, "views": job.get("image_urls")},
-        )
+        entry = store_user_glb_character(job["user_id"], glb_url=glb_url, name=job.get("name") or "Meshy Character", source="meshy-6-multi", poyo_task_id=task_id, extra={"remote_glb_url": glb_url, "views": job.get("image_urls")})
         job["status"] = "done"
         job["message"] = "3D character ready"
         job["character"] = entry
         job["glb_url"] = entry["glb_url"]
         job["remote_glb_url"] = glb_url
     except Exception as e:
-        # PoYo CDN URL is still usable for ~24h — do not fail the whole job
-        # if local disk rehost fails (Render ephemeral / write error).
-        entry = {
-            "id": uuid.uuid4().hex[:12],
-            "name": job.get("name") or "Meshy Character",
-            "glb_url": glb_url,
-            "source": "meshy-6-multi-remote",
-            "created_at": _utc_now(),
-            "user_id": job["user_id"],
-            "poyo_task_id": task_id,
-            "note": f"remote CDN (local store failed: {e})",
-            "extra": {"remote_glb_url": glb_url},
-        }
+        # CDN fallback — dock works with ~24h remote URL when local rehost fails
+        entry = {"id": uuid.uuid4().hex[:12], "name": job.get("name") or "Meshy Character", "glb_url": glb_url, "source": "meshy-6-multi-remote", "created_at": _utc_now(), "user_id": job["user_id"], "poyo_task_id": task_id, "note": f"remote CDN (local store failed: {e})", "extra": {"remote_glb_url": glb_url}}
         try:
             reg = _load_registry()
             reg.setdefault(str(job["user_id"]), []).insert(0, entry)
@@ -674,3 +520,8 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
     job["updated_at"] = _utc_now()
     _save_job(job)
     return job
+
+
+# Wire Flask routes + init_app (split modules for MCP push size limits)
+import three_d_character_gen_init as _3d_init  # noqa: E402
+_3d_init.wire_init_app(sys.modules[__name__])
