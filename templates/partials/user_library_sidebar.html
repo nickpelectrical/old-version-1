@@ -225,6 +225,54 @@
     outline: 1px dashed rgba(124,92,252,.35);
     outline-offset: 3px;
   }
+  /* OS file drop for .glb onto 3D tab */
+  .lib-3d-tools {
+    flex-wrap: wrap;
+  }
+  .lib-3d-tools .lib-3d-hint {
+    flex: 1 1 100%;
+    font-size: .68rem;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.35;
+  }
+  .lib-body.lib-3d-file-drop {
+    position: relative;
+  }
+  .lib-body.lib-3d-file-drop.lib-file-drag {
+    outline: 2px dashed #00ff88;
+    outline-offset: -6px;
+    background: rgba(0,255,136,.06);
+  }
+  .lib-body.lib-3d-file-drop.lib-file-drag::after {
+    content: 'Drop .glb files to add to library';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+    pointer-events: none;
+    font-weight: 800;
+    font-size: .95rem;
+    color: #86efac;
+    text-align: center;
+    padding: 1rem;
+    background: rgba(6, 12, 18, 0.72);
+  }
+  .lib-empty-3d-drop {
+    border: 2px dashed rgba(0,255,136,.35);
+    border-radius: 14px;
+    padding: 1.25rem 1rem;
+    margin: .5rem 0;
+    background: rgba(0,255,136,.04);
+    cursor: pointer;
+  }
+  .lib-empty-3d-drop:hover {
+    border-color: #00ff88;
+    background: rgba(0,255,136,.08);
+  }
+  .lib-empty-3d-drop strong { color: #86efac; display: block; margin-bottom: .35rem; }
   @media (max-width: 520px) {
     .user-lib-panel { width: 100vw; }
   }
@@ -249,17 +297,18 @@
     <button type="button" class="lib-tab" data-tab="3d">3D</button>
   </div>
   <div class="lib-3d-tools" id="lib-3d-tools" hidden style="display:none;padding:.4rem .65rem;border-bottom:1px solid var(--border);gap:.4rem;align-items:center;">
-    <button type="button" class="lib-icon-btn" id="lib-3d-upload" title="Upload GLB" style="width:auto;padding:0 .65rem;font-size:.72rem;font-weight:700;">↑ Upload GLB</button>
+    <button type="button" class="lib-icon-btn" id="lib-3d-upload" title="Upload or drop GLB from your computer" style="width:auto;padding:0 .65rem;font-size:.72rem;font-weight:700;">↑ Upload GLB</button>
     <a class="lib-icon-btn" href="/3d" title="Open 3D stage" style="width:auto;padding:0 .65rem;font-size:.72rem;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;">↗ 3D stage</a>
-    <input type="file" id="lib-3d-file" accept=".glb,model/gltf-binary" hidden />
+    <input type="file" id="lib-3d-file" accept=".glb,model/gltf-binary,application/octet-stream" multiple hidden />
+    <p class="lib-3d-hint">Drop .glb files from Finder onto this panel · or click Upload</p>
   </div>
-  <div class="lib-body" id="lib-body">
+  <div class="lib-body" id="lib-body" data-glb-drop="1">
     <p class="lib-empty">Open to load your media…</p>
   </div>
   <div class="lib-pick-actions" id="lib-pick-actions">
     <button type="button" class="lib-pick-cancel" id="lib-pick-cancel">Cancel</button>
     <button type="button" class="lib-pick-done" id="lib-pick-done" disabled>Use selected</button>
   </div>
-  <div class="lib-foot" id="lib-foot">Click any item to enlarge · drag onto Studio · Arena · Motion</div>
+  <div class="lib-foot" id="lib-foot">Click to enlarge · drag onto Studio · 3D tab: drop .glb from your computer</div>
 </aside>
 {% endif %}
