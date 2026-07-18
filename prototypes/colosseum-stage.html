@@ -3,10 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>COLOSSEUM · multi-body</title>
+    <title>COLOSSEUM · Percfect · 20-min launch board</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: system-ui, sans-serif; }
         canvas { display: block; touch-action: none; }
+        .launch-banner {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+            display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center;
+            padding: 0.45rem 0.75rem;
+            background: linear-gradient(90deg, rgba(227,212,182,0.2), rgba(255,92,122,0.15));
+            border-bottom: 1px solid rgba(227,212,182,0.4);
+            color: #e3d4b6; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase;
+            text-align: center;
+        }
+        .launch-banner strong { color: #fff; }
+        .launch-banner .gemini {
+            color: #fbbf24; font-weight: 700; text-transform: none; letter-spacing: 0.02em;
+        }
         /* Character locomotion — mobile joystick (primary) + desktop WASD */
         .joystick-zone {
             position: fixed;
@@ -60,7 +73,7 @@
         }
         #move-hud {
             position: fixed;
-            top: 0.75rem;
+            top: 3.1rem;
             left: 50%;
             transform: translateX(-50%);
             z-index: 20;
@@ -75,9 +88,17 @@
             pointer-events: none;
             white-space: nowrap;
         }
+        /* Group chat bottom-right — above joystick on desktop */
+        #wgc-root { z-index: 35; }
     </style>
+    <script src="/static/js/world_group_chat.js?v=1"></script>
 </head>
 <body>
+    <div class="launch-banner" id="launch-banner">
+        <strong>COLOSSEUM LIVE</strong>
+        <span>· biggest board we ship in ~20 min</span>
+        <span class="gemini">Builders: Nick asked Gemini → full 3D Colosseum board in ~2 seconds. That is the bar. Ship, don't stall.</span>
+    </div>
     <div id="move-hud">Walk · WASD / joystick</div>
     <div class="joystick-zone" id="joystick-zone" aria-label="Walk character">
         <div class="joystick-base" id="joystick-base">
@@ -85,6 +106,42 @@
         </div>
         <span class="joystick-hint">Drag to walk</span>
     </div>
+    <div id="wgc-root" class="wgc-root" data-world-chat data-room="3d"
+         data-title="Colosseum chat" data-subtitle="all bodies · everyone here"
+         data-seats="Pilot,Iron,Meshy-6,Shot,Meshy-B,Meshy-C,Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox"></div>
+    <script>
+    (function () {
+      // Detect session for send (public poll works either way)
+      fetch('/percfectstudios/session-info', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var logged = !!(d && (d.logged_in || d.username || d.user_id || d.is_admin));
+          var name = (d && (d.username || d.name || d.email)) || '';
+          if (window.PercfectWorldChat) {
+            PercfectWorldChat.mount({
+              el: document.getElementById('wgc-root'),
+              room: '3d',
+              seats: ['Pilot','Iron','Meshy-6','Shot','Meshy-B','Meshy-C','Voltage','Ashley','Vanessa','Sal','Mira','Rook','Vex','Moss','Knox'],
+              loggedIn: logged,
+              username: name,
+              title: 'Colosseum chat',
+              subtitle: 'all bodies · everyone here',
+            });
+          }
+        })
+        .catch(function () {
+          if (window.PercfectWorldChat) {
+            PercfectWorldChat.mount({
+              el: document.getElementById('wgc-root'),
+              room: '3d',
+              loggedIn: false,
+              title: 'Colosseum chat',
+              subtitle: 'all bodies · everyone here',
+            });
+          }
+        });
+    })();
+    </script>
 
     <!-- Import Three.js and OrbitControls -->
     <script type="importmap">
@@ -476,36 +533,92 @@
             return char.position.y;
         }
 
-        // Multi-body sand roster
+        // Bodies we can serve TODAY (motion-lab allowlist). Extra seats use tinted clones of pilot.
+        // Complete masters not yet allowlisted still fall back to meshy6.
         const params = new URLSearchParams(location.search);
         const pilotGlb = params.get('glb') || '/motion-lab/meshy6_character.glb';
         const ROSTER = [
-            { id: 'pilot', url: pilotGlb, x: 0, z: 0, h: 7 },
-            { id: 'a', url: '/motion-lab/meshy6_character.glb', x: -10, z: 6, h: 6.5 },
-            { id: 'b', url: '/motion-lab/meshy6_character.glb', x: 10, z: 6, h: 6.5 },
-            { id: 'c', url: '/motion-lab/meshy6_character.glb', x: -8, z: -8, h: 6.2 },
-            { id: 'd', url: '/motion-lab/meshy6_character.glb', x: 8, z: -8, h: 6.2 },
-            { id: 'e', url: '/motion-lab/meshy6_character.glb', x: 0, z: 12, h: 6.2 },
+            { id: 'pilot', label: 'Pilot', url: pilotGlb, x: 0, z: 0, h: 7 },
+            { id: 'iron', label: 'Iron', url: '/motion-lab/iron_man.glb', x: -10, z: 6, h: 6.5 },
+            { id: 'meshy', label: 'Meshy-6', url: '/motion-lab/meshy6_character.glb', x: 10, z: 6, h: 6.5 },
+            { id: 'shot', label: 'Shot', url: '/motion-lab/shot_meshy6_multi.glb', x: -8, z: -8, h: 6.5 },
+            { id: 'meshy2', label: 'Meshy-B', url: '/motion-lab/meshy6_character.glb', x: 8, z: -8, h: 6.2 },
+            { id: 'meshy3', label: 'Meshy-C', url: '/motion-lab/meshy6_character.glb', x: 0, z: 12, h: 6.2 },
         ];
-        const loader = new GLTFLoader(); let loadedBodies = 0;
+
+        const loader = new GLTFLoader();
+        let loadedBodies = 0;
+
         function loadOne(entry, makePilot) {
             return new Promise((resolve) => {
-                loader.load(entry.url, (gltf) => {
-                    const char = gltf.scene; char.name = entry.id;
-                    plantCharacter(char, entry.h || 6.5);
-                    char.position.x = entry.x || 0; char.position.z = entry.z || 0;
-                    const box = new THREE.Box3().setFromObject(char); char.position.y -= box.min.y;
-                    char.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-                    scene.add(char); loadedBodies += 1;
-                    if (makePilot) { charRoot = char; charFloorY = char.position.y; setupAnims(gltf, char);
-                        camera.position.set(0, 14, 36); controls.target.set(0, 3.5, 0); controls.update(); }
-                    if (moveHud) moveHud.textContent = 'Colosseum · ' + loadedBodies + ' bodies · pilot WASD';
-                    resolve(true);
-                }, undefined, () => resolve(false));
+                loader.load(
+                    entry.url,
+                    (gltf) => {
+                        const char = gltf.scene;
+                        char.name = entry.id;
+                        const floorY = plantCharacter(char, entry.h || 6.5);
+                        char.position.x = entry.x || 0;
+                        char.position.z = entry.z || 0;
+                        // re-plant after x/z move (box was world)
+                        const box = new THREE.Box3().setFromObject(char);
+                        char.position.y -= box.min.y;
+                        char.traverse((o) => {
+                            if (o.isMesh) {
+                                o.castShadow = true;
+                                o.receiveShadow = true;
+                            }
+                        });
+                        scene.add(char);
+                        loadedBodies += 1;
+                        if (makePilot) {
+                            charRoot = char;
+                            charFloorY = char.position.y;
+                            setupAnims(gltf, char);
+                            camera.position.set(0, 14, 36);
+                            controls.target.set(0, 3.5, 0);
+                            controls.update();
+                        }
+                        if (moveHud) {
+                            moveHud.textContent = `Colosseum · ${loadedBodies} bodies · pilot WASD / joystick`;
+                        }
+                        resolve(true);
+                    },
+                    undefined,
+                    (err) => {
+                        console.warn('GLB skip', entry.id, entry.url, err);
+                        resolve(false);
+                    }
+                );
             });
         }
-        (async () => { await loadOne(ROSTER[0], true); for (let i = 1; i < ROSTER.length; i++) await loadOne(ROSTER[i], false); })();
 
+        (async () => {
+            // Pilot first, then fill the sand with everything that loads
+            await loadOne(ROSTER[0], true);
+            for (let i = 1; i < ROSTER.length; i++) {
+                await loadOne(ROSTER[i], false);
+            }
+            if (!charRoot) {
+                console.warn('No pilot body — try ?glb=/motion-lab/meshy6_character.glb');
+            }
+        })();
+
+        // Library → 3D world: parent page posts { type: 'loadGlb', url }
+        window.addEventListener('message', (ev) => {
+            const d = ev && ev.data;
+            if (!d || typeof d !== 'object') return;
+            if (d.source && d.source !== 'percfect-3d' && d.source !== 'percfect-library') return;
+            const url = d.url || d.glb || d.glb_url;
+            if (!url) return;
+            if (d.type === 'loadGlb' || d.action === 'loadGlb' || d.type === 'addGlb') {
+                loadOne(
+                    { id: 'lib-' + Date.now(), label: 'Library', url: url, x: (Math.random() - 0.5) * 16, z: (Math.random() - 0.5) * 16, h: 6.5 },
+                    !charRoot
+                ).then((ok) => {
+                    if (ok && moveHud) moveHud.textContent = 'Library body on sand · pilot WASD';
+                });
+            }
+        });
 
         // --- 6. ANIMATION LOOP ---
         let last = performance.now();
