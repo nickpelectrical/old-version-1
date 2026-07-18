@@ -183,6 +183,7 @@ def _agent_replies_for_message(
             continue
         label = result.get("label") or seat
         reply_body = (result.get("reply") or "").strip()[:500]
+        actions = result.get("actions") or []
         # Agents post as themselves (no "Agent · user" prefix)
         row = _insert_world_msg(
             app_mod,
@@ -190,16 +191,22 @@ def _agent_replies_for_message(
             label,
             reply_body,
         )
+        entry: Dict[str, Any]
         if row:
-            out.append(row)
+            entry = dict(row)
             recent.append({"username": label, "body": reply_body})
         else:
-            out.append({
+            entry = {
                 "ok": True,
                 "username": label,
                 "body": reply_body,
                 "type": WORLD_MSG_TYPE,
-            })
+            }
+        # Body drive payload for Field / Colosseum clients (not stored in DB)
+        entry["seat"] = result.get("seat") or seat
+        entry["label"] = label
+        entry["actions"] = actions
+        out.append(entry)
     return out
 
 

@@ -337,13 +337,88 @@ def _parse_responses_text(body: dict) -> str:
     return (reply or "").strip()
 
 
+def heuristic_body_actions(user_message: str, reply: str = "") -> List[Dict[str, Any]]:
+    """Fallback body ops when model skips actions JSON.
+
+    Field client understands: move, jump, idle, approach, look_at_pilot, scatter.
+    """
+    text = f"{user_message or ''} {reply or ''}".lower()
+    actions: List[Dict[str, Any]] = []
+
+    if re.search(r"\b(jump|hop|leap|bounce)\b", text):
+        actions.append({"op": "jump"})
+    if re.search(r"\b(stop|freeze|hold|idle|stay)\b", text):
+        actions.append({"op": "idle"})
+    if re.search(r"\b(come|here|over here|to me|approach|closer|rally)\b", text):
+        actions.append({"op": "approach"})
+    if re.search(r"\b(scatter|spread|go away|back up)\b", text):
+        actions.append({"op": "scatter"})
+    if re.search(r"\b(look|turn|face)\b", text):
+        actions.append({"op": "look_at_pilot"})
+    if re.search(r"\b(dance|spin|celebrate)\b", text):
+        actions.append({"op": "jump"})
+        actions.append({"op": "jump"})
+
+    # Default reaction so they visibly control the body when they talk
+    if not actions:
+        actions = [
+            {"op": "look_at_pilot"},
+            {"op": "approach"},
+            {"op": "jump"},
+        ]
+    return actions[:4]
+
+
+def _parse_say_and_actions(raw: str, user_message: str) -> Tuple[str, List[Dict[str, Any]]]:
+    """Parse model output: free text or JSON {say, actions}."""
+    text = (raw or "").strip()
+    if not text:
+        return "", heuristic_body_actions(user_message)
+
+    # Strip markdown fences
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+    if fence:
+        text = fence.group(1).strip()
+
+    if text.startswith("{") and "say" in text:
+        try:
+            import json
+
+            obj = json.loads(text)
+            say = str(obj.get("say") or obj.get("reply") or obj.get("text") or "").strip()
+            acts = obj.get("actions") or obj.get("body") or []
+            cleaned: List[Dict[str, Any]] = []
+            if isinstance(acts, list):
+                for a in acts[:5]:
+                    if not isinstance(a, dict):
+                        continue
+                    op = str(a.get("op") or a.get("action") or "").strip().lower()
+                    if not op:
+                        continue
+                    entry: Dict[str, Any] = {"op": op}
+                    for k in ("x", "z", "y", "height", "yaw"):
+                        if k in a and a[k] is not None:
+                            try:
+                                entry[k] = float(a[k])
+                            except (TypeError, ValueError):
+                                pass
+                    cleaned.append(entry)
+            if not cleaned:
+                cleaned = heuristic_body_actions(user_message, say)
+            return say[:500] or text[:500], cleaned
+        except Exception:
+            pass
+
+    return text[:500], heuristic_body_actions(user_message, text)
+
+
 def agent_reply(
     seat_id: str,
     user_message: str,
     username: str = "Nick",
     recent: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Call xAI as this crew seat. Returns {ok, seat, label, reply, error?}."""
+    """Call xAI as this crew seat. Returns {ok, seat, label, reply, actions, error?}."""
     seat_id = normalize_seat(seat_id) or seat_id
     meta = CREW.get(seat_id) or {"label": seat_id, "title": "agent"}
     label = meta["label"]
@@ -371,21 +446,32 @@ def agent_reply(
         if b:
             ctx_lines.append(f"{u}: {b}")
     ctx = "\n".join(ctx_lines)
+
+    body_instr = (
+        instructions_for_crew(seat_id)
+        + "\n\nYou CONTROL your 3D body on the Field. Always reply with ONE JSON object only "
+        '(no markdown fences):\n'
+        '{"say":"1-2 short spoken lines","actions":[{"op":"jump"|"move"|"idle"|"approach"|'
+        '"scatter"|"look_at_pilot", "x":0, "z":0}]}\n'
+        "Use approach/look_at_pilot when Nick addresses you. Use jump when excited. "
+        "Use move with x,z on grass plane roughly -12..12. Max 3 actions."
+    )
+
     user_block = (
         f"World group chat on Percfect Field/Colosseum.\n"
         f"Speaker: {username}\n"
         + (f"Recent:\n{ctx}\n\n" if ctx else "")
-        + f"Latest message to respond to:\n{user_message}\n\n"
-        f"Reply only as {label}."
+        + f"Latest message:\n{user_message}\n\n"
+        f"Respond as {label} with JSON only (say + body actions)."
     )
 
     payload = {
         "model": model,
-        "instructions": instructions_for_crew(seat_id),
+        "instructions": body_instr,
         "input": user_block,
         "stream": False,
-        "temperature": 0.9,
-        "max_output_tokens": 512,
+        "temperature": 0.85,
+        "max_output_tokens": 600,
     }
 
     try:
@@ -418,12 +504,14 @@ def agent_reply(
                 "error": "empty model reply",
                 "key_env": key_env,
             }
+        say, actions = _parse_say_and_actions(text, user_message)
         return {
             "ok": True,
             "seat": seat_id,
             "label": label,
             "title": meta.get("title") or "agent",
-            "reply": text[:500],
+            "reply": say,
+            "actions": actions,
             "model": model,
             "key_env": key_env,
         }
