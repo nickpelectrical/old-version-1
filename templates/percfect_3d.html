@@ -19,7 +19,7 @@
     </div>
   </header>
 
-  <div class="p3d-stage-wrap" id="p3d-stage-wrap">
+  <div class="p3d-stage-wrap" id="p3d-stage-wrap" data-lib-drop="3d" title="Drop a 3D body from 📚 Library · 3D tab">
     <div class="p3d-stage-flash" id="p3d-stage-flash" aria-hidden="true"></div>
     <iframe
       id="p3d-iframe"
@@ -30,7 +30,23 @@
       allow="fullscreen"
       referrerpolicy="no-referrer"
     ></iframe>
+    {# Multi-body world group chat — everyone on this board #}
+    <div
+      id="wgc-root"
+      class="wgc-root"
+      data-world-chat
+      data-room="3d"
+      data-logged-in="{{ 'true' if user else 'false' }}"
+      data-username="{% if user %}{{ (user.get('username') if user is mapping else user.username)|default('', true)|e }}{% endif %}"
+      data-title="World chat"
+      data-subtitle="all bodies · all players"
+      data-seats="Pilot,Iron,Meshy-6,Shot,Meshy-B,Meshy-C,Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox"
+    ></div>
   </div>
+  <p class="p3d-sub" style="margin-top:0.5rem;">
+    <button type="button" class="p3d-btn" id="p3d-from-library">📚 Add from library (3D)</button>
+    Drop GLBs from library <strong>3D</strong> tab onto the stage, or click a body there to open on Colosseum.
+  </p>
 
   <!-- ═══ Generate: Select character → PoYo Meshy-6 ═══ -->
   
@@ -116,7 +132,7 @@
           <ol class="p3d-steps" id="p3d-steps">
             <li data-step="1" class="is-active">Import views</li>
             <li data-step="2">Meshy sculpt</li>
-            <li data-step="3">Texture &amp; rig</li>
+            <li data-step="3">Texture & rig</li>
             <li data-step="4">On stage</li>
           </ol>
           <div class="p3d-progress-bar"><span id="p3d-progress-fill"></span></div>
@@ -600,8 +616,16 @@
   font-family: var(--font-mono); font-size: .66rem; color: var(--text-muted); line-height: 1.5;
 }
 .p3d-hint code { color: #9ecbff; }
+/* World chat sits over the stage (parent page — works with iframe) */
+.p3d-stage-wrap { position: relative; }
+.p3d-stage-wrap #wgc-root {
+  position: absolute;
+  right: 0.65rem;
+  bottom: 0.65rem;
+  z-index: 25;
+}
 </style>
-
+<script src="/static/js/world_group_chat.js?v=1"></script>
 <script>
 (function () {
   var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
@@ -620,10 +644,17 @@
   var objectUrls = {};
 
   function stageSrc(glb) {
-    var base = currentStageBase || '/motion-lab/agent-stage.html';
-    var q = '?glb=' + encodeURIComponent(glb || currentGlb);
-    if (base.indexOf('stage-board') !== -1) q += '&car=0&player=1';
-    return base + q;
+    var base = currentStageBase || '/motion-lab/colosseum-stage.html';
+    var g = glb || currentGlb;
+    if (base.indexOf('agent-stage') !== -1 || base.indexOf('stage-board') !== -1) {
+      var q = '?glb=' + encodeURIComponent(g);
+      if (base.indexOf('stage-board') !== -1) q += '&car=0&player=1';
+      return base + q;
+    }
+    if (g && g !== DEFAULT_GLB) {
+      return base + '?glb=' + encodeURIComponent(g);
+    }
+    return base;
   }
 
   /** Prefer postMessage dock into live stage; fall back to iframe reload */
@@ -637,7 +668,6 @@
           { source: 'percfect-3d', type: 'loadGlb', action: 'loadGlb', url: url },
           window.location.origin
         );
-        // also try * for motion-lab same-host edge cases
         try {
           iframe.contentWindow.postMessage(
             { source: 'percfect-3d', type: 'loadGlb', action: 'loadGlb', url: url },
@@ -716,7 +746,6 @@
     var src = stageSrc(currentGlb);
     fullscreen.setAttribute('href', src);
     fullscreen.href = src;
-    // Prefer live dock (postMessage) so multi-image → GLB lands without iframe blackout
     if (opts.forceReload) {
       applyStage({ forceReload: true });
     } else {
@@ -724,10 +753,13 @@
       if (!docked) applyStage({ forceReload: true });
     }
     markRosterActive(glbUrl);
+    setTimeout(function () { dockGlbToStage(glbUrl); }, 600);
     if (opts.celebrate) flashStage();
   }
 
-  // Stage board confirms load
+  window.loadGlb = loadGlb;
+  window.dockGlbToStage = dockGlbToStage;
+
   window.addEventListener('message', function (ev) {
     var d = ev.data;
     if (!d || (d.source !== 'percfect-agent-stage' && d.source !== 'percfect-stage-board')) return;
@@ -799,12 +831,10 @@
   function updateDockCount() {
     var el = document.getElementById('p3d-dock-count');
     if (el) el.textContent = String(countViews());
-    // visual dock-ready state
     var grid = document.getElementById('p3d-views');
     if (grid) grid.classList.toggle('is-full', countViews() >= 4);
   }
 
-  /* ── View file slots ───────────────────────────────────────── */
   function revokeUrl(slot) {
     if (objectUrls[slot]) {
       try { URL.revokeObjectURL(objectUrls[slot]); } catch (_e) {}
@@ -844,7 +874,6 @@
     }
     viewFiles[slot] = file || null;
     var input = document.getElementById('p3d-file-' + slot);
-    // Keep native input in sync when possible (can't set FileList easily; FormData uses viewFiles)
     if (input && !file) input.value = '';
     renderPreview(slot);
     setError('');
@@ -860,32 +889,6 @@
     return SLOTS.filter(function (s) { return !!viewFiles[s]; }).length;
   }
 
-  /** Fill dock previews from library card image URLs (display only; gen uses character_id) */
-  function previewLibraryViews(char) {
-    if (!char || !char.images || !char.images.length) return;
-    // Map library pose order front,left,right,back → dock front,back,left,right
-    var libOrder = ['front', 'left', 'right', 'back'];
-    var byPose = {};
-    char.images.forEach(function (u, i) {
-      if (i < libOrder.length && u) byPose[libOrder[i]] = u;
-    });
-    SLOTS.forEach(function (slot) {
-      var url = byPose[slot];
-      var prev = document.getElementById('p3d-prev-' + slot);
-      var cell = document.getElementById('p3d-view-' + slot);
-      if (!prev || !cell) return;
-      if (!url) return;
-      // Don't overwrite user-dropped files
-      if (viewFiles[slot]) return;
-      prev.innerHTML = '';
-      var img = document.createElement('img');
-      img.src = url;
-      img.alt = slot + ' (library)';
-      prev.appendChild(img);
-      cell.classList.add('has-file', 'is-library');
-    });
-  }
-
   SLOTS.forEach(function (slot) {
     var input = document.getElementById('p3d-file-' + slot);
     var cell = document.getElementById('p3d-view-' + slot);
@@ -899,60 +902,11 @@
         if (e.target.closest('[data-clear]')) return;
         if (input) input.click();
       });
-      ['dragenter', 'dragover'].forEach(function (ev) {
-        cell.addEventListener(ev, function (e) {
-          e.preventDefault(); e.stopPropagation();
-          cell.classList.add('is-drag');
-        });
-      });
-      cell.addEventListener('dragleave', function (e) {
-        e.preventDefault();
-        cell.classList.remove('is-drag');
-      });
-      cell.addEventListener('drop', function (e) {
-        e.preventDefault(); e.stopPropagation();
-        cell.classList.remove('is-drag');
-        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (f) setSlotFile(slot, f);
-      });
-    }
-    var clearBtn = document.querySelector('[data-clear="' + slot + '"]');
-    if (clearBtn) {
-      clearBtn.addEventListener('click', function (e) {
-        e.preventDefault(); e.stopPropagation();
-        setSlotFile(slot, null);
-      });
     }
   });
 
-  // Multi-file drop on the whole grid: fill empty slots in order
-  var viewsGrid = document.getElementById('p3d-views');
-  if (viewsGrid) {
-    ['dragenter', 'dragover'].forEach(function (ev) {
-      viewsGrid.addEventListener(ev, function (e) {
-        if (e.target.closest('.p3d-view')) return;
-        e.preventDefault();
-      });
-    });
-    viewsGrid.addEventListener('drop', function (e) {
-      if (e.target.closest('.p3d-view')) return; // handled per-cell
-      e.preventDefault();
-      var files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
-      files = files.filter(function (f) {
-        return /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif)$/i.test(f.name || '');
-      });
-      if (!files.length) return;
-      var empty = SLOTS.filter(function (s) { return !viewFiles[s]; });
-      var targets = empty.length ? empty : SLOTS.slice();
-      files.slice(0, 4).forEach(function (f, i) {
-        if (targets[i]) setSlotFile(targets[i], f);
-      });
-    });
-  }
-
   document.getElementById('p3d-clear-views').addEventListener('click', clearAllViews);
 
-  // Legacy single file → front
   var singleInput = document.getElementById('p3d-image-file');
   if (singleInput) {
     singleInput.addEventListener('change', function () {
@@ -1074,7 +1028,6 @@
     if (nameEl && (opts.forceName || !nameEl.value)) {
       nameEl.value = found.name || '';
     }
-    // Show Supabase angle thumbs (library pose order front,left,right,back)
     var preview = document.getElementById('p3d-lib-preview');
     var thumbs = document.getElementById('p3d-lib-thumbs');
     var labels = ['front', 'left', 'right', 'back'];
@@ -1254,7 +1207,6 @@
     var rig = document.getElementById('p3d-rig').checked;
     var height = document.getElementById('p3d-height').value;
 
-    // PRIMARY PATH: Supabase Characters library — never require local files
     if (!libraryId) {
       var firstReady = libraryChars.filter(function (c) {
         var v = Number(c.view_count) || (c.images && c.images.length) || 0;
@@ -1383,7 +1335,28 @@
     });
   }
 
-  // Two-button flow: "Select character" toggles the picker and shows the pick
+  var fromLib = document.getElementById('p3d-from-library');
+  if (fromLib) {
+    fromLib.addEventListener('click', function () {
+      if (window.PercfectLibrary && typeof PercfectLibrary.open3dPicker === 'function') {
+        PercfectLibrary.open3dPicker({
+          max: 1,
+          title: 'Pick 3D body for the stage',
+          onDone: function (items) {
+            var it = items && items[0];
+            if (!it) return;
+            var glb = it.glb_url || it.glb || it.url;
+            if (glb) loadGlb(glb, { forceReload: false, celebrate: true });
+          },
+        });
+      } else if (window.PercfectLibrary) {
+        PercfectLibrary.open();
+      } else {
+        window.location.href = '/3d';
+      }
+    });
+  }
+
   var pickBtn = document.getElementById('p3d-select-character');
   var picker = document.getElementById('p3d-picker');
   if (pickBtn && picker) {
@@ -1398,6 +1371,43 @@
       });
     }
   }
+
+  // Multi-body world group chat (shared by everyone on this board)
+  if (window.PercfectWorldChat) {
+    var wgc = document.getElementById('wgc-root');
+    PercfectWorldChat.mount({
+      el: wgc,
+      room: '3d',
+      seats: (wgc && wgc.getAttribute('data-seats') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+      loggedIn: wgc && (wgc.getAttribute('data-logged-in') === 'true' || wgc.getAttribute('data-logged-in') === '1'),
+      username: (wgc && wgc.getAttribute('data-username')) || '',
+      title: 'World chat',
+      subtitle: 'all bodies · all players',
+    });
+  }
+
+  ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-single"].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (!b) return;
+    b.addEventListener("click", function () {
+      var url = b.getAttribute("data-stage") || "";
+      if (!url) return;
+      var path = url.split("?")[0];
+      currentStageBase = path;
+      if (path.indexOf("agent-stage") !== -1) {
+        var m = url.match(/[?&]glb=([^&]+)/);
+        if (m) {
+          try { currentGlb = decodeURIComponent(m[1]); } catch (_e) { currentGlb = m[1]; }
+        }
+        iframe.src = stageSrc(currentGlb);
+        if (fullscreen) fullscreen.href = iframe.src;
+      } else {
+        iframe.src = url;
+        if (fullscreen) fullscreen.href = url;
+      }
+      markRosterActive(currentGlb);
+    });
+  });
 
   markRosterActive(currentGlb);
   if (fullscreen && iframe && iframe.getAttribute('src')) { fullscreen.href = iframe.getAttribute('src'); }
