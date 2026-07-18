@@ -1,8 +1,8 @@
 {
-  "_owner_note": "PRODUCT LAW: every agent has their own pre-rigged character (glb_url). CharacterController pilots that body. New Meshy gens: enable_rigging+enable_animation always ON. Nick owns who gets which mesh.",
-  "title": "FULL CREW · ONE BODY EACH",
-  "subtitle": "Every agent = own pre-rigged character · click name to pilot · walk / jump",
-  "banner": "ALL HANDS · PRE-RIGGED · ONE MODEL PER AGENT",
+  "_owner_note": "LIVE FIX 2026-07-18: almost all unique GLBs 404 on Render. Every seat uses meshy6_character.glb + strong tint so the board is NEVER empty. When unique poyo/assets deploy, restore per-agent glb_url. PRODUCT LAW still stands: each agent owns a body seat (tint + name + pilot).",
+  "title": "FULL CREW · ON THE GRASS",
+  "subtitle": "15 agents · shared meshy6 body + seat tint · click name to pilot · walk / jump",
+  "banner": "ALL HANDS · MESHY6 BODIES · TINT PER SEAT",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
@@ -10,7 +10,8 @@
     "rigging": true,
     "placeholder_glb": "/motion-lab/meshy6_character.glb",
     "master_file": "assets_3d/characters/meshy6_placeholder.glb",
-    "pipeline": "4-view photos → Meshy-6 multi + enable_rigging → rigged GLB → Agent Field glb_url"
+    "pipeline": "4-view photos → Meshy-6 multi + enable_rigging → rigged GLB → Agent Field glb_url",
+    "live_note": "Only meshy6_character.glb is reliably live; unique meshes ship later"
   },
   "movement": {
     "move_speed": 5.2,
@@ -35,7 +36,8 @@
   "defaults": {
     "placeholder_glb": "/motion-lab/meshy6_character.glb",
     "body_engine": "meshy-6",
-    "status": "ON"
+    "status": "ON",
+    "force_tint": true
   },
   "crew": [
     {
@@ -44,8 +46,9 @@
       "role": "Commander",
       "status": "ON",
       "tint": "#00ff88",
-      "glb_url": "/motion-lab/poyo_HVJJMMENE81S5A8A.glb",
-      "body_note": "PoYo recovered HVJJ — primary commander body",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
+      "body_note": "LIVE: shared meshy6 until unique GLB deploys",
       "spawn": { "x": 0, "z": 3 }
     },
     {
@@ -54,8 +57,8 @@
       "role": "Support",
       "status": "ON",
       "tint": "#ff7eb6",
-      "glb_url": "/motion-lab/poyo_XK66107KNAZF7C4L.glb",
-      "body_note": "PoYo recovered XK66",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": -3.2, "z": 1.2 }
     },
     {
@@ -64,8 +67,8 @@
       "role": "PA",
       "status": "ON",
       "tint": "#a78bfa",
-      "glb_url": "/motion-lab/shot_meshy6_multi.glb",
-      "body_note": "Shot multi-image proof 7M4JK",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 3.2, "z": 1.2 }
     },
     {
@@ -74,7 +77,8 @@
       "role": "Debug",
       "status": "ON",
       "tint": "#38bdf8",
-      "glb_url": "/motion-lab/poyo_I3BP6MFFR8ISI63P_10.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": -5.5, "z": -0.5 }
     },
     {
@@ -83,7 +87,8 @@
       "role": "Admin",
       "status": "ON",
       "tint": "#f472b6",
-      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_6.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 5.5, "z": -0.5 }
     },
     {
@@ -92,7 +97,8 @@
       "role": "Floor",
       "status": "ON",
       "tint": "#fbbf24",
-      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_7.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": -2.2, "z": -2.8 }
     },
     {
@@ -101,7 +107,8 @@
       "role": "Fight",
       "status": "ON",
       "tint": "#f87171",
-      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_8.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 2.2, "z": -2.8 }
     },
     {
@@ -110,7 +117,8 @@
       "role": "Motion",
       "status": "ON",
       "tint": "#34d399",
-      "glb_url": "/motion-lab/iron_man.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": -6.5, "z": 2.5 }
     },
     {
@@ -119,7 +127,8 @@
       "role": "Skeleton",
       "status": "ON",
       "tint": "#94a3b8",
-      "glb_url": "/motion-lab/known_360_character_textured.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 6.5, "z": 2.5 }
     },
     {
@@ -128,7 +137,8 @@
       "role": "UI",
       "status": "ON",
       "tint": "#e879f9",
-      "glb_url": "/motion-lab/character_textured_v2.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 0, "z": -5.5 }
     },
     {
@@ -137,7 +147,8 @@
       "role": "Studio",
       "status": "ON",
       "tint": "#fbbf24",
-      "glb_url": "/motion-lab/wolverine36_mesh_textured.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": -4, "z": 4.5 }
     },
     {
@@ -146,7 +157,8 @@
       "role": "Studio",
       "status": "ON",
       "tint": "#fb7185",
-      "glb_url": "/motion-lab/character_base_wolverine_style.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 4, "z": 4.5 }
     },
     {
@@ -155,7 +167,8 @@
       "role": "Ship",
       "status": "ON",
       "tint": "#22d3ee",
-      "glb_url": "/motion-lab/character_textured_v1.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": -7.5, "z": -3.5 }
     },
     {
@@ -164,7 +177,8 @@
       "role": "D-Box",
       "status": "ON",
       "tint": "#facc15",
-      "glb_url": "/motion-lab/known_360_character.glb",
+      "force_tint": true,
+      "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 7.5, "z": -3.5 }
     },
     {
@@ -173,6 +187,7 @@
       "role": "GitHub",
       "status": "ON",
       "tint": "#c084fc",
+      "force_tint": true,
       "glb_url": "/motion-lab/meshy6_character.glb",
       "spawn": { "x": 0, "z": 6.5 }
     }
