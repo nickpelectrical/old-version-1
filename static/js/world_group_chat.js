@@ -277,6 +277,21 @@
         // Real agent brains replied into the same world feed
         if (m.agent_replies && m.agent_replies.length) {
           renderMsgs(m.agent_replies);
+          // Drive 3D bodies on Field/Colosseum when they speak
+          m.agent_replies.forEach(function (ar) {
+            try {
+              var detail = {
+                seat: ar.seat || '',
+                label: ar.label || ar.username || '',
+                body: ar.body || '',
+                actions: ar.actions || [],
+              };
+              global.dispatchEvent(new CustomEvent('percfect-agent-body', { detail: detail }));
+              if (global.__AGENT_FIELD__ && typeof global.__AGENT_FIELD__.drive === 'function') {
+                global.__AGENT_FIELD__.drive(detail.seat || detail.label, detail.actions, detail);
+              }
+            } catch (_e) { /* ignore */ }
+          });
         } else if (m.agents_replied && !m.agents_replied.length) {
           // No agent keys / no reply — still poll; soft hint once
           setErr('Crew silent — check chat keys (Vanessa/Sal/Ashley…)');
