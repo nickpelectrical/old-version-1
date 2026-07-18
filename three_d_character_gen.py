@@ -151,7 +151,6 @@ def _load_registry() -> Dict[str, List[Dict[str, Any]]]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
-            # normalize values to lists
             out: Dict[str, List[Dict[str, Any]]] = {}
             for k, v in data.items():
                 if isinstance(v, list):
@@ -180,11 +179,7 @@ def store_user_glb_character(
     poyo_task_id: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Persist a GLB into the user roster (shared by upload + generate flows).
-
-    Provide either glb_bytes or a fetchable glb_url.
-    Returns the roster entry dict.
-    """
+    """Persist a GLB into the user roster (shared by upload + generate flows)."""
     user_id = str(user_id or "anon")
     char_id = uuid.uuid4().hex[:12]
     user_dir = _chars_root() / _safe_segment(user_id)
@@ -196,10 +191,8 @@ def store_user_glb_character(
         url = (glb_url or "").strip()
         if not url:
             raise ValueError("store_user_glb_character requires glb_bytes or glb_url")
-        # Local static path
         if url.startswith("/") and not url.startswith("//"):
             local = _repo_root() / "static" / url.lstrip("/")
-            # also allow /motion-lab/... served as static sibling
             alt = _repo_root() / url.lstrip("/")
             static_ml = _repo_root() / "static" / url.lstrip("/")
             picked = None
@@ -210,7 +203,6 @@ def store_user_glb_character(
             if picked is not None:
                 glb_bytes = picked.read_bytes()
             else:
-                # Try absolute site fetch only for http(s)
                 raise ValueError(f"Local GLB not found for {url}")
         elif url.startswith("http://") or url.startswith("https://"):
             r = requests.get(url, timeout=120)
@@ -242,11 +234,9 @@ def store_user_glb_character(
     reg = _load_registry()
     bucket = reg.setdefault(user_id, [])
     bucket.insert(0, entry)
-    # Cap roster growth
     reg[user_id] = bucket[:100]
     _save_registry(reg)
 
-    # Per-user index for easy inspection
     index_path = user_dir / "index.json"
     try:
         index_path.write_text(json.dumps(reg[user_id], indent=2), encoding="utf-8")
@@ -293,8 +283,6 @@ def _load_job(job_id: str) -> Optional[Dict[str, Any]]:
 
 def _public_base_url() -> str:
     """Absolute origin for rehosting uploads so PoYo can fetch them."""
-    # Prefer brand domain (SITE_URL) over Render internal host so PoYo can fetch
-    # rehosted /static/… sources when the request is multi-worker / no request ctx.
     env = (
         os.environ.get("PUBLIC_BASE_URL")
         or os.environ.get("SITE_URL")
@@ -343,13 +331,7 @@ def _absolutize_image_url(image_url: str) -> str:
 
 
 def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict[str, str], str, Optional[str]]:
-    """Pull front/left/right/back from an existing Characters roster row.
-
-    Every library character already has 4 orthographic shots + spin — never ask
-    the user to re-upload. images[] order is CHARACTER_POSES: front, left, right, back.
-
-    Returns (slot_map, character_name, error_message).
-    """
+    """Pull front/left/right/back from an existing Characters roster row."""
     if character_id is None or str(character_id).strip() == "":
         return {}, "", "character_id required"
     try:
@@ -363,7 +345,6 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
     except Exception:
         uid_int = None
 
-    # Prefer app.supabase (same DB as Characters page)
     try:
         import app as app_mod
         sb = getattr(app_mod, "supabase", None)
@@ -386,7 +367,6 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
             .eq("id", cid)
             .limit(1)
         )
-        # Scope to owner when we have a numeric user id
         if uid_int is not None:
             q = q.eq("user_id", uid_int)
         res = q.execute()
@@ -405,7 +385,6 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
     if not images and primary:
         images = [primary]
 
-    # CHARACTER_POSES order: front, left, right, back
     pose_order = ("front", "left", "right", "back")
     slot_map: Dict[str, str] = {}
     for i, pose in enumerate(pose_order):
@@ -417,7 +396,6 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
     if "front" not in slot_map:
         return {}, "", "Character has no front image — open Characters and rebuild the pack first."
 
-    # Absolutize via app helper when relative /media or ephemeral
     try:
         publicize = getattr(app_mod, "_public_image_url_for_xai", None)
         if callable(publicize):
@@ -427,3 +405,272 @@ def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict
 
     name = (row.get("name") or "Character").strip()[:80] or "Character"
     return slot_map, name, None
+
+
+def _collect_view_urls(user_id: str) -> Tuple[List[str], Dict[str, str], Optional[str]]:
+    """Parse multipart/JSON for front/back/left/right (+ legacy single image)."""
+    slot_map: Dict[str, str] = {}
+    err: Optional[str] = None
+
+    def _set_slot(slot: str, url: str) -> None:
+        u = (url or "").strip()
+        if u:
+            slot_map[slot] = u
+
+    char_id = None
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
+        char_id = (
+            request.form.get("character_id")
+            or request.form.get("char_id")
+            or request.form.get("library_character_id")
+            or ""
+        ).strip() or None
+    else:
+        body0 = request.get_json(silent=True) or {}
+        raw = body0.get("character_id") or body0.get("char_id") or body0.get("library_character_id")
+        if raw is not None and str(raw).strip() != "":
+            char_id = raw
+
+    if char_id is not None:
+        lib_map, _lib_name, lib_err = _views_from_library_character(user_id, char_id)
+        if lib_err:
+            return [], {}, lib_err
+        for slot in VIEW_SLOTS:
+            if slot in lib_map:
+                slot_map[slot] = lib_map[slot]
+        ordered = [slot_map[s] for s in VIEW_SLOTS if s in slot_map]
+        return ordered, slot_map, None
+
+    if request.content_type and "multipart/form-data" in (request.content_type or ""):
+        for slot in VIEW_SLOTS:
+            f = (
+                request.files.get(f"image_{slot}")
+                or request.files.get(f"{slot}")
+                or request.files.get(f"photo_{slot}")
+            )
+            if f and f.filename:
+                try:
+                    _set_slot(slot, _rehost_upload(f, user_id))
+                except Exception as e:
+                    return [], {}, f"Upload failed ({slot}): {e}"
+            url_field = (
+                request.form.get(f"image_url_{slot}")
+                or request.form.get(f"{slot}_url")
+                or request.form.get(f"url_{slot}")
+                or ""
+            ).strip()
+            if url_field and slot not in slot_map:
+                _set_slot(slot, url_field)
+
+        if "front" not in slot_map:
+            f = request.files.get("image") or request.files.get("file") or request.files.get("photo")
+            if f and f.filename:
+                try:
+                    _set_slot("front", _rehost_upload(f, user_id))
+                except Exception as e:
+                    return [], {}, f"Upload failed: {e}"
+        legacy_url = (request.form.get("image_url") or request.form.get("url") or "").strip()
+        if legacy_url and "front" not in slot_map:
+            _set_slot("front", legacy_url)
+
+        raw_list = request.form.get("image_urls") or ""
+        if raw_list and not slot_map:
+            try:
+                parsed = json.loads(raw_list)
+                if isinstance(parsed, list):
+                    for i, u in enumerate(parsed[:4]):
+                        if i < len(VIEW_SLOTS) and u:
+                            _set_slot(VIEW_SLOTS[i], str(u).strip())
+            except Exception:
+                pass
+    else:
+        body = request.get_json(silent=True) or {}
+        for slot in VIEW_SLOTS:
+            u = (
+                body.get(f"image_url_{slot}")
+                or body.get(f"{slot}_image_url")
+                or body.get(f"{slot}_url")
+                or body.get(slot)
+                or ""
+            )
+            if isinstance(u, str) and u.strip():
+                _set_slot(slot, u.strip())
+        arr = body.get("image_urls") or body.get("images") or []
+        if isinstance(arr, list):
+            for i, u in enumerate(arr[:4]):
+                if i < len(VIEW_SLOTS) and u and VIEW_SLOTS[i] not in slot_map:
+                    _set_slot(VIEW_SLOTS[i], str(u).strip())
+        legacy = str(body.get("image_url") or body.get("url") or "").strip()
+        if legacy and "front" not in slot_map:
+            _set_slot("front", legacy)
+
+    ordered = [slot_map[s] for s in VIEW_SLOTS if s in slot_map]
+    return ordered, slot_map, err
+
+
+def _start_mock_job(user_id: str, name: str, options: Dict[str, Any]) -> Dict[str, Any]:
+    job_id = f"mock_{uuid.uuid4().hex[:12]}"
+    job = {
+        "id": job_id,
+        "user_id": user_id,
+        "status": "processing",
+        "created_at": _utc_now(),
+        "updated_at": _utc_now(),
+        "name": name,
+        "options": options,
+        "mock": True,
+        "poyo_task_id": None,
+        "polls": 0,
+        "message": "Mock Meshy-6 multi-image generation started…",
+    }
+    _save_job(job)
+    return job
+
+
+def _advance_mock_job(job: Dict[str, Any]) -> Dict[str, Any]:
+    polls = int(job.get("polls") or 0) + 1
+    job["polls"] = polls
+    job["updated_at"] = _utc_now()
+    if polls < 2:
+        job["status"] = "processing"
+        job["message"] = f"Mock generating 3D character… (step {polls}/2)"
+        _save_job(job)
+        return job
+
+    try:
+        entry = store_user_glb_character(
+            job["user_id"],
+            glb_url=DEFAULT_GLB,
+            name=job.get("name") or "Mock Character",
+            source="meshy-6-multi-mock",
+            poyo_task_id=job.get("id"),
+        )
+        job["status"] = "done"
+        job["message"] = "Mock generation complete"
+        job["character"] = entry
+        job["glb_url"] = entry["glb_url"]
+    except Exception as e:
+        entry = {
+            "id": uuid.uuid4().hex[:12],
+            "name": job.get("name") or "Mock Character",
+            "glb_url": DEFAULT_GLB,
+            "source": "meshy-6-multi-mock",
+            "created_at": _utc_now(),
+            "user_id": job["user_id"],
+            "note": f"fallback (store failed: {e})",
+        }
+        reg = _load_registry()
+        reg.setdefault(job["user_id"], []).insert(0, entry)
+        _save_registry(reg)
+        job["status"] = "done"
+        job["message"] = "Mock generation complete (default GLB)"
+        job["character"] = entry
+        job["glb_url"] = DEFAULT_GLB
+    _save_job(job)
+    return job
+
+
+def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
+    if job.get("status") in ("done", "failed"):
+        return job
+
+    task_id = job.get("poyo_task_id")
+    if not task_id:
+        job["status"] = "failed"
+        job["error"] = "Missing PoYo task id"
+        job["updated_at"] = _utc_now()
+        _save_job(job)
+        return job
+
+    try:
+        data = poyo_client.get_task(task_id)
+    except PoyoError as e:
+        job["message"] = str(e)
+        job["updated_at"] = _utc_now()
+        _save_job(job)
+        return job
+
+    st = poyo_client._status_of(data)
+    terminal_ok = {"succeeded", "success", "completed", "complete", "done", "finished"}
+    terminal_bad = {"failed", "error", "canceled", "cancelled", "rejected"}
+
+    if st in terminal_bad:
+        data_inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+        err = (
+            data.get("error")
+            or data.get("message")
+            or data.get("fail_reason")
+            or data_inner.get("error")
+            or data_inner.get("message")
+            or data_inner.get("fail_reason")
+            or data_inner.get("error_message")
+            or st
+        )
+        if isinstance(err, dict):
+            err = err.get("message") or err.get("type") or str(err)
+        job["status"] = "failed"
+        job["error"] = f"PoYo task {st}: {err}"
+        job["updated_at"] = _utc_now()
+        _save_job(job)
+        return job
+
+    if st not in terminal_ok:
+        job["status"] = "processing"
+        job["message"] = f"Generating 3D character… ({st or 'running'})"
+        job["poyo_status"] = st
+        job["updated_at"] = _utc_now()
+        _save_job(job)
+        return job
+
+    glb_url = poyo_client._output_glb_url(data)
+    if not glb_url:
+        job["status"] = "failed"
+        job["error"] = f"PoYo task completed but no GLB URL found (keys={list(data.keys())[:16]})"
+        job["updated_at"] = _utc_now()
+        _save_job(job)
+        return job
+
+    try:
+        entry = store_user_glb_character(
+            job["user_id"],
+            glb_url=glb_url,
+            name=job.get("name") or "Meshy Character",
+            source="meshy-6-multi",
+            poyo_task_id=task_id,
+            extra={"remote_glb_url": glb_url, "views": job.get("image_urls")},
+        )
+        job["status"] = "done"
+        job["message"] = "3D character ready"
+        job["character"] = entry
+        job["glb_url"] = entry["glb_url"]
+        job["remote_glb_url"] = glb_url
+    except Exception as e:
+        # PoYo CDN URL is still usable for ~24h — do not fail the whole job
+        # if local disk rehost fails (Render ephemeral / write error).
+        entry = {
+            "id": uuid.uuid4().hex[:12],
+            "name": job.get("name") or "Meshy Character",
+            "glb_url": glb_url,
+            "source": "meshy-6-multi-remote",
+            "created_at": _utc_now(),
+            "user_id": job["user_id"],
+            "poyo_task_id": task_id,
+            "note": f"remote CDN (local store failed: {e})",
+            "extra": {"remote_glb_url": glb_url},
+        }
+        try:
+            reg = _load_registry()
+            reg.setdefault(str(job["user_id"]), []).insert(0, entry)
+            reg[str(job["user_id"])] = reg[str(job["user_id"])][:100]
+            _save_registry(reg)
+        except Exception:
+            pass
+        job["status"] = "done"
+        job["message"] = "3D character ready (CDN URL — rehost failed, dock now)"
+        job["character"] = entry
+        job["glb_url"] = glb_url
+        job["remote_glb_url"] = glb_url
+        job["store_warning"] = str(e)
+    job["updated_at"] = _utc_now()
+    _save_job(job)
+    return job
