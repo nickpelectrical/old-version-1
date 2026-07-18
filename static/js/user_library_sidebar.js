@@ -1,6 +1,6 @@
 /**
  * Percfect User Library Sidebar
- * Your characters · photos · videos · motion backgrounds — drag anywhere.
+ * Your characters · photos · videos · motion backgrounds · 3D GLBs — drag anywhere.
  * Only loads for the logged-in user.
  */
 (function (global) {
@@ -571,7 +571,18 @@
       }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load library');
-      cache = data;
+            // 3D GLB roster
+      let chars3d = [];
+      try {
+        const r3 = await fetch('/api/3d/characters', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        if (r3.ok) {
+          const j3 = await r3.json();
+          const raw = j3.characters || j3.roster || [];
+          chars3d = raw.map((c) => ({ kind: '3d', id: c.id, name: c.name || '3D body', url: c.glb_url || c.url || '', glb_url: c.glb_url || c.url || '', thumb: c.thumb || c.preview_url || '', type: '3d' }));
+        }
+      } catch (_e3) {}
+      cache = Object.assign({}, data, { characters3d: chars3d });
+
       render();
     } catch (e) {
       if (body) body.innerHTML = `<p class="lib-empty">${escapeHtml(e.message || 'Load failed')}</p>`;
@@ -647,6 +658,9 @@
       media = thumb
         ? `<img src="${escapeHtml(thumb)}" alt="" loading="lazy" />`
         : `<div class="lib-vid-ph">▶</div>`;
+    } else if (kind === '3d') {
+      media = thumb ? `<img src=\"${escapeHtml(thumb)}\" alt=\"\" loading=\"lazy\" />` : `<div class=\"lib-vid-ph\">3D</div>`;
+      media += '<span class=\"lib-badge\">GLB</span>';
     } else if (kind === 'character') {
       media = `<img src="${escapeHtml(url)}" alt="" loading="lazy" />`;
       if (item.spin_video_url) media += '<span class="lib-badge">360°</span>';
@@ -689,15 +703,24 @@
     </div>`;
   }
 
+  function sync3dTools() {
+    const tools = $('lib-3d-tools');
+    if (!tools) return;
+    const show = tab === '3d' && !pickMode;
+    tools.hidden = !show;
+    tools.style.display = show ? 'flex' : 'none';
+  }
   function render() {
     const body = $('lib-body');
     if (!body || !cache) return;
+    sync3dTools();
 
     let items = [];
     if (tab === 'characters') items = cache.characters || [];
     else if (tab === 'photos') items = cache.photos || [];
     else if (tab === 'videos') items = cache.videos || [];
     else if (tab === 'backgrounds') items = cache.backgrounds || [];
+    else if (tab === '3d') items = cache.characters3d || [];
 
     if (!items.length) {
       const hints = {
@@ -707,6 +730,7 @@
         photos: 'No photos yet — generate in Studio or save from Motion.',
         videos: 'No videos yet — generate in Studio, Arena, or Motion overlay.',
         backgrounds: 'No backgrounds yet — use “Fill shadows → Arena still” on Motion.',
+        '3d': 'No 3D bodies yet — generate on /3d (Meshy) or upload a .glb here.',
       };
       body.innerHTML = `<p class="lib-empty">${hints[tab] || 'Nothing here yet.'}</p>`;
       if (pickMode) updatePickChrome();
@@ -806,6 +830,18 @@
         openItemPreview(el);
       });
     });
+
+    body.querySelectorAll('.lib-item[data-kind="3d"]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lib-zoom]')) return;
+        e.preventDefault(); e.stopPropagation();
+        if (pickMode && (pickMode.kind === '3d' || pickMode.tab === '3d')) { togglePickItem(el.dataset.id, el.dataset.name); return; }
+        if (pickMode) return;
+        const glb = el.dataset.glb || el.dataset.url || '';
+        if (glb) { window.open('/motion-lab/colosseum-stage.html?glb=' + encodeURIComponent(glb), '_blank', 'noopener'); toast('Opening on 3D stage…'); }
+        else toast('No GLB URL');
+      });
+    });
     if (pickMode) updatePickChrome();
   }
 
@@ -902,6 +938,28 @@
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.addEventListener('click', () => setTab(el.dataset.tab));
     });
+    const uploadBtn = $('lib-3d-upload');
+    const fileInput = $('lib-3d-file');
+    if (uploadBtn && fileInput) {
+      uploadBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!f) return;
+        if (!/\.glb$/i.test(f.name || '') && f.type !== 'model/gltf-binary') { toast('Upload a .glb file'); return; }
+        toast('Uploading GLB…');
+        try {
+          const fd = new FormData();
+          fd.append('glb', f);
+          fd.append('name', (f.name || 'Body').replace(/\.glb$/i, ''));
+          const res = await fetch('/api/3d/upload-character', { method: 'POST', body: fd, credentials: 'same-origin' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Upload failed');
+          toast('3D body saved to library'); cache = null; await loadLibrary(); setTab('3d');
+        } catch (err) { toast(err.message || 'Upload failed'); }
+      });
+    }
+
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && open) setOpen(false);
@@ -1087,6 +1145,7 @@
     openCharacterPicker,
     openBackgroundPicker,
     openPhotoPicker,
+    open3dPicker: (opts) => openPicker(Object.assign({}, opts || {}, { tab: '3d', kind: '3d', max: 1, title: (opts && opts.title) || 'Pick 3D body' })),
     openMediaLightbox,
     isPickMode: () => !!pickMode,
     MIME,
