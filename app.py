@@ -3405,6 +3405,7 @@ _MOTION_LAB_ALLOW = frozenset({
     "agent-hop-in.html",
     "agent-field.html",
     "colosseum-stage.html",
+    "metro-tunnel-stage.html",
     "spin-studio.html",
     "rivals-stage.html",
     "meshy6_character.glb",
@@ -3412,6 +3413,9 @@ _MOTION_LAB_ALLOW = frozenset({
     "iron_man.glb",
     "mclaren_765lt.glb",
     "shot_meshy6_multi.glb",
+    "old_metro_tunnel_free.glb",
+    # Stage environments (assets_3d/stages)
+    "old_metro_tunnel.glb",
 })
 
 
@@ -3445,6 +3449,7 @@ def motion_lab_assets(filename):
     for rel in (
         os.path.join(app.root_path, "static", "motion-lab", base),
         os.path.join(app.root_path, "prototypes", base),
+            os.path.join(app.root_path, "assets_3d", "stages", base),
     ):
         if os.path.isfile(rel):
             return send_from_directory(os.path.dirname(rel), base)

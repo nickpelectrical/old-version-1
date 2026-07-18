@@ -13,13 +13,14 @@
     <div class="p3d-actions">
       <button type="button" class="p3d-btn p3d-btn-primary" id="p3d-stage-colosseum" data-stage="/motion-lab/colosseum-stage.html">Colosseum (full crew)</button>
       <button type="button" class="p3d-btn" id="p3d-stage-field" data-stage="/motion-lab/agent-field.html">Field (crew)</button>
+      <button type="button" class="p3d-btn" id="p3d-stage-metro" data-stage="/motion-lab/metro-tunnel-stage.html">Metro Tunnel</button>
       <button type="button" class="p3d-btn" id="p3d-stage-single" data-stage="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb">Single body</button>
       <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/colosseum-stage.html" target="_blank" rel="noopener">Full screen ↗</a>
       <a class="p3d-btn" href="/studios/percfectcharacter">Characters</a>
     </div>
   </header>
 
-  <div class="p3d-stage-wrap" id="p3d-stage-wrap" data-lib-drop="3d" title="Drop a 3D body from 📚 Library · 3D tab">
+  <div class="p3d-stage-wrap" id="p3d-stage-wrap" data-lib-drop="3d" title="Drop .glb from Finder or 📚 Library · 3D tab onto the board">
     <div class="p3d-stage-flash" id="p3d-stage-flash" aria-hidden="true"></div>
     <iframe
       id="p3d-iframe"
@@ -45,6 +46,10 @@
   </div>
   <p class="p3d-sub" style="margin-top:0.5rem;">
     <button type="button" class="p3d-btn" id="p3d-from-library">📚 Add from library (3D)</button>
+    Drop <strong>.glb</strong> from Finder onto the board, or from library <strong>3D</strong> tab.
+  </p>
+  <script src="/static/js/stage_glb_file_drop.js?v=1"></script>
+  <p class="p3d-sub" style="display:none;margin-top:0.5rem;">
     Drop GLBs from library <strong>3D</strong> tab onto the stage, or click a body there to open on Colosseum.
   </p>
   <script>
@@ -56,7 +61,7 @@
       iframe.src = url;
       if (fs) fs.href = url;
     }
-    ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-single"].forEach(function (id) {
+    ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-metro", "p3d-stage-single"].forEach(function (id) {
       var b = document.getElementById(id);
       if (!b) return;
       b.addEventListener("click", function () {
@@ -1480,7 +1485,7 @@
     });
   }
 
-  ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-single"].forEach(function (id) {
+  ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-metro", "p3d-stage-single"].forEach(function (id) {
     var b = document.getElementById(id);
     if (!b) return;
     b.addEventListener("click", function () {
