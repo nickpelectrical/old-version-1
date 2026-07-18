@@ -1,0 +1,29 @@
+name: ship-library-3d-tab
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/ship-library-3d-tab.yml"
+      - "scripts/ship_library_3d_tab.py"
+
+permissions:
+  contents: write
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch library 3D tab + Meshy animation default
+        run: python3 scripts/ship_library_3d_tab.py
+
+      - name: Commit push main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add templates/partials/user_library_sidebar.html static/js/user_library_sidebar.js three_d_character_gen.py || true
+          if git diff --cached --quiet; then echo already; exit 0; fi
+          git commit -m "Ship: library 3D GLB tab + Meshy animation on (hardwired videos already live)"
+          git push origin HEAD:main
