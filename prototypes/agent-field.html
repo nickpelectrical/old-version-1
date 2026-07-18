@@ -157,7 +157,7 @@
         <strong style="color:var(--accent)">ENGINE: meshy-6-multi + rig + anim</strong><br/>
         Law: each crew[].glb_url = unique pre-rigged body<br/>
         CharacterController drives them · click name to pilot<br/>
-        New gens → set that agent's glb_url (never one mesh for all)
+        New gens → set that agent’s glb_url (never one mesh for all)
       </p>
     </aside>
     <main class="stage-wrap">
@@ -174,6 +174,7 @@
   </div>
 
   <script type="module">
+    // Prefer configs that assign glb_url per agent (one pre-rigged body each)
     const CONFIG_URLS = [
       '/static/data/agent_field_config.json',
       '/static/js/rivals/agent_field_config.json',
@@ -206,30 +207,34 @@
           if (j.crew && Array.isArray(j.crew)) return j;
         } catch (_) { /* try next */ }
       }
+      // Hard fallback crew — ALL seats on live meshy6 + strong tint so board never empty
       const ph = '/motion-lab/meshy6_character.glb';
+      const seat = (id, label, role, tint, x, z) => ({
+        id, label, role, status: 'ON', tint, force_tint: true, glb_url: ph, spawn: { x, z },
+      });
       return {
-        title: 'FULL CREW · ONE BODY EACH',
-        subtitle: 'fallback · every agent on the grass',
+        title: 'FULL CREW · ON THE GRASS',
+        subtitle: 'fallback · every agent on the grass (meshy6 + tint)',
         banner: 'ALL HANDS · BUILT-IN CREW',
         movement: { move_speed: 5.2, turn_speed: 14, bounds_radius: 16, target_height_m: 1.75, jump_velocity: 5.2, wander_radius: 12, hop_chance: 0.12, auto_scatter_on_load: true },
         field: { size: 40, grass: '#3d9e3a', grass_dark: '#2d7a2a', sky_top: '#5ec8ff', sky_bottom: '#c8ecff', sun_intensity: 1.35 },
-        defaults: { placeholder_glb: ph },
+        defaults: { placeholder_glb: ph, force_tint: true },
         crew: [
-          { id: 'voltage', label: 'Voltage', role: 'Commander', status: 'ON', tint: '#00ff88', force_tint: true, glb_url: '/motion-lab/poyo_HVJJMMENE81S5A8A.glb', spawn: { x: 0, z: 3 } },
-          { id: 'ashley', label: 'Ashley', role: 'Support', status: 'ON', tint: '#ff7eb6', force_tint: true, glb_url: '/motion-lab/poyo_XK66107KNAZF7C4L.glb', spawn: { x: -3.2, z: 1.2 } },
-          { id: 'vanessa', label: 'Vanessa', role: 'PA', status: 'ON', tint: '#a78bfa', force_tint: true, glb_url: '/motion-lab/shot_meshy6_multi.glb', spawn: { x: 3.2, z: 1.2 } },
-          { id: 'sal', label: 'Sal', role: 'Debug', status: 'ON', tint: '#38bdf8', force_tint: true, glb_url: '/motion-lab/iron_man.glb', spawn: { x: -5.5, z: -0.5 } },
-          { id: 'mira', label: 'Mira', role: 'Admin', status: 'ON', tint: '#f472b6', force_tint: true, glb_url: ph, spawn: { x: 5.5, z: -0.5 } },
-          { id: 'rook', label: 'Rook', role: 'Floor', status: 'ON', tint: '#fbbf24', force_tint: true, glb_url: ph, spawn: { x: -2.2, z: -2.8 } },
-          { id: 'vex', label: 'Vex', role: 'Fight', status: 'ON', tint: '#f87171', force_tint: true, glb_url: ph, spawn: { x: 2.2, z: -2.8 } },
-          { id: 'moss', label: 'Moss', role: 'Motion', status: 'ON', tint: '#34d399', force_tint: true, glb_url: ph, spawn: { x: -6.5, z: 2.5 } },
-          { id: 'knox', label: 'Knox', role: 'Skeleton', status: 'ON', tint: '#94a3b8', force_tint: true, glb_url: ph, spawn: { x: 6.5, z: 2.5 } },
-          { id: 'frontstreet', label: 'FrontStreet', role: 'UI', status: 'ON', tint: '#e879f9', force_tint: true, glb_url: ph, spawn: { x: 0, z: -5.5 } },
-          { id: 'photos', label: 'Photos', role: 'Studio', status: 'ON', tint: '#fbbf24', force_tint: true, glb_url: ph, spawn: { x: -4, z: 4.5 } },
-          { id: 'arena', label: 'Arena', role: 'Studio', status: 'ON', tint: '#fb7185', force_tint: true, glb_url: ph, spawn: { x: 4, z: 4.5 } },
-          { id: 'buildcrew', label: 'BuildCrew', role: 'Ship', status: 'ON', tint: '#22d3ee', force_tint: true, glb_url: ph, spawn: { x: -7.5, z: -3.5 } },
-          { id: 'ops', label: 'Ops', role: 'D-Box', status: 'ON', tint: '#facc15', force_tint: true, glb_url: ph, spawn: { x: 7.5, z: -3.5 } },
-          { id: 'codemaster', label: 'CodeMaster', role: 'GitHub', status: 'ON', tint: '#c084fc', force_tint: true, glb_url: ph, spawn: { x: 0, z: 6.5 } },
+          seat('voltage', 'Voltage', 'Commander', '#00ff88', 0, 3),
+          seat('ashley', 'Ashley', 'Support', '#ff7eb6', -3.2, 1.2),
+          seat('vanessa', 'Vanessa', 'PA', '#a78bfa', 3.2, 1.2),
+          seat('sal', 'Sal', 'Debug', '#38bdf8', -5.5, -0.5),
+          seat('mira', 'Mira', 'Admin', '#f472b6', 5.5, -0.5),
+          seat('rook', 'Rook', 'Floor', '#fbbf24', -2.2, -2.8),
+          seat('vex', 'Vex', 'Fight', '#f87171', 2.2, -2.8),
+          seat('moss', 'Moss', 'Motion', '#34d399', -6.5, 2.5),
+          seat('knox', 'Knox', 'Skeleton', '#94a3b8', 6.5, 2.5),
+          seat('frontstreet', 'FrontStreet', 'UI', '#e879f9', 0, -5.5),
+          seat('photos', 'Photos', 'Studio', '#fbbf24', -4, 4.5),
+          seat('arena', 'Arena', 'Studio', '#fb7185', 4, 4.5),
+          seat('buildcrew', 'BuildCrew', 'Ship', '#22d3ee', -7.5, -3.5),
+          seat('ops', 'Ops', 'D-Box', '#facc15', 7.5, -3.5),
+          seat('codemaster', 'CodeMaster', 'GitHub', '#c084fc', 0, 6.5),
         ],
       };
     }
@@ -258,6 +263,7 @@
     const idleMax = Number(mov.wander_idle_ms_max ?? 2800);
     const hopChance = Number(mov.hop_chance ?? 0.08);
 
+    // —— Scene (Mario grass field) ——
     const canvas = document.getElementById('field-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -277,6 +283,7 @@
     scene.background = new THREE.Color(skyTop);
     scene.fog = new THREE.Fog(new THREE.Color(skyBot), 28, 70);
 
+    // —— DUAL CAMERA LAW ——
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     const OVERVIEW_POS = new THREE.Vector3(0, 14, 22);
     const OVERVIEW_TARGET = new THREE.Vector3(0, 1.2, 0);
@@ -291,6 +298,7 @@
     controls.maxDistance = 40;
     controls.enabled = false;
 
+    /** @type {'overview'|'pov'} */
     let viewMode = 'overview';
     let povYaw = 0;
     let povPitch = 0.28;
@@ -454,7 +462,8 @@
       const oz = Math.cos(yaw) * cp * povDist;
       const desired = new THREE.Vector3(pos.x + ox, pos.y + oy, pos.z + oz);
       camera.position.lerp(desired, 0.18);
-      camera.lookAt(new THREE.Vector3(pos.x, pos.y + 1.45, pos.z));
+      const lookAt = new THREE.Vector3(pos.x, pos.y + 1.45, pos.z);
+      camera.lookAt(lookAt);
     }
 
     function pickWanderTarget(brain) {
@@ -464,11 +473,21 @@
     }
 
     async function spawnCrew() {
-      const loader = GLTFLoader;
       const crew = (cfg.crew || []).filter((m) => String(m.status || 'ON').toUpperCase() !== 'OFF');
       const bodySummary = [];
+      // Preload each unique GLB once, then SkeletonUtils-clone per seat (15 bodies, 1 download)
+      const gltfCache = new Map();
+      const loader = new GLTFLoader();
+
+      async function getGltf(url) {
+        if (gltfCache.has(url)) return gltfCache.get(url);
+        const gltf = await loader.loadAsync(url);
+        gltfCache.set(url, gltf);
+        return gltf;
+      }
+
       for (const meta of crew) {
-        const glb = meta.glb_url || meta.glb || placeholder;
+        let glb = meta.glb_url || meta.glb || placeholder;
         if (!meta.glb_url && !meta.glb) {
           console.warn(`[agent-field] ${meta.id} missing glb_url — using placeholder`);
         }
@@ -481,14 +500,17 @@
         });
         let usedGlb = glb;
         try {
-          await c.load(glb, loader, meta.spawn || { x: 0, z: 0 });
+          const gltf = await getGltf(glb);
+          c.attachGltf(gltf, meta.spawn || { x: 0, z: 0 });
           bodySummary.push(`${meta.label}=ok`);
         } catch (err) {
           console.warn('load failed', meta.id, glb, err);
+          gltfCache.delete(glb);
           if (glb !== placeholder) {
             try {
               usedGlb = placeholder;
-              await c.load(placeholder, loader, meta.spawn || { x: 0, z: 0 });
+              const gltf = await getGltf(placeholder);
+              c.attachGltf(gltf, meta.spawn || { x: 0, z: 0 });
               bodySummary.push(`${meta.label}=placeholder`);
             } catch (e2) {
               showErr(`Failed to load body for ${meta.id}: ${e2.message || e2}`);
@@ -499,7 +521,6 @@
             continue;
           }
         }
-        void usedGlb;
         const label = makeLabel(meta);
         c.root.add(label);
         const brain = {
@@ -507,10 +528,10 @@
           nextAt: performance.now() + 200 + Math.random() * 800,
           hopAt: performance.now() + 1500 + Math.random() * 3000,
         };
-        agents.push({ meta, controller: c, labelObj: label, brain, glb });
+        agents.push({ meta, controller: c, labelObj: label, brain, glb: usedGlb });
       }
       if (!agents.length) {
-        showErr('No agents loaded. Check /static/data/agent_field_config.json glb_url + motion-lab allowlist.');
+        showErr('No agents loaded. Check /static/data/agent_field_config.json + /motion-lab/meshy6_character.glb');
         return;
       }
       console.info('[agent-field] crew bodies:', bodySummary.join(', '));
