@@ -1,0 +1,31 @@
+name: ship-metro-tunnel
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/ship-metro-tunnel.yml"
+      - "scripts/ship_metro_tunnel.py"
+      - "prototypes/metro-tunnel-stage.html"
+      - "assets_3d/stages/README.md"
+
+permissions:
+  contents: write
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch app.py + percfect_3d
+        run: python3 scripts/ship_metro_tunnel.py
+
+      - name: Commit push main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.py templates/percfect_3d.html prototypes/metro-tunnel-stage.html assets_3d/stages/README.md scripts/ship_metro_tunnel.py || true
+          if git diff --cached --quiet; then echo already; exit 0; fi
+          git commit -m "feat(3d): Metro Tunnel allowlist + /3d stage switcher"
+          git push origin HEAD:main
