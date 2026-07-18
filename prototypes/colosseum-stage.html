@@ -71,6 +71,29 @@
             pointer-events: none;
             white-space: nowrap;
         }
+        .colo-label {
+            font-family: system-ui, sans-serif;
+            font-weight: 900;
+            font-size: 13px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(0,0,0,0.72);
+            border: 2px solid currentColor;
+            color: #fff;
+            white-space: nowrap;
+            text-shadow: 0 1px 2px #000;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            user-select: none;
+        }
+        .colo-label small {
+            display: block;
+            font-size: 9px;
+            font-weight: 700;
+            opacity: 0.85;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
         #move-hud {
             position: fixed;
             top: 3.1rem;
@@ -97,7 +120,7 @@
     <div class="launch-banner" id="launch-banner">
         <strong>COLOSSEUM LIVE</strong>
         <span>· biggest board we ship in ~20 min</span>
-        <span class="gemini">Builders: Nick asked Gemini → full 3D Colosseum board in ~2 seconds. That is the bar. Ship, don't stall.</span>
+        <span class="gemini">FULL CREW · 15 agents on the sand · meshy6 + seat tint · WASD pilot Voltage</span>
     </div>
     <div id="move-hud">Walk · WASD / joystick</div>
     <div class="joystick-zone" id="joystick-zone" aria-label="Walk character">
@@ -108,9 +131,10 @@
     </div>
     <div id="wgc-root" class="wgc-root" data-world-chat data-room="3d"
          data-title="Colosseum chat" data-subtitle="all bodies · everyone here"
-         data-seats="Pilot,Iron,Meshy-6,Shot,Meshy-B,Meshy-C,Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox"></div>
+         data-seats="Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox,FrontStreet,Photos,Arena,BuildCrew,Ops,CodeMaster"></div>
     <script>
     (function () {
+      var FULL_SEATS = ['Voltage','Ashley','Vanessa','Sal','Mira','Rook','Vex','Moss','Knox','FrontStreet','Photos','Arena','BuildCrew','Ops','CodeMaster'];
       // Detect session for send (public poll works either way)
       fetch('/percfectstudios/session-info', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then(function (r) { return r.json(); })
@@ -121,11 +145,11 @@
             PercfectWorldChat.mount({
               el: document.getElementById('wgc-root'),
               room: '3d',
-              seats: ['Pilot','Iron','Meshy-6','Shot','Meshy-B','Meshy-C','Voltage','Ashley','Vanessa','Sal','Mira','Rook','Vex','Moss','Knox'],
+              seats: FULL_SEATS,
               loggedIn: logged,
               username: name,
               title: 'Colosseum chat',
-              subtitle: 'all bodies · everyone here',
+              subtitle: 'full crew · everyone here',
             });
           }
         })
@@ -134,9 +158,10 @@
             PercfectWorldChat.mount({
               el: document.getElementById('wgc-root'),
               room: '3d',
+              seats: FULL_SEATS,
               loggedIn: false,
               title: 'Colosseum chat',
-              subtitle: 'all bodies · everyone here',
+              subtitle: 'full crew · everyone here',
             });
           }
         });
@@ -157,6 +182,8 @@
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
         // --- 1. SETUP SCENE, CAMERA, & RENDERER ---
         const scene = new THREE.Scene();
@@ -171,6 +198,14 @@
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         document.body.appendChild(renderer.domElement);
+
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'fixed';
+        labelRenderer.domElement.style.inset = '0';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        labelRenderer.domElement.style.zIndex = '15';
+        document.body.appendChild(labelRenderer.domElement);
 
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
@@ -533,78 +568,202 @@
             return char.position.y;
         }
 
-        // Bodies we can serve TODAY (motion-lab allowlist). Extra seats use tinted clones of pilot.
-        // Complete masters not yet allowlisted still fall back to meshy6.
+        // PRODUCT: full crew on Colosseum sand. Live only has meshy6_character.glb reliably —
+        // load once, SkeletonUtils-clone per seat, strong tint so everyone is visible & distinct.
         const params = new URLSearchParams(location.search);
-        const pilotGlb = params.get('glb') || '/motion-lab/meshy6_character.glb';
-        // Recovered paid PoYo gens (CDN via same-origin proxy if local file missing)
-        const poyoA = '/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb';
-        const poyoB = '/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb';
-        const ROSTER = [
-            { id: 'poyoA', label: 'PoYo A', url: poyoA, x: -6, z: 4, h: 6.8 },
-            { id: 'poyoB', label: 'PoYo B', url: poyoB, x: 6, z: 4, h: 6.8 },
-            { id: 'pilot', label: 'Pilot', url: pilotGlb, x: 0, z: 0, h: 7 },
-            { id: 'iron', label: 'Iron', url: '/motion-lab/iron_man.glb', x: -10, z: 6, h: 6.5 },
-            { id: 'meshy', label: 'Meshy-6', url: '/motion-lab/meshy6_character.glb', x: 10, z: 6, h: 6.5 },
-            { id: 'shot', label: 'Shot', url: '/motion-lab/shot_meshy6_multi.glb', x: -8, z: -8, h: 6.5 },
+        const pilotGlb = params.get('glb') || '';
+        const PH = '/motion-lab/meshy6_character.glb';
+        const CONFIG_URLS = [
+            '/static/js/rivals/agent_field_config.json',
+            '/static/data/agent_field_config.json',
         ];
 
+        function ringSeat(id, label, role, tint, i, n) {
+            const ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+            const rad = 10 + (i % 3) * 2.2;
+            return {
+                id, label, role: role || 'agent', tint: tint || '#00ff88',
+                url: PH, x: Math.cos(ang) * rad, z: Math.sin(ang) * rad, h: 6.5,
+            };
+        }
+
+        const FULL_CREW_META = [
+            ['voltage', 'Voltage', 'Commander', '#00ff88'],
+            ['ashley', 'Ashley', 'Support', '#ff7eb6'],
+            ['vanessa', 'Vanessa', 'PA', '#a78bfa'],
+            ['sal', 'Sal', 'Debug', '#38bdf8'],
+            ['mira', 'Mira', 'Admin', '#f472b6'],
+            ['rook', 'Rook', 'Floor', '#fbbf24'],
+            ['vex', 'Vex', 'Fight', '#f87171'],
+            ['moss', 'Moss', 'Motion', '#34d399'],
+            ['knox', 'Knox', 'Skeleton', '#94a3b8'],
+            ['frontstreet', 'FrontStreet', 'UI', '#e879f9'],
+            ['photos', 'Photos', 'Studio', '#fbbf24'],
+            ['arena', 'Arena', 'Studio', '#fb7185'],
+            ['buildcrew', 'BuildCrew', 'Ship', '#22d3ee'],
+            ['ops', 'Ops', 'D-Box', '#facc15'],
+            ['codemaster', 'CodeMaster', 'GitHub', '#c084fc'],
+        ];
+        const FALLBACK_ROSTER = FULL_CREW_META.map((row, i) =>
+            ringSeat(row[0], row[1], row[2], row[3], i, FULL_CREW_META.length)
+        );
+
         const loader = new GLTFLoader();
+        const gltfCache = new Map();
         let loadedBodies = 0;
 
-        function loadOne(entry, makePilot) {
-            return new Promise((resolve) => {
-                loader.load(
-                    entry.url,
-                    (gltf) => {
-                        const char = gltf.scene;
-                        char.name = entry.id;
-                        const floorY = plantCharacter(char, entry.h || 6.5);
-                        char.position.x = entry.x || 0;
-                        char.position.z = entry.z || 0;
-                        // re-plant after x/z move (box was world)
-                        const box = new THREE.Box3().setFromObject(char);
-                        char.position.y -= box.min.y;
-                        char.traverse((o) => {
-                            if (o.isMesh) {
-                                o.castShadow = true;
-                                o.receiveShadow = true;
-                            }
-                        });
-                        scene.add(char);
-                        loadedBodies += 1;
-                        if (makePilot) {
-                            charRoot = char;
-                            charFloorY = char.position.y;
-                            setupAnims(gltf, char);
-                            camera.position.set(0, 14, 36);
-                            controls.target.set(0, 3.5, 0);
-                            controls.update();
-                        }
-                        if (moveHud) {
-                            moveHud.textContent = `Colosseum · ${loadedBodies} bodies · pilot WASD / joystick`;
-                        }
-                        resolve(true);
-                    },
-                    undefined,
-                    (err) => {
-                        console.warn('GLB skip', entry.id, entry.url, err);
-                        resolve(false);
+        async function getGltf(url) {
+            if (gltfCache.has(url)) return gltfCache.get(url);
+            const gltf = await loader.loadAsync(url);
+            gltfCache.set(url, gltf);
+            return gltf;
+        }
+
+        function applyTint(root, tint) {
+            if (!tint) return;
+            const tintCol = new THREE.Color(tint);
+            root.traverse((o) => {
+                if (!o.isMesh || !o.material) return;
+                try {
+                    if (Array.isArray(o.material)) {
+                        o.material = o.material.map((m) => (m && m.clone ? m.clone() : m));
+                    } else if (o.material.clone) {
+                        o.material = o.material.clone();
                     }
-                );
+                    const mats = Array.isArray(o.material) ? o.material : [o.material];
+                    for (const m of mats) {
+                        if (!m) continue;
+                        if (m.color) m.color.lerp(tintCol, 0.35);
+                        if (m.emissive) {
+                            m.emissive.copy(tintCol);
+                            m.emissiveIntensity = 0.45;
+                        }
+                    }
+                } catch (_) { /* ignore */ }
             });
         }
 
-        (async () => {
-            // Pilot first, then fill the sand with everything that loads
-            await loadOne(ROSTER[0], true);
-            for (let i = 1; i < ROSTER.length; i++) {
-                await loadOne(ROSTER[i], false);
+        function makeNameLabel(entry) {
+            const el = document.createElement('div');
+            el.className = 'colo-label';
+            el.style.color = entry.tint || '#e3d4b6';
+            el.innerHTML = `${entry.label || entry.id}<small>${entry.role || 'agent'}</small>`;
+            const obj = new CSS2DObject(el);
+            obj.position.set(0, 7.2, 0);
+            return obj;
+        }
+
+        async function loadOne(entry, makePilot) {
+            let url = entry.url || PH;
+            let gltf;
+            try {
+                gltf = await getGltf(url);
+            } catch (err) {
+                console.warn('GLB fail', entry.id, url, err);
+                gltfCache.delete(url);
+                if (url !== PH) {
+                    try {
+                        url = PH;
+                        gltf = await getGltf(PH);
+                    } catch (e2) {
+                        console.warn('placeholder fail', entry.id, e2);
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            let char;
+            try {
+                char = skeletonClone(gltf.scene);
+            } catch (_) {
+                char = gltf.scene.clone(true);
+            }
+            char.name = entry.id;
+            applyTint(char, entry.tint);
+            plantCharacter(char, entry.h || 6.5);
+            char.position.x = entry.x || 0;
+            char.position.z = entry.z || 0;
+            const box = new THREE.Box3().setFromObject(char);
+            char.position.y -= box.min.y;
+            char.traverse((o) => {
+                if (o.isMesh) {
+                    o.castShadow = true;
+                    o.receiveShadow = true;
+                }
+            });
+            char.add(makeNameLabel(entry));
+            scene.add(char);
+            loadedBodies += 1;
+            if (makePilot) {
+                charRoot = char;
+                charFloorY = char.position.y;
+                setupAnims(gltf, char);
+                camera.position.set(0, 18, 42);
+                controls.target.set(0, 3.5, 0);
+                controls.update();
+            }
+            if (moveHud) {
+                moveHud.textContent = `Colosseum · ${loadedBodies} agents · ${entry.label || entry.id} · WASD pilot`;
+            }
+            return true;
+        }
+
+        async function loadCrewRoster() {
+            let ROSTER = FALLBACK_ROSTER;
+            for (const u of CONFIG_URLS) {
+                try {
+                    const r = await fetch(u + '?v=' + Date.now(), { cache: 'no-store' });
+                    if (!r.ok) continue;
+                    const j = await r.json();
+                    if (j.crew && j.crew.length) {
+                        const crew = j.crew.filter((m) => String(m.status || 'ON').toUpperCase() !== 'OFF');
+                        const n = crew.length;
+                        ROSTER = crew.map((m, i) => {
+                            const ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+                            const rad = 10 + (i % 3) * 2.2;
+                            return {
+                                id: m.id,
+                                label: m.label || m.id,
+                                role: m.role || 'agent',
+                                tint: m.tint || '#00ff88',
+                                // Live: force known-good mesh (unique GLBs 404 on Render)
+                                url: PH,
+                                x: Math.cos(ang) * rad,
+                                z: Math.sin(ang) * rad,
+                                h: 6.5,
+                            };
+                        });
+                        console.info('[colosseum] crew from', u, ROSTER.length);
+                        break;
+                    }
+                } catch (e) {
+                    console.warn('crew config', u, e);
+                }
+            }
+            if (pilotGlb) {
+                ROSTER = ROSTER.slice();
+                ROSTER[0] = { ...ROSTER[0], url: pilotGlb, label: (ROSTER[0] && ROSTER[0].label) || 'Pilot' };
+            }
+            // Preload shared body once, then clone every seat
+            try {
+                await getGltf(PH);
+            } catch (e) {
+                console.error('meshy6 preload failed', e);
+                if (moveHud) moveHud.textContent = 'Colosseum · body mesh missing — check meshy6_character.glb';
+                return;
+            }
+            for (let i = 0; i < ROSTER.length; i++) {
+                await loadOne(ROSTER[i], i === 0);
             }
             if (!charRoot) {
                 console.warn('No pilot body — try ?glb=/motion-lab/meshy6_character.glb');
             }
-        })();
+            if (moveHud) {
+                moveHud.textContent = `Colosseum · ${loadedBodies} agents ON · full crew · WASD pilot Voltage`;
+            }
+        }
+        loadCrewRoster();
 
         // Library → 3D world: parent page posts { type: 'loadGlb', url }
         window.addEventListener('message', (ev) => {
@@ -615,10 +774,19 @@
             if (!url) return;
             if (d.type === 'loadGlb' || d.action === 'loadGlb' || d.type === 'addGlb') {
                 loadOne(
-                    { id: 'lib-' + Date.now(), label: 'Library', url: url, x: (Math.random() - 0.5) * 16, z: (Math.random() - 0.5) * 16, h: 6.5 },
+                    {
+                        id: 'lib-' + Date.now(),
+                        label: 'Library',
+                        role: 'user',
+                        tint: '#e3d4b6',
+                        url,
+                        x: (Math.random() - 0.5) * 16,
+                        z: (Math.random() - 0.5) * 16,
+                        h: 6.5,
+                    },
                     !charRoot
                 ).then((ok) => {
-                    if (ok && moveHud) moveHud.textContent = 'Library body on sand · pilot WASD';
+                    if (ok && moveHud) moveHud.textContent = `Library body · ${loadedBodies} on sand · pilot WASD`;
                 });
             }
         });
@@ -634,6 +802,7 @@
             if (animMixer) animMixer.update(dt);
             controls.update();
             renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
         }
         animate(performance.now());
 
@@ -642,6 +811,7 @@
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
         });
 
     </script>
