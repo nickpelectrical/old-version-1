@@ -85,4 +85,17 @@
   }, 500);
 
   global.PercfectFieldBodyDrive = { drive: driveFallback };
+
+  // Animate / Sim panel (CharacterController combat clips + procedural)
+  if (!global.__PERCFECT_FIELD_ANIM_SIM_LOADER__) {
+    global.__PERCFECT_FIELD_ANIM_SIM_LOADER__ = true;
+    try {
+      var s = document.createElement('script');
+      s.src = '/static/js/field_anim_sim.js?v=1';
+      s.async = true;
+      (document.head || document.documentElement).appendChild(s);
+    } catch (e) {
+      console.warn('[field-body-drive] anim sim load failed', e);
+    }
+  }
 })(typeof window !== 'undefined' ? window : this);
