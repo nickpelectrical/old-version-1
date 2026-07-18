@@ -17,7 +17,7 @@
 
   function esc(s) {
     return String(s || '').replace(/[&<>"']/g, function (m) {
-      return ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' })[m];
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
     });
   }
 
@@ -130,10 +130,10 @@
       '<div class="wgc-head" id="wgc-head" role="button" tabindex="0" aria-expanded="true">' +
       '<span class="wgc-title">' + esc(title) +
       '<span class="wgc-sub">' + esc(subtitle) + '</span></span>' +
-      '<button type="button" class="wgc-toggle" id="wgc-toggle" aria-label="Collapse">▾</button>' +
+      '<button type="button" class="wgc-toggle" id="wgc-toggle" aria-label="Collapse">\u25be</button>' +
       '</div>' +
       '<div class="wgc-body" id="wgc-body">' +
-      '<div class="wgc-feed" id="wgc-feed"><div class="wgc-empty" id="wgc-empty">No messages yet — say hi to the sand</div></div>' +
+      '<div class="wgc-feed" id="wgc-feed"><div class="wgc-empty" id="wgc-empty">No messages yet \u2014 say hi to the sand</div></div>' +
       '<div class="wgc-compose">' +
       (loggedIn
         ? '<label class="wgc-as">Speak as ' +
@@ -142,7 +142,7 @@
           seatOpts +
           '</select></label>' +
           '<div class="wgc-row">' +
-          '<input id="wgc-input" maxlength="480" placeholder="Talk to everyone on this board…" autocomplete="off" />' +
+          '<input id="wgc-input" maxlength="480" placeholder="Talk to everyone on this board\u2026" autocomplete="off" />' +
           '<button type="button" class="wgc-send" id="wgc-send">Send</button>' +
           '</div>'
         : '<div class="wgc-login">Log in to chat with everyone on this world</div>') +
@@ -180,12 +180,24 @@
       if (atBottom) feed.scrollTop = feed.scrollHeight;
     }
 
+    // Prefer dedicated world-chat API (isolated feed); fall back to lounge room=3d
+    var pollUrl = '/api/3d/world-chat/messages';
+    var sendUrl = '/api/3d/world-chat/send';
+
     async function poll() {
       try {
         var res = await fetch(
-          '/studios/chatroom/messages?room=' + encodeURIComponent(room) + '&after=' + lastId,
+          pollUrl + '?after=' + lastId,
           { credentials: 'same-origin', headers: { Accept: 'application/json' } }
         );
+        if (res.status === 404) {
+          // Backend not deployed yet \u2014 try lounge with room filter
+          pollUrl = '/studios/chatroom/messages';
+          res = await fetch(
+            pollUrl + '?room=' + encodeURIComponent(room) + '&after=' + lastId,
+            { credentials: 'same-origin', headers: { Accept: 'application/json' } }
+          );
+        }
         var msgs = await res.json();
         if (Array.isArray(msgs)) renderMsgs(msgs);
       } catch (_e) { /* ignore */ }
@@ -210,11 +222,19 @@
         fd.append('body', body);
         fd.append('room', room);
         if (asSel && asSel.value) fd.append('as_body', asSel.value);
-        var res = await fetch('/studios/chatroom/send', {
+        var res = await fetch(sendUrl, {
           method: 'POST',
           body: fd,
           credentials: 'same-origin',
         });
+        if (res.status === 404) {
+          sendUrl = '/studios/chatroom/send';
+          res = await fetch(sendUrl, {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+          });
+        }
         var m = await res.json().catch(function () { return {}; });
         if (!res.ok) {
           setErr(m.error || ('Send failed (' + res.status + ')'));
@@ -233,7 +253,7 @@
       collapsed = !collapsed;
       root.classList.toggle('wgc-collapsed', collapsed);
       var t = root.querySelector('#wgc-toggle');
-      if (t) t.textContent = collapsed ? '▸' : '▾';
+      if (t) t.textContent = collapsed ? '\u25b8' : '\u25be';
       var head = root.querySelector('#wgc-head');
       if (head) head.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     }
