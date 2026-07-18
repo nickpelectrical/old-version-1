@@ -1,0 +1,180 @@
+{
+  "_owner_note": "PRODUCT LAW: every agent has their own pre-rigged character (glb_url). CharacterController pilots that body. New Meshy gens: enable_rigging+enable_animation always ON. Nick owns who gets which mesh.",
+  "title": "FULL CREW · ONE BODY EACH",
+  "subtitle": "Every agent = own pre-rigged character · click name to pilot · walk / jump",
+  "banner": "ALL HANDS · PRE-RIGGED · ONE MODEL PER AGENT",
+  "engine": {
+    "name": "meshy-6",
+    "model": "meshy-6-multi-image-to-3d",
+    "via": "PoYo",
+    "rigging": true,
+    "placeholder_glb": "/motion-lab/meshy6_character.glb",
+    "master_file": "assets_3d/characters/meshy6_placeholder.glb",
+    "pipeline": "4-view photos → Meshy-6 multi + enable_rigging → rigged GLB → Agent Field glb_url"
+  },
+  "movement": {
+    "move_speed": 5.2,
+    "turn_speed": 14,
+    "bounds_radius": 16,
+    "target_height_m": 1.75,
+    "jump_velocity": 5.2,
+    "wander_radius": 12,
+    "wander_idle_ms_min": 600,
+    "wander_idle_ms_max": 2200,
+    "hop_chance": 0.12,
+    "auto_scatter_on_load": true
+  },
+  "field": {
+    "size": 40,
+    "grass": "#3d9e3a",
+    "grass_dark": "#2d7a2a",
+    "sky_top": "#5ec8ff",
+    "sky_bottom": "#c8ecff",
+    "sun_intensity": 1.35
+  },
+  "defaults": {
+    "placeholder_glb": "/motion-lab/meshy6_character.glb",
+    "body_engine": "meshy-6",
+    "status": "ON"
+  },
+  "crew": [
+    {
+      "id": "voltage",
+      "label": "Voltage",
+      "role": "Commander",
+      "status": "ON",
+      "tint": "#00ff88",
+      "glb_url": "/motion-lab/poyo_HVJJMMENE81S5A8A.glb",
+      "body_note": "PoYo recovered HVJJ — primary commander body",
+      "spawn": { "x": 0, "z": 3 }
+    },
+    {
+      "id": "ashley",
+      "label": "Ashley",
+      "role": "Support",
+      "status": "ON",
+      "tint": "#ff7eb6",
+      "glb_url": "/motion-lab/poyo_XK66107KNAZF7C4L.glb",
+      "body_note": "PoYo recovered XK66",
+      "spawn": { "x": -3.2, "z": 1.2 }
+    },
+    {
+      "id": "vanessa",
+      "label": "Vanessa",
+      "role": "PA",
+      "status": "ON",
+      "tint": "#a78bfa",
+      "glb_url": "/motion-lab/shot_meshy6_multi.glb",
+      "body_note": "Shot multi-image proof 7M4JK",
+      "spawn": { "x": 3.2, "z": 1.2 }
+    },
+    {
+      "id": "sal",
+      "label": "Sal",
+      "role": "Debug",
+      "status": "ON",
+      "tint": "#38bdf8",
+      "glb_url": "/motion-lab/poyo_I3BP6MFFR8ISI63P_10.glb",
+      "spawn": { "x": -5.5, "z": -0.5 }
+    },
+    {
+      "id": "mira",
+      "label": "Mira",
+      "role": "Admin",
+      "status": "ON",
+      "tint": "#f472b6",
+      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_6.glb",
+      "spawn": { "x": 5.5, "z": -0.5 }
+    },
+    {
+      "id": "rook",
+      "label": "Rook",
+      "role": "Floor",
+      "status": "ON",
+      "tint": "#fbbf24",
+      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_7.glb",
+      "spawn": { "x": -2.2, "z": -2.8 }
+    },
+    {
+      "id": "vex",
+      "label": "Vex",
+      "role": "Fight",
+      "status": "ON",
+      "tint": "#f87171",
+      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_8.glb",
+      "spawn": { "x": 2.2, "z": -2.8 }
+    },
+    {
+      "id": "moss",
+      "label": "Moss",
+      "role": "Motion",
+      "status": "ON",
+      "tint": "#34d399",
+      "glb_url": "/motion-lab/iron_man.glb",
+      "spawn": { "x": -6.5, "z": 2.5 }
+    },
+    {
+      "id": "knox",
+      "label": "Knox",
+      "role": "Skeleton",
+      "status": "ON",
+      "tint": "#94a3b8",
+      "glb_url": "/motion-lab/known_360_character_textured.glb",
+      "spawn": { "x": 6.5, "z": 2.5 }
+    },
+    {
+      "id": "frontstreet",
+      "label": "FrontStreet",
+      "role": "UI",
+      "status": "ON",
+      "tint": "#e879f9",
+      "glb_url": "/motion-lab/character_textured_v2.glb",
+      "spawn": { "x": 0, "z": -5.5 }
+    },
+    {
+      "id": "photos",
+      "label": "Photos",
+      "role": "Studio",
+      "status": "ON",
+      "tint": "#fbbf24",
+      "glb_url": "/motion-lab/wolverine36_mesh_textured.glb",
+      "spawn": { "x": -4, "z": 4.5 }
+    },
+    {
+      "id": "arena",
+      "label": "Arena",
+      "role": "Studio",
+      "status": "ON",
+      "tint": "#fb7185",
+      "glb_url": "/motion-lab/character_base_wolverine_style.glb",
+      "spawn": { "x": 4, "z": 4.5 }
+    },
+    {
+      "id": "buildcrew",
+      "label": "BuildCrew",
+      "role": "Ship",
+      "status": "ON",
+      "tint": "#22d3ee",
+      "glb_url": "/motion-lab/character_textured_v1.glb",
+      "spawn": { "x": -7.5, "z": -3.5 }
+    },
+    {
+      "id": "ops",
+      "label": "Ops",
+      "role": "D-Box",
+      "status": "ON",
+      "tint": "#facc15",
+      "glb_url": "/motion-lab/known_360_character.glb",
+      "spawn": { "x": 7.5, "z": -3.5 }
+    },
+    {
+      "id": "codemaster",
+      "label": "CodeMaster",
+      "role": "GitHub",
+      "status": "ON",
+      "tint": "#c084fc",
+      "glb_url": "/motion-lab/meshy6_character.glb",
+      "spawn": { "x": 0, "z": 6.5 }
+    }
+  ]
+}
