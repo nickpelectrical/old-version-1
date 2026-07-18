@@ -10,8 +10,8 @@
       Select a <strong>Characters library</strong> card (4 Supabase angles) →
       <strong>Generate Meshy-6 body</strong> via PoYo → GLB docks here.
     </p>
-        <div class="p3d-actions">
-      <button type="button" class="p3d-btn p3d-btn-primary" id="p3d-stage-colosseum" data-stage="/motion-lab/colosseum-stage.html">Colosseum (multi)</button>
+    <div class="p3d-actions">
+      <button type="button" class="p3d-btn p3d-btn-primary" id="p3d-stage-colosseum" data-stage="/motion-lab/colosseum-stage.html">Colosseum (full crew)</button>
       <button type="button" class="p3d-btn" id="p3d-stage-field" data-stage="/motion-lab/agent-field.html">Field (crew)</button>
       <button type="button" class="p3d-btn" id="p3d-stage-single" data-stage="/motion-lab/agent-stage.html?glb=/motion-lab/meshy6_character.glb">Single body</button>
       <a class="p3d-btn p3d-btn-primary" id="p3d-fullscreen" href="/motion-lab/colosseum-stage.html" target="_blank" rel="noopener">Full screen ↗</a>
@@ -47,21 +47,26 @@
     <button type="button" class="p3d-btn" id="p3d-from-library">📚 Add from library (3D)</button>
     Drop GLBs from library <strong>3D</strong> tab onto the stage, or click a body there to open on Colosseum.
   </p>
-
-  <!-- ═══ Generate: Select character → PoYo Meshy-6 ═══ -->
-  
   <script>
   (function () {
     var iframe = document.getElementById("p3d-iframe");
     var fs = document.getElementById("p3d-fullscreen");
-    function setStage(url) { if (!iframe || !url) return; iframe.src = url; if (fs) fs.href = url; }
+    function setStage(url) {
+      if (!iframe || !url) return;
+      iframe.src = url;
+      if (fs) fs.href = url;
+    }
     ["p3d-stage-colosseum", "p3d-stage-field", "p3d-stage-single"].forEach(function (id) {
-      var b = document.getElementById(id); if (!b) return;
-      b.addEventListener("click", function () { setStage(b.getAttribute("data-stage")); });
+      var b = document.getElementById(id);
+      if (!b) return;
+      b.addEventListener("click", function () {
+        setStage(b.getAttribute("data-stage"));
+      });
     });
   })();
   </script>
 
+  <!-- ═══ Generate: Select character → PoYo Meshy-6 ═══ -->
   <section class="p3d-gen" id="p3d-gen" aria-label="Generate 3D Character">
     <div class="p3d-two-btns">
       <button type="button" class="p3d-btn p3d-btn-lg p3d-btn-select" id="p3d-select-character">
@@ -132,7 +137,7 @@
           <ol class="p3d-steps" id="p3d-steps">
             <li data-step="1" class="is-active">Import views</li>
             <li data-step="2">Meshy sculpt</li>
-            <li data-step="3">Texture & rig</li>
+            <li data-step="3">Texture &amp; rig</li>
             <li data-step="4">On stage</li>
           </ol>
           <div class="p3d-progress-bar"><span id="p3d-progress-fill"></span></div>
@@ -149,6 +154,18 @@
         </p>
         <p class="p3d-roster-status" id="p3d-roster-status" aria-live="polite">Body: meshy6 · ready for Generate</p>
         <ul class="p3d-roster-list" id="p3d-roster-list">
+          <li class="p3d-roster-item" data-glb="/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb">
+            <button type="button" class="p3d-roster-btn">
+              PoYo body A (HVJJ…)
+              <span class="p3d-roster-meta" data-base="poyoA">recovered · click to pilot</span>
+            </button>
+          </li>
+          <li class="p3d-roster-item" data-glb="/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb">
+            <button type="button" class="p3d-roster-btn">
+              PoYo body B (XK66…)
+              <span class="p3d-roster-meta" data-base="poyoB">recovered · click to pilot</span>
+            </button>
+          </li>
           <li class="p3d-roster-item p3d-roster-default is-active" data-glb="/motion-lab/meshy6_character.glb">
             <button type="button" class="p3d-roster-btn" aria-current="true">
               Paid Meshy-6 body
@@ -631,6 +648,7 @@
   var DEFAULT_GLB = '/motion-lab/meshy6_character.glb';
   var SLOTS = ['front', 'back', 'left', 'right'];
   var currentGlb = DEFAULT_GLB;
+  // Multi-body Colosseum is the /3d default (matches iframe src in HTML)
   var currentStageBase = '/motion-lab/colosseum-stage.html';
   var iframe = document.getElementById('p3d-iframe');
   var fullscreen = document.getElementById('p3d-fullscreen');
@@ -646,11 +664,13 @@
   function stageSrc(glb) {
     var base = currentStageBase || '/motion-lab/colosseum-stage.html';
     var g = glb || currentGlb;
+    // Single agent stage / stage-board need ?glb=
     if (base.indexOf('agent-stage') !== -1 || base.indexOf('stage-board') !== -1) {
       var q = '?glb=' + encodeURIComponent(g);
       if (base.indexOf('stage-board') !== -1) q += '&car=0&player=1';
       return base + q;
     }
+    // Multi boards (colosseum / field): self-contained roster; optional pilot glb
     if (g && g !== DEFAULT_GLB) {
       return base + '?glb=' + encodeURIComponent(g);
     }
@@ -889,6 +909,29 @@
     return SLOTS.filter(function (s) { return !!viewFiles[s]; }).length;
   }
 
+  function previewLibraryViews(char) {
+    if (!char || !char.images || !char.images.length) return;
+    var libOrder = ['front', 'left', 'right', 'back'];
+    var byPose = {};
+    char.images.forEach(function (u, i) {
+      if (i < libOrder.length && u) byPose[libOrder[i]] = u;
+    });
+    SLOTS.forEach(function (slot) {
+      var url = byPose[slot];
+      var prev = document.getElementById('p3d-prev-' + slot);
+      var cell = document.getElementById('p3d-view-' + slot);
+      if (!prev || !cell) return;
+      if (!url) return;
+      if (viewFiles[slot]) return;
+      prev.innerHTML = '';
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = slot + ' (library)';
+      prev.appendChild(img);
+      cell.classList.add('has-file', 'is-library');
+    });
+  }
+
   SLOTS.forEach(function (slot) {
     var input = document.getElementById('p3d-file-' + slot);
     var cell = document.getElementById('p3d-view-' + slot);
@@ -902,8 +945,55 @@
         if (e.target.closest('[data-clear]')) return;
         if (input) input.click();
       });
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        cell.addEventListener(ev, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          cell.classList.add('is-drag');
+        });
+      });
+      cell.addEventListener('dragleave', function (e) {
+        e.preventDefault();
+        cell.classList.remove('is-drag');
+      });
+      cell.addEventListener('drop', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        cell.classList.remove('is-drag');
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) setSlotFile(slot, f);
+      });
+    }
+    var clearBtn = document.querySelector('[data-clear="' + slot + '"]');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        setSlotFile(slot, null);
+      });
     }
   });
+
+  var viewsGrid = document.getElementById('p3d-views');
+  if (viewsGrid) {
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      viewsGrid.addEventListener(ev, function (e) {
+        if (e.target.closest('.p3d-view')) return;
+        e.preventDefault();
+      });
+    });
+    viewsGrid.addEventListener('drop', function (e) {
+      if (e.target.closest('.p3d-view')) return;
+      e.preventDefault();
+      var files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+      files = files.filter(function (f) {
+        return /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif)$/i.test(f.name || '');
+      });
+      if (!files.length) return;
+      var empty = SLOTS.filter(function (s) { return !viewFiles[s]; });
+      var targets = empty.length ? empty : SLOTS.slice();
+      files.slice(0, 4).forEach(function (f, i) {
+        if (targets[i]) setSlotFile(targets[i], f);
+      });
+    });
+  }
 
   document.getElementById('p3d-clear-views').addEventListener('click', clearAllViews);
 
@@ -1181,7 +1271,9 @@
       if (res.status === 404) throw new Error(data.error || 'Job not found');
       var st = String(data.status || '').toLowerCase();
       if (st === 'failed' || st === 'error') {
-        throw new Error(data.error || data.message || 'Generation failed');
+        var failMsg = data.error || data.message || 'Generation failed';
+        if (data.poyo_task_id) failMsg += ' · task ' + data.poyo_task_id;
+        throw new Error(failMsg);
       }
       if (st === 'done' || st === 'completed' || st === 'success') {
         return data;
@@ -1300,8 +1392,11 @@
         : '';
       setProgress(true, (data.message || 'Sculpting…') + viewsNote, 2);
       var done = await pollJob(jobId);
-      var glb = done.glb_url || (done.character && done.character.glb_url);
-      if (!glb) throw new Error('Job finished without a GLB URL');
+      var glb = done.glb_url
+        || (done.character && done.character.glb_url)
+        || done.remote_glb_url
+        || (done.character && done.character.extra && done.character.extra.remote_glb_url);
+      if (!glb) throw new Error('Job finished without a GLB URL' + (done.error ? (': ' + done.error) : ''));
       await refreshRoster();
       dockReady(glb, done.name || (done.character && done.character.name));
     } catch (e) {
@@ -1372,7 +1467,6 @@
     }
   }
 
-  // Multi-body world group chat (shared by everyone on this board)
   if (window.PercfectWorldChat) {
     var wgc = document.getElementById('wgc-root');
     PercfectWorldChat.mount({
@@ -1410,7 +1504,9 @@
   });
 
   markRosterActive(currentGlb);
-  if (fullscreen && iframe && iframe.getAttribute('src')) { fullscreen.href = iframe.getAttribute('src'); }
+  if (fullscreen && iframe && iframe.getAttribute("src")) {
+    fullscreen.href = iframe.getAttribute("src");
+  }
   loadConfig();
   refreshRoster();
   refreshLibrary();
