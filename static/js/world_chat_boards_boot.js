@@ -1,6 +1,6 @@
 /**
  * Boot world group chat on Field / Colosseum boards.
- * Requires world_group_chat.js loaded first.
+ * Requires world_group_chat.js loaded first (or loads it).
  * Full crew seats; session-info for login username.
  */
 (function (global) {
@@ -9,6 +9,37 @@
     'Voltage', 'Ashley', 'Vanessa', 'Sal', 'Mira', 'Rook', 'Vex', 'Moss', 'Knox',
     'FrontStreet', 'Photos', 'Arena', 'BuildCrew', 'Ops', 'CodeMaster',
   ];
+  var CHAT_JS = '/static/js/world_group_chat.js?v=3';
+
+  function ensureChatJs() {
+    return new Promise(function (resolve, reject) {
+      if (global.PercfectWorldChat && global.PercfectWorldChat.mount) {
+        resolve();
+        return;
+      }
+      if (document.querySelector('script[src*="world_group_chat.js"]')) {
+        // script tag present but not ready yet
+        var n = 0;
+        var t = setInterval(function () {
+          n += 1;
+          if (global.PercfectWorldChat && global.PercfectWorldChat.mount) {
+            clearInterval(t);
+            resolve();
+          } else if (n > 40) {
+            clearInterval(t);
+            reject(new Error('world_group_chat timeout'));
+          }
+        }, 100);
+        return;
+      }
+      var s = document.createElement('script');
+      s.src = CHAT_JS;
+      s.async = true;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('chat js load fail')); };
+      document.head.appendChild(s);
+    });
+  }
 
   function ensureRoot(opts) {
     opts = opts || {};
@@ -26,37 +57,41 @@
 
   function mountWithSession(opts) {
     opts = opts || {};
-    if (!global.PercfectWorldChat || !global.PercfectWorldChat.mount) return;
-    var root = ensureRoot(opts);
-    var title = opts.title || 'World chat';
-    var subtitle = opts.subtitle || 'real agents · @name to call one';
-    var seats = opts.seats || FULL_SEATS;
+    ensureChatJs()
+      .then(function () {
+        if (!global.PercfectWorldChat || !global.PercfectWorldChat.mount) return;
+        var root = ensureRoot(opts);
+        if (root.querySelector('#wgc-feed')) return; // already mounted
+        var title = opts.title || 'World chat';
+        var subtitle = opts.subtitle || 'real agents · @name to call one';
+        var seats = opts.seats || FULL_SEATS;
 
-    function doMount(logged, name) {
-      // Avoid double-mount if feed already present
-      if (root.querySelector('#wgc-feed')) return;
-      PercfectWorldChat.mount({
-        el: root,
-        room: opts.room || '3d',
-        seats: seats,
-        loggedIn: !!logged,
-        username: name || '',
-        title: title,
-        subtitle: subtitle,
-      });
-    }
+        function doMount(logged, name) {
+          if (root.querySelector('#wgc-feed')) return;
+          PercfectWorldChat.mount({
+            el: root,
+            room: opts.room || '3d',
+            seats: seats,
+            loggedIn: !!logged,
+            username: name || '',
+            title: title,
+            subtitle: subtitle,
+          });
+        }
 
-    fetch('/percfectstudios/session-info', {
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        var logged = !!(d && (d.logged_in || d.username || d.user_id || d.is_admin));
-        var name = (d && (d.username || d.name || d.email)) || '';
-        doMount(logged, name);
+        fetch('/percfectstudios/session-info', {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var logged = !!(d && (d.logged_in || d.username || d.user_id || d.is_admin));
+            var name = (d && (d.username || d.name || d.email)) || '';
+            doMount(logged, name);
+          })
+          .catch(function () { doMount(false, ''); });
       })
-      .catch(function () { doMount(false, ''); });
+      .catch(function (e) { console.warn('[world-chat-boot]', e); });
   }
 
   function autoFromPath() {
@@ -69,8 +104,8 @@
       return;
     }
     if (/colosseum/i.test(path)) {
-      // Colosseum may already mount; only boot if empty root
       var root = document.getElementById('wgc-root');
+      // Remount if page used old chat js without agent_replies UI
       if (root && !root.querySelector('#wgc-feed')) {
         mountWithSession({
           title: 'Colosseum chat',
