@@ -4,10 +4,8 @@ Wire into app.py:
     import three_d_character_gen
     three_d_character_gen.init_app(app)
 
-Implementation split across:
-  three_d_character_gen.py          — helpers, job store, CDN poll fallback
-  three_d_character_gen_routes.py   — Flask route handlers
-  three_d_character_gen_init.py     — init_app wiring
+init_app is defined HERE (not only via wire_init) so a no-op split
+cannot 404 /api/3d/*. Handlers still live in three_d_character_gen_routes.
 """
 from __future__ import annotations
 
@@ -522,6 +520,25 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
     return job
 
 
-# Wire Flask routes + init_app (split modules for MCP push size limits)
-import three_d_character_gen_init as _3d_init  # noqa: E402
-_3d_init.wire_init_app(sys.modules[__name__])
+def init_app(app) -> None:
+    """Register blueprint on the Flask app (idempotent).
+
+    Defined in this module (not only via wire_init) so /api/3d cannot 404
+    if three_d_character_gen_init is a no-op.
+    """
+    global _routes_registered
+    name = bp.name
+    if name in getattr(app, "blueprints", {}):
+        return
+    import three_d_character_gen_routes as routes
+
+    routes.attach(sys.modules[__name__])
+    if not _routes_registered:
+        routes.register_routes(bp)
+        _routes_registered = True
+    app.register_blueprint(bp)
+    try:
+        _chars_root()
+        _jobs_dir()
+    except Exception:
+        pass
