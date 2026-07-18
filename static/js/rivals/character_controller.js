@@ -9,7 +9,85 @@
  * Feet stay on the ground plane (floorY).
  */
 import * as THREE from 'three';
-import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import {
+  clone as skeletonClone,
+  retargetClip as skeletonRetargetClip,
+} from 'three/addons/utils/SkeletonUtils.js';
+
+/**
+ * Fuzzy bone-name map for Mixamo / Meshy / common humanoids.
+ * Keys = motion-pack bone (lower), values = needles to match on character.
+ */
+const BONE_ALIASES = [
+  { from: ['hips', 'hip', 'pelvis', 'mixamorighips', 'root'], to: ['hips', 'hip', 'pelvis', 'root'] },
+  { from: ['spine', 'mixamorigspine'], to: ['spine'] },
+  { from: ['spine1', 'spine_01', 'mixamorigspine1'], to: ['spine1', 'spine_01', 'chest'] },
+  { from: ['spine2', 'spine_02', 'mixamorigspine2'], to: ['spine2', 'spine_02'] },
+  { from: ['neck', 'mixamorigneck'], to: ['neck'] },
+  { from: ['head', 'mixamorighead'], to: ['head'] },
+  { from: ['leftupleg', 'left_up_leg', 'upperleg_l', 'thigh_l', 'mixamorigleftupleg'], to: ['leftupleg', 'upperleg_l', 'thigh_l', 'upleg_l'] },
+  { from: ['rightupleg', 'right_up_leg', 'upperleg_r', 'thigh_r', 'mixamorigrightupleg'], to: ['rightupleg', 'upperleg_r', 'thigh_r', 'upleg_r'] },
+  { from: ['leftleg', 'left_leg', 'lowerleg_l', 'calf_l', 'mixamorigleftleg'], to: ['leftleg', 'lowerleg_l', 'calf_l'] },
+  { from: ['rightleg', 'right_leg', 'lowerleg_r', 'calf_r', 'mixamorigrightleg'], to: ['rightleg', 'lowerleg_r', 'calf_r'] },
+  { from: ['leftfoot', 'left_foot', 'foot_l', 'mixamorigleftfoot'], to: ['leftfoot', 'foot_l'] },
+  { from: ['rightfoot', 'right_foot', 'foot_r', 'mixamorigrightfoot'], to: ['rightfoot', 'foot_r'] },
+  { from: ['leftarm', 'left_arm', 'upperarm_l', 'mixamorigleftarm'], to: ['leftarm', 'upperarm_l', 'arm_l'] },
+  { from: ['rightarm', 'right_arm', 'upperarm_r', 'mixamorigrightarm'], to: ['rightarm', 'upperarm_r', 'arm_r'] },
+  { from: ['leftforearm', 'left_fore_arm', 'lowerarm_l', 'mixamorigleftforearm'], to: ['leftforearm', 'lowerarm_l', 'forearm_l'] },
+  { from: ['rightforearm', 'right_fore_arm', 'lowerarm_r', 'mixamorigrightforearm'], to: ['rightforearm', 'lowerarm_r', 'forearm_r'] },
+  { from: ['lefthand', 'left_hand', 'hand_l', 'mixamoriglefthand'], to: ['lefthand', 'hand_l'] },
+  { from: ['righthand', 'right_hand', 'hand_r', 'mixamorigrighthand'], to: ['righthand', 'hand_r'] },
+];
+
+function normBone(n) {
+  return String(n || '')
+    .toLowerCase()
+    .replace(/mixamorig:?/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function buildBoneNameMap(sourceBones, targetBones) {
+  const names = {};
+  const targetByNorm = new Map();
+  for (const b of targetBones) {
+    targetByNorm.set(normBone(b.name), b.name);
+  }
+  for (const sb of sourceBones) {
+    const sn = normBone(sb.name);
+    // exact normalized match
+    if (targetByNorm.has(sn)) {
+      names[sb.name] = targetByNorm.get(sn);
+      continue;
+    }
+    // alias table
+    let mapped = null;
+    for (const row of BONE_ALIASES) {
+      if (row.from.some((f) => sn.includes(normBone(f)) || normBone(f).includes(sn))) {
+        for (const t of row.to) {
+          const tn = normBone(t);
+          for (const [k, real] of targetByNorm) {
+            if (k.includes(tn) || tn.includes(k)) {
+              mapped = real;
+              break;
+            }
+          }
+          if (mapped) break;
+        }
+      }
+      if (mapped) break;
+    }
+    if (mapped) names[sb.name] = mapped;
+  }
+  return names;
+}
+
+function findSkinnedMesh(root) {
+  let found = null;
+  root.traverse((o) => {
+    if (!found && o.isSkinnedMesh && o.skeleton?.bones?.length) found = o;
+  });
+  return found;
+}
 
 const CLIP_NEEDLES = {
   idle: ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose'],
@@ -267,6 +345,153 @@ export class CharacterController {
     this.health = this.maxHealth;
     this._playClip('idle', 0.15);
     return this;
+  }
+
+  /**
+   * Attach walk/idle (etc.) from a *motion* GLB onto this character.
+   *
+   * HOW THIS WORKS (Nick):
+   * 1. Character GLB = skinned mesh + its own skeleton (bones).
+   * 2. Motion GLB = often a "skeleton walking" with AnimationClips on those bones.
+   * 3. We map bone names (Mixamo ↔ Meshy) and either:
+   *    a) retargetClip onto this character's skeleton, or
+   *    b) if names already match, bind the clip tracks directly.
+   * 4. CharacterController then plays "walk" when moving — real animation, not just root slide.
+   *
+   * @param {object} motionGltf GLTFLoader result (must have .animations)
+   * @param {object} [opts]
+   * @returns {{ ok: boolean, attached: string[], method: string, error?: string }}
+   */
+  attachMotionGltf(motionGltf, opts = {}) {
+    if (!this.root) return { ok: false, attached: [], method: 'none', error: 'no character loaded' };
+    const clips = motionGltf?.animations || [];
+    if (!clips.length) {
+      return { ok: false, attached: [], method: 'none', error: 'motion GLB has no animations' };
+    }
+
+    const targetMesh = findSkinnedMesh(this.root);
+    if (!targetMesh) {
+      // Still try direct clip bind (some rigs put tracks on root bones)
+      return this._bindClipsDirect(clips, 'direct-no-skin');
+    }
+
+    const sourceRoot = motionGltf.scene;
+    const sourceMesh = findSkinnedMesh(sourceRoot);
+    if (!sourceMesh) {
+      return this._bindClipsDirect(clips, 'direct-no-source-skin');
+    }
+
+    // Build name map: motion bone name → character bone name
+    const names = buildBoneNameMap(sourceMesh.skeleton.bones, targetMesh.skeleton.bones);
+    const mapped = Object.keys(names).length;
+    if (mapped < 4) {
+      // Not enough bones mapped — try direct bind (same rig family)
+      const direct = this._bindClipsDirect(clips, 'direct-low-map');
+      if (direct.attached.length) return direct;
+      return {
+        ok: false,
+        attached: [],
+        method: 'retarget-failed',
+        error: `Only ${mapped} bones mapped — rigs may not match. Export both as Mixamo/Humanoid.`,
+        mapSample: names,
+      };
+    }
+
+    const attached = [];
+    if (!this.mixer) this.mixer = new THREE.AnimationMixer(this.root);
+    this.clipsPresent = this.clipsPresent || {};
+
+    for (const srcClip of clips) {
+      let converted = null;
+      try {
+        converted = skeletonRetargetClip(targetMesh, sourceMesh, srcClip, {
+          names,
+          hip: names[sourceMesh.skeleton.bones.find((b) => /hip|pelvis/i.test(b.name))?.name]
+            || names[Object.keys(names)[0]]
+            || 'Hips',
+          useFirstFramePosition: true,
+          fps: 30,
+        });
+      } catch (e) {
+        console.warn('[CharacterController] retargetClip failed', srcClip.name, e);
+        continue;
+      }
+      if (!converted || !converted.tracks?.length) continue;
+
+      // Classify into walk/idle/etc.
+      const key = this._classifyClipName(srcClip.name || converted.name || '');
+      const action = this.mixer.clipAction(converted);
+      action.enabled = true;
+      action.setEffectiveWeight(0);
+      action.play();
+      // Prefer motion-pack walk over empty procedural
+      if (!this.actions[key] || key === 'walk' || key === 'idle') {
+        this.actions[key] = action;
+        this.clipsPresent[key] = true;
+        attached.push(key + ':' + (srcClip.name || 'clip'));
+      }
+    }
+
+    // If still no walk, first converted clip becomes walk
+    if (!this.actions.walk && attached.length) {
+      // leave as classified
+    }
+    if (!this.actions.idle && this.actions.walk) {
+      // hold walk at weight 0 as idle fallback is fine
+    }
+
+    this._playClip('idle', 0.1);
+    return {
+      ok: attached.length > 0,
+      attached,
+      method: 'retargetClip',
+      bonesMapped: mapped,
+    };
+  }
+
+  /**
+   * Load a motion pack GLB (skeleton walk) and attach onto this character.
+   */
+  async attachMotionUrl(url, GLTFLoader) {
+    if (!url || !GLTFLoader) throw new Error('attachMotionUrl needs url + GLTFLoader');
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    return this.attachMotionGltf(gltf);
+  }
+
+  _classifyClipName(name) {
+    const n = String(name || '').toLowerCase();
+    for (const [key, needles] of Object.entries(CLIP_NEEDLES)) {
+      if (needles.some((k) => n.includes(k))) return key;
+    }
+    if (/run|jog|locomotion|cycle/.test(n)) return 'walk';
+    if (/stand|rest|tpose|t-pose/.test(n)) return 'idle';
+    // default first unknown → walk if missing, else idle
+    if (!this.actions?.walk) return 'walk';
+    return 'idle';
+  }
+
+  _bindClipsDirect(clips, method) {
+    if (!this.root) return { ok: false, attached: [], method, error: 'no root' };
+    if (!this.mixer) this.mixer = new THREE.AnimationMixer(this.root);
+    this.clipsPresent = this.clipsPresent || {};
+    const attached = [];
+    for (const clip of clips) {
+      try {
+        const key = this._classifyClipName(clip.name);
+        const action = this.mixer.clipAction(clip, this.root);
+        action.enabled = true;
+        action.setEffectiveWeight(0);
+        action.play();
+        this.actions[key] = action;
+        this.clipsPresent[key] = true;
+        attached.push(key + ':' + (clip.name || 'clip'));
+      } catch (e) {
+        console.warn('[CharacterController] direct bind failed', clip.name, e);
+      }
+    }
+    if (attached.length) this._playClip('idle', 0.1);
+    return { ok: attached.length > 0, attached, method };
   }
 
   _setupClips(gltf, root) {
