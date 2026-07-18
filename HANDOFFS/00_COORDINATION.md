@@ -55,6 +55,10 @@ Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 - Log at end of session
 - Deploy only with Nick + **deploy lock** (below)
 - **Gen speed:** any xAI image/video work uses **GO scale** in `HANDOFFS/06_BACKEND.md` + `/percfect-generation-optimization` (Photos/Characters/Arena/Backend; Motion only for `motion_save_background` fill)
+- **Admin agent test (all agents):** `/percfect-admin-agent-test` → `python3 scripts/agent_admin_test.py`  
+  (site login from `HANDOFFS/keys.txt` `PERCfect_*`; never print secrets; optional `--burn-meshy`)
+- **3-user reliability:** `python3 scripts/agent_reliability_3user.py`  
+  (3 parallel sessions; optional `PERCfect_USERNAME_1..3` for true multi-user; never print secrets)
 
 ### P0 / D-Box — site down, fix as fast as possible
 
