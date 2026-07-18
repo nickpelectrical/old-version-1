@@ -537,13 +537,16 @@
         // Complete masters not yet allowlisted still fall back to meshy6.
         const params = new URLSearchParams(location.search);
         const pilotGlb = params.get('glb') || '/motion-lab/meshy6_character.glb';
+        // Recovered paid PoYo gens (CDN via same-origin proxy if local file missing)
+        const poyoA = '/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb';
+        const poyoB = '/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb';
         const ROSTER = [
+            { id: 'poyoA', label: 'PoYo A', url: poyoA, x: -6, z: 4, h: 6.8 },
+            { id: 'poyoB', label: 'PoYo B', url: poyoB, x: 6, z: 4, h: 6.8 },
             { id: 'pilot', label: 'Pilot', url: pilotGlb, x: 0, z: 0, h: 7 },
             { id: 'iron', label: 'Iron', url: '/motion-lab/iron_man.glb', x: -10, z: 6, h: 6.5 },
             { id: 'meshy', label: 'Meshy-6', url: '/motion-lab/meshy6_character.glb', x: 10, z: 6, h: 6.5 },
             { id: 'shot', label: 'Shot', url: '/motion-lab/shot_meshy6_multi.glb', x: -8, z: -8, h: 6.5 },
-            { id: 'meshy2', label: 'Meshy-B', url: '/motion-lab/meshy6_character.glb', x: 8, z: -8, h: 6.2 },
-            { id: 'meshy3', label: 'Meshy-C', url: '/motion-lab/meshy6_character.glb', x: 0, z: 12, h: 6.2 },
         ];
 
         const loader = new GLTFLoader();
