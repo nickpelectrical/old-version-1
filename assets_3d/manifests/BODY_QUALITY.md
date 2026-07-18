@@ -1,39 +1,45 @@
-# Body quality — Field / Colosseum allowlist
+# Body quality — Field / Colosseum (animated)
 
-**Law (Nick 2026-07-18):** only use **good** character GLBs on live boards.  
-Fucked-up / incomplete / archive meshes stay in `assets_3d/characters/` for archive — **not** in `crew[].glb_url`.
+**Law:** Field seats need **rigged + walk** bodies, not archive/static meshes.
 
-## GOOD (allowed on Agent Field / Colosseum)
+## LIVE NOW (walk / movement)
 
-| File | URL | Status |
-|------|-----|--------|
-| `meshy6_placeholder.glb` | `/motion-lab/meshy6_character.glb` | **Default** — known-good Meshy-6 rig, walk/jump |
-| `poyo_YX1Z4BUA0SEZRNFY_7.glb` | `/motion-lab/poyo_YX1Z4BUA0SEZRNFY_7.glb` | **Rook only** (Nick-approved) |
+Use **`/motion-lab/poyo-cdn/<TASK_ID>.glb`** so Render serves local file **or** PoYo CDN.
 
-Everyone else: same meshy6 mesh + **unique `tint` + `force_tint: true`** so seats stay distinct without bad geometry.
+| Task / file | Stage URL | Who |
+|-------------|-----------|-----|
+| `HVJJMMENE81S5A8A` | `/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb` | Voltage |
+| `XK66107KNAZF7C4L` | `/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb` | Ashley |
+| `YX1Z4BUA0SEZRNFY` | `/motion-lab/poyo-cdn/YX1Z4BUA0SEZRNFY.glb` | Rook + Vanessa |
+| `I3BP6MFFR8ISI63P` | `/motion-lab/poyo-cdn/I3BP6MFFR8ISI63P.glb` | Sal |
+| `7M4JKNDUW52AZ3LI` | `/motion-lab/poyo-cdn/7M4JKNDUW52AZ3LI.glb` | Vex (shot multi) |
+| `meshy6_placeholder` | `/motion-lab/meshy6_character.glb` | Rest of crew (walk + tint) |
 
-## DO NOT USE on crew seats (archive / prop / warped risk)
+### Local masters (your machine)
 
-| File | Why blocked |
-|------|-------------|
-| `wolverine36_mesh.glb` | offline_spin3d mesh — incomplete/warped risk |
-| `wolverine36_mesh_textured.glb` | same |
-| `character_base_wolverine_style.glb` | Desktop pack — not Field agent body |
-| `character_textured_v1.glb` / `v2.glb` | Archive textured variants |
-| `known_360_character.glb` + `_textured` | 360 pipeline neighbors — not agent rigs |
-| `iron_man.glb` | Prop, not crew brain body |
-| `poyo_HVJJMMENE81S5A8A.glb` | Unvetted PoYo — hold until Nick signs off |
-| `poyo_XK66107KNAZF7C4L.glb` | Unvetted PoYo — hold |
-| `poyo_I3BP6MFFR8ISI63P_10.glb` | Unvetted PoYo — hold |
-| `poyo_YX1Z4BUA0SEZRNFY_6.glb` | Same batch as _7 but **not** Nick-approved |
-| `poyo_YX1Z4BUA0SEZRNFY_8.glb` | Same batch as _7 but **not** Nick-approved |
+```
+static/motion-lab/
+  meshy6_character.glb          ← default walk body (ON Render)
+  poyo_HVJJMMENE81S5A8A.glb     ← ~11MB recovered
+  poyo_XK66107KNAZF7C4L.glb     ← ~15MB recovered
+  shot_meshy6_multi.glb         ← ~12MB
 
-## How to promote a body to GOOD
+assets_3d/characters/
+  poyo_YX1Z4BUA0SEZRNFY_6/7/8.glb
+  poyo_I3BP6MFFR8ISI63P_10.glb
+  poyo_HVJJ… / poyo_XK66…
+```
 
-1. Nick visual OK on `/3d` or Field  
-2. File lives under `assets_3d/characters/`  
-3. Served via `/motion-lab/` allowlist  
-4. Set **one** seat’s `glb_url` only  
-5. Add row to GOOD table above  
+**Problem:** big GLBs are often **not in GitHub**, so Render 404s on bare `/motion-lab/poyo_….glb`.  
+**Fix:** always use **`poyo-cdn/<task>`** (proxy falls back to CDN until files are on disk).
 
-Do **not** bulk-assign every file in `characters/`.
+## DO NOT USE on crew (no agent walk / fucked geometry)
+
+wolverine36*, character_textured*, character_base_wolverine*, known_360*, iron_man (prop).
+
+## Movement stack
+
+1. Meshy gen: `enable_rigging` + `enable_animation` (forced in `poyo_client`)  
+2. GLB contains walk/idle **AnimationClips**  
+3. `CharacterController` plays them when agent moves  
+4. Optional extra pack: `attachMotionUrl` / `ATTACH_WALK_MOTION.md`
