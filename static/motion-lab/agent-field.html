@@ -174,10 +174,10 @@
   </div>
 
   <script type="module">
-    // Prefer configs that assign glb_url per agent (one pre-rigged body each)
+    // Prefer the path that deploys reliably on Render (js/rivals often beats static/data cache)
     const CONFIG_URLS = [
-      '/static/data/agent_field_config.json',
       '/static/js/rivals/agent_field_config.json',
+      '/static/data/agent_field_config.json',
       '/static/data/rivals_config.json',
     ];
 
@@ -284,19 +284,22 @@
     scene.fog = new THREE.Fog(new THREE.Color(skyBot), 28, 70);
 
     // —— DUAL CAMERA LAW ——
+    // overview = shared world eye (fixed; players do NOT move it)
+    // pov      = belongs to character/player you pilot (only you look around)
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     const OVERVIEW_POS = new THREE.Vector3(0, 14, 22);
     const OVERVIEW_TARGET = new THREE.Vector3(0, 1.2, 0);
     camera.position.copy(OVERVIEW_POS);
     camera.lookAt(OVERVIEW_TARGET);
 
+    // OrbitControls only used as legacy fallback helper; overview is locked.
     const controls = new OrbitControls(camera, canvas);
     controls.target.copy(OVERVIEW_TARGET);
     controls.enableDamping = true;
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 4;
     controls.maxDistance = 40;
-    controls.enabled = false;
+    controls.enabled = false; // overview is not player-movable
 
     /** @type {'overview'|'pov'} */
     let viewMode = 'overview';
@@ -332,12 +335,14 @@
     ground.receiveShadow = true;
     scene.add(ground);
 
+    // Checker darker patches (Mario field vibe)
     const grid = new THREE.GridHelper(size, 20, field.grass_dark || '#2d7a2a', field.grass_dark || '#2d7a2a');
     grid.position.y = 0.02;
     grid.material.opacity = 0.35;
     grid.material.transparent = true;
     scene.add(grid);
 
+    // Soft ring boundary
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(Number(mov.bounds_radius ?? 16) - 0.15, Number(mov.bounds_radius ?? 16) + 0.05, 64),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
@@ -358,7 +363,8 @@
     window.addEventListener('resize', resize);
     resize();
 
-    const agents = [];
+    // —— Agents ——
+    const agents = []; // { meta, controller, labelObj, brain }
     let pilotId = null;
     const keys = new Set();
 
@@ -404,9 +410,11 @@
       }
     }
 
+    /** Shared overview — fixed; no player orbit. Board still runs. */
     function enterOverview() {
       viewMode = 'overview';
       controls.enabled = false;
+      // Leave character control; they resume AI wander
       const was = pilotId;
       pilotId = null;
       for (const o of agents) {
@@ -420,15 +428,21 @@
       renderRoster();
     }
 
+    /**
+     * Enter that character's POV (player-owned camera).
+     * Moving the camera only changes YOUR perception — not the board.
+     */
     function enterPov(id) {
       const a = agents.find((x) => x.meta.id === id);
       if (!a) return;
       viewMode = 'pov';
       pilotId = id;
       controls.enabled = false;
+      // Seed look from character facing
       povYaw = Number(a.controller.facing) || 0;
       povPitch = 0.28;
       povDist = 5.2;
+      // Stop wander — player owns this character
       a.brain.nextAt = performance.now() + 999999;
       a.controller.command('idle');
       for (const o of agents) {
@@ -442,18 +456,26 @@
     }
 
     function setPilot(id) {
+      // Clicking a roster name = play AS that character (their POV)
       enterPov(id);
     }
 
     function applyOverviewCamera() {
       camera.position.lerp(OVERVIEW_POS, 0.12);
-      camera.lookAt(OVERVIEW_TARGET);
+      const t = OVERVIEW_TARGET;
+      const cur = new THREE.Vector3();
+      camera.getWorldDirection(cur);
+      // smooth lookAt via controls target helper
+      const look = new THREE.Vector3().copy(camera.position).add(cur);
+      look.lerp(t, 0.15);
+      camera.lookAt(t);
     }
 
     function applyPovCamera(pilot) {
       if (!pilot?.controller?.root) return;
       const pos = pilot.controller.getPosition();
       const face = Number(pilot.controller.facing) || 0;
+      // Orbit behind character: yaw around Y, pitch, distance
       const yaw = face + povYaw;
       const cp = Math.cos(povPitch);
       const sp = Math.sin(povPitch);
@@ -487,6 +509,7 @@
       }
 
       for (const meta of crew) {
+        // Prefer config glb; on any failure → placeholder so seat NEVER disappears
         let glb = meta.glb_url || meta.glb || placeholder;
         if (!meta.glb_url && !meta.glb) {
           console.warn(`[agent-field] ${meta.id} missing glb_url — using placeholder`);
@@ -535,6 +558,7 @@
         return;
       }
       console.info('[agent-field] crew bodies:', bodySummary.join(', '));
+      // EVERYBODY ON — auto scatter so the field is alive immediately
       if (mov.auto_scatter_on_load !== false) {
         for (const a of agents) {
           pickWanderTarget(a.brain);
@@ -542,6 +566,7 @@
           a.brain.nextAt = performance.now() + 1500 + Math.random() * 1500;
         }
       }
+      // Start in SHARED OVERVIEW — not piloting. Click agent → their POV.
       enterOverview();
       renderRoster();
       document.getElementById('hud-count').textContent = `${agents.length} ON`;
@@ -549,14 +574,16 @@
 
     await spawnCrew();
 
+    // —— Input ——
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
+      // Esc = leave POV → shared overview (board keeps running)
       if (e.key === 'Escape') {
         e.preventDefault();
         enterOverview();
         return;
       }
-      if (viewMode !== 'pov') return;
+      if (viewMode !== 'pov') return; // WASD only while in character POV
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
         e.preventDefault();
       }
@@ -568,6 +595,7 @@
     });
     window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
+    // POV look: drag on canvas (only moves YOUR camera — not the board)
     canvas.addEventListener('pointerdown', (e) => {
       if (viewMode !== 'pov') return;
       dragLook = true;
@@ -613,12 +641,14 @@
       for (const a of agents) a.controller.command('jump', { height: jumpVel });
     };
 
+    // —— Loop ——
     const clock = new THREE.Clock();
     function tick() {
       requestAnimationFrame(tick);
       const dt = Math.min(0.05, clock.getDelta());
       const now = performance.now();
 
+      // Pilot WASD — only in POV (character belongs to player)
       const pilot = viewMode === 'pov' ? agents.find((x) => x.meta.id === pilotId) : null;
       if (pilot) {
         let ix = 0, iz = 0;
@@ -627,6 +657,7 @@
         if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
         if (keys.has('d') || keys.has('arrowright')) ix += 1;
         if (ix || iz) {
+          // Camera-relative on XZ (your POV only)
           const fwd = new THREE.Vector3();
           camera.getWorldDirection(fwd);
           fwd.y = 0;
@@ -651,6 +682,7 @@
         document.getElementById('hud-state').textContent = pilot.controller.state;
       }
 
+      // World always runs: AI wander for non-pilots (and all agents when in overview)
       for (const a of agents) {
         const isPlayerChar = viewMode === 'pov' && a.meta.id === pilotId;
         if (isPlayerChar) {
@@ -686,16 +718,19 @@
         a.controller.update(dt, camera);
       }
 
+      // Cameras: overview = shared fixed; POV = that character's eyes only
       if (viewMode === 'overview') {
         applyOverviewCamera();
       } else if (pilot) {
         applyPovCamera(pilot);
       }
+      // controls stay disabled — overview not player-moved; POV is custom
       renderer.render(scene, camera);
       labelRenderer.render(scene, camera);
     }
     tick();
 
+    // Expose for debug / recording / multiplayer later
     window.__AGENT_FIELD__ = {
       agents: () => agents.map((a) => ({ id: a.meta.id, label: a.meta.label, state: a.controller.getState(), glb: a.glb })),
       setPilot,

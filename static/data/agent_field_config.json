@@ -1,5 +1,5 @@
 {
-  "_owner_note": "LIVE FIX 2026-07-18: almost all unique GLBs 404 on Render. Every seat uses meshy6_character.glb + strong tint so the board is NEVER empty. When unique poyo/assets deploy, restore per-agent glb_url. PRODUCT LAW still stands: each agent owns a body seat (tint + name + pilot).",
+  "_owner_note": "LIVE FIX 2026-07-18b: re-push force Render disk refresh. almost all unique GLBs 404 on Render. Every seat uses meshy6_character.glb + strong tint so the board is NEVER empty. When unique poyo/assets deploy, restore per-agent glb_url. PRODUCT LAW still stands: each agent owns a body seat (tint + name + pilot).",
   "title": "FULL CREW · ON THE GRASS",
   "subtitle": "15 agents · shared meshy6 body + seat tint · click name to pilot · walk / jump",
   "banner": "ALL HANDS · MESHY6 BODIES · TINT PER SEAT",
