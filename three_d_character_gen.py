@@ -293,7 +293,14 @@ def _load_job(job_id: str) -> Optional[Dict[str, Any]]:
 
 def _public_base_url() -> str:
     """Absolute origin for rehosting uploads so PoYo can fetch them."""
-    env = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip()
+    # Prefer brand domain (SITE_URL) over Render internal host so PoYo can fetch
+    # rehosted /static/… sources when the request is multi-worker / no request ctx.
+    env = (
+        os.environ.get("PUBLIC_BASE_URL")
+        or os.environ.get("SITE_URL")
+        or os.environ.get("RENDER_EXTERNAL_URL")
+        or ""
+    ).strip()
     if env:
         return env.rstrip("/")
     try:
@@ -631,7 +638,20 @@ def _poll_live_job(job: Dict[str, Any]) -> Dict[str, Any]:
     terminal_bad = {"failed", "error", "canceled", "cancelled", "rejected"}
 
     if st in terminal_bad:
-        err = data.get("error") or data.get("message") or data.get("fail_reason") or st
+        # Official PoYo status: { code, data: { status, error_message, … } }
+        data_inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+        err = (
+            data.get("error")
+            or data.get("message")
+            or data.get("fail_reason")
+            or data_inner.get("error")
+            or data_inner.get("message")
+            or data_inner.get("fail_reason")
+            or data_inner.get("error_message")
+            or st
+        )
+        if isinstance(err, dict):
+            err = err.get("message") or err.get("type") or str(err)
         job["status"] = "failed"
         job["error"] = f"PoYo task {st}: {err}"
         job["updated_at"] = _utc_now()
@@ -741,17 +761,24 @@ def list_library_characters_for_3d():
         imgs = r.get("images") or []
         if not isinstance(imgs, list):
             imgs = []
-        n_views = len([u for u in imgs if isinstance(u, str) and u])
+        # Keep only non-empty string URLs; order is CHARACTER_POSES: front, left, right, back
+        img_urls = [u.strip() for u in imgs if isinstance(u, str) and u.strip()]
+        n_views = len(img_urls)
         if n_views < 1 and r.get("primary_image_url"):
             n_views = 1
+            if not img_urls:
+                img_urls = [str(r.get("primary_image_url")).strip()]
         out.append(
             {
                 "id": r.get("id"),
                 "name": r.get("name") or "Character",
                 "primary_image_url": r.get("primary_image_url"),
+                # Frontend thumbs + readiness need the actual URLs (was omitted → empty cards)
+                "images": img_urls[:4],
                 "view_count": n_views,
                 "has_spin": bool(r.get("spin_video_url")),
-                "ready_for_3d": n_views >= 1,
+                # Product path needs full 4-angle pack (Meshy multi-image accepts 1–4; we require 4)
+                "ready_for_3d": n_views >= 4,
             }
         )
     return jsonify({"ok": True, "characters": out, "count": len(out)})
@@ -874,11 +901,12 @@ def generate_character():
     if not abs_urls:
         return jsonify(error="No usable image URLs after rehost."), 400
 
+    # Rig + animation ON by default — Meshy attaches walk/idle clips to GLB (no extra fee).
     meshy_opts: Dict[str, Any] = {
         "enable_rigging": bool(options.get("rig", True)),
         "enable_texture": True,
         "enable_pbr": True,
-        "enable_animation": False,
+        "enable_animation": bool(options.get("animation", options.get("enable_animation", True))),
     }
     if options.get("topology"):
         meshy_opts["topology"] = options["topology"]
