@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>METRO TUNNEL · NEW AREA · Percfect</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #05060a; font-family: system-ui, sans-serif; }
+        canvas { display: block; touch-action: none; }
+        .launch-banner {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+            display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center;
+            padding: 0.45rem 0.75rem;
+            background: linear-gradient(90deg, rgba(56,189,248,0.18), rgba(124,92,252,0.14));
+            border-bottom: 1px solid rgba(56,189,248,0.35);
+            color: #7dd3fc; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase;
+            text-align: center;
+        }
+        .launch-banner strong { color: #fff; }
+        .launch-banner .gemini {
+            color: #38bdf8; font-weight: 700; text-transform: none; letter-spacing: 0.02em;
+        }
+        .joystick-zone {
+            position: fixed;
+            left: 1rem;
+            bottom: 1.25rem;
+            z-index: 20;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.4rem;
+            pointer-events: none;
+        }
+        .joystick-base {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.55);
+            border: 2px solid rgba(56, 189, 248, 0.45);
+            box-shadow: 0 0 28px rgba(0, 0, 0, 0.5), inset 0 0 18px rgba(0, 0, 0, 0.4);
+            position: relative;
+            pointer-events: auto;
+            touch-action: none;
+        }
+        .joystick-stick {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #bae6fd, #0ea5e9 60%, #1e3a5f);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        .joystick-hint {
+            font-size: 0.65rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #7dd3fc;
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 99px;
+            padding: 0.28rem 0.65rem;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        .metro-label {
+            font-family: system-ui, sans-serif;
+            font-weight: 900;
+            font-size: 13px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(0,0,0,0.78);
+            border: 2px solid currentColor;
+            color: #fff;
+            white-space: nowrap;
+            text-shadow: 0 1px 2px #000;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            user-select: none;
+        }
+        .metro-label small {
+            display: block;
+            font-size: 9px;
+            font-weight: 700;
+            opacity: 0.85;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+        #move-hud {
+            position: fixed;
+            top: 3.1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            font-size: 0.7rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #7dd3fc;
+            background: rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            border-radius: 99px;
+            padding: 0.35rem 0.85rem;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        #wgc-root { z-index: 35; }
+    </style>
+    <script src="/static/js/world_group_chat.js?v=3"></script>
+    <script src="/static/js/stage_glb_file_drop.js?v=1"></script>
+</head>
+<body>
+    <div class="launch-banner" id="launch-banner">
+        <strong>METRO TUNNEL · NEW AREA</strong>
+        <span>· old underground stage</span>
+        <span class="gemini">FULL CREW · meshy6 + seat tint · dark cool fog · WASD pilot Voltage</span>
+    </div>
+    <div id="move-hud">Walk · WASD / joystick</div>
+    <div class="joystick-zone" id="joystick-zone" aria-label="Walk character">
+        <div class="joystick-base" id="joystick-base">
+            <div class="joystick-stick" id="joystick-stick"></div>
+        </div>
+        <span class="joystick-hint">Drag to walk</span>
+    </div>
+    <div id="wgc-root" class="wgc-root" data-world-chat data-room="3d"
+         data-title="Metro Tunnel chat" data-subtitle="all bodies · everyone here"
+         data-seats="Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox,FrontStreet,Photos,Arena,BuildCrew,Ops,CodeMaster"></div>
+    <script>
+    (function () {
+      var FULL_SEATS = ['Voltage','Ashley','Vanessa','Sal','Mira','Rook','Vex','Moss','Knox','FrontStreet','Photos','Arena','BuildCrew','Ops','CodeMaster'];
+      fetch('/percfectstudios/session-info', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var logged = !!(d && (d.logged_in || d.username || d.user_id || d.is_admin));
+          var name = (d && (d.username || d.name || d.email)) || '';
+          if (window.PercfectWorldChat) {
+            PercfectWorldChat.mount({
+              el: document.getElementById('wgc-root'),
+              room: '3d',
+              seats: FULL_SEATS,
+              loggedIn: logged,
+              username: name,
+              title: 'Metro Tunnel chat',
+              subtitle: 'full crew · underground',
+            });
+          }
+        })
+        .catch(function () {
+          if (window.PercfectWorldChat) {
+            PercfectWorldChat.mount({
+              el: document.getElementById('wgc-root'),
+              room: '3d',
+              seats: FULL_SEATS,
+              loggedIn: false,
+              title: 'Metro Tunnel chat',
+              subtitle: 'full crew · underground',
+            });
+          }
+        });
+    })();
+    </script>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- 1. SETUP SCENE (dark tunnel) ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x05060c);
+        scene.fog = new THREE.FogExp2(0x0a1220, 0.028);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 8, 22);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'fixed';
+        labelRenderer.domElement.style.inset = '0';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        labelRenderer.domElement.style.zIndex = '15';
+        document.body.appendChild(labelRenderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02;
+        controls.target.set(0, 2.5, 0);
+
+        // --- 2. DARK TUNNEL LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0x6b8cae, 0.28);
+        scene.add(ambientLight);
+
+        const coolFill = new THREE.HemisphereLight(0x4a6a8a, 0x1a1520, 0.35);
+        scene.add(coolFill);
+
+        const keyLight = new THREE.DirectionalLight(0xa8c8e8, 0.55);
+        keyLight.position.set(8, 18, 12);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048;
+        keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 0.5;
+        keyLight.shadow.camera.far = 120;
+        const d = 40;
+        keyLight.shadow.camera.left = -d;
+        keyLight.shadow.camera.right = d;
+        keyLight.shadow.camera.top = d;
+        keyLight.shadow.camera.bottom = -d;
+        scene.add(keyLight);
+
+        // Dim tunnel work lights along the axis
+        for (let i = -2; i <= 2; i++) {
+            const spot = new THREE.PointLight(0x88aacc, 0.45, 28, 2);
+            spot.position.set(i * 8, 5.5, -2 + Math.abs(i) * 0.5);
+            scene.add(spot);
+        }
+
+        // Fallback floor (hidden once GLB stage plants)
+        const floorMat = new THREE.MeshStandardMaterial({
+            color: 0x1a1e28,
+            roughness: 0.92,
+            metalness: 0.08,
+        });
+        const fallbackFloor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
+        fallbackFloor.rotation.x = -Math.PI / 2;
+        fallbackFloor.position.y = 0;
+        fallbackFloor.receiveShadow = true;
+        scene.add(fallbackFloor);
+
+        // --- 3. STAGE GLB (metro tunnel env) ---
+        const STAGE_CANDIDATES = [
+            '/motion-lab/old_metro_tunnel_free.glb',
+            '/motion-lab/old_metro_tunnel.glb',
+        ];
+        let stageRoot = null;
+
+        /** Fit stage like stage-board loadStageGlb — floor ~ y=0 */
+        async function loadStageGlb(url) {
+            const gltf = await new GLTFLoader().loadAsync(url);
+            if (stageRoot) {
+                scene.remove(stageRoot);
+                stageRoot = null;
+            }
+            stageRoot = gltf.scene;
+            const box = new THREE.Box3().setFromObject(stageRoot);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            // Fit roughly so XZ span ~ 28 units (walkable tunnel stretch)
+            const scale = 28 / Math.max(0.001, Math.max(size.x, size.z));
+            stageRoot.scale.setScalar(scale);
+            // Center XZ, plant min.y on floor plane
+            stageRoot.position.set(
+                -center.x * scale,
+                -box.min.y * scale + 0.01,
+                -center.z * scale
+            );
+            stageRoot.traverse((o) => {
+                if (o.isMesh) {
+                    o.castShadow = true;
+                    o.receiveShadow = true;
+                }
+            });
+            scene.add(stageRoot);
+            fallbackFloor.visible = false;
+            return stageRoot;
+        }
+
+        async function tryLoadStage() {
+            for (const url of STAGE_CANDIDATES) {
+                try {
+                    await loadStageGlb(url);
+                    console.info('[metro] stage loaded', url);
+                    if (moveHud) moveHud.textContent = `Metro · env ${url.split('/').pop()} · crew loading…`;
+                    return url;
+                } catch (e) {
+                    console.warn('[metro] stage miss', url, e);
+                }
+            }
+            if (moveHud) moveHud.textContent = 'Metro · env GLB missing — fallback floor · crew loading…';
+            return null;
+        }
+
+        // --- 4. CHARACTER + LOCOMOTION ---
+        const MOVE_SPEED = 8;
+        const MOVE_BOUNDS = 22;
+        const keysDown = Object.create(null);
+        let joyVec = { x: 0, y: 0 };
+        let joyPointerId = null;
+        let charRoot = null;
+        let charFloorY = 0;
+        let animMixer = null;
+        let idleAction = null;
+        let walkAction = null;
+        let isWalking = false;
+        const _camFwd = new THREE.Vector3();
+        const _camRight = new THREE.Vector3();
+        const _moveDir = new THREE.Vector3();
+        const _worldPos = new THREE.Vector3();
+        const _lookTarget = new THREE.Vector3();
+        const moveHud = document.getElementById('move-hud');
+
+        function findClip(clips, needles) {
+            return clips.find((c) => {
+                const n = (c.name || '').toLowerCase();
+                return needles.some((k) => n.includes(k));
+            }) || null;
+        }
+
+        function disposeAnims() {
+            if (animMixer) animMixer.stopAllAction();
+            animMixer = null;
+            idleAction = null;
+            walkAction = null;
+            isWalking = false;
+        }
+
+        function setupAnims(gltf, root) {
+            disposeAnims();
+            const clips = gltf.animations || [];
+            if (!clips.length) {
+                if (moveHud) moveHud.textContent = 'Walk · slide (no clips) · WASD / joystick';
+                return;
+            }
+            animMixer = new THREE.AnimationMixer(root);
+            const idleClip =
+                findClip(clips, ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose']) || clips[0];
+            const walkClip =
+                findClip(clips, ['walk', 'run', 'jog', 'move', 'locomotion', 'cycle']) ||
+                (clips.length > 1 ? clips.find((c) => c !== idleClip) : null);
+            if (idleClip) {
+                idleAction = animMixer.clipAction(idleClip);
+                idleAction.setEffectiveWeight(1);
+                idleAction.play();
+            }
+            if (walkClip && walkClip !== idleClip) {
+                walkAction = animMixer.clipAction(walkClip);
+                walkAction.setEffectiveWeight(0);
+                walkAction.play();
+            }
+            if (moveHud) {
+                moveHud.textContent = walkAction
+                    ? `Walk · ${walkClip.name} / ${idleClip?.name || 'idle'} · WASD / joystick`
+                    : `Walk · ${idleClip?.name || 'clip'} · WASD / joystick`;
+            }
+        }
+
+        function setWalking(on) {
+            if (on === isWalking) return;
+            isWalking = on;
+            if (!animMixer) return;
+            if (walkAction && idleAction) {
+                if (on) {
+                    idleAction.crossFadeTo(walkAction, 0.2, false);
+                    walkAction.setEffectiveWeight(1);
+                } else {
+                    walkAction.crossFadeTo(idleAction, 0.25, false);
+                    idleAction.setEffectiveWeight(1);
+                }
+            } else if (walkAction) {
+                walkAction.setEffectiveWeight(on ? 1 : 0);
+            }
+        }
+
+        function getMoveInput() {
+            let ix = 0;
+            let iy = 0;
+            if (keysDown.w || keysDown.arrowup) iy += 1;
+            if (keysDown.s || keysDown.arrowdown) iy -= 1;
+            if (keysDown.a || keysDown.arrowleft) ix -= 1;
+            if (keysDown.d || keysDown.arrowright) ix += 1;
+            ix += joyVec.x;
+            iy += joyVec.y;
+            const len = Math.hypot(ix, iy);
+            if (len < 0.08) return { x: 0, y: 0, active: false };
+            if (len > 1) {
+                ix /= len;
+                iy /= len;
+            }
+            return { x: ix, y: iy, active: true };
+        }
+
+        function updateLocomotion(dt) {
+            if (!charRoot) return;
+            charRoot.position.y = charFloorY;
+
+            const input = getMoveInput();
+            if (!input.active) {
+                setWalking(false);
+                return;
+            }
+
+            camera.getWorldDirection(_camFwd);
+            _camFwd.y = 0;
+            if (_camFwd.lengthSq() < 1e-6) _camFwd.set(0, 0, -1);
+            else _camFwd.normalize();
+            _camRight.crossVectors(_camFwd, new THREE.Vector3(0, 1, 0)).normalize();
+
+            _moveDir.set(0, 0, 0);
+            _moveDir.addScaledVector(_camRight, input.x);
+            _moveDir.addScaledVector(_camFwd, input.y);
+            if (_moveDir.lengthSq() < 1e-8) {
+                setWalking(false);
+                return;
+            }
+            _moveDir.normalize();
+
+            charRoot.position.x += _moveDir.x * MOVE_SPEED * dt;
+            charRoot.position.z += _moveDir.z * MOVE_SPEED * dt;
+            charRoot.position.y = charFloorY;
+
+            const r = Math.hypot(charRoot.position.x, charRoot.position.z);
+            if (r > MOVE_BOUNDS) {
+                const s = MOVE_BOUNDS / r;
+                charRoot.position.x *= s;
+                charRoot.position.z *= s;
+            }
+
+            const yaw = Math.atan2(_moveDir.x, _moveDir.z);
+            let cur = charRoot.rotation.y;
+            let diff = yaw - cur;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            charRoot.rotation.y = cur + diff * Math.min(1, dt * 10);
+
+            setWalking(true);
+
+            charRoot.getWorldPosition(_worldPos);
+            _lookTarget.set(_worldPos.x, _worldPos.y + 3.2, _worldPos.z);
+            controls.target.lerp(_lookTarget, 1 - Math.exp(-2.5 * dt));
+
+            if (moveHud) {
+                moveHud.textContent = `Metro · x ${charRoot.position.x.toFixed(1)} z ${charRoot.position.z.toFixed(1)}`;
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                keysDown[k] = true;
+                if (k.startsWith('arrow')) e.preventDefault();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keysDown[e.key.toLowerCase()] = false;
+        });
+        window.addEventListener('blur', () => {
+            for (const k of Object.keys(keysDown)) keysDown[k] = false;
+            joyVec.x = 0;
+            joyVec.y = 0;
+        });
+
+        (function initJoystick() {
+            const base = document.getElementById('joystick-base');
+            const stick = document.getElementById('joystick-stick');
+            if (!base || !stick) return;
+            const maxR = 40;
+
+            function setStick(dx, dy) {
+                const len = Math.hypot(dx, dy);
+                let nx = dx;
+                let ny = dy;
+                if (len > maxR) {
+                    nx = (dx / len) * maxR;
+                    ny = (dy / len) * maxR;
+                }
+                stick.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
+                joyVec.x = nx / maxR;
+                joyVec.y = -ny / maxR;
+            }
+
+            function endJoy() {
+                joyPointerId = null;
+                joyVec.x = 0;
+                joyVec.y = 0;
+                stick.style.transform = 'translate(-50%, -50%)';
+            }
+
+            base.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                joyPointerId = e.pointerId;
+                base.setPointerCapture?.(e.pointerId);
+                const rect = base.getBoundingClientRect();
+                setStick(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+            });
+            base.addEventListener('pointermove', (e) => {
+                if (joyPointerId !== e.pointerId) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = base.getBoundingClientRect();
+                setStick(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+            });
+            const end = (e) => {
+                if (joyPointerId != null && e.pointerId !== joyPointerId) return;
+                endJoy();
+            };
+            base.addEventListener('pointerup', end);
+            base.addEventListener('pointercancel', end);
+            base.addEventListener('lostpointercapture', end);
+        })();
+
+        function plantCharacter(char, targetH = 6.5) {
+            const box = new THREE.Box3().setFromObject(char);
+            const size = box.getSize(new THREE.Vector3());
+            const scale = targetH / Math.max(0.001, size.y || 1);
+            char.scale.setScalar(scale);
+            const box2 = new THREE.Box3().setFromObject(char);
+            char.position.y -= box2.min.y;
+            return char.position.y;
+        }
+
+        // PRODUCT: full crew in tunnel — meshy6 clone + seat tint
+        const params = new URLSearchParams(location.search);
+        const pilotGlb = params.get('glb') || '';
+        const PH = '/motion-lab/meshy6_character.glb';
+        const CONFIG_URLS = [
+            '/static/js/rivals/agent_field_config.json',
+            '/static/data/agent_field_config.json',
+        ];
+
+        function ringSeat(id, label, role, tint, i, n) {
+            // Tighter ring for tunnel corridor feel
+            const ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+            const rad = 5.5 + (i % 3) * 1.6;
+            return {
+                id, label, role: role || 'agent', tint: tint || '#38bdf8',
+                url: PH, x: Math.cos(ang) * rad, z: Math.sin(ang) * rad, h: 6.2,
+            };
+        }
+
+        const FULL_CREW_META = [
+            ['voltage', 'Voltage', 'Commander', '#00ff88'],
+            ['ashley', 'Ashley', 'Support', '#ff7eb6'],
+            ['vanessa', 'Vanessa', 'PA', '#a78bfa'],
+            ['sal', 'Sal', 'Debug', '#38bdf8'],
+            ['mira', 'Mira', 'Admin', '#f472b6'],
+            ['rook', 'Rook', 'Floor', '#fbbf24'],
+            ['vex', 'Vex', 'Fight', '#f87171'],
+            ['moss', 'Moss', 'Motion', '#34d399'],
+            ['knox', 'Knox', 'Skeleton', '#94a3b8'],
+            ['frontstreet', 'FrontStreet', 'UI', '#e879f9'],
+            ['photos', 'Photos', 'Studio', '#fbbf24'],
+            ['arena', 'Arena', 'Studio', '#fb7185'],
+            ['buildcrew', 'BuildCrew', 'Ship', '#22d3ee'],
+            ['ops', 'Ops', 'D-Box', '#facc15'],
+            ['codemaster', 'CodeMaster', 'GitHub', '#c084fc'],
+        ];
+        const FALLBACK_ROSTER = FULL_CREW_META.map((row, i) =>
+            ringSeat(row[0], row[1], row[2], row[3], i, FULL_CREW_META.length)
+        );
+
+        const loader = new GLTFLoader();
+        const gltfCache = new Map();
+        let loadedBodies = 0;
+
+        async function getGltf(url) {
+            if (gltfCache.has(url)) return gltfCache.get(url);
+            const gltf = await loader.loadAsync(url);
+            gltfCache.set(url, gltf);
+            return gltf;
+        }
+
+        function applyTint(root, tint) {
+            if (!tint) return;
+            const tintCol = new THREE.Color(tint);
+            root.traverse((o) => {
+                if (!o.isMesh || !o.material) return;
+                try {
+                    if (Array.isArray(o.material)) {
+                        o.material = o.material.map((m) => (m && m.clone ? m.clone() : m));
+                    } else if (o.material.clone) {
+                        o.material = o.material.clone();
+                    }
+                    const mats = Array.isArray(o.material) ? o.material : [o.material];
+                    for (const m of mats) {
+                        if (!m) continue;
+                        if (m.color) m.color.lerp(tintCol, 0.35);
+                        if (m.emissive) {
+                            m.emissive.copy(tintCol);
+                            m.emissiveIntensity = 0.4;
+                        }
+                    }
+                } catch (_) { /* ignore */ }
+            });
+        }
+
+        function makeNameLabel(entry) {
+            const el = document.createElement('div');
+            el.className = 'metro-label';
+            el.style.color = entry.tint || '#7dd3fc';
+            el.innerHTML = `${entry.label || entry.id}<small>${entry.role || 'agent'}</small>`;
+            const obj = new CSS2DObject(el);
+            obj.position.set(0, 6.8, 0);
+            return obj;
+        }
+
+        async function loadOne(entry, makePilot) {
+            let url = entry.url || PH;
+            let gltf;
+            try {
+                gltf = await getGltf(url);
+            } catch (err) {
+                console.warn('GLB fail', entry.id, url, err);
+                gltfCache.delete(url);
+                if (url !== PH) {
+                    try {
+                        url = PH;
+                        gltf = await getGltf(PH);
+                    } catch (e2) {
+                        console.warn('placeholder fail', entry.id, e2);
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            let char;
+            try {
+                char = skeletonClone(gltf.scene);
+            } catch (_) {
+                char = gltf.scene.clone(true);
+            }
+            char.name = entry.id;
+            applyTint(char, entry.tint);
+            plantCharacter(char, entry.h || 6.2);
+            char.position.x = entry.x || 0;
+            char.position.z = entry.z || 0;
+            const box = new THREE.Box3().setFromObject(char);
+            char.position.y -= box.min.y;
+            char.traverse((o) => {
+                if (o.isMesh) {
+                    o.castShadow = true;
+                    o.receiveShadow = true;
+                }
+            });
+            char.add(makeNameLabel(entry));
+            scene.add(char);
+            loadedBodies += 1;
+            if (makePilot) {
+                charRoot = char;
+                charFloorY = char.position.y;
+                setupAnims(gltf, char);
+                camera.position.set(0, 10, 18);
+                controls.target.set(0, 3.2, 0);
+                controls.update();
+            }
+            if (moveHud) {
+                moveHud.textContent = `Metro · ${loadedBodies} agents · ${entry.label || entry.id} · WASD pilot`;
+            }
+            return true;
+        }
+
+        async function loadCrewRoster() {
+            let ROSTER = FALLBACK_ROSTER;
+            for (const u of CONFIG_URLS) {
+                try {
+                    const r = await fetch(u + '?v=' + Date.now(), { cache: 'no-store' });
+                    if (!r.ok) continue;
+                    const j = await r.json();
+                    if (j.crew && j.crew.length) {
+                        const crew = j.crew.filter((m) => String(m.status || 'ON').toUpperCase() !== 'OFF');
+                        const n = crew.length;
+                        ROSTER = crew.map((m, i) => {
+                            const ang = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+                            const rad = 5.5 + (i % 3) * 1.6;
+                            return {
+                                id: m.id,
+                                label: m.label || m.id,
+                                role: m.role || 'agent',
+                                tint: m.tint || '#38bdf8',
+                                url: PH,
+                                x: Math.cos(ang) * rad,
+                                z: Math.sin(ang) * rad,
+                                h: 6.2,
+                            };
+                        });
+                        console.info('[metro] crew from', u, ROSTER.length);
+                        break;
+                    }
+                } catch (e) {
+                    console.warn('crew config', u, e);
+                }
+            }
+            if (pilotGlb) {
+                ROSTER = ROSTER.slice();
+                ROSTER[0] = { ...ROSTER[0], url: pilotGlb, label: (ROSTER[0] && ROSTER[0].label) || 'Pilot' };
+            }
+            try {
+                await getGltf(PH);
+            } catch (e) {
+                console.error('meshy6 preload failed', e);
+                if (moveHud) moveHud.textContent = 'Metro · body mesh missing — check meshy6_character.glb';
+                return;
+            }
+            for (let i = 0; i < ROSTER.length; i++) {
+                await loadOne(ROSTER[i], i === 0);
+            }
+            if (!charRoot) {
+                console.warn('No pilot body — try ?glb=/motion-lab/meshy6_character.glb');
+            }
+            if (moveHud) {
+                moveHud.textContent = `Metro Tunnel · ${loadedBodies} agents ON · full crew · WASD pilot Voltage`;
+            }
+        }
+
+        // Stage first, then crew
+        tryLoadStage().finally(() => loadCrewRoster());
+
+        function dockExternalGlb(url, label) {
+            if (!url) return Promise.resolve(false);
+            return loadOne(
+                {
+                    id: 'drop-' + Date.now(),
+                    label: label || 'Dropped',
+                    role: 'user',
+                    tint: '#7dd3fc',
+                    url,
+                    x: (Math.random() - 0.5) * 10,
+                    z: (Math.random() - 0.5) * 10,
+                    h: 6.2,
+                },
+                !charRoot
+            ).then((ok) => {
+                if (ok && moveHud) {
+                    moveHud.textContent = `Body in tunnel · ${loadedBodies} agents · pilot WASD`;
+                }
+                return ok;
+            });
+        }
+
+        // Export both names so /3d dock + drop helpers work
+        const api = {
+            loadGlb: (url, name) => dockExternalGlb(url, name),
+            loadStageGlb: (url) => loadStageGlb(url),
+            loadedCount: () => loadedBodies,
+        };
+        window.__METRO__ = api;
+        window.__COLOSSEUM__ = api;
+
+        window.addEventListener('message', (ev) => {
+            const d = ev && ev.data;
+            if (!d || typeof d !== 'object') return;
+            if (d.source && d.source !== 'percfect-3d' && d.source !== 'percfect-library' && d.source !== 'percfect-stage-drop') return;
+            const url = d.url || d.glb || d.glb_url;
+            if (!url) return;
+            if (d.type === 'loadGlb' || d.action === 'loadGlb' || d.type === 'addGlb') {
+                dockExternalGlb(url, d.name || d.label || 'Library');
+            }
+            if (d.type === 'loadStage' || d.action === 'loadStage') {
+                loadStageGlb(url).catch((e) => console.warn('stage load', e));
+            }
+        });
+
+        // --- ANIMATION LOOP ---
+        let last = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const t = now || performance.now();
+            const dt = Math.min(0.05, (t - last) / 1000);
+            last = t;
+            updateLocomotion(dt);
+            if (animMixer) animMixer.update(dt);
+            controls.update();
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+        }
+        animate(performance.now());
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
