@@ -1,8 +1,8 @@
 {
-  "_owner_note": "LIVE FIX 2026-07-18: almost all unique GLBs 404 on Render. Every seat uses meshy6_character.glb + strong tint so the board is NEVER empty. When unique poyo/assets deploy, restore per-agent glb_url. PRODUCT LAW still stands: each agent owns a body seat (tint + name + pilot).",
-  "title": "FULL CREW · ON THE GRASS",
-  "subtitle": "15 agents · shared meshy6 body + seat tint · click name to pilot · walk / jump",
-  "banner": "ALL HANDS · MESHY6 BODIES · TINT PER SEAT",
+  "_owner_note": "Unique bodies from assets_3d/characters when present; fallback meshy6. Rook = poyo_YX1Z4BUA0SEZRNFY_7.glb (Nick 2026-07-18).",
+  "title": "FULL CREW · UNIQUE BODIES",
+  "subtitle": "Each agent = own mesh when live · click name to pilot · walk / jump",
+  "banner": "ALL HANDS · ASSETS_3D BODIES · TINT WHEN SHARED",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
@@ -10,8 +10,7 @@
     "rigging": true,
     "placeholder_glb": "/motion-lab/meshy6_character.glb",
     "master_file": "assets_3d/characters/meshy6_placeholder.glb",
-    "pipeline": "4-view photos → Meshy-6 multi + enable_rigging → rigged GLB → Agent Field glb_url",
-    "live_note": "Only meshy6_character.glb is reliably live; unique meshes ship later"
+    "pipeline": "4-view photos → Meshy-6 multi + enable_rigging → rigged GLB → Agent Field glb_url"
   },
   "movement": {
     "move_speed": 5.2,
@@ -47,8 +46,8 @@
       "status": "ON",
       "tint": "#00ff88",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "body_note": "LIVE: shared meshy6 until unique GLB deploys",
+      "glb_url": "/motion-lab/poyo_HVJJMMENE81S5A8A.glb",
+      "body_note": "PoYo HVJJ — commander",
       "spawn": { "x": 0, "z": 3 }
     },
     {
@@ -58,7 +57,7 @@
       "status": "ON",
       "tint": "#ff7eb6",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/poyo_XK66107KNAZF7C4L.glb",
       "spawn": { "x": -3.2, "z": 1.2 }
     },
     {
@@ -68,7 +67,7 @@
       "status": "ON",
       "tint": "#a78bfa",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_6.glb",
       "spawn": { "x": 3.2, "z": 1.2 }
     },
     {
@@ -78,7 +77,7 @@
       "status": "ON",
       "tint": "#38bdf8",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/poyo_I3BP6MFFR8ISI63P_10.glb",
       "spawn": { "x": -5.5, "z": -0.5 }
     },
     {
@@ -88,7 +87,7 @@
       "status": "ON",
       "tint": "#f472b6",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_8.glb",
       "spawn": { "x": 5.5, "z": -0.5 }
     },
     {
@@ -98,7 +97,8 @@
       "status": "ON",
       "tint": "#fbbf24",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/poyo_YX1Z4BUA0SEZRNFY_7.glb",
+      "body_note": "assets_3d/characters/poyo_YX1Z4BUA0SEZRNFY_7.glb",
       "spawn": { "x": -2.2, "z": -2.8 }
     },
     {
@@ -108,7 +108,7 @@
       "status": "ON",
       "tint": "#f87171",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/iron_man.glb",
       "spawn": { "x": 2.2, "z": -2.8 }
     },
     {
@@ -118,7 +118,7 @@
       "status": "ON",
       "tint": "#34d399",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/known_360_character_textured.glb",
       "spawn": { "x": -6.5, "z": 2.5 }
     },
     {
@@ -128,7 +128,7 @@
       "status": "ON",
       "tint": "#94a3b8",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/known_360_character.glb",
       "spawn": { "x": 6.5, "z": 2.5 }
     },
     {
@@ -138,7 +138,7 @@
       "status": "ON",
       "tint": "#e879f9",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/character_textured_v2.glb",
       "spawn": { "x": 0, "z": -5.5 }
     },
     {
@@ -148,7 +148,7 @@
       "status": "ON",
       "tint": "#fbbf24",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/character_textured_v1.glb",
       "spawn": { "x": -4, "z": 4.5 }
     },
     {
@@ -158,7 +158,7 @@
       "status": "ON",
       "tint": "#fb7185",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/character_base_wolverine_style.glb",
       "spawn": { "x": 4, "z": 4.5 }
     },
     {
@@ -168,7 +168,7 @@
       "status": "ON",
       "tint": "#22d3ee",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/wolverine36_mesh_textured.glb",
       "spawn": { "x": -7.5, "z": -3.5 }
     },
     {
@@ -178,7 +178,7 @@
       "status": "ON",
       "tint": "#facc15",
       "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
+      "glb_url": "/motion-lab/wolverine36_mesh.glb",
       "spawn": { "x": 7.5, "z": -3.5 }
     },
     {
