@@ -145,8 +145,14 @@ def world_chat_send():
 
 
 def init_app(app) -> None:
-    """Register world-chat blueprint (idempotent)."""
+    """Register world-chat blueprint (idempotent) + PoYo CDN proxy for stage GLBs."""
     name = bp.name
-    if name in getattr(app, "blueprints", {}):
-        return
-    app.register_blueprint(bp)
+    if name not in getattr(app, "blueprints", {}):
+        app.register_blueprint(bp)
+
+    # PoYo CDN GLB proxy for Colosseum recovered bodies (safe if already on app.py)
+    try:
+        import poyo_cdn_proxy
+        poyo_cdn_proxy.init_app(app)
+    except Exception:
+        pass
