@@ -17,7 +17,7 @@
 
   function esc(s) {
     return String(s || '').replace(/[&<>"']/g, function (m) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+      return ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' })[m];
     });
   }
 
@@ -183,7 +183,6 @@
         var div = document.createElement('div');
         var uname = String(m.username || 'anon');
         var isMine = me && uname.indexOf(me) !== -1;
-        // Known crew display names → agent bubble styling
         var crewNames = {
           Voltage:1, Ashley:1, Vanessa:1, Sal:1, Mira:1, Rook:1, Vex:1, Moss:1, Knox:1,
           FrontStreet:1, Photos:1, Arena:1, BuildCrew:1, Ops:1, CodeMaster:1
@@ -198,7 +197,6 @@
       if (atBottom) feed.scrollTop = feed.scrollHeight;
     }
 
-    // Prefer dedicated world-chat API (isolated feed); fall back to lounge room=3d
     var pollUrl = '/api/3d/world-chat/messages';
     var sendUrl = '/api/3d/world-chat/send';
 
@@ -209,7 +207,6 @@
           { credentials: 'same-origin', headers: { Accept: 'application/json' } }
         );
         if (res.status === 404) {
-          // Backend not deployed yet — try lounge with room filter
           pollUrl = '/studios/chatroom/messages';
           res = await fetch(
             pollUrl + '?room=' + encodeURIComponent(room) + '&after=' + lastId,
@@ -226,7 +223,6 @@
         var next = (global.location && (global.location.pathname + global.location.search)) || '/motion-lab/agent-field.html';
         if (global.openAuthModal) global.openAuthModal('login');
         else setErr('Log in to send');
-        // Hard redirect if still not logged after a moment
         try {
           global.location.href = '/login?next=' + encodeURIComponent(next);
         } catch (_e) { /* ignore */ }
@@ -270,14 +266,11 @@
           setErr(m.error || ('Send failed (' + res.status + ')'));
           return;
         }
-        // Human message (top-level fields)
         if (m.body || m.username) {
           renderMsgs([m]);
         }
-        // Real agent brains replied into the same world feed
         if (m.agent_replies && m.agent_replies.length) {
           renderMsgs(m.agent_replies);
-          // Drive 3D bodies on Field/Colosseum when they speak
           m.agent_replies.forEach(function (ar) {
             try {
               var detail = {
@@ -293,11 +286,9 @@
             } catch (_e) { /* ignore */ }
           });
         } else if (m.agents_replied && !m.agents_replied.length) {
-          // No agent keys / no reply — still poll; soft hint once
           setErr('Crew silent — check chat keys (Vanessa/Sal/Ashley…)');
           setTimeout(function () { setErr(''); }, 4000);
         }
-        // Catch any async inserts
         setTimeout(poll, 600);
         setTimeout(poll, 2000);
       } catch (e) {
@@ -320,7 +311,6 @@
     var head = root.querySelector('#wgc-head');
     if (head) {
       head.addEventListener('click', function (ev) {
-        // Don't collapse when interacting with compose controls
         if (ev.target && ev.target.closest && ev.target.closest('.wgc-compose, input, select, button.wgc-send')) return;
         if (ev.target && (ev.target.id === 'wgc-input' || ev.target.id === 'wgc-send' || ev.target.id === 'wgc-as')) return;
         toggle();
@@ -337,7 +327,7 @@
       input.addEventListener('click', function (ev) { ev.stopPropagation(); });
       input.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
       input.addEventListener('keydown', function (ev) {
-        ev.stopPropagation(); // stop Field/Colosseum WASD from eating keys
+        ev.stopPropagation();
         if (ev.key === 'Enter') {
           ev.preventDefault();
           send();
@@ -350,14 +340,12 @@
       asSel.addEventListener('click', function (ev) { ev.stopPropagation(); });
       asSel.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
     }
-    // Keep compose clicks from bubbling to canvas / orbit
     var compose = root.querySelector('.wgc-compose');
     if (compose) {
       compose.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
       compose.addEventListener('click', function (ev) { ev.stopPropagation(); });
     }
 
-    // Initial full pull (after=0)
     poll();
     var timer = setInterval(poll, pollMs);
 
@@ -392,6 +380,16 @@
   }
 
   global.PercfectWorldChat = { mount: mount, autoMount: autoMount, DEFAULT_SEATS: DEFAULT_SEATS };
+
+  // Load OS .glb Finder-drop helper (upload → dock on /3d · Colosseum · Field)
+  if (!global.__PERCFECT_STAGE_GLB_DROP__ && !document.querySelector('script[src*="stage_glb_file_drop"]')) {
+    try {
+      var glbDrop = document.createElement('script');
+      glbDrop.src = '/static/js/stage_glb_file_drop.js?v=1';
+      glbDrop.async = true;
+      (document.head || document.documentElement).appendChild(glbDrop);
+    } catch (_e) { /* ignore */ }
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
