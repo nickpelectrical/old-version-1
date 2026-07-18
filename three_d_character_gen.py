@@ -340,3 +340,90 @@ def _absolutize_image_url(image_url: str) -> str:
             raise ValueError("Could not build a public URL for the image. Set PUBLIC_BASE_URL.")
         return f"{base}{image_url}"
     return image_url
+
+
+def _views_from_library_character(user_id: str, character_id: Any) -> Tuple[Dict[str, str], str, Optional[str]]:
+    """Pull front/left/right/back from an existing Characters roster row.
+
+    Every library character already has 4 orthographic shots + spin — never ask
+    the user to re-upload. images[] order is CHARACTER_POSES: front, left, right, back.
+
+    Returns (slot_map, character_name, error_message).
+    """
+    if character_id is None or str(character_id).strip() == "":
+        return {}, "", "character_id required"
+    try:
+        from flask_login import current_user  # type: ignore
+        uid_int = None
+        if getattr(current_user, "is_authenticated", False):
+            try:
+                uid_int = int(current_user.id)
+            except (TypeError, ValueError):
+                uid_int = current_user.id
+    except Exception:
+        uid_int = None
+
+    # Prefer app.supabase (same DB as Characters page)
+    try:
+        import app as app_mod
+        sb = getattr(app_mod, "supabase", None)
+    except Exception:
+        sb = None
+    if sb is None:
+        return {}, "", "Characters database unavailable"
+
+    cid = character_id
+    try:
+        if str(cid).isdigit():
+            cid = int(cid)
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        q = (
+            sb.table("characters")
+            .select("id,name,images,primary_image_url,user_id")
+            .eq("id", cid)
+            .limit(1)
+        )
+        # Scope to owner when we have a numeric user id
+        if uid_int is not None:
+            q = q.eq("user_id", uid_int)
+        res = q.execute()
+        row = (res.data or [None])[0]
+    except Exception as e:
+        return {}, "", f"Could not load character: {e}"
+
+    if not row:
+        return {}, "", "Character not found (must be one of your Characters roster cards)."
+
+    images = row.get("images") or []
+    if not isinstance(images, list):
+        images = []
+    images = [u for u in images if isinstance(u, str) and u.strip()]
+    primary = (row.get("primary_image_url") or "").strip()
+    if not images and primary:
+        images = [primary]
+
+    # CHARACTER_POSES order: front, left, right, back
+    pose_order = ("front", "left", "right", "back")
+    slot_map: Dict[str, str] = {}
+    for i, pose in enumerate(pose_order):
+        if i < len(images) and images[i]:
+            slot_map[pose] = images[i].strip()
+    if "front" not in slot_map and primary:
+        slot_map["front"] = primary
+
+    if "front" not in slot_map:
+        return {}, "", "Character has no front image — open Characters and rebuild the pack first."
+
+    # Absolutize via app helper when relative /media or ephemeral
+    try:
+        publicize = getattr(app_mod, "_public_image_url_for_xai", None)
+        if callable(publicize):
+            slot_map = {k: publicize(v) or v for k, v in slot_map.items()}
+    except Exception:
+        pass
+
+    name = (row.get("name") or "Character").strip()[:80] or "Character"
+    return slot_map, name, None
