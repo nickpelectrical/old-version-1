@@ -228,12 +228,13 @@ def create_meshy_task(
     enable_rigging = True
     enable_animation = True
 
+    # Official Meshy-6 input only (docs.poyo.ai OpenAPI Meshy6Input).
+    # Extra aliases (image_url, front_image_url, enable_texture, rigging, …) have caused
+    # opaque create failures on strict gateways — keep the schema lean.
     input_body: Dict[str, Any] = {
-        # Official Meshy-6 multi-image field (1–4 URLs). Order: front, back, left, right preferred.
+        # Required for multi-image: 1–4 public https URLs (order: front, back, left, right preferred)
         "image_urls": urls,
-        # Official docs.poyo.ai fields + aliases for older gateways
         "should_texture": enable_texture,
-        "enable_texture": enable_texture,
         "enable_pbr": enable_pbr,
         "should_remesh": True if opts.get("should_remesh", True) else False,
         "symmetry_mode": str(opts.get("symmetry_mode") or "auto"),
@@ -243,16 +244,8 @@ def create_meshy_task(
         # NEVER safety filter on Meshy — hard-forced OFF (Nick). No opt-in.
         "enable_safety_checker": False,
     }
-    if len(urls) == 1:
-        input_body["image_url"] = urls[0]
-    else:
-        # Named views when we have ordered multi slots (best-effort for gateways)
-        slot_keys = ("front_image_url", "back_image_url", "left_image_url", "right_image_url")
-        for i, u in enumerate(urls):
-            if i < len(slot_keys):
-                input_body[slot_keys[i]] = u
 
-    # Optional numeric / string controls
+    # Optional numeric / string controls from official schema
     if opts.get("topology"):
         input_body["topology"] = str(opts["topology"])
     if opts.get("target_polycount") is not None:
@@ -260,25 +253,23 @@ def create_meshy_task(
             input_body["target_polycount"] = int(opts["target_polycount"])
         except (TypeError, ValueError):
             pass
+    if opts.get("pose_mode") is not None:
+        input_body["pose_mode"] = str(opts.get("pose_mode") or "")
+    if opts.get("animation_action_id") is not None:
+        try:
+            input_body["animation_action_id"] = int(opts["animation_action_id"])
+        except (TypeError, ValueError):
+            pass
 
-    # Rigging height (meters) — docs: Rigging Height Meters
+    # Rigging height (meters) — docs: rigging_height_meters
     height_raw = opts.get("rigging_height_meters", opts.get("height_meters", opts.get("rig_height")))
     if height_raw is not None and str(height_raw).strip() != "":
         try:
             h = float(height_raw)
             if 0.1 <= h <= 5.0:
                 input_body["rigging_height_meters"] = h
-                input_body["height_meters"] = h  # alias some gateways use
         except (TypeError, ValueError):
             pass
-
-    # Some gateways use shorter key names — send both when set
-    if enable_rigging:
-        input_body["rigging"] = True
-    if enable_texture:
-        input_body["texture"] = True
-    if enable_pbr:
-        input_body["pbr"] = True
 
     payload = {
         "model": POYO_MODEL_MESHY_6,
@@ -304,6 +295,22 @@ def create_meshy_task(
         raise PoyoError(f"PoYo Meshy-6 create returned non-JSON: {e}") from e
     if not isinstance(data, dict):
         raise PoyoError("PoYo Meshy-6 create returned unexpected payload")
+    # Some gateways return HTTP 200 with { code: 4xx/5xx, message } and no task_id
+    body_code = data.get("code")
+    try:
+        body_code_int = int(body_code) if body_code is not None else 0
+    except (TypeError, ValueError):
+        body_code_int = 0
+    if body_code_int >= 400:
+        data_inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+        msg = (
+            data.get("message")
+            or data.get("error")
+            or data_inner.get("error_message")
+            or data_inner.get("message")
+            or str(body_code)
+        )
+        raise PoyoError(f"PoYo Meshy-6 create failed code={body_code}: {msg}")
     return data
 
 
