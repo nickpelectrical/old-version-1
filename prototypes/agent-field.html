@@ -139,7 +139,18 @@
       border: 1px solid rgba(0,255,136,0.4); background: rgba(0,255,136,0.15); color: var(--accent);
     }
     button.btn.primary { background: var(--accent); color: #042f1a; border-color: transparent; }
+    /* World chat — bottom-right over stage, above canvas */
+    #wgc-root, .wgc-root {
+      position: fixed;
+      z-index: 50;
+      right: 0.75rem;
+      bottom: 0.75rem;
+      pointer-events: auto;
+    }
+    .stage-wrap { position: relative; }
   </style>
+  <script src="/static/js/world_group_chat.js?v=4"></script>
+  <script src="/static/js/field_body_drive.js?v=1"></script>
 </head>
 <body>
   <div class="banner" id="banner"><strong>MESHY-6</strong> · world's first 3D agents · bodies that walk</div>
@@ -168,10 +179,40 @@
         <span class="chip" id="hud-state">idle</span>
         <span class="chip hot" id="hud-count">0 agents</span>
       </div>
-      <div class="controls-hint">Overview = shared (fixed) · Click agent = their POV · Esc = leave POV · WASD / Space in POV</div>
+      <div class="controls-hint">Overview = shared (fixed) · Click agent = their POV · Esc = leave POV · WASD / Space in POV · chat bottom-right</div>
       <div id="boot-err"></div>
     </main>
   </div>
+
+  <!-- Shared world chat — same feed as Colosseum / 3D page (room=3d) -->
+  <div id="wgc-root" class="wgc-root" data-world-chat data-room="3d"
+       data-title="Field chat" data-subtitle="full crew · type here"
+       data-seats="Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox,FrontStreet,Photos,Arena,BuildCrew,Ops,CodeMaster"></div>
+  <script>
+  (function () {
+    var FULL_SEATS = ['Voltage','Ashley','Vanessa','Sal','Mira','Rook','Vex','Moss','Knox','FrontStreet','Photos','Arena','BuildCrew','Ops','CodeMaster'];
+    function mountChat(logged, name) {
+      if (!window.PercfectWorldChat) return;
+      PercfectWorldChat.mount({
+        el: document.getElementById('wgc-root'),
+        room: '3d',
+        seats: FULL_SEATS,
+        loggedIn: !!logged,
+        username: name || '',
+        title: 'Field chat',
+        subtitle: 'real agents · @name to call one',
+      });
+    }
+    fetch('/percfectstudios/session-info', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var logged = !!(d && (d.logged_in || d.username || d.user_id || d.is_admin));
+        var name = (d && (d.username || d.name || d.email)) || '';
+        mountChat(logged, name);
+      })
+      .catch(function () { mountChat(false, ''); });
+  })();
+  </script>
 
   <script type="module">
     // Prefer the path that deploys reliably on Render (js/rivals often beats static/data cache)
@@ -575,7 +616,18 @@
     await spawnCrew();
 
     // —— Input ——
+    function typingInUi(el) {
+      if (!el) return false;
+      const tag = (el.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+      if (el.isContentEditable) return true;
+      // World chat panel
+      if (el.closest && el.closest('#wgc-root, .wgc-root')) return true;
+      return false;
+    }
     window.addEventListener('keydown', (e) => {
+      // Never steal keys while typing in Field chat
+      if (typingInUi(e.target || document.activeElement)) return;
       const k = e.key.toLowerCase();
       // Esc = leave POV → shared overview (board keeps running)
       if (e.key === 'Escape') {
@@ -593,7 +645,10 @@
         p?.controller.command('jump', { height: jumpVel });
       }
     });
-    window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => {
+      if (typingInUi(e.target || document.activeElement)) return;
+      keys.delete(e.key.toLowerCase());
+    });
 
     // POV look: drag on canvas (only moves YOUR camera — not the board)
     canvas.addEventListener('pointerdown', (e) => {
@@ -730,13 +785,104 @@
     }
     tick();
 
+    // —— Real agents drive their bodies (world chat → CharacterController) ——
+    function findAgentBySeatOrLabel(seatOrLabel) {
+      const key = String(seatOrLabel || '').trim().toLowerCase();
+      if (!key) return null;
+      return agents.find((a) => {
+        const id = String(a.meta.id || '').toLowerCase();
+        const label = String(a.meta.label || '').toLowerCase();
+        return id === key || label === key || label.replace(/\s+/g, '') === key;
+      }) || null;
+    }
+
+    function driveAgent(seatOrLabel, actions, detail) {
+      const a = findAgentBySeatOrLabel(seatOrLabel)
+        || (detail && findAgentBySeatOrLabel(detail.label));
+      if (!a || !a.controller) {
+        console.warn('[agent-field] drive: no body for', seatOrLabel, detail);
+        return false;
+      }
+      // Pause wander while brain owns the body
+      a.brain.nextAt = performance.now() + 8000;
+      a.brain.hopAt = performance.now() + 9000;
+      a.brain.target = null;
+
+      const list = Array.isArray(actions) && actions.length
+        ? actions
+        : [{ op: 'approach' }, { op: 'jump' }];
+
+      const pilot = viewMode === 'pov' ? agents.find((x) => x.meta.id === pilotId) : null;
+      const pilotPos = pilot?.controller?.getPosition?.() || { x: 0, z: 0 };
+      const me = a.controller.getPosition();
+
+      let delay = 0;
+      for (const act of list.slice(0, 5)) {
+        const op = String(act.op || act.action || '').toLowerCase();
+        setTimeout(() => {
+          if (!a.controller) return;
+          if (op === 'jump') {
+            a.controller.command('jump', { height: Number(act.height) || jumpVel });
+          } else if (op === 'idle' || op === 'stop') {
+            a.controller.command('idle');
+          } else if (op === 'move') {
+            const x = Number(act.x);
+            const z = Number(act.z);
+            if (Number.isFinite(x) && Number.isFinite(z)) {
+              a.brain.target = { x, z };
+              a.controller.command('move', { x, z });
+            }
+          } else if (op === 'approach') {
+            // Walk toward pilot if someone is piloting, else toward field center
+            const tx = (pilotPos.x || 0) + (Math.random() - 0.5) * 1.2;
+            const tz = (pilotPos.z || 0) + (Math.random() - 0.5) * 1.2;
+            // If no pilot, step toward origin from current pos
+            const aimX = pilot ? tx : me.x * 0.35;
+            const aimZ = pilot ? tz : me.z * 0.35;
+            a.brain.target = { x: aimX, z: aimZ };
+            a.controller.command('move', { x: aimX, z: aimZ });
+          } else if (op === 'scatter') {
+            pickWanderTarget(a.brain);
+            a.controller.command('move', { x: a.brain.target.x, z: a.brain.target.z });
+          } else if (op === 'look_at_pilot' || op === 'look') {
+            const lx = pilot ? pilotPos.x : 0;
+            const lz = pilot ? pilotPos.z : 0;
+            a.controller.command('turn', { look_at: { x: lx, z: lz } });
+          } else if (op === 'wave' || op === 'celebrate') {
+            a.controller.command('jump', { height: jumpVel * 0.9 });
+          }
+        }, delay);
+        delay += op === 'jump' ? 450 : 700;
+      }
+      // Flash label / hud so Nick sees who moved
+      try {
+        if (a.labelObj?.element) {
+          a.labelObj.element.style.transform = 'translate(-50%, -100%) scale(1.15)';
+          setTimeout(() => {
+            if (a.labelObj?.element) a.labelObj.element.style.transform = 'translate(-50%, -100%)';
+          }, 900);
+        }
+        const hud = document.getElementById('hud-state');
+        if (hud) hud.textContent = `${a.meta.label} moves`;
+      } catch (_) { /* ignore */ }
+      return true;
+    }
+
+    window.addEventListener('percfect-agent-body', (ev) => {
+      const d = ev.detail || {};
+      driveAgent(d.seat || d.label, d.actions, d);
+    });
+
     // Expose for debug / recording / multiplayer later
     window.__AGENT_FIELD__ = {
       agents: () => agents.map((a) => ({ id: a.meta.id, label: a.meta.label, state: a.controller.getState(), glb: a.glb })),
+      _agents: agents, // live refs for field_body_drive
+      findAgent: findAgentBySeatOrLabel,
       setPilot,
       enterOverview,
       enterPov,
       getViewMode: () => viewMode,
+      drive: driveAgent,
       cfg,
     };
   </script>
