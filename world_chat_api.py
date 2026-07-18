@@ -3,7 +3,8 @@
 
 Routes (no app.py edit required if init_app wires this):
   GET  /api/3d/world-chat/messages?after=
-  POST /api/3d/world-chat/send   form: body, as_body?
+  POST /api/3d/world-chat/send   form: body, as_body?  → human + real agent replies
+  GET  /api/3d/world-chat/crew   seat key readiness
 
 Also helpers for optional Lounge integration (room=3d on chatroom_*).
 """
@@ -108,9 +109,103 @@ def world_chat_messages():
             return jsonify([])
 
 
+def _form_or_json():
+    if request.form:
+        return request.form
+    return request.get_json(silent=True) or {}
+
+
+def _insert_world_msg(app_mod, user_id, username: str, body: str) -> Optional[Dict[str, Any]]:
+    try:
+        row = app_mod.supabase.table("chat_messages").insert({
+            "user_id": user_id,
+            "username": username,
+            "body": body,
+            "type": WORLD_MSG_TYPE,
+        }).execute()
+        return (row.data or [None])[0]
+    except Exception:
+        return None
+
+
+def _recent_world(app_mod, limit: int = 12) -> List[Dict[str, Any]]:
+    try:
+        res = (
+            app_mod.supabase.table("chat_messages")
+            .select("id,username,body,type,created_at")
+            .eq("hidden", False)
+            .eq("type", WORLD_MSG_TYPE)
+            .order("id", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return list(reversed(res.data or []))
+    except Exception:
+        return []
+
+
+def _agent_replies_for_message(
+    app_mod,
+    body: str,
+    human_username: str,
+    agent_user_id: Any,
+    max_agents: int = 2,
+) -> List[Dict[str, Any]]:
+    """Run real crew brains and persist their replies into the world feed."""
+    try:
+        import field_world_agents as fwa
+    except Exception:
+        return []
+
+    # opt-out: client can send agent_reply=0
+    data = _form_or_json()
+    flag = str(data.get("agent_reply") if hasattr(data, "get") else "1").strip().lower()
+    if flag in ("0", "false", "no", "off"):
+        return []
+
+    seats = fwa.pick_responders(body, max_n=max_agents)
+    if not seats:
+        return []
+
+    recent = _recent_world(app_mod, 12)
+    out: List[Dict[str, Any]] = []
+    for seat in seats:
+        result = fwa.agent_reply(
+            seat,
+            user_message=body,
+            username=human_username,
+            recent=recent,
+        )
+        if not result.get("ok") or not result.get("reply"):
+            # Soft signal in feed when key missing so Nick sees why silence
+            if result.get("error") and "No chat key" in str(result.get("error")):
+                continue
+            continue
+        label = result.get("label") or seat
+        reply_body = (result.get("reply") or "").strip()[:500]
+        # Agents post as themselves (no "Agent · user" prefix)
+        row = _insert_world_msg(
+            app_mod,
+            agent_user_id,
+            label,
+            reply_body,
+        )
+        if row:
+            out.append(row)
+            recent.append({"username": label, "body": reply_body})
+        else:
+            out.append({
+                "ok": True,
+                "username": label,
+                "body": reply_body,
+                "type": WORLD_MSG_TYPE,
+            })
+    return out
+
+
 @bp.route("/api/3d/world-chat/send", methods=["POST"])
 def world_chat_send():
-    """Send to 3D world feed. Login required."""
+    """Send to 3D world feed. Login required. Triggers real agent replies."""
     app_mod = _app_bits()
     try:
         from flask_login import current_user, login_required  # noqa: F401
@@ -123,14 +218,18 @@ def world_chat_send():
     except Exception:
         return jsonify(error="Log in to chat on the 3D board.", login_required=True), 401
 
-    body, err = app_mod._chat_clean(request.form.get("body", "") or (request.get_json(silent=True) or {}).get("body", ""))
+    data = _form_or_json()
+    raw_body = ""
+    if hasattr(data, "get"):
+        raw_body = data.get("body", "") or ""
+    body, err = app_mod._chat_clean(raw_body)
     if err:
         return jsonify({"error": err}), 400
     if not getattr(current_user, "is_admin", False) and app_mod._chat_rate_limited(current_user.id):
         return jsonify({"error": "You're sending messages too fast — slow down a moment."}), 429
 
     body, display_name, msg_type = enrich_world_send(
-        body, "3d", request.form or (request.get_json(silent=True) or {}), current_user.username
+        body, "3d", data, current_user.username
     )
     try:
         row = app_mod.supabase.table("chat_messages").insert({
@@ -139,13 +238,43 @@ def world_chat_send():
             "body": body,
             "type": msg_type,
         }).execute()
-        return jsonify((row.data or [None])[0] or {"ok": True, "body": body, "username": display_name})
+        human = (row.data or [None])[0] or {
+            "ok": True,
+            "body": body,
+            "username": display_name,
+            "type": msg_type,
+        }
+
+        # Real agents answer in the same world feed (@mention or 1 random crew)
+        agent_msgs = _agent_replies_for_message(
+            app_mod,
+            body=body,
+            human_username=display_name,
+            agent_user_id=current_user.id,  # attributed to room host account for RLS
+            max_agents=2,
+        )
+
+        # Back-compat: top-level fields = human msg; plus agent_replies array
+        payload = dict(human) if isinstance(human, dict) else {"ok": True, "body": body, "username": display_name}
+        payload["agent_replies"] = agent_msgs
+        payload["agents_replied"] = [m.get("username") for m in agent_msgs if m.get("username")]
+        return jsonify(payload)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
+@bp.route("/api/3d/world-chat/crew", methods=["GET"])
+def world_chat_crew_status():
+    """Which Field seats have chat keys (no secrets)."""
+    try:
+        import field_world_agents as fwa
+        return jsonify(fwa.crew_status())
+    except Exception as e:
+        return jsonify({"error": str(e), "any_ready": False}), 500
+
+
 def init_app(app) -> None:
-    """Register world-chat blueprint (idempotent) + PoYo CDN proxy for stage GLBs."""
+    """Register world-chat blueprint (idempotent)."""
     name = bp.name
     if name not in getattr(app, "blueprints", {}):
         app.register_blueprint(bp)

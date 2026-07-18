@@ -62,6 +62,8 @@
       '  word-break: break-word; line-height: 1.35;',
       '}',
       '.wgc-msg.mine .wgc-bubble { background: rgba(0, 120, 80, 0.45); border-color: rgba(0,255,136,0.35); }',
+      '.wgc-msg.agent .wgc-bubble { background: rgba(30, 58, 90, 0.9); border-color: rgba(96,165,250,0.4); }',
+      '.wgc-msg.agent .wgc-meta { color: #93c5fd; }',
       '.wgc-compose {',
       '  display: flex; flex-direction: column; gap: 0.35rem;',
       '  padding: 0.45rem 0.55rem 0.55rem;',
@@ -87,7 +89,11 @@
       '}',
       '.wgc-send:disabled { opacity: 0.5; cursor: not-allowed; }',
       '.wgc-err { color: #f87171; font-size: 0.68rem; min-height: 0.9rem; }',
-      '.wgc-login { font-size: 0.72rem; color: #fbbf24; text-align: center; padding: 0.25rem; }',
+      '.wgc-login { font-size: 0.72rem; color: #fbbf24; text-align: center; padding: 0.35rem; line-height: 1.4; }',
+      '.wgc-login a { color: #00ff88; font-weight: 700; text-decoration: underline; }',
+      '#wgc-root input, #wgc-root select, #wgc-root button, .wgc-root input, .wgc-root select, .wgc-root button {',
+      '  pointer-events: auto !important;',
+      '}',
       '@media (max-width: 640px) {',
       '  #wgc-root, .wgc-root { left: 0.5rem; right: 0.5rem; width: auto; bottom: 0.5rem; }',
       '}',
@@ -130,10 +136,10 @@
       '<div class="wgc-head" id="wgc-head" role="button" tabindex="0" aria-expanded="true">' +
       '<span class="wgc-title">' + esc(title) +
       '<span class="wgc-sub">' + esc(subtitle) + '</span></span>' +
-      '<button type="button" class="wgc-toggle" id="wgc-toggle" aria-label="Collapse">\u25be</button>' +
+      '<button type="button" class="wgc-toggle" id="wgc-toggle" aria-label="Collapse">▾</button>' +
       '</div>' +
       '<div class="wgc-body" id="wgc-body">' +
-      '<div class="wgc-feed" id="wgc-feed"><div class="wgc-empty" id="wgc-empty">No messages yet \u2014 say hi to the sand</div></div>' +
+      '<div class="wgc-feed" id="wgc-feed"><div class="wgc-empty" id="wgc-empty">No messages yet — say hi to the sand</div></div>' +
       '<div class="wgc-compose">' +
       (loggedIn
         ? '<label class="wgc-as">Speak as ' +
@@ -142,10 +148,12 @@
           seatOpts +
           '</select></label>' +
           '<div class="wgc-row">' +
-          '<input id="wgc-input" maxlength="480" placeholder="Talk to everyone on this board\u2026" autocomplete="off" />' +
+          '<input id="wgc-input" maxlength="480" placeholder="Talk to the crew… @Ashley @Voltage" autocomplete="off" />' +
           '<button type="button" class="wgc-send" id="wgc-send">Send</button>' +
           '</div>'
-        : '<div class="wgc-login">Log in to chat with everyone on this world</div>') +
+        : '<div class="wgc-login">Log in to type in world chat<br/><a href="/login?next=' +
+          encodeURIComponent(global.location && global.location.pathname || '/motion-lab/agent-field.html') +
+          '">Sign in →</a></div>') +
       '<div class="wgc-err" id="wgc-err"></div>' +
       '</div></div>';
 
@@ -163,17 +171,27 @@
       if (!msgs || !msgs.length) return;
       var atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
       msgs.forEach(function (m) {
-        if (!m || m.id <= lastId) return;
-        lastId = m.id;
+        if (!m || !m.body) return;
+        if (m.id != null) {
+          if (m.id <= lastId) return;
+          lastId = m.id;
+        }
         if (empty) {
           empty.remove();
           empty = null;
         }
         var div = document.createElement('div');
-        var isMine = me && m.username && String(m.username).indexOf(me) !== -1;
-        div.className = 'wgc-msg' + (isMine ? ' mine' : '');
+        var uname = String(m.username || 'anon');
+        var isMine = me && uname.indexOf(me) !== -1;
+        // Known crew display names → agent bubble styling
+        var crewNames = {
+          Voltage:1, Ashley:1, Vanessa:1, Sal:1, Mira:1, Rook:1, Vex:1, Moss:1, Knox:1,
+          FrontStreet:1, Photos:1, Arena:1, BuildCrew:1, Ops:1, CodeMaster:1
+        };
+        var isAgent = !isMine && !!(crewNames[uname] || crewNames[uname.split('·')[0].trim()]);
+        div.className = 'wgc-msg' + (isMine ? ' mine' : '') + (isAgent ? ' agent' : '');
         div.innerHTML =
-          '<div class="wgc-meta">' + esc(m.username || 'anon') + '</div>' +
+          '<div class="wgc-meta">' + esc(uname) + (isAgent ? ' · agent' : '') + '</div>' +
           '<div class="wgc-bubble">' + esc(m.body || '') + '</div>';
         feed.appendChild(div);
       });
@@ -191,7 +209,7 @@
           { credentials: 'same-origin', headers: { Accept: 'application/json' } }
         );
         if (res.status === 404) {
-          // Backend not deployed yet \u2014 try lounge with room filter
+          // Backend not deployed yet — try lounge with room filter
           pollUrl = '/studios/chatroom/messages';
           res = await fetch(
             pollUrl + '?room=' + encodeURIComponent(room) + '&after=' + lastId,
@@ -205,8 +223,13 @@
 
     async function send() {
       if (!loggedIn) {
+        var next = (global.location && (global.location.pathname + global.location.search)) || '/motion-lab/agent-field.html';
         if (global.openAuthModal) global.openAuthModal('login');
         else setErr('Log in to send');
+        // Hard redirect if still not logged after a moment
+        try {
+          global.location.href = '/login?next=' + encodeURIComponent(next);
+        } catch (_e) { /* ignore */ }
         return;
       }
       var input = root.querySelector('#wgc-input');
@@ -237,10 +260,31 @@
         }
         var m = await res.json().catch(function () { return {}; });
         if (!res.ok) {
+          if (res.status === 401 || m.login_required) {
+            loggedIn = false;
+            setErr('Session expired — log in again');
+            var next2 = (global.location && global.location.pathname) || '/motion-lab/agent-field.html';
+            global.location.href = '/login?next=' + encodeURIComponent(next2);
+            return;
+          }
           setErr(m.error || ('Send failed (' + res.status + ')'));
           return;
         }
-        renderMsgs([m]);
+        // Human message (top-level fields)
+        if (m.body || m.username) {
+          renderMsgs([m]);
+        }
+        // Real agent brains replied into the same world feed
+        if (m.agent_replies && m.agent_replies.length) {
+          renderMsgs(m.agent_replies);
+        } else if (m.agents_replied && !m.agents_replied.length) {
+          // No agent keys / no reply — still poll; soft hint once
+          setErr('Crew silent — check chat keys (Vanessa/Sal/Ashley…)');
+          setTimeout(function () { setErr(''); }, 4000);
+        }
+        // Catch any async inserts
+        setTimeout(poll, 600);
+        setTimeout(poll, 2000);
       } catch (e) {
         setErr('Network error');
       } finally {
@@ -253,7 +297,7 @@
       collapsed = !collapsed;
       root.classList.toggle('wgc-collapsed', collapsed);
       var t = root.querySelector('#wgc-toggle');
-      if (t) t.textContent = collapsed ? '\u25b8' : '\u25be';
+      if (t) t.textContent = collapsed ? '▸' : '▾';
       var head = root.querySelector('#wgc-head');
       if (head) head.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     }
@@ -261,27 +305,42 @@
     var head = root.querySelector('#wgc-head');
     if (head) {
       head.addEventListener('click', function (ev) {
-        if (ev.target && ev.target.id === 'wgc-input') return;
+        // Don't collapse when interacting with compose controls
+        if (ev.target && ev.target.closest && ev.target.closest('.wgc-compose, input, select, button.wgc-send')) return;
+        if (ev.target && (ev.target.id === 'wgc-input' || ev.target.id === 'wgc-send' || ev.target.id === 'wgc-as')) return;
         toggle();
       });
     }
     var sendBtn = root.querySelector('#wgc-send');
     if (sendBtn) sendBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
       ev.stopPropagation();
       send();
     });
     var input = root.querySelector('#wgc-input');
     if (input) {
       input.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      input.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
       input.addEventListener('keydown', function (ev) {
+        ev.stopPropagation(); // stop Field/Colosseum WASD from eating keys
         if (ev.key === 'Enter') {
           ev.preventDefault();
           send();
         }
       });
+      input.addEventListener('keyup', function (ev) { ev.stopPropagation(); });
     }
     var asSel = root.querySelector('#wgc-as');
-    if (asSel) asSel.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    if (asSel) {
+      asSel.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      asSel.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+    }
+    // Keep compose clicks from bubbling to canvas / orbit
+    var compose = root.querySelector('.wgc-compose');
+    if (compose) {
+      compose.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      compose.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    }
 
     // Initial full pull (after=0)
     poll();
