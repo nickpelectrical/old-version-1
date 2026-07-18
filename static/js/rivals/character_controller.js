@@ -9,6 +9,7 @@
  * Feet stay on the ground plane (floorY).
  */
 import * as THREE from 'three';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 
 const CLIP_NEEDLES = {
   idle: ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose'],
@@ -175,25 +176,59 @@ export class CharacterController {
     return { ok: false, error: `unknown action: ${a}` };
   }
 
+  /**
+   * Fetch a GLB once (or reuse a preloaded gltf) and attach a skinned clone.
+   * Shared templates: call loadAsync once, then attachGltf(gltf, spawn) per agent
+   * so the Field can show 15 bodies without re-downloading a 10MB mesh 15 times.
+   */
   async load(url, GLTFLoader, spawn = { x: 0, z: 0 }) {
     if (!url || !GLTFLoader) throw new Error('load requires url + GLTFLoader');
-    this.disposeMeshOnly();
-
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
-    const root = gltf.scene;
+    return this.attachGltf(gltf, spawn);
+  }
+
+  /**
+   * Attach a clone of a preloaded glTF (SkeletonUtils-safe for skinned Meshy rigs).
+   * @param {object} gltf result of GLTFLoader.loadAsync
+   * @param {{x?:number,z?:number}} [spawn]
+   */
+  attachGltf(gltf, spawn = { x: 0, z: 0 }) {
+    if (!gltf?.scene) throw new Error('attachGltf requires gltf.scene');
+    this.disposeMeshOnly();
+
+    // Always clone — original stays in cache for other seats
+    let root;
+    try {
+      root = skeletonClone(gltf.scene);
+    } catch (_) {
+      root = gltf.scene.clone(true);
+    }
+
     root.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true;
         o.receiveShadow = true;
+        // Clone materials so per-agent tint does not leak across seats
+        if (o.material) {
+          try {
+            if (Array.isArray(o.material)) {
+              o.material = o.material.map((m) => (m && m.clone ? m.clone() : m));
+            } else if (o.material.clone) {
+              o.material = o.material.clone();
+            }
+          } catch (_) { /* ignore */ }
+        }
         if (this.tint && o.material) {
-          // Subtle team tint without breaking textures
           try {
             const mats = Array.isArray(o.material) ? o.material : [o.material];
+            const tintCol = new THREE.Color(this.tint);
             for (const m of mats) {
-              if (m && m.emissive) {
-                m.emissive = new THREE.Color(this.tint);
-                m.emissiveIntensity = 0.08;
+              if (!m) continue;
+              if (m.color) m.color.lerp(tintCol, 0.35);
+              if (m.emissive) {
+                m.emissive.copy(tintCol);
+                m.emissiveIntensity = 0.45;
               }
             }
           } catch (_) { /* ignore */ }
@@ -215,8 +250,6 @@ export class CharacterController {
     this._leftArm = findBone(root, ['upperarm_l', 'leftarm', 'left_arm', 'arm_l', 'l_arm']);
     this._spine = findBone(root, ['spine', 'chest', 'torso', 'hips', 'pelvis']);
     // Leg bones — Meshy rigs name them UpperLeg_L / LowerLeg_L / Foot_L (plus common aliases).
-    // Added 2026-07-17: real skeletal walk gait when a rig has no baked walk clip
-    // (previously fell back to a 3cm body-bob only — looked like nothing moved).
     this._legs = {
       upperL: findBone(root, ['upperleg_l', 'leftupleg', 'upleg_l', 'thigh_l', 'l_thigh']),
       upperR: findBone(root, ['upperleg_r', 'rightupleg', 'upleg_r', 'thigh_r', 'r_thigh']),
