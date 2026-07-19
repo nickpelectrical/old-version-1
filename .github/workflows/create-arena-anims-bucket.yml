@@ -1,0 +1,48 @@
+name: create-arena-anims-bucket
+
+on:
+  workflow_dispatch:
+    inputs:
+      supabase_secret:
+        description: Supabase service/secret key (sb_secret_… or service_role JWT). Not stored.
+        required: true
+        type: string
+      supabase_url:
+        description: Supabase project URL
+        required: true
+        default: https://biofeygmxomcpaxqkgfe.supabase.co
+        type: string
+
+jobs:
+  create-bucket:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create public storage bucket arena-anims
+        env:
+          SUPABASE_URL: ${{ github.event.inputs.supabase_url }}
+          SUPABASE_KEY: ${{ github.event.inputs.supabase_secret }}
+        run: |
+          set -euo pipefail
+          BASE="${SUPABASE_URL%/}"
+          code=$(curl -sS -o /tmp/bucket.json -w "%{http_code}" \
+            -X POST "$BASE/storage/v1/bucket" \
+            -H "Authorization: Bearer $SUPABASE_KEY" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"arena-anims","name":"arena-anims","public":true}')
+          echo "POST bucket HTTP $code"
+          cat /tmp/bucket.json || true
+          echo
+          if [ "$code" = "200" ] || [ "$code" = "201" ] || [ "$code" = "409" ]; then
+            echo "Bucket arena-anims ready"
+          else
+            gcode=$(curl -sS -o /tmp/get.json -w "%{http_code}" \
+              -H "Authorization: Bearer $SUPABASE_KEY" \
+              -H "apikey: $SUPABASE_KEY" \
+              "$BASE/storage/v1/bucket/arena-anims")
+            echo "GET bucket HTTP $gcode"
+            cat /tmp/get.json || true
+            if [ "$gcode" != "200" ]; then
+              exit 1
+            fi
+          fi
