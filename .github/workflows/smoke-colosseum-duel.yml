@@ -50,9 +50,7 @@ jobs:
             ok=0
             bad=""
             for a in $ACTIONS; do
-              # HEAD only — full GET of 51 animated GLBs is multi-GB
               st=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 -I -L "$SB/$char/$a.glb" || echo 000)
-              # some CDNs return 200/403 on HEAD; fallback Range GET of 1 byte
               if [ "$st" != "200" ] && [ "$st" != "206" ]; then
                 st=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 -L -r 0-0 "$SB/$char/$a.glb" || echo 000)
               fi
@@ -66,7 +64,7 @@ jobs:
           if [ -n "${SMOKE_USER:-}" ] && [ -n "${SMOKE_PASS:-}" ]; then
             jar=/tmp/cookies.txt
             python3 - <<'PY'
-          import json, os, urllib.request, http.cookiejar, ssl
+          import json, os, urllib.request, http.cookiejar, urllib.parse
           user=os.environ["SMOKE_USER"]; pw=os.environ["SMOKE_PASS"]
           cj=http.cookiejar.MozillaCookieJar("/tmp/cookies.txt")
           opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
@@ -85,42 +83,50 @@ jobs:
               print("login_ok", d.get("ok"), "user", str(d.get("username",""))[:40])
           except Exception as e:
             print("auth/login FAIL", e)
-            # form fallback
-            import urllib.parse
-            data=urllib.parse.urlencode({"username":user,"password":pw}).encode()
-            req=urllib.request.Request(
-              "https://percfectai.com/login", data=data,
-              headers={"Content-Type":"application/x-www-form-urlencoded","User-Agent":"smoke"},
-            )
-            try:
-              with opener.open(req, timeout=30) as r:
-                print("form/login", r.status, r.geturl()[:100])
-            except Exception as e2:
-              print("form/login FAIL", e2)
           cj.save(ignore_discard=True, ignore_expires=True)
           print("cookies_saved", len(cj))
-          PY
 
-            code=$(curl -sS -b "$jar" -c "$jar" -o /tmp/send.json -w "%{http_code}" --max-time 45 \
-              -X POST "$SITE/api/3d/world-chat/send" \
-              -F "body=@Voltage colosseum smoke — board live check, reply once" \
-              -F "room=colosseum" || echo 000)
-            echo "CHAT_SEND HTTP $code"
-            head -c 400 /tmp/send.json; echo
-            if [ "$code" != "200" ]; then
-              code=$(curl -sS -b "$jar" -o /tmp/send2.json -w "%{http_code}" --max-time 45 \
-                -X POST "$SITE/studios/chatroom/send" \
-                -F "body=@Voltage colosseum smoke" \
-                -F "room=colosseum" || echo 000)
-              echo "CHAT_SEND fallback HTTP $code"
-              head -c 400 /tmp/send2.json; echo
-            fi
-            sleep 4
-            curl -sS -b "$jar" -o /tmp/msgs.json --max-time 20 "$SITE/api/3d/world-chat/messages?after=0" || true
-            python3 - <<'PY'
-          import json
+          # send chat — do NOT use curl -F body=@… (@ means file)
+          boundary="----SmokeBoundary7MA4YWxk"
+          text="Voltage and Ashley: colosseum duel smoke — board live check, reply once"
+          body_parts = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="body"\r\n\r\n'
+            f"{text}\r\n"
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="room"\r\n\r\n'
+            f"colosseum\r\n"
+            f"--{boundary}--\r\n"
+          ).encode()
+          req=urllib.request.Request(
+            "https://percfectai.com/api/3d/world-chat/send",
+            data=body_parts,
+            headers={
+              "Content-Type": f"multipart/form-data; boundary={boundary}",
+              "User-Agent": "smoke",
+            },
+            method="POST",
+          )
           try:
-            msgs=json.load(open("/tmp/msgs.json"))
+            with opener.open(req, timeout=45) as r:
+              resp=r.read().decode()
+              print("CHAT_SEND", r.status, resp[:400])
+          except Exception as e:
+            print("CHAT_SEND FAIL", e)
+            try:
+              if hasattr(e, "read"):
+                print("CHAT_SEND body", e.read()[:300].decode("utf-8", "replace"))
+            except Exception:
+              pass
+
+          import time; time.sleep(4)
+          req=urllib.request.Request(
+            "https://percfectai.com/api/3d/world-chat/messages?after=0",
+            headers={"Accept":"application/json","User-Agent":"smoke"},
+          )
+          try:
+            with opener.open(req, timeout=20) as r:
+              msgs=json.loads(r.read().decode())
             if isinstance(msgs, dict):
               msgs=msgs.get("messages") or msgs.get("items") or []
             for m in (msgs[-10:] if isinstance(msgs, list) else []):
