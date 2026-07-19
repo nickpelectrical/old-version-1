@@ -40,6 +40,12 @@ class StudioJobRunner:
         self._waiting = 0
         self._stats_lock = threading.Lock()
         self._postgres_ok: Optional[bool] = None
+        # Wire PoYo CDN GLB proxy early (Render has no *.glb on disk — gitignored).
+        try:
+            import poyo_cdn_proxy
+            poyo_cdn_proxy.init_app(flask_app)
+        except Exception:
+            pass
 
     def _use_postgres(self) -> bool:
         if _queue_backend() != "postgres":
