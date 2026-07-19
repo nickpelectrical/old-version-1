@@ -1,8 +1,8 @@
 {
-  "_owner_note": "Bodies WITH Meshy walk/idle live via /motion-lab/poyo-cdn/<task>.glb (CDN + local). meshy6_character also has walk. Do NOT point at missing local-only filenames on Render.",
-  "title": "FULL CREW · ANIMATED BODIES",
-  "subtitle": "PoYo Meshy-6 rigged + walk · CDN-backed · tint only on shared mesh",
-  "banner": "ALL HANDS · WALK CLIPS · POYO CDN + MESHY6",
+  "_owner_note": "Small crew: 5 agents · 5 rigged Meshy bodies only (no clone fillers). CDN-backed walk/idle.",
+  "title": "CORE CREW · 5 RIGGED",
+  "subtitle": "5 agents · 5 rigged bodies · walk / jump · no placeholders",
+  "banner": "5 HANDS · ALL RIGGED · POYO CDN",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
@@ -11,8 +11,7 @@
     "animation": true,
     "placeholder_glb": "/motion-lab/meshy6_character.glb",
     "master_file": "assets_3d/characters/meshy6_placeholder.glb",
-    "pipeline": "4-view → Meshy-6 enable_rigging+enable_animation → GLB walk clips → CharacterController",
-    "quality_manifest": "assets_3d/manifests/BODY_QUALITY.md"
+    "pipeline": "4-view → Meshy-6 enable_rigging+enable_animation → GLB walk clips → CharacterController"
   },
   "movement": {
     "move_speed": 5.2,
@@ -20,9 +19,9 @@
     "bounds_radius": 16,
     "target_height_m": 1.75,
     "jump_velocity": 5.2,
-    "wander_radius": 12,
-    "wander_idle_ms_min": 600,
-    "wander_idle_ms_max": 2200,
+    "wander_radius": 10,
+    "wander_idle_ms_min": 800,
+    "wander_idle_ms_max": 2400,
     "hop_chance": 0.12,
     "auto_scatter_on_load": true
   },
@@ -38,7 +37,7 @@
     "placeholder_glb": "/motion-lab/meshy6_character.glb",
     "body_engine": "meshy-6",
     "status": "ON",
-    "force_tint": true
+    "force_tint": false
   },
   "crew": [
     {
@@ -49,8 +48,8 @@
       "tint": "#00ff88",
       "force_tint": false,
       "glb_url": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
-      "body_note": "PoYo A · rigged+animated · local static/motion-lab/poyo_HVJJMMENE81S5A8A.glb",
-      "spawn": { "x": 0, "z": 3 }
+      "body_note": "rigged + walk · HVJJ",
+      "spawn": { "x": 0, "z": 2.5 }
     },
     {
       "id": "ashley",
@@ -60,41 +59,8 @@
       "tint": "#ff7eb6",
       "force_tint": false,
       "glb_url": "/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb",
-      "body_note": "PoYo B · rigged+animated · local poyo_XK66107KNAZF7C4L.glb",
-      "spawn": { "x": -3.2, "z": 1.2 }
-    },
-    {
-      "id": "vanessa",
-      "label": "Vanessa",
-      "role": "PA",
-      "status": "ON",
-      "tint": "#a78bfa",
-      "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/YX1Z4BUA0SEZRNFY.glb",
-      "body_note": "PoYo YX1Z series · CDN task (same batch as Rook _7 local)",
-      "spawn": { "x": 3.2, "z": 1.2 }
-    },
-    {
-      "id": "sal",
-      "label": "Sal",
-      "role": "Debug",
-      "status": "ON",
-      "tint": "#38bdf8",
-      "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/I3BP6MFFR8ISI63P.glb",
-      "body_note": "PoYo I3BP · CDN live",
-      "spawn": { "x": -5.5, "z": -0.5 }
-    },
-    {
-      "id": "mira",
-      "label": "Mira",
-      "role": "Admin",
-      "status": "ON",
-      "tint": "#f472b6",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "body_note": "meshy6 walk clips + tint (shared good body)",
-      "spawn": { "x": 5.5, "z": -0.5 }
+      "body_note": "rigged + walk · XK66",
+      "spawn": { "x": -3, "z": 0.5 }
     },
     {
       "id": "rook",
@@ -104,8 +70,19 @@
       "tint": "#fbbf24",
       "force_tint": false,
       "glb_url": "/motion-lab/poyo-cdn/YX1Z4BUA0SEZRNFY.glb",
-      "body_note": "Nick Rook body · CDN task YX1Z4BUA0SEZRNFY (local master poyo_YX1Z4BUA0SEZRNFY_7.glb)",
-      "spawn": { "x": -2.2, "z": -2.8 }
+      "body_note": "rigged + walk · YX1Z (local master _7)",
+      "spawn": { "x": 3, "z": 0.5 }
+    },
+    {
+      "id": "sal",
+      "label": "Sal",
+      "role": "Debug",
+      "status": "ON",
+      "tint": "#38bdf8",
+      "force_tint": false,
+      "glb_url": "/motion-lab/poyo-cdn/I3BP6MFFR8ISI63P.glb",
+      "body_note": "rigged + walk · I3BP",
+      "spawn": { "x": -2.5, "z": -2.5 }
     },
     {
       "id": "vex",
@@ -115,88 +92,8 @@
       "tint": "#f87171",
       "force_tint": false,
       "glb_url": "/motion-lab/poyo-cdn/7M4JKNDUW52AZ3LI.glb",
-      "body_note": "shot_meshy6_multi · rigged multi · CDN",
-      "spawn": { "x": 2.2, "z": -2.8 }
-    },
-    {
-      "id": "moss",
-      "label": "Moss",
-      "role": "Motion",
-      "status": "ON",
-      "tint": "#34d399",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": -6.5, "z": 2.5 }
-    },
-    {
-      "id": "knox",
-      "label": "Knox",
-      "role": "Skeleton",
-      "status": "ON",
-      "tint": "#94a3b8",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": 6.5, "z": 2.5 }
-    },
-    {
-      "id": "frontstreet",
-      "label": "FrontStreet",
-      "role": "UI",
-      "status": "ON",
-      "tint": "#e879f9",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": 0, "z": -5.5 }
-    },
-    {
-      "id": "photos",
-      "label": "Photos",
-      "role": "Studio",
-      "status": "ON",
-      "tint": "#fbbf24",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": -4, "z": 4.5 }
-    },
-    {
-      "id": "arena",
-      "label": "Arena",
-      "role": "Studio",
-      "status": "ON",
-      "tint": "#fb7185",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": 4, "z": 4.5 }
-    },
-    {
-      "id": "buildcrew",
-      "label": "BuildCrew",
-      "role": "Ship",
-      "status": "ON",
-      "tint": "#22d3ee",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": -7.5, "z": -3.5 }
-    },
-    {
-      "id": "ops",
-      "label": "Ops",
-      "role": "D-Box",
-      "status": "ON",
-      "tint": "#facc15",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": 7.5, "z": -3.5 }
-    },
-    {
-      "id": "codemaster",
-      "label": "CodeMaster",
-      "role": "GitHub",
-      "status": "ON",
-      "tint": "#c084fc",
-      "force_tint": true,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "spawn": { "x": 0, "z": 6.5 }
+      "body_note": "rigged + walk · shot multi 7M4J",
+      "spawn": { "x": 2.5, "z": -2.5 }
     }
   ]
 }
