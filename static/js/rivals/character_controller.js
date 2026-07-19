@@ -90,8 +90,12 @@ function findSkinnedMesh(root) {
 }
 
 const CLIP_NEEDLES = {
-  idle: ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose'],
-  walk: ['walk', 'run', 'jog', 'move', 'locomotion', 'cycle'],
+  idle: ['idle', 'stand', 'wait', 'rest', 'tpose', 't-pose', 't_pose', 'breath', 'neutral'],
+  // Meshy / Mixamo / PoYo often use bare names: "Walking", "Walk_Cycle", "Animation", "Take 001"
+  walk: [
+    'walk', 'run', 'jog', 'move', 'locomotion', 'cycle', 'stride', 'gait',
+    'walking', 'running', 'forward', 'inplace', 'in_place', 'in-place',
+  ],
   attack_light: ['attack', 'punch', 'jab', 'hit', 'strike', 'light'],
   attack_heavy: ['heavy', 'smash', 'kick', 'power', 'strong'],
   block: ['block', 'guard', 'defend', 'shield'],
@@ -110,6 +114,29 @@ function findClip(clips, needles) {
   );
 }
 
+/** Collect bones from SkinnedMesh skeletons first (Meshy), then scene isBone. */
+function collectBones(root) {
+  const out = [];
+  const seen = new Set();
+  root.traverse((o) => {
+    if (o.isSkinnedMesh && o.skeleton?.bones?.length) {
+      for (const b of o.skeleton.bones) {
+        if (b && !seen.has(b)) {
+          seen.add(b);
+          out.push(b);
+        }
+      }
+    }
+  });
+  root.traverse((o) => {
+    if (o.isBone && !seen.has(o)) {
+      seen.add(o);
+      out.push(o);
+    }
+  });
+  return out;
+}
+
 function fitMeshToStage(root, targetH = 1.85) {
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
@@ -122,11 +149,24 @@ function fitMeshToStage(root, targetH = 1.85) {
 }
 
 function findBone(root, needles) {
+  const bones = collectBones(root);
+  const needlesN = needles.map((k) => String(k).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  for (const b of bones) {
+    const n = String(b.name || '')
+      .toLowerCase()
+      .replace(/mixamorig:?/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    if (needlesN.some((k) => n.includes(k) || k.includes(n))) return b;
+  }
+  // Fallback: any Object3D with bone-like name (some exporters skip isBone)
   let found = null;
   root.traverse((o) => {
-    if (found || !o.isBone) return;
-    const n = (o.name || '').toLowerCase();
-    if (needles.some((k) => n.includes(k))) found = o;
+    if (found || !o.name) return;
+    const n = String(o.name)
+      .toLowerCase()
+      .replace(/mixamorig:?/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    if (needlesN.some((k) => n.includes(k))) found = o;
   });
   return found;
 }
@@ -324,21 +364,29 @@ export class CharacterController {
     this.root = root;
     this.parent.add(root);
 
-    this._rightArm = findBone(root, ['rightarm', 'right_arm', 'arm_r', 'r_arm', 'hand_r', 'righthand', 'upperarm_r']);
-    this._leftArm = findBone(root, ['upperarm_l', 'leftarm', 'left_arm', 'arm_l', 'l_arm']);
+    this._rightArm = findBone(root, ['rightarm', 'right_arm', 'arm_r', 'r_arm', 'hand_r', 'righthand', 'upperarm_r', 'upperarmr']);
+    this._leftArm = findBone(root, ['upperarm_l', 'leftarm', 'left_arm', 'arm_l', 'l_arm', 'upperarml']);
     this._spine = findBone(root, ['spine', 'chest', 'torso', 'hips', 'pelvis']);
-    // Leg bones — Meshy rigs name them UpperLeg_L / LowerLeg_L / Foot_L (plus common aliases).
+    // Leg bones — Meshy / Mixamo / generic humanoid aliases
     this._legs = {
-      upperL: findBone(root, ['upperleg_l', 'leftupleg', 'upleg_l', 'thigh_l', 'l_thigh']),
-      upperR: findBone(root, ['upperleg_r', 'rightupleg', 'upleg_r', 'thigh_r', 'r_thigh']),
-      lowerL: findBone(root, ['lowerleg_l', 'leftleg', 'calf_l', 'shin_l', 'l_calf']),
-      lowerR: findBone(root, ['lowerleg_r', 'rightleg', 'calf_r', 'shin_r', 'r_calf']),
-      footL: findBone(root, ['foot_l', 'leftfoot', 'l_foot']),
-      footR: findBone(root, ['foot_r', 'rightfoot', 'r_foot']),
+      upperL: findBone(root, ['upperleg_l', 'leftupleg', 'upleg_l', 'thigh_l', 'l_thigh', 'leg_l', 'leftleg', 'hip_l']),
+      upperR: findBone(root, ['upperleg_r', 'rightupleg', 'upleg_r', 'thigh_r', 'r_thigh', 'leg_r', 'rightleg', 'hip_r']),
+      lowerL: findBone(root, ['lowerleg_l', 'leftleg', 'calf_l', 'shin_l', 'l_calf', 'leftlowerleg']),
+      lowerR: findBone(root, ['lowerleg_r', 'rightleg', 'calf_r', 'shin_r', 'r_calf', 'rightlowerleg']),
+      footL: findBone(root, ['foot_l', 'leftfoot', 'l_foot', 'ankle_l']),
+      footR: findBone(root, ['foot_r', 'rightfoot', 'r_foot', 'ankle_r']),
     };
     this._hasLegRig = !!(this._legs.upperL || this._legs.upperR);
 
     this._setupClips(gltf, root);
+    // Debug: why slide? clip names + leg bind
+    try {
+      const names = (gltf.animations || []).map((c) => c.name || '(unnamed)');
+      console.info(
+        `[CharacterController ${this.id}] clips=${names.length} [${names.slice(0, 8).join(', ')}]` +
+          ` walk=${!!this.actions.walk} idle=${!!this.actions.idle} legs=${this._hasLegRig}`,
+      );
+    } catch (_) { /* ignore */ }
     this.facing = root.rotation.y;
     this.state = 'idle';
     this.alive = true;
@@ -501,39 +549,51 @@ export class CharacterController {
       this.clipsPresent = {};
       return;
     }
+    // Bind mixer to the *cloned* root so tracks resolve on this seat's skeleton
     this.mixer = new THREE.AnimationMixer(root);
+    const used = new Set();
+
+    const makeAction = (clip, weight = 0) => {
+      const action = this.mixer.clipAction(clip, root);
+      action.enabled = true;
+      action.setEffectiveWeight(weight);
+      action.play();
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      return action;
+    };
+
     for (const [key, needles] of Object.entries(CLIP_NEEDLES)) {
       const clip = findClip(clips, needles);
       if (!clip) {
         this.clipsPresent[key] = false;
         continue;
       }
-      // Prefer distinct clips; allow idle to take first if nothing matched better
-      const action = this.mixer.clipAction(clip);
-      action.enabled = true;
-      action.setEffectiveWeight(0);
-      action.play();
-      this.actions[key] = action;
+      this.actions[key] = makeAction(clip, 0);
       this.clipsPresent[key] = true;
+      used.add(clip);
     }
-    // Fallback: if no idle, use first clip as idle
+
+    // Idle fallback: first clip
     if (!this.actions.idle && clips[0]) {
-      const action = this.mixer.clipAction(clips[0]);
-      action.enabled = true;
-      action.setEffectiveWeight(1);
-      action.play();
-      this.actions.idle = action;
+      this.actions.idle = makeAction(clips[0], 1);
       this.clipsPresent.idle = true;
+      used.add(clips[0]);
     }
-    // Walk fallback: second clip
-    if (!this.actions.walk && clips.length > 1) {
-      const c = clips.find((x) => x !== (this.actions.idle?._clip)) || clips[1];
-      if (c) {
-        const action = this.mixer.clipAction(c);
-        action.enabled = true;
-        action.setEffectiveWeight(0);
-        action.play();
-        this.actions.walk = action;
+
+    // Walk fallback (stops pure slide when Meshy names clips oddly or only 1 clip exists)
+    if (!this.actions.walk) {
+      // Prefer non-idle-named clips, else any unused, else first clip
+      const nonIdle = clips.find((c) => {
+        const n = (c.name || '').toLowerCase();
+        return n && !/idle|tpose|t-pose|rest|stand|breath|neutral/.test(n);
+      });
+      const unused = clips.find((c) => !used.has(c));
+      const walkClip = nonIdle || unused || clips[0];
+      if (walkClip) {
+        // Second clipAction on same clip returns same Action in Three — OK:
+        // playing it while moving still animates bones (better than ice-skate).
+        this.actions.walk = makeAction(walkClip, 0);
+        this.actions.walk.timeScale = clips.length === 1 ? 1.35 : 1.0;
         this.clipsPresent.walk = true;
       }
     }
@@ -929,31 +989,37 @@ export class CharacterController {
     if (!this.root) return;
     this._proceduralT += dt;
 
-    // Walk: real skeletal gait when the rig has leg bones and no walk clip
+    // Walk without a bound walk clip → procedural gait (stops pure "ice skate" slide)
     if (this.state === 'walk' && !this.actions.walk) {
+      const w = this._proceduralT * 9; // stride frequency
+      const swing = Math.sin(w) * 0.7;
       if (this._hasLegRig) {
-        const w = this._proceduralT * 8;          // stride frequency
-        const swing = Math.sin(w) * 0.55;         // thigh swing (rad)
         const L = this._legs;
         if (L.upperL) L.upperL.rotation.x = swing;
         if (L.upperR) L.upperR.rotation.x = -swing;
-        // knee bends on the leg swinging backward
-        if (L.lowerL) L.lowerL.rotation.x = Math.max(0, -Math.sin(w)) * 0.9 + 0.06;
-        if (L.lowerR) L.lowerR.rotation.x = Math.max(0, Math.sin(w)) * 0.9 + 0.06;
-        if (L.footL) L.footL.rotation.x = -swing * 0.35;
-        if (L.footR) L.footR.rotation.x = swing * 0.35;
-        // arms counter-swing
-        if (this._leftArm) this._leftArm.rotation.x = -swing * 0.5;
+        if (L.lowerL) L.lowerL.rotation.x = Math.max(0, -Math.sin(w)) * 1.05 + 0.08;
+        if (L.lowerR) L.lowerR.rotation.x = Math.max(0, Math.sin(w)) * 1.05 + 0.08;
+        if (L.footL) L.footL.rotation.x = -swing * 0.4;
+        if (L.footR) L.footR.rotation.x = swing * 0.4;
+        if (this._leftArm) this._leftArm.rotation.x = -swing * 0.55;
         if (this._rightArm && this.state !== 'attack_light' && this.state !== 'attack_heavy') {
-          this._rightArm.rotation.x = swing * 0.5;
+          this._rightArm.rotation.x = swing * 0.55;
         }
-        // slight hip bob, two beats per stride (skip while airborne — jump owns position.y)
-        if (this._jumpVel == null) this.root.position.y = this._charFloorY + Math.abs(Math.sin(w)) * 0.02;
-      } else if (this._jumpVel == null) {
-        this.root.position.y = this._charFloorY + Math.abs(Math.sin(this._proceduralT * 10)) * 0.03;
+      }
+      // Always bob + slight lean so walk is visible even if bone names failed
+      if (this._jumpVel == null) {
+        this.root.position.y = this._charFloorY + Math.abs(Math.sin(w)) * 0.045;
+        this.root.rotation.z = Math.sin(w) * 0.04;
+        this.root.rotation.x = -0.06; // slight forward lean while moving
       }
     } else if (this.state === 'idle' && !this.actions.idle && this._jumpVel == null) {
       this.root.position.y = this._charFloorY + Math.sin(this._proceduralT * 2) * 0.008;
+      this.root.rotation.z *= 0.9;
+      this.root.rotation.x *= 0.9;
+    } else if (this.state !== 'walk' && this._jumpVel == null) {
+      // ease lean/roll back when stopping
+      this.root.rotation.z *= 0.85;
+      this.root.rotation.x *= 0.85;
     }
 
     // Relax limbs back to rest when not mid-stride (prevents a frozen mid-step pose)
