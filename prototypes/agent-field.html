@@ -195,7 +195,7 @@
   <div class="shell">
     <aside class="roster">
       <h1 id="title">WORLD'S FIRST 3D AGENTS</h1>
-      <p id="sub">Every agent = own pre-rigged character. Click name to pilot. Crew patrols + jumps. New gens: Meshy rig+anim ON.</p>
+      <p id="sub">Voltage · poyo_H 17-set. Click to pilot. WASD walk · Space jump · B punch · N heavy · K kick · L roundhouse · G block · Q dodge · C cast · T taunt · H hurt · X KO</p>
       <div class="row">
         <button type="button" class="btn primary" id="btn-rally">Rally mid</button>
         <button type="button" class="btn" id="btn-scatter">Scatter</button>
@@ -766,6 +766,19 @@
       if (el.closest && el.closest('#wgc-root, .wgc-root')) return true;
       return false;
     }
+    // Same map as static/motion-lab/controller.html (17-set keypresses)
+    const ANIM_KEYS = {
+      b: 'punch',
+      n: 'heavy_punch',
+      k: 'kick',
+      l: 'roundhouse',
+      g: 'block',
+      q: 'dodge',
+      c: 'cast',
+      t: 'taunt',
+      h: 'hurt',
+      x: 'ko',
+    };
     window.addEventListener('keydown', (e) => {
       // Never steal keys while typing in Field chat
       if (typingInUi(e.target || document.activeElement)) return;
@@ -781,14 +794,27 @@
         e.preventDefault();
       }
       keys.add(k);
+      const p = agents.find((x) => x.meta.id === pilotId);
+      if (!p?.controller) return;
       if (k === ' ' || k === 'spacebar') {
-        const p = agents.find((x) => x.meta.id === pilotId);
-        p?.controller.command('jump', { height: jumpVel });
+        p.controller.command('jump', { height: jumpVel });
+        return;
+      }
+      // 17-set oneshots (controller.html)
+      if (ANIM_KEYS[k] && !e.repeat) {
+        e.preventDefault();
+        p.controller.command(ANIM_KEYS[k]);
       }
     });
     window.addEventListener('keyup', (e) => {
       if (typingInUi(e.target || document.activeElement)) return;
-      keys.delete(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      keys.delete(k);
+      // Release block
+      if (k === 'g' && viewMode === 'pov' && pilotId) {
+        const p = agents.find((x) => x.meta.id === pilotId);
+        p?.controller.command('block', { release: true });
+      }
     });
 
     // POV look: drag on canvas (only moves YOUR camera — not the board)
