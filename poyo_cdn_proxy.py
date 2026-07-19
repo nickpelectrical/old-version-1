@@ -26,6 +26,13 @@ KNOWN = {
     "7M4JKNDUW52AZ3LI",
 }
 
+# When *.glb is gitignored on Render, map allowlisted mesh names → PoYo CDN task ids.
+_GLB_CDN_FALLBACK = {
+    "meshy6_character.glb": "HVJJMMENE81S5A8A",
+    "shot_meshy6_multi.glb": "7M4JKNDUW52AZ3LI",
+    "rigged_fighter.glb": "HVJJMMENE81S5A8A",
+}
+
 
 def init_app(app) -> None:
     if getattr(app, "_poyo_cdn_proxy_registered", False):
@@ -69,5 +76,18 @@ def init_app(app) -> None:
             )
         except Exception as e:
             return jsonify({"error": f"CDN proxy error: {e}"}), 502
+
+    # Exact routes beat /motion-lab/<path:filename> so missing local GLBs still resolve.
+    @app.route("/motion-lab/meshy6_character.glb")
+    def _glb_cdn_fallback_meshy6():
+        return motion_lab_poyo_cdn_proxy("HVJJMMENE81S5A8A")
+
+    @app.route("/motion-lab/shot_meshy6_multi.glb")
+    def _glb_cdn_fallback_shot():
+        return motion_lab_poyo_cdn_proxy("7M4JKNDUW52AZ3LI")
+
+    @app.route("/motion-lab/rigged_fighter.glb")
+    def _glb_cdn_fallback_rigged():
+        return motion_lab_poyo_cdn_proxy("HVJJMMENE81S5A8A")
 
     app._poyo_cdn_proxy_registered = True
