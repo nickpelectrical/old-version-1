@@ -1,7 +1,6 @@
 name: smoke-colosseum-duel
 
-# Live smoke: duel page + Supabase 17×3 GLBs + optional login/chat.
-# Dispatch inputs for login (not stored in repo). Never commit passwords.
+# Live smoke: duel page + Supabase 17×3 GLBs (HEAD) + optional login/chat.
 on:
   workflow_dispatch:
     inputs:
@@ -10,14 +9,14 @@ on:
         required: false
         type: string
       password:
-        description: Site login password (ephemeral input — not committed)
+        description: Site login password (ephemeral — not committed)
         required: false
         type: string
 
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Colosseum duel smoke
         env:
@@ -34,7 +33,7 @@ jobs:
           code=$(curl -sS -o /tmp/duel.html -w "%{http_code}" --max-time 30 "$SITE/static/motion-lab/colosseum-duel.html")
           bytes=$(wc -c </tmp/duel.html)
           echo "HTTP $code bytes=$bytes"
-          if [ "$code" != "200" ]; then echo FAIL page; FAIL=1; fi
+          [ "$code" = "200" ] || { echo FAIL page; FAIL=1; }
           grep -q 'poyo_X' /tmp/duel.html || { echo FAIL missing poyo_X; FAIL=1; }
           grep -q 'arena-anims' /tmp/duel.html || { echo FAIL missing arena-anims; FAIL=1; }
           grep -q 'Voltage' /tmp/duel.html || { echo FAIL missing Voltage; FAIL=1; }
@@ -46,85 +45,91 @@ jobs:
           echo "world_group_chat.js HTTP $code"
           [ "$code" = "200" ] || { echo FAIL chat js; FAIL=1; }
 
-          echo "== GLBs 3 chars × 17 =="
+          echo "== GLBs HEAD 3×17 =="
           for char in poyo_X poyo_H poyo_I; do
             ok=0
             bad=""
             for a in $ACTIONS; do
-              st=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 -L "$SB/$char/$a.glb" || echo 000)
-              if [ "$st" = "200" ]; then ok=$((ok+1)); else bad="$bad $a:$st"; fi
+              # HEAD only — full GET of 51 animated GLBs is multi-GB
+              st=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 -I -L "$SB/$char/$a.glb" || echo 000)
+              # some CDNs return 200/403 on HEAD; fallback Range GET of 1 byte
+              if [ "$st" != "200" ] && [ "$st" != "206" ]; then
+                st=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 -L -r 0-0 "$SB/$char/$a.glb" || echo 000)
+              fi
+              if [ "$st" = "200" ] || [ "$st" = "206" ]; then ok=$((ok+1)); else bad="$bad $a:$st"; fi
             done
             echo "GLB_$char $ok/17$bad"
             if [ "$ok" -lt 17 ]; then FAIL=1; fi
           done
 
-          echo "== LOGIN + CHAT (if creds provided) =="
+          echo "== LOGIN + CHAT =="
           if [ -n "${SMOKE_USER:-}" ] && [ -n "${SMOKE_PASS:-}" ]; then
             jar=/tmp/cookies.txt
-            # JSON auth endpoint
-            code=$(curl -sS -c "$jar" -b "$jar" -o /tmp/login.json -w "%{http_code}" --max-time 30 \
-              -X POST "$SITE/auth/login" \
-              -H "Accept: application/json" \
-              -H "Content-Type: application/json" \
-              -d "{\"username\":$(python3 -c 'import json,os; print(json.dumps(os.environ["SMOKE_USER"]))'),\"password\":$(python3 -c 'import json,os; print(json.dumps(os.environ["SMOKE_PASS"]))')}")
-            echo "auth/login HTTP $code"
-            # never dump full body if password leaked; only ok field
             python3 - <<'PY'
-          import json
+          import json, os, urllib.request, http.cookiejar, ssl
+          user=os.environ["SMOKE_USER"]; pw=os.environ["SMOKE_PASS"]
+          cj=http.cookiejar.MozillaCookieJar("/tmp/cookies.txt")
+          opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+          data=json.dumps({"username":user,"password":pw}).encode()
+          req=urllib.request.Request(
+            "https://percfectai.com/auth/login",
+            data=data,
+            headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"smoke"},
+            method="POST",
+          )
           try:
-            d=json.load(open("/tmp/login.json"))
-            print("login_ok", d.get("ok"), "user", d.get("username","")[:40])
+            with opener.open(req, timeout=30) as r:
+              body=r.read().decode()
+              print("auth/login", r.status, body[:180])
+              d=json.loads(body)
+              print("login_ok", d.get("ok"), "user", str(d.get("username",""))[:40])
           except Exception as e:
-            print("login_parse", type(e).__name__)
+            print("auth/login FAIL", e)
+            # form fallback
+            import urllib.parse
+            data=urllib.parse.urlencode({"username":user,"password":pw}).encode()
+            req=urllib.request.Request(
+              "https://percfectai.com/login", data=data,
+              headers={"Content-Type":"application/x-www-form-urlencoded","User-Agent":"smoke"},
+            )
+            try:
+              with opener.open(req, timeout=30) as r:
+                print("form/login", r.status, r.geturl()[:100])
+            except Exception as e2:
+              print("form/login FAIL", e2)
+          cj.save(ignore_discard=True, ignore_expires=True)
+          print("cookies_saved", len(cj))
           PY
-            if [ "$code" != "200" ]; then
-              # form fallback
-              code=$(curl -sS -c "$jar" -b "$jar" -o /tmp/login2.html -w "%{http_code}" --max-time 30 \
-                -X POST "$SITE/login" \
-                -H "Content-Type: application/x-www-form-urlencoded" \
-                --data-urlencode "username=${SMOKE_USER}" \
-                --data-urlencode "password=${SMOKE_PASS}")
-              echo "form /login HTTP $code final_url check cookies"
-              ls -la "$jar" || true
-            fi
 
-            # session probe
-            for path in /percfectstudios/session-info /api/session-info /session-info; do
-              st=$(curl -sS -b "$jar" -o /tmp/sess.json -w "%{http_code}" --max-time 15 "$SITE$path" || echo 000)
-              echo "SESSION $path HTTP $st"
-              if [ "$st" = "200" ]; then head -c 200 /tmp/sess.json; echo; break; fi
-            done
-
-            # send chat
-            code=$(curl -sS -b "$jar" -o /tmp/send.json -w "%{http_code}" --max-time 40 \
+            code=$(curl -sS -b "$jar" -c "$jar" -o /tmp/send.json -w "%{http_code}" --max-time 45 \
               -X POST "$SITE/api/3d/world-chat/send" \
-              -F "body=@Voltage smoke: colosseum duel board check — reply if live" \
-              -F "room=colosseum")
+              -F "body=@Voltage colosseum smoke — board live check, reply once" \
+              -F "room=colosseum" || echo 000)
             echo "CHAT_SEND HTTP $code"
-            head -c 300 /tmp/send.json; echo
+            head -c 400 /tmp/send.json; echo
             if [ "$code" != "200" ]; then
-              code=$(curl -sS -b "$jar" -o /tmp/send2.json -w "%{http_code}" --max-time 40 \
+              code=$(curl -sS -b "$jar" -o /tmp/send2.json -w "%{http_code}" --max-time 45 \
                 -X POST "$SITE/studios/chatroom/send" \
-                -F "body=@Voltage smoke: colosseum duel board check" \
-                -F "room=colosseum")
+                -F "body=@Voltage colosseum smoke" \
+                -F "room=colosseum" || echo 000)
               echo "CHAT_SEND fallback HTTP $code"
-              head -c 300 /tmp/send2.json; echo
+              head -c 400 /tmp/send2.json; echo
             fi
-            sleep 3
+            sleep 4
             curl -sS -b "$jar" -o /tmp/msgs.json --max-time 20 "$SITE/api/3d/world-chat/messages?after=0" || true
             python3 - <<'PY'
           import json
           try:
             msgs=json.load(open("/tmp/msgs.json"))
-            if isinstance(msgs, dict): msgs=msgs.get("messages") or msgs.get("items") or []
-            tail=msgs[-8:] if isinstance(msgs,list) else []
-            for m in tail:
-              print("MSG", (m.get("username") or "?")[:24], "|", (m.get("body") or "")[:80])
+            if isinstance(msgs, dict):
+              msgs=msgs.get("messages") or msgs.get("items") or []
+            for m in (msgs[-10:] if isinstance(msgs, list) else []):
+              print("MSG", str(m.get("username") or "?")[:28], "|", str(m.get("body") or "")[:90])
           except Exception as e:
             print("msgs_err", e)
           PY
           else
-            echo "SKIP login/chat (no credentials in dispatch)"
+            echo "SKIP login/chat (no credentials)"
           fi
 
           echo "== SUMMARY =="
