@@ -23,7 +23,7 @@
 <div id="hint">
   Arrows/WASD = walk · Shift = run · Space = jump<br>
   B punch · N heavy · K kick · L roundhouse · G block (hold) · Q dodge · C cast · T taunt · H hurt · X KO<br>
-  Needs local GLBs: static/motion-lab/animated/poyo_H_*.glb
+  Local GLBs or Supabase public URLs (manifest_remote on percfectai.com)
 </div>
 
 <script type="importmap">
@@ -37,10 +37,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const MANIFEST_URL = '/static/motion-lab/animated/manifest.json';
+const LOCAL_MANIFEST = '/static/motion-lab/animated/manifest.json';
+const REMOTE_MANIFEST = '/static/motion-lab/animated/manifest_remote.json';
 const GLB_BASE = '/static/motion-lab/animated/';
+const useRemoteFirst = /percfectai\.com$/i.test(location.hostname) || /onrender\.com$/i.test(location.hostname);
 const errEl = document.getElementById('err');
 const stateEl = document.getElementById('state');
+
+function resolveGlbUrl(entry) {
+  if (!entry) return entry;
+  if (/^https?:\/\//i.test(entry)) return entry;
+  return GLB_BASE + entry;
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0a12);
@@ -83,10 +91,9 @@ async function loadCharacter(charName){
   if(!anims){ stateEl.textContent = 'no anims'; return; }
   stateEl.textContent = 'loading…';
   try {
-    const baseName = anims.idle || Object.values(anims)[0];
-    const baseGLB = await loader.loadAsync(GLB_BASE + baseName);
+    const baseEntry = anims.idle || Object.values(anims)[0];
+    const baseGLB = await loader.loadAsync(resolveGlbUrl(baseEntry));
     baseGLB.scene.name = 'CHAR';
-    // Plant feet on grid
     const box = new THREE.Box3().setFromObject(baseGLB.scene);
     baseGLB.scene.position.y -= box.min.y;
     scene.add(baseGLB.scene);
@@ -99,14 +106,14 @@ async function loadCharacter(charName){
     await Promise.all(Object.entries(anims).map(async ([name, file]) => {
       if(name==='idle' || !file) return;
       try{
-        const g = await loader.loadAsync(GLB_BASE + file);
+        const g = await loader.loadAsync(resolveGlbUrl(file));
         if(g.animations[0]) clips[name] = mixer.clipAction(g.animations[0]);
       }catch(e){ console.warn('clip fail', name, e); }
     }));
     stateEl.textContent = 'idle · ' + Object.keys(clips).length + ' clips';
     play('idle');
   } catch (e) {
-    errEl.textContent = 'Load fail: ' + (e.message||e) + ' — need animated/*.glb on THIS machine (python3 app.py from percfectstudios)';
+    errEl.textContent = 'Load fail: ' + (e.message||e) + ' — local animated/*.glb or Supabase arena-anims';
     stateEl.textContent = 'ERR';
     console.error(e);
   }
@@ -158,10 +165,27 @@ function loop(){
   renderer.render(scene, camera);
 }
 
+async function fetchManifest(url){
+  const r = await fetch(url + '?v=' + Date.now(), { cache: 'no-store' });
+  if(!r.ok) throw new Error(url + ' HTTP ' + r.status);
+  return r.json();
+}
+
 async function init(){
-  const r = await fetch(MANIFEST_URL + '?v=' + Date.now(), { cache: 'no-store' });
-  if(!r.ok) throw new Error('manifest ' + r.status + ' — start: cd ~/percfectstudios && python3 app.py');
-  manifest = await r.json();
+  const order = useRemoteFirst
+    ? [REMOTE_MANIFEST, LOCAL_MANIFEST]
+    : [LOCAL_MANIFEST, REMOTE_MANIFEST];
+  let lastErr = null;
+  for (const url of order) {
+    try {
+      manifest = await fetchManifest(url);
+      console.info('controller manifest:', url);
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if(!manifest) throw new Error('manifest failed — ' + (lastErr && lastErr.message) + ' (try local python3 app.py or Supabase upload)');
   const sel = document.getElementById('charSel');
   Object.keys(manifest.characters||{}).forEach(n => {
     const o = document.createElement('option'); o.value=n; o.textContent=n; sel.appendChild(o);
