@@ -507,6 +507,133 @@ export class CharacterController {
     return this.attachMotionGltf(gltf);
   }
 
+  /**
+   * Full 17-clip animation set (see HANDOFFS/GROK_ANIMATION_SET_INTEGRATION.md +
+   * static/motion-lab/controller.html). Each value is a URL to a Meshy action GLB;
+   * we take animations[0] and register it on this character's mixer (same skeleton).
+   *
+   * @param {Record<string,string>} setMap  e.g. { idle, walk_fwd, run, punch, ... }
+   * @param {typeof GLTFLoader} GLTFLoader
+   * @param {{ baseUrl?: string, spawn?: {x?:number,z?:number} }} [opts]
+   * @returns {Promise<{ok:boolean, clips:string[], errors:string[]}>}
+   */
+  async attachAnimationSet(setMap, GLTFLoader, opts = {}) {
+    if (!setMap || typeof setMap !== 'object') {
+      return { ok: false, clips: [], errors: ['no setMap'] };
+    }
+    if (!GLTFLoader) throw new Error('attachAnimationSet needs GLTFLoader');
+    const loader = new GLTFLoader();
+    const base = (opts.baseUrl || '').replace(/\/?$/, '/');
+    const resolve = (u) => {
+      if (!u) return '';
+      if (/^https?:\/\//i.test(u) || u.startsWith('/')) return u;
+      return base + u;
+    };
+
+    // Map set keys → CharacterController action keys (and keep original names)
+    const ALIAS = {
+      idle: ['idle'],
+      walk_fwd: ['walk', 'walk_fwd'],
+      walk_back: ['walk_back'],
+      strafe_left: ['strafe_left'],
+      strafe_right: ['strafe_right'],
+      run: ['run', 'walk'], // run also usable as walk if needed
+      jump: ['jump'],
+      punch: ['attack_light', 'punch'],
+      heavy_punch: ['attack_heavy', 'heavy_punch'],
+      kick: ['kick'],
+      roundhouse: ['roundhouse'],
+      block: ['block'],
+      dodge: ['dodge'],
+      cast: ['cast'],
+      taunt: ['taunt'],
+      hurt: ['hit_react', 'hurt'],
+      ko: ['ko'],
+    };
+
+    const errors = [];
+    // Base mesh from idle (or first available) if not already attached
+    if (!this.root) {
+      const idleUrl =
+        resolve(setMap.idle) ||
+        resolve(Object.values(setMap).find(Boolean));
+      if (!idleUrl) return { ok: false, clips: [], errors: ['no idle url'] };
+      try {
+        const baseGltf = await loader.loadAsync(idleUrl);
+        this.attachGltf(baseGltf, opts.spawn || { x: 0, z: 0 });
+      } catch (e) {
+        return { ok: false, clips: [], errors: [`idle load: ${e.message || e}`] };
+      }
+    }
+    if (!this.mixer) this.mixer = new THREE.AnimationMixer(this.root);
+    this.actions = this.actions || Object.create(null);
+    this.clipsPresent = this.clipsPresent || Object.create(null);
+
+    const makeAction = (clip, loopOnce = false) => {
+      const action = this.mixer.clipAction(clip, this.root);
+      action.enabled = true;
+      action.setEffectiveWeight(0);
+      if (loopOnce) {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+      } else {
+        action.setLoop(THREE.LoopRepeat, Infinity);
+      }
+      action.play();
+      return action;
+    };
+
+    const oneshot = new Set([
+      'jump', 'punch', 'heavy_punch', 'kick', 'roundhouse', 'dodge', 'cast', 'taunt', 'hurt', 'ko',
+      'attack_light', 'attack_heavy', 'hit_react',
+    ]);
+
+    await Promise.all(
+      Object.entries(setMap).map(async ([name, rawUrl]) => {
+        const url = resolve(rawUrl);
+        if (!url) return;
+        try {
+          const g = await loader.loadAsync(url);
+          const clip = (g.animations && g.animations[0]) || null;
+          if (!clip) {
+            errors.push(`${name}: no animations[0]`);
+            return;
+          }
+          // Unique clip name so mixer doesn't collide
+          try {
+            clip.name = clip.name || name;
+          } catch (_) { /* ignore */ }
+          const keys = ALIAS[name] || [name];
+          const isOnce = keys.some((k) => oneshot.has(k));
+          const action = makeAction(clip, isOnce);
+          for (const k of keys) {
+            this.actions[k] = action;
+            this.clipsPresent[k] = true;
+          }
+          // Always keep original set name too
+          this.actions[name] = action;
+          this.clipsPresent[name] = true;
+        } catch (e) {
+          errors.push(`${name}: ${e.message || e}`);
+          console.warn('[CharacterController] animation_set fail', name, e);
+        }
+      }),
+    );
+
+    // Prefer real walk_fwd over any earlier placeholder walk
+    if (this.actions.walk_fwd && !this.actions.walk) {
+      this.actions.walk = this.actions.walk_fwd;
+      this.clipsPresent.walk = true;
+    }
+    this._playClip('idle', 0.12);
+    const clips = Object.keys(this.actions);
+    console.info(
+      `[CharacterController ${this.id}] animation_set loaded: ${clips.join(', ')}` +
+        (errors.length ? ` errors=${errors.length}` : ''),
+    );
+    return { ok: clips.length > 0, clips, errors };
+  }
+
   _classifyClipName(name) {
     const n = String(name || '').toLowerCase();
     for (const [key, needles] of Object.entries(CLIP_NEEDLES)) {
