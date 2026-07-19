@@ -1,0 +1,137 @@
+name: smoke-colosseum-duel
+
+# Live smoke: duel page + Supabase 17×3 GLBs + optional login/chat.
+# Dispatch inputs for login (not stored in repo). Never commit passwords.
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: Site login username/email
+        required: false
+        type: string
+      password:
+        description: Site login password (ephemeral input — not committed)
+        required: false
+        type: string
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Colosseum duel smoke
+        env:
+          SMOKE_USER: ${{ github.event.inputs.username }}
+          SMOKE_PASS: ${{ github.event.inputs.password }}
+        run: |
+          set -euo pipefail
+          SB="https://biofeygmxomcpaxqkgfe.supabase.co/storage/v1/object/public/arena-anims"
+          SITE="https://percfectai.com"
+          ACTIONS="idle walk_fwd walk_back strafe_left strafe_right run jump punch heavy_punch kick roundhouse block dodge cast taunt hurt ko"
+          FAIL=0
+
+          echo "== PAGE =="
+          code=$(curl -sS -o /tmp/duel.html -w "%{http_code}" --max-time 30 "$SITE/static/motion-lab/colosseum-duel.html")
+          bytes=$(wc -c </tmp/duel.html)
+          echo "HTTP $code bytes=$bytes"
+          if [ "$code" != "200" ]; then echo FAIL page; FAIL=1; fi
+          grep -q 'poyo_X' /tmp/duel.html || { echo FAIL missing poyo_X; FAIL=1; }
+          grep -q 'arena-anims' /tmp/duel.html || { echo FAIL missing arena-anims; FAIL=1; }
+          grep -q 'Voltage' /tmp/duel.html || { echo FAIL missing Voltage; FAIL=1; }
+          grep -q 'Ashley' /tmp/duel.html || { echo FAIL missing Ashley; FAIL=1; }
+          grep -q 'world_group_chat' /tmp/duel.html || { echo FAIL missing chat js; FAIL=1; }
+
+          echo "== CHAT JS =="
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 "$SITE/static/js/world_group_chat.js")
+          echo "world_group_chat.js HTTP $code"
+          [ "$code" = "200" ] || { echo FAIL chat js; FAIL=1; }
+
+          echo "== GLBs 3 chars × 17 =="
+          for char in poyo_X poyo_H poyo_I; do
+            ok=0
+            bad=""
+            for a in $ACTIONS; do
+              st=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 -L "$SB/$char/$a.glb" || echo 000)
+              if [ "$st" = "200" ]; then ok=$((ok+1)); else bad="$bad $a:$st"; fi
+            done
+            echo "GLB_$char $ok/17$bad"
+            if [ "$ok" -lt 17 ]; then FAIL=1; fi
+          done
+
+          echo "== LOGIN + CHAT (if creds provided) =="
+          if [ -n "${SMOKE_USER:-}" ] && [ -n "${SMOKE_PASS:-}" ]; then
+            jar=/tmp/cookies.txt
+            # JSON auth endpoint
+            code=$(curl -sS -c "$jar" -b "$jar" -o /tmp/login.json -w "%{http_code}" --max-time 30 \
+              -X POST "$SITE/auth/login" \
+              -H "Accept: application/json" \
+              -H "Content-Type: application/json" \
+              -d "{\"username\":$(python3 -c 'import json,os; print(json.dumps(os.environ["SMOKE_USER"]))'),\"password\":$(python3 -c 'import json,os; print(json.dumps(os.environ["SMOKE_PASS"]))')}")
+            echo "auth/login HTTP $code"
+            # never dump full body if password leaked; only ok field
+            python3 - <<'PY'
+          import json
+          try:
+            d=json.load(open("/tmp/login.json"))
+            print("login_ok", d.get("ok"), "user", d.get("username","")[:40])
+          except Exception as e:
+            print("login_parse", type(e).__name__)
+          PY
+            if [ "$code" != "200" ]; then
+              # form fallback
+              code=$(curl -sS -c "$jar" -b "$jar" -o /tmp/login2.html -w "%{http_code}" --max-time 30 \
+                -X POST "$SITE/login" \
+                -H "Content-Type: application/x-www-form-urlencoded" \
+                --data-urlencode "username=${SMOKE_USER}" \
+                --data-urlencode "password=${SMOKE_PASS}")
+              echo "form /login HTTP $code final_url check cookies"
+              ls -la "$jar" || true
+            fi
+
+            # session probe
+            for path in /percfectstudios/session-info /api/session-info /session-info; do
+              st=$(curl -sS -b "$jar" -o /tmp/sess.json -w "%{http_code}" --max-time 15 "$SITE$path" || echo 000)
+              echo "SESSION $path HTTP $st"
+              if [ "$st" = "200" ]; then head -c 200 /tmp/sess.json; echo; break; fi
+            done
+
+            # send chat
+            code=$(curl -sS -b "$jar" -o /tmp/send.json -w "%{http_code}" --max-time 40 \
+              -X POST "$SITE/api/3d/world-chat/send" \
+              -F "body=@Voltage smoke: colosseum duel board check — reply if live" \
+              -F "room=colosseum")
+            echo "CHAT_SEND HTTP $code"
+            head -c 300 /tmp/send.json; echo
+            if [ "$code" != "200" ]; then
+              code=$(curl -sS -b "$jar" -o /tmp/send2.json -w "%{http_code}" --max-time 40 \
+                -X POST "$SITE/studios/chatroom/send" \
+                -F "body=@Voltage smoke: colosseum duel board check" \
+                -F "room=colosseum")
+              echo "CHAT_SEND fallback HTTP $code"
+              head -c 300 /tmp/send2.json; echo
+            fi
+            sleep 3
+            curl -sS -b "$jar" -o /tmp/msgs.json --max-time 20 "$SITE/api/3d/world-chat/messages?after=0" || true
+            python3 - <<'PY'
+          import json
+          try:
+            msgs=json.load(open("/tmp/msgs.json"))
+            if isinstance(msgs, dict): msgs=msgs.get("messages") or msgs.get("items") or []
+            tail=msgs[-8:] if isinstance(msgs,list) else []
+            for m in tail:
+              print("MSG", (m.get("username") or "?")[:24], "|", (m.get("body") or "")[:80])
+          except Exception as e:
+            print("msgs_err", e)
+          PY
+          else
+            echo "SKIP login/chat (no credentials in dispatch)"
+          fi
+
+          echo "== SUMMARY =="
+          if [ "$FAIL" -eq 0 ]; then
+            echo "OVERALL_PUBLIC=PASS"
+            exit 0
+          else
+            echo "OVERALL_PUBLIC=FAIL"
+            exit 1
+          fi
