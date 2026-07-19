@@ -1,0 +1,70 @@
+name: upload-arena-anims-test
+
+# Verifies bucket + uploads a tiny placeholder. Full 51 GLB upload is local:
+#   python3 scripts/upload_arena_anims.py
+on:
+  workflow_dispatch:
+    inputs:
+      supabase_secret:
+        description: Supabase secret (sb_secret_…). Not stored long-term.
+        required: true
+        type: string
+      supabase_url:
+        required: true
+        default: https://biofeygmxomcpaxqkgfe.supabase.co
+        type: string
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List bucket + upload tiny probe file
+        env:
+          SUPABASE_URL: ${{ github.event.inputs.supabase_url }}
+          SUPABASE_KEY: ${{ github.event.inputs.supabase_secret }}
+        run: |
+          set -euo pipefail
+          BASE="${SUPABASE_URL%/}"
+          echo "== GET bucket =="
+          curl -sS -w "\nHTTP %{http_code}\n" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            "$BASE/storage/v1/bucket/arena-anims" || true
+
+          echo "== LIST buckets =="
+          curl -sS -w "\nHTTP %{http_code}\n" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            "$BASE/storage/v1/bucket" || true
+
+          python3 - <<'PY'
+          import struct
+          j = b'{"asset":{"version":"2.0"},"scenes":[{"nodes":[]}],"nodes":[],"scene":0}'
+          j = j + b' ' * ((4 - (len(j) % 4)) % 4)
+          json_chunk = struct.pack('<I', len(j)) + b'JSON' + j
+          total = 12 + len(json_chunk)
+          header = b'glTF' + struct.pack('<II', 2, total)
+          open('/tmp/probe.glb','wb').write(header + json_chunk)
+          print('probe bytes', total)
+          PY
+
+          echo "== UPLOAD probe =="
+          code=$(curl -sS -o /tmp/up.json -w "%{http_code}" \
+            -X POST "$BASE/storage/v1/object/arena-anims/_probe/ok.glb" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Content-Type: model/gltf-binary" \
+            -H "x-upsert: true" \
+            --data-binary @/tmp/probe.glb)
+          echo "upload HTTP $code"
+          cat /tmp/up.json || true
+          echo
+
+          echo "== PUBLIC GET =="
+          curl -sS -o /tmp/pub.glb -w "public HTTP %{http_code} size=%{size_download}\n" \
+            "$BASE/storage/v1/object/public/arena-anims/_probe/ok.glb" || true
+          xxd /tmp/pub.glb | head -3 || true
+
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then
+            exit 1
+          fi
