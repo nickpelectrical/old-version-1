@@ -278,20 +278,78 @@ export class CharacterController {
     const a = String(action || '').toLowerCase().trim();
     if (!a) return { ok: false, error: 'empty action' };
 
-    if (a === 'move') return this._cmdMove(params);
-    if (a === 'turn') return this._cmdTurn(params);
-    if (a === 'idle') return this._cmdIdle(params);
-    if (a === 'attack_light' || a === 'attack_heavy') return this._cmdAttack(a, params);
-    if (a === 'block') return this._cmdBlock(params);
-    if (a === 'dodge') return this._cmdDodge(params);
-    if (a === 'jump') return this._cmdJump(params);
-    if (a === 'hit_react') return this._cmdHitReact(params);
-    if (a === 'ko') return this._cmdKo(params);
-    if (a === 'set_health') {
+    // 17-set aliases (controller.html / Meshy action names)
+    const ALIAS = {
+      walk_fwd: 'walk',
+      walk: 'walk',
+      run: 'run',
+      punch: 'attack_light',
+      heavy_punch: 'attack_heavy',
+      hurt: 'hit_react',
+    };
+    const mapped = ALIAS[a] || a;
+
+    if (mapped === 'move') return this._cmdMove(params);
+    if (mapped === 'turn') return this._cmdTurn(params);
+    if (mapped === 'idle') return this._cmdIdle(params);
+    if (mapped === 'attack_light' || mapped === 'attack_heavy') return this._cmdAttack(mapped, params);
+    if (mapped === 'block') return this._cmdBlock(params);
+    if (mapped === 'dodge') return this._cmdDodge(params);
+    if (mapped === 'jump') return this._cmdJump(params);
+    if (mapped === 'hit_react') return this._cmdHitReact(params);
+    if (mapped === 'ko') return this._cmdKo(params);
+    if (mapped === 'set_health') {
       this.setHealth(params.health ?? params.hp);
       return { ok: true, action: a, health: this.health };
     }
+    // Play any registered set clip (kick, roundhouse, cast, taunt, walk_back, strafe_*, run, …)
+    if (this.actions[a] || this.actions[mapped]) {
+      return this.playSetAction(a);
+    }
     return { ok: false, error: `unknown action: ${a}` };
+  }
+
+  /**
+   * Play a named animation-set clip (keypress). Prefer exact name, then aliases.
+   */
+  playSetAction(name, opts = {}) {
+    const n = String(name || '').toLowerCase();
+    const tryNames = [
+      n,
+      n === 'walk' ? 'walk_fwd' : null,
+      n === 'walk_fwd' ? 'walk' : null,
+      n === 'punch' ? 'attack_light' : null,
+      n === 'attack_light' ? 'punch' : null,
+      n === 'heavy_punch' ? 'attack_heavy' : null,
+      n === 'hurt' ? 'hit_react' : null,
+      n === 'hit_react' ? 'hurt' : null,
+    ].filter(Boolean);
+    let key = null;
+    for (const t of tryNames) {
+      if (this.actions[t]) {
+        key = t;
+        break;
+      }
+    }
+    if (!key) return { ok: false, error: `no clip: ${name}` };
+
+    const oneshot = /jump|punch|heavy|kick|roundhouse|dodge|cast|taunt|hurt|ko|attack/.test(key);
+    this.moveIntent = { x: 0, z: 0, active: false };
+    this.moveTarget = null;
+    this.blocking = key === 'block';
+    this.state = key === 'walk' || key === 'walk_fwd' || key === 'run' ? 'walk' : key;
+    if (oneshot) {
+      this.busyUntil = performance.now() + Number(opts.duration_ms || 600);
+    }
+    const played = this._playClip(key, 0.12, { loop: !oneshot, restart: true });
+    // Prefer walk_fwd clip when state walk
+    if ((key === 'walk' || key === 'walk_fwd') && this.actions.walk_fwd) {
+      this._playClip('walk_fwd', 0.12, { loop: true, restart: false });
+    }
+    if (key === 'run' && this.actions.run) {
+      this._playClip('run', 0.12, { loop: true, restart: false });
+    }
+    return { ok: true, action: key, clip: played };
   }
 
   /**
@@ -515,7 +573,7 @@ export class CharacterController {
    * @param {Record<string,string>} setMap  e.g. { idle, walk_fwd, run, punch, ... }
    * @param {typeof GLTFLoader} GLTFLoader
    * @param {{ baseUrl?: string, spawn?: {x?:number,z?:number} }} [opts]
-   * @returns {Promise<{ok:boolean, clips:string[], errors:string[]}>}
+   * @returns {Promise<{ok:boolean, clips:string[], errors:string[]}>
    */
   async attachAnimationSet(setMap, GLTFLoader, opts = {}) {
     if (!setMap || typeof setMap !== 'object') {
@@ -860,7 +918,12 @@ export class CharacterController {
       damage,
       resolved: false,
     };
-    const played = this._playClip(kind, 0.08, { loop: false, restart: true });
+    // Prefer Meshy set names punch / heavy_punch when present
+    const clipName =
+      kind === 'attack_heavy'
+        ? (this.actions.heavy_punch ? 'heavy_punch' : kind)
+        : (this.actions.punch ? 'punch' : kind);
+    const played = this._playClip(clipName, 0.08, { loop: false, restart: true });
     if (!played) {
       this._proceduralT = 0;
     }
@@ -915,6 +978,8 @@ export class CharacterController {
     if (this.state !== 'attack_light' && this.state !== 'attack_heavy' && this.state !== 'block') {
       this.state = 'jump';
     }
+    // Play 17-set jump clip when present
+    if (this.actions.jump) this._playClip('jump', 0.08, { loop: false, restart: true });
     return { ok: true, action: 'jump' };
   }
 
@@ -1099,7 +1164,10 @@ export class CharacterController {
 
         if (this.state !== 'walk') {
           this.state = 'walk';
-          this._playClip('walk', 0.15);
+          // Prefer walk_fwd / run from 17-set over generic walk
+          if (this.actions.walk_fwd) this._playClip('walk_fwd', 0.15);
+          else if (this.actions.walk) this._playClip('walk', 0.15);
+          else this._playClip('walk', 0.15);
         }
       } else if (this.state === 'walk') {
         this._setIdle();
