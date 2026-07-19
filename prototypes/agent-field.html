@@ -140,35 +140,10 @@
     }
     button.btn.primary { background: var(--accent); color: #042f1a; border-color: transparent; }
     button.btn.hot {
-      border-color: rgba(255,92,122,0.55);
-      background: rgba(255,92,122,0.14);
+      border-color: rgba(255,92,122,0.45);
       color: var(--hot);
+      background: rgba(255,92,122,0.12);
     }
-    .anim-panel {
-      margin: 0.55rem 0 0.4rem;
-      padding: 0.45rem 0.4rem 0.35rem;
-      border-radius: 10px;
-      border: 1px solid rgba(0,255,136,0.18);
-      background: rgba(0,0,0,0.28);
-    }
-    .anim-panel .anim-head {
-      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-      gap: 0.35rem; margin-bottom: 0.3rem;
-    }
-    .anim-panel .anim-title {
-      font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
-      color: var(--accent); font-family: var(--mono); font-weight: 700;
-    }
-    .anim-panel #anim-target {
-      font-size: 0.6rem; color: var(--muted); font-family: var(--mono);
-    }
-    .anim-panel .anim-all {
-      display: inline-flex; align-items: center; gap: 0.28rem;
-      font-size: 0.62rem; color: var(--muted); font-family: var(--mono); cursor: pointer;
-      user-select: none;
-    }
-    .anim-panel .anim-all input { accent-color: var(--accent); }
-    button.btn.hot { border-color: rgba(255,92,122,0.45); color: var(--hot); background: rgba(255,92,122,0.12); }
     .anim-panel {
       margin: 0.35rem 0 0.55rem;
       padding: 0.5rem 0.45rem 0.45rem;
@@ -177,12 +152,12 @@
       background: rgba(0,0,0,0.35);
     }
     .anim-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem;
       margin-bottom: 0.35rem;
     }
     .anim-title {
       font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.08em;
-      color: var(--accent); font-weight: 700;
+      color: var(--accent); font-weight: 700; text-transform: uppercase;
     }
     .anim-target {
       font-size: 0.68rem; color: var(--muted); font-weight: 700;
@@ -194,7 +169,12 @@
       margin: 0.4rem 0 0; font-size: 0.62rem; color: var(--muted);
       font-family: var(--mono); line-height: 1.4;
     }
-    /* World chat — bottom-right over stage, above canvas */
+    .anim-all {
+      display: inline-flex; align-items: center; gap: 0.28rem;
+      font-size: 0.62rem; color: var(--muted); font-family: var(--mono); cursor: pointer;
+      user-select: none;
+    }
+    .anim-all input { accent-color: var(--accent); }
     #wgc-root, .wgc-root {
       position: fixed;
       z-index: 50;
@@ -205,7 +185,9 @@
     .stage-wrap { position: relative; }
   </style>
   <script src="/static/js/world_group_chat.js?v=4"></script>
-  <script src="/static/js/field_body_drive.js?v=1"></script>
+  <script src="/static/js/field_body_drive.js?v=2"></script>
+  <script src="/static/js/field_anim_sim.js?v=1"></script>
+  <script src="/static/js/stage_glb_file_drop.js?v=1"></script>
 </head>
 <body>
   <div class="banner" id="banner"><strong>MESHY-6</strong> · world's first 3D agents · bodies that walk</div>
@@ -220,8 +202,9 @@
       </div>
       <div class="anim-panel" id="anim-panel" aria-label="Simulate animations">
         <div class="anim-head">
-          <span class="anim-title">SIM ANIM</span>
+          <span class="anim-title">Animate</span>
           <span class="anim-target" id="anim-target">Target: —</span>
+          <label class="anim-all" title="Fire on every body"><input type="checkbox" id="anim-all" /> All</label>
         </div>
         <div class="row anim-row" id="anim-btns">
           <button type="button" class="btn" data-anim="idle" title="Idle">Idle</button>
@@ -231,10 +214,10 @@
           <button type="button" class="btn" data-anim="block" title="Block · B">Block</button>
           <button type="button" class="btn" data-anim="dodge" title="Dodge · F">Dodge</button>
           <button type="button" class="btn" data-anim="hit_react" title="Hit react">Hit</button>
-          <button type="button" class="btn" data-anim="ko" title="KO">KO</button>
-          <button type="button" class="btn hot" data-anim="all_jump" title="All jump">All↑</button>
+          <button type="button" class="btn hot" data-anim="ko" title="KO">KO</button>
+          <button type="button" class="btn" data-anim="reset" title="Reset after KO">Reset</button>
         </div>
-        <p class="anim-hint">Click a crew name (or pilot in POV) → press a button. Clips if Meshy baked them; else procedural.</p>
+        <p class="anim-hint">Pilot or last-clicked crew → buttons fire CharacterController. POV keys: J 1 2 B F. Clips if baked; else procedural.</p>
       </div>
       <div id="crew-list"></div>
       <p style="margin-top:0.75rem;font-size:0.65rem;color:var(--muted);font-family:var(--mono);line-height:1.45">
@@ -252,12 +235,11 @@
         <span class="chip" id="hud-state">idle</span>
         <span class="chip hot" id="hud-count">0 agents</span>
       </div>
-      <div class="controls-hint">Overview shared · Click name = POV · Esc leave · WASD/Space · SIM ANIM: J/1/2/B/F · chat bottom-right</div>
+      <div class="controls-hint">Overview shared · Click name = POV · Esc leave · WASD/Space · Animate POV: J jump · 1 punch · 2 heavy · B block · F dodge · chat bottom-right</div>
       <div id="boot-err"></div>
     </main>
   </div>
 
-  <!-- Shared world chat — same feed as Colosseum / 3D page (room=3d) -->
   <div id="wgc-root" class="wgc-root" data-world-chat data-room="3d"
        data-title="Field chat" data-subtitle="full crew · type here"
        data-seats="Voltage,Ashley,Vanessa,Sal,Mira,Rook,Vex,Moss,Knox,FrontStreet,Photos,Arena,BuildCrew,Ops,CodeMaster"></div>
@@ -288,7 +270,6 @@
   </script>
 
   <script type="module">
-    // Prefer the path that deploys reliably on Render (js/rivals often beats static/data cache)
     const CONFIG_URLS = [
       '/static/js/rivals/agent_field_config.json',
       '/static/data/agent_field_config.json',
@@ -321,34 +302,19 @@
           if (j.crew && Array.isArray(j.crew)) return j;
         } catch (_) { /* try next */ }
       }
-      // Hard fallback crew — ALL seats on live meshy6 + strong tint so board never empty
-      const ph = '/motion-lab/meshy6_character.glb';
+      const ph = '/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb';
       const seat = (id, label, role, tint, x, z) => ({
         id, label, role, status: 'ON', tint, force_tint: true, glb_url: ph, spawn: { x, z },
       });
       return {
-        title: 'FULL CREW · ON THE GRASS',
-        subtitle: 'fallback · every agent on the grass (meshy6 + tint)',
-        banner: 'ALL HANDS · BUILT-IN CREW',
+        title: 'VOLTAGE · PRE-RIGGED',
+        subtitle: 'fallback · 1 pre-rigged Meshy body (poyo-cdn HVJJ)',
+        banner: 'VOLTAGE · PRE-RIGGED WALK · CDN',
         movement: { move_speed: 5.2, turn_speed: 14, bounds_radius: 16, target_height_m: 1.75, jump_velocity: 5.2, wander_radius: 12, hop_chance: 0.12, auto_scatter_on_load: true },
         field: { size: 40, grass: '#3d9e3a', grass_dark: '#2d7a2a', sky_top: '#5ec8ff', sky_bottom: '#c8ecff', sun_intensity: 1.35 },
         defaults: { placeholder_glb: ph, force_tint: true },
         crew: [
-          seat('voltage', 'Voltage', 'Commander', '#00ff88', 0, 3),
-          seat('ashley', 'Ashley', 'Support', '#ff7eb6', -3.2, 1.2),
-          seat('vanessa', 'Vanessa', 'PA', '#a78bfa', 3.2, 1.2),
-          seat('sal', 'Sal', 'Debug', '#38bdf8', -5.5, -0.5),
-          seat('mira', 'Mira', 'Admin', '#f472b6', 5.5, -0.5),
-          seat('rook', 'Rook', 'Floor', '#fbbf24', -2.2, -2.8),
-          seat('vex', 'Vex', 'Fight', '#f87171', 2.2, -2.8),
-          seat('moss', 'Moss', 'Motion', '#34d399', -6.5, 2.5),
-          seat('knox', 'Knox', 'Skeleton', '#94a3b8', 6.5, 2.5),
-          seat('frontstreet', 'FrontStreet', 'UI', '#e879f9', 0, -5.5),
-          seat('photos', 'Photos', 'Studio', '#fbbf24', -4, 4.5),
-          seat('arena', 'Arena', 'Studio', '#fb7185', 4, 4.5),
-          seat('buildcrew', 'BuildCrew', 'Ship', '#22d3ee', -7.5, -3.5),
-          seat('ops', 'Ops', 'D-Box', '#facc15', 7.5, -3.5),
-          seat('codemaster', 'CodeMaster', 'GitHub', '#c084fc', 0, 6.5),
+          seat('voltage', 'Voltage', 'Commander', '#00ff88', 0, 0),
         ],
       };
     }
@@ -361,7 +327,7 @@
 
     const mov = cfg.movement || {};
     const field = cfg.field || {};
-    const placeholder = cfg.defaults?.placeholder_glb || '/motion-lab/meshy6_character.glb';
+    const placeholder = cfg.defaults?.placeholder_glb || '/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb';
     const controllerConfig = {
       movement: {
         move_speed: Number(mov.move_speed ?? 5.2),
@@ -377,7 +343,6 @@
     const idleMax = Number(mov.wander_idle_ms_max ?? 2800);
     const hopChance = Number(mov.hop_chance ?? 0.08);
 
-    // —— Scene (Mario grass field) ——
     const canvas = document.getElementById('field-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -397,25 +362,20 @@
     scene.background = new THREE.Color(skyTop);
     scene.fog = new THREE.Fog(new THREE.Color(skyBot), 28, 70);
 
-    // —— DUAL CAMERA LAW ——
-    // overview = shared world eye (fixed; players do NOT move it)
-    // pov      = belongs to character/player you pilot (only you look around)
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     const OVERVIEW_POS = new THREE.Vector3(0, 14, 22);
     const OVERVIEW_TARGET = new THREE.Vector3(0, 1.2, 0);
     camera.position.copy(OVERVIEW_POS);
     camera.lookAt(OVERVIEW_TARGET);
 
-    // OrbitControls only used as legacy fallback helper; overview is locked.
     const controls = new OrbitControls(camera, canvas);
     controls.target.copy(OVERVIEW_TARGET);
     controls.enableDamping = true;
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minDistance = 4;
     controls.maxDistance = 40;
-    controls.enabled = false; // overview is not player-movable
+    controls.enabled = false;
 
-    /** @type {'overview'|'pov'} */
     let viewMode = 'overview';
     let povYaw = 0;
     let povPitch = 0.28;
@@ -449,14 +409,12 @@
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // Checker darker patches (Mario field vibe)
     const grid = new THREE.GridHelper(size, 20, field.grass_dark || '#2d7a2a', field.grass_dark || '#2d7a2a');
     grid.position.y = 0.02;
     grid.material.opacity = 0.35;
     grid.material.transparent = true;
     scene.add(grid);
 
-    // Soft ring boundary
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(Number(mov.bounds_radius ?? 16) - 0.15, Number(mov.bounds_radius ?? 16) + 0.05, 64),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
@@ -477,10 +435,9 @@
     window.addEventListener('resize', resize);
     resize();
 
-    // —— Agents ——
-    const agents = []; // { meta, controller, labelObj, brain }
+    const agents = [];
     let pilotId = null;
-    let animTargetId = null; // SIM ANIM panel target (click roster or pilot)
+    let animTargetId = null;
     const keys = new Set();
 
     function makeLabel(meta) {
@@ -525,11 +482,9 @@
       }
     }
 
-    /** Shared overview — fixed; no player orbit. Board still runs. */
     function enterOverview() {
       viewMode = 'overview';
       controls.enabled = false;
-      // Leave character control; they resume AI wander
       const was = pilotId;
       pilotId = null;
       try { updateAnimTargetUi(); } catch (_) {}
@@ -544,10 +499,6 @@
       renderRoster();
     }
 
-    /**
-     * Enter that character's POV (player-owned camera).
-     * Moving the camera only changes YOUR perception — not the board.
-     */
     function enterPov(id) {
       const a = agents.find((x) => x.meta.id === id);
       if (!a) return;
@@ -556,11 +507,9 @@
       animTargetId = id;
       try { updateAnimTargetUi(); } catch (_) {}
       controls.enabled = false;
-      // Seed look from character facing
       povYaw = Number(a.controller.facing) || 0;
       povPitch = 0.28;
       povDist = 5.2;
-      // Stop wander — player owns this character
       a.brain.nextAt = performance.now() + 999999;
       a.controller.command('idle');
       for (const o of agents) {
@@ -574,26 +523,18 @@
     }
 
     function setPilot(id) {
-      // Clicking a roster name = play AS that character (their POV)
       enterPov(id);
     }
 
     function applyOverviewCamera() {
       camera.position.lerp(OVERVIEW_POS, 0.12);
-      const t = OVERVIEW_TARGET;
-      const cur = new THREE.Vector3();
-      camera.getWorldDirection(cur);
-      // smooth lookAt via controls target helper
-      const look = new THREE.Vector3().copy(camera.position).add(cur);
-      look.lerp(t, 0.15);
-      camera.lookAt(t);
+      camera.lookAt(OVERVIEW_TARGET);
     }
 
     function applyPovCamera(pilot) {
       if (!pilot?.controller?.root) return;
       const pos = pilot.controller.getPosition();
       const face = Number(pilot.controller.facing) || 0;
-      // Orbit behind character: yaw around Y, pitch, distance
       const yaw = face + povYaw;
       const cp = Math.cos(povPitch);
       const sp = Math.sin(povPitch);
@@ -602,8 +543,7 @@
       const oz = Math.cos(yaw) * cp * povDist;
       const desired = new THREE.Vector3(pos.x + ox, pos.y + oy, pos.z + oz);
       camera.position.lerp(desired, 0.18);
-      const lookAt = new THREE.Vector3(pos.x, pos.y + 1.45, pos.z);
-      camera.lookAt(lookAt);
+      camera.lookAt(new THREE.Vector3(pos.x, pos.y + 1.45, pos.z));
     }
 
     function pickWanderTarget(brain) {
@@ -615,7 +555,6 @@
     async function spawnCrew() {
       const crew = (cfg.crew || []).filter((m) => String(m.status || 'ON').toUpperCase() !== 'OFF');
       const bodySummary = [];
-      // Preload each unique GLB once, then SkeletonUtils-clone per seat (15 bodies, 1 download)
       const gltfCache = new Map();
       const loader = new GLTFLoader();
 
@@ -627,7 +566,6 @@
       }
 
       for (const meta of crew) {
-        // Prefer config glb; on any failure → placeholder so seat NEVER disappears
         let glb = meta.glb_url || meta.glb || placeholder;
         if (!meta.glb_url && !meta.glb) {
           console.warn(`[agent-field] ${meta.id} missing glb_url — using placeholder`);
@@ -643,7 +581,19 @@
         try {
           const gltf = await getGltf(glb);
           c.attachGltf(gltf, meta.spawn || { x: 0, z: 0 });
-          bodySummary.push(`${meta.label}=ok`);
+          const motionUrl = meta.motion_glb || meta.walk_glb || cfg.defaults?.motion_glb || null;
+          if (motionUrl) {
+            try {
+              const mGltf = await getGltf(motionUrl);
+              const att = c.attachMotionGltf(mGltf);
+              bodySummary.push(`${meta.label}=ok+motion(${att.method}:${(att.attached||[]).join('|')||'none'})`);
+            } catch (me) {
+              console.warn('[agent-field] motion attach failed', meta.id, me);
+              bodySummary.push(`${meta.label}=ok`);
+            }
+          } else {
+            bodySummary.push(`${meta.label}=ok`);
+          }
         } catch (err) {
           console.warn('load failed', meta.id, glb, err);
           gltfCache.delete(glb);
@@ -672,11 +622,33 @@
         agents.push({ meta, controller: c, labelObj: label, brain, glb: usedGlb });
       }
       if (!agents.length) {
-        showErr('No agents loaded. Check /static/data/agent_field_config.json + /motion-lab/meshy6_character.glb');
-        return;
+        showErr('Config bodies failed — forcing Voltage pre-rigged from poyo-cdn…');
+        try {
+          const forceUrl = '/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb';
+          const meta = {
+            id: 'voltage', label: 'Voltage', role: 'Commander', status: 'ON',
+            tint: '#00ff88', glb_url: forceUrl, spawn: { x: 0, z: 0 },
+          };
+          const c = new CharacterController({
+            id: meta.id, parent: scene, config: controllerConfig, floorY: 0, tint: meta.tint,
+          });
+          const gltf = await getGltf(forceUrl);
+          c.attachGltf(gltf, meta.spawn);
+          const label = makeLabel(meta);
+          c.root.add(label);
+          agents.push({
+            meta, controller: c, labelObj: label,
+            brain: { target: null, nextAt: performance.now() + 500, hopAt: performance.now() + 2000 },
+            glb: forceUrl,
+          });
+          bodySummary.push('Voltage=FORCE_CDN');
+          document.getElementById('boot-err').style.display = 'none';
+        } catch (fe) {
+          showErr('No agents loaded. Pre-rigged CDN failed: ' + (fe.message || fe));
+          return;
+        }
       }
       console.info('[agent-field] crew bodies:', bodySummary.join(', '));
-      // EVERYBODY ON — auto scatter so the field is alive immediately
       if (mov.auto_scatter_on_load !== false) {
         for (const a of agents) {
           pickWanderTarget(a.brain);
@@ -684,39 +656,42 @@
           a.brain.nextAt = performance.now() + 1500 + Math.random() * 1500;
         }
       }
-      // Start in SHARED OVERVIEW — not piloting. Click agent → their POV.
-      enterOverview();
+      if (agents.length === 1) {
+        try {
+          enterPov(agents[0].meta.id);
+        } catch (_) {
+          enterOverview();
+        }
+      } else {
+        enterOverview();
+      }
       renderRoster();
       document.getElementById('hud-count').textContent = `${agents.length} ON`;
-      if (agents.length && !animTargetId) {
-        animTargetId = agents[0].meta.id;
+      if (agents.length) {
+        animTargetId = animTargetId || defaultAnimTargetId();
         try { updateAnimTargetUi(); } catch (_) {}
       }
     }
 
     await spawnCrew();
 
-    // —— Input ——
     function typingInUi(el) {
       if (!el) return false;
       const tag = (el.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
       if (el.isContentEditable) return true;
-      // World chat panel
       if (el.closest && el.closest('#wgc-root, .wgc-root')) return true;
       return false;
     }
     window.addEventListener('keydown', (e) => {
-      // Never steal keys while typing in Field chat
       if (typingInUi(e.target || document.activeElement)) return;
       const k = e.key.toLowerCase();
-      // Esc = leave POV → shared overview (board keeps running)
       if (e.key === 'Escape') {
         e.preventDefault();
         enterOverview();
         return;
       }
-      if (viewMode !== 'pov') return; // WASD only while in character POV
+      if (viewMode !== 'pov') return;
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
         e.preventDefault();
       }
@@ -731,7 +706,6 @@
       keys.delete(e.key.toLowerCase());
     });
 
-    // POV look: drag on canvas (only moves YOUR camera — not the board)
     canvas.addEventListener('pointerdown', (e) => {
       if (viewMode !== 'pov') return;
       dragLook = true;
@@ -777,7 +751,15 @@
       for (const a of agents) a.controller.command('jump', { height: jumpVel });
     };
 
-    // —— SIM ANIM: player buttons drive CharacterController on rigged body ——
+    function defaultAnimTargetId() {
+      const v = agents.find((a) => {
+        const id = String(a.meta.id || '').toLowerCase();
+        const label = String(a.meta.label || '').toLowerCase();
+        return id === 'voltage' || label === 'voltage';
+      });
+      return (v || agents[0])?.meta?.id || null;
+    }
+
     function getAnimTargetAgent() {
       if (viewMode === 'pov' && pilotId) {
         const p = agents.find((x) => x.meta.id === pilotId);
@@ -787,41 +769,96 @@
         const t = agents.find((x) => x.meta.id === animTargetId);
         if (t) return t;
       }
-      return agents[0] || null;
+      const def = defaultAnimTargetId();
+      return def ? agents.find((x) => x.meta.id === def) || agents[0] || null : (agents[0] || null);
     }
 
     function updateAnimTargetUi() {
       const el = document.getElementById('anim-target');
       if (!el) return;
       const a = getAnimTargetAgent();
-      el.textContent = a ? `Target: ${a.meta.label}` : 'Target: —';
+      const mode = (viewMode === 'pov' && a && a.meta.id === pilotId) ? ' · pilot' : '';
+      el.textContent = a ? `Target: ${a.meta.label}${mode}` : 'Target: —';
+    }
+
+    function isAgentPiloted(agent) {
+      return viewMode === 'pov' && agent && agent.meta.id === pilotId;
+    }
+
+    function resetAgentController(controller) {
+      if (!controller) return;
+      controller.alive = true;
+      controller.health = controller.maxHealth;
+      controller.busyUntil = 0;
+      controller.invulnUntil = 0;
+      controller.blocking = false;
+      controller._attackHitWindow = null;
+      controller._knock = null;
+      controller._dodgeVel = null;
+      try { controller.command('idle'); } catch (_) {}
+    }
+
+    function scheduleWanderResume(agent, minMs) {
+      if (!agent?.brain || isAgentPiloted(agent)) return;
+      const now = performance.now();
+      const busyUntil = Number(agent.controller?.busyUntil) || now;
+      const resumeAt = Math.max(now + (minMs || 3000), busyUntil + 250);
+      agent.brain.nextAt = resumeAt;
+      agent.brain.hopAt = Math.max(agent.brain.hopAt || 0, resumeAt + 500);
     }
 
     function playAnimOnAgent(agent, action, params = {}) {
       if (!agent?.controller) return { ok: false, error: 'no agent' };
-      const act = String(action || '').toLowerCase();
-      // Pause wander so sim isn't immediately overwritten
+      const act = String(action || '').toLowerCase().trim();
+      const now = performance.now();
       if (agent.brain) {
-        agent.brain.nextAt = performance.now() + 3500;
-        agent.brain.hopAt = performance.now() + 4000;
-        if (act !== 'move') agent.brain.target = null;
+        if (isAgentPiloted(agent)) {
+          agent.brain.nextAt = now + 999999;
+        } else {
+          agent.brain.nextAt = now + 3000;
+          agent.brain.hopAt = now + 3500;
+          if (act !== 'move') agent.brain.target = null;
+        }
       }
-      const p = { ...params };
-      if (act === 'jump' && p.height == null) p.height = jumpVel;
-      const res = agent.controller.command(act, p);
+
+      let res;
+      if (act === 'reset' || act === 'revive') {
+        resetAgentController(agent.controller);
+        res = { ok: true, action: 'reset' };
+        if (!isAgentPiloted(agent)) scheduleWanderResume(agent, 800);
+      } else if (act === 'block') {
+        res = agent.controller.command('block', { on: params.on !== false });
+        if (params.on !== false) {
+          setTimeout(() => {
+            if (agent.controller && agent.controller.state === 'block') {
+              agent.controller.command('block', { on: false });
+            }
+            scheduleWanderResume(agent, 400);
+          }, Number(params.hold_ms) || 1100);
+        }
+      } else {
+        const p = { ...params };
+        if (act === 'jump' && p.height == null) p.height = jumpVel;
+        res = agent.controller.command(act, p);
+        if (['attack_light', 'attack_heavy', 'dodge', 'hit_react', 'jump', 'idle'].includes(act)) {
+          scheduleWanderResume(agent, act === 'idle' ? 600 : 3000);
+        }
+      }
+
       const hud = document.getElementById('hud-state');
       if (hud) hud.textContent = `${agent.meta.label}: ${act}`;
-      return res;
+      return res || { ok: false, error: 'failed' };
     }
 
     function playAnim(seatOrLabel, action, params) {
       let agent = null;
       if (seatOrLabel) {
-        const key = String(seatOrLabel).toLowerCase();
-        agent = agents.find((a) =>
-          String(a.meta.id).toLowerCase() === key ||
-          String(a.meta.label).toLowerCase() === key
-        );
+        const key = String(seatOrLabel).trim().toLowerCase();
+        agent = agents.find((a) => {
+          const id = String(a.meta.id || '').toLowerCase();
+          const label = String(a.meta.label || '').toLowerCase();
+          return id === key || label === key || label.replace(/\s+/g, '') === key;
+        }) || null;
       }
       if (!agent) agent = getAnimTargetAgent();
       if (!agent) return { ok: false, error: 'no target' };
@@ -834,49 +871,37 @@
       const btn = e.target.closest('[data-anim]');
       if (!btn) return;
       const anim = btn.getAttribute('data-anim');
-      if (anim === 'all_jump') {
-        for (const a of agents) {
-          playAnimOnAgent(a, 'jump', { height: jumpVel });
-        }
+      const all = document.getElementById('anim-all')?.checked;
+      if (all || anim === 'all_jump') {
+        const act = anim === 'all_jump' ? 'jump' : anim;
+        for (const a of agents) playAnimOnAgent(a, act, act === 'jump' ? { height: jumpVel } : {});
         return;
       }
       playAnim(null, anim);
     });
 
-    // Keyboard sim while NOT typing in chat (POV or overview with target)
     window.addEventListener('keydown', (e) => {
       if (typingInUi(e.target || document.activeElement)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const map = {
-        j: 'jump',
-        '1': 'attack_light',
-        '2': 'attack_heavy',
-        b: 'block',
-        f: 'dodge',
-        i: 'idle',
-      };
+      if (viewMode !== 'pov') return;
+      const map = { j: 'jump', '1': 'attack_light', '2': 'attack_heavy', b: 'block', f: 'dodge' };
       const anim = map[e.key.toLowerCase()];
       if (!anim) return;
-      // Only when piloting or have a target — don't steal random keys in empty overview
-      if (viewMode !== 'pov' && !animTargetId && !agents.length) return;
       e.preventDefault();
       playAnim(null, anim);
     });
 
-    // After crew loads, set default anim target
     if (agents.length) {
-      animTargetId = agents[0].meta.id;
+      animTargetId = defaultAnimTargetId();
       updateAnimTargetUi();
     }
 
-    // —— Loop ——
     const clock = new THREE.Clock();
     function tick() {
       requestAnimationFrame(tick);
       const dt = Math.min(0.05, clock.getDelta());
       const now = performance.now();
 
-      // Pilot WASD — only in POV (character belongs to player)
       const pilot = viewMode === 'pov' ? agents.find((x) => x.meta.id === pilotId) : null;
       if (pilot) {
         let ix = 0, iz = 0;
@@ -885,7 +910,6 @@
         if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
         if (keys.has('d') || keys.has('arrowright')) ix += 1;
         if (ix || iz) {
-          // Camera-relative on XZ (your POV only)
           const fwd = new THREE.Vector3();
           camera.getWorldDirection(fwd);
           fwd.y = 0;
@@ -910,7 +934,6 @@
         document.getElementById('hud-state').textContent = pilot.controller.state;
       }
 
-      // World always runs: AI wander for non-pilots (and all agents when in overview)
       for (const a of agents) {
         const isPlayerChar = viewMode === 'pov' && a.meta.id === pilotId;
         if (isPlayerChar) {
@@ -946,19 +969,16 @@
         a.controller.update(dt, camera);
       }
 
-      // Cameras: overview = shared fixed; POV = that character's eyes only
       if (viewMode === 'overview') {
         applyOverviewCamera();
       } else if (pilot) {
         applyPovCamera(pilot);
       }
-      // controls stay disabled — overview not player-moved; POV is custom
       renderer.render(scene, camera);
       labelRenderer.render(scene, camera);
     }
     tick();
 
-    // —— Real agents drive their bodies (world chat → CharacterController) ——
     function findAgentBySeatOrLabel(seatOrLabel) {
       const key = String(seatOrLabel || '').trim().toLowerCase();
       if (!key) return null;
@@ -976,7 +996,6 @@
         console.warn('[agent-field] drive: no body for', seatOrLabel, detail);
         return false;
       }
-      // Pause wander while brain owns the body
       a.brain.nextAt = performance.now() + 8000;
       a.brain.hopAt = performance.now() + 9000;
       a.brain.target = null;
@@ -1006,10 +1025,8 @@
               a.controller.command('move', { x, z });
             }
           } else if (op === 'approach') {
-            // Walk toward pilot if someone is piloting, else toward field center
             const tx = (pilotPos.x || 0) + (Math.random() - 0.5) * 1.2;
             const tz = (pilotPos.z || 0) + (Math.random() - 0.5) * 1.2;
-            // If no pilot, step toward origin from current pos
             const aimX = pilot ? tx : me.x * 0.35;
             const aimZ = pilot ? tz : me.z * 0.35;
             a.brain.target = { x: aimX, z: aimZ };
@@ -1027,7 +1044,6 @@
         }, delay);
         delay += op === 'jump' ? 450 : 700;
       }
-      // Flash label / hud so Nick sees who moved
       try {
         if (a.labelObj?.element) {
           a.labelObj.element.style.transform = 'translate(-50%, -100%) scale(1.15)';
@@ -1037,7 +1053,7 @@
         }
         const hud = document.getElementById('hud-state');
         if (hud) hud.textContent = `${a.meta.label} moves`;
-      } catch (_) { /* ignore */ }
+      } catch (_) {}
       return true;
     }
 
@@ -1046,10 +1062,61 @@
       driveAgent(d.seat || d.label, d.actions, d);
     });
 
-    // Expose for debug / recording / multiplayer later
+    async function loadGlbOntoField(url, name) {
+      if (!url || !GLTFLoader) return false;
+      const loader = new GLTFLoader();
+      const c = new CharacterController({
+        id: 'drop-' + Date.now(),
+        parent: scene,
+        config: controllerConfig,
+        floorY: 0,
+        tint: '#e3d4b6',
+      });
+      try {
+        const gltf = await loader.loadAsync(url);
+        c.attachGltf(gltf, {
+          x: (Math.random() - 0.5) * 8,
+          z: (Math.random() - 0.5) * 8,
+        });
+      } catch (err) {
+        console.warn('[agent-field] loadGlb failed', url, err);
+        showErr('Could not load dropped GLB: ' + (err.message || err));
+        return false;
+      }
+      const meta = {
+        id: c.id,
+        label: name || 'Dropped',
+        role: 'user',
+        tint: '#e3d4b6',
+        glb_url: url,
+        status: 'ON',
+      };
+      const label = makeLabel(meta);
+      c.root.add(label);
+      const brain = {
+        target: null,
+        nextAt: performance.now() + 800,
+        hopAt: performance.now() + 2000,
+      };
+      agents.push({ meta, controller: c, labelObj: label, brain, glb: url });
+      renderRoster();
+      document.getElementById('hud-count').textContent = `${agents.length} ON`;
+      return true;
+    }
+    window.addEventListener('message', (ev) => {
+      const d = ev && ev.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.source && !['percfect-3d', 'percfect-library', 'percfect-stage-drop'].includes(d.source)) return;
+      const url = d.url || d.glb || d.glb_url;
+      if (!url) return;
+      if (d.type === 'loadGlb' || d.action === 'loadGlb' || d.type === 'addGlb') {
+        loadGlbOntoField(url, d.name || d.label);
+      }
+    });
+
     window.__AGENT_FIELD__ = {
       agents: () => agents.map((a) => ({ id: a.meta.id, label: a.meta.label, state: a.controller.getState(), glb: a.glb })),
-      _agents: agents, // live refs for field_body_drive
+      _agents: agents,
       findAgent: findAgentBySeatOrLabel,
       setPilot,
       enterOverview,
@@ -1058,6 +1125,12 @@
       drive: driveAgent,
       playAnim,
       getAnimTarget: () => (getAnimTargetAgent()?.meta?.id) || null,
+      loadGlb: loadGlbOntoField,
+      attachMotion: async (seatOrLabel, motionUrl) => {
+        const a = findAgentBySeatOrLabel(seatOrLabel);
+        if (!a?.controller) return { ok: false, error: 'no agent' };
+        return a.controller.attachMotionUrl(motionUrl, GLTFLoader);
+      },
       cfg,
     };
   </script>
