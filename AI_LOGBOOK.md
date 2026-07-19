@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-07-19 · Voltage · 3D PRIVATE law locked
+
+- Nick: **anything 3D is private** (GitHub private OK; not public dump).
+- `.gitignore`: `assets_3d/`, `*.glb`, `static/user_glb_characters/`, motion-lab glbs.
+- `/studios/3d/field` + `/crew` → **admin-only** (was open).
+- `/3d` · `/studios/3d` → **login_required**.
+- Doc: `HANDOFFS/3D_PRIVATE.md`.
+- Rivals / Colosseum already admin. Deploy when Nick says.
+
+
 ## 2026-07-17 · Grok-1 · FILE CLEANUP — GLBs home under Percfect Studios
 
 - Nick: clean mess; Bridge / MY GROK / Cody tools separate; **website 3D belongs only in percfectstudios**.

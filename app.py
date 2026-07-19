@@ -3422,8 +3422,9 @@ _MOTION_LAB_ALLOW = frozenset({
 @app.route("/3d")
 @app.route("/studios/3d")
 @app.route("/studios/3d-games")
+@login_required
 def percfect_3d_page():
-    """Dedicated 3D stage page — heavy Three.js / GLB. Motion stays light."""
+    """Dedicated 3D stage page — heavy Three.js / GLB. Login required (Nick: 3D private). Motion stays light."""
     user_data = None
     if current_user.is_authenticated:
         try:
@@ -3572,11 +3573,7 @@ def rivals_3d_page():
 @app.route("/studios/3d/field")
 @app.route("/studios/3d/crew")
 def agent_field_page():
-    """AGENT FIELD — full crew walking Mario-style on grass. ADMIN ONLY, not in nav.
-
-    Tonight war: placeholders until Nick drops anime bodies (glb_url per seat in
-    static/js/rivals/agent_field_config.json).
-    """
+    """AGENT FIELD — full crew on grass. ADMIN ONLY (Nick: anything 3D is private)."""
     gate = _rivals_require_admin()
     if gate is None:
         return redirect(url_for("login", next=request.path))

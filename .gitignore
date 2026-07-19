@@ -16,3 +16,12 @@ kodi_addon/
 # Agent secrets — never commit
 HANDOFFS/keys.txt
 keys.txt
+
+# 3D PRIVATE (Nick law: anything 3D is private — not a public dump)
+# Bodies / stages stay local or on private storage; code may still reference paths.
+assets_3d/
+static/user_glb_characters/
+static/motion-lab/*.glb
+prototypes/*.glb
+**/*.glb
+!static/motion-lab/.gitkeep
