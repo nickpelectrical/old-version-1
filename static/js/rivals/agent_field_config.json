@@ -1,8 +1,8 @@
 {
-  "_owner_note": "Small crew: 5 agents · 5 rigged Meshy bodies only (no clone fillers). CDN-backed walk/idle.",
-  "title": "CORE CREW · 5 RIGGED",
-  "subtitle": "5 agents · 5 rigged bodies · walk / jump · no placeholders",
-  "banner": "5 HANDS · ALL RIGGED · POYO CDN",
+  "_owner_note": "Voltage alone · meshy6 pre-rigged walk/jump body. Field + Colosseum both load this crew list.",
+  "title": "VOLTAGE · PRE-RIGGED WALK/JUMP",
+  "subtitle": "1 agent · meshy6_character · walk + jump baked",
+  "banner": "VOLTAGE ONLY · MESHY6 PRE-RIGGED",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
@@ -11,7 +11,7 @@
     "animation": true,
     "placeholder_glb": "/motion-lab/meshy6_character.glb",
     "master_file": "assets_3d/characters/meshy6_placeholder.glb",
-    "pipeline": "4-view → Meshy-6 enable_rigging+enable_animation → GLB walk clips → CharacterController"
+    "pipeline": "Meshy-6 pre-rigged walk/jump → CharacterController → Voltage"
   },
   "movement": {
     "move_speed": 5.2,
@@ -22,8 +22,8 @@
     "wander_radius": 10,
     "wander_idle_ms_min": 800,
     "wander_idle_ms_max": 2400,
-    "hop_chance": 0.12,
-    "auto_scatter_on_load": true
+    "hop_chance": 0.14,
+    "auto_scatter_on_load": false
   },
   "field": {
     "size": 40,
@@ -47,53 +47,9 @@
       "status": "ON",
       "tint": "#00ff88",
       "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
-      "body_note": "rigged + walk · HVJJ",
-      "spawn": { "x": 0, "z": 2.5 }
-    },
-    {
-      "id": "ashley",
-      "label": "Ashley",
-      "role": "Support",
-      "status": "ON",
-      "tint": "#ff7eb6",
-      "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb",
-      "body_note": "rigged + walk · XK66",
-      "spawn": { "x": -3, "z": 0.5 }
-    },
-    {
-      "id": "rook",
-      "label": "Rook",
-      "role": "Floor",
-      "status": "ON",
-      "tint": "#fbbf24",
-      "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/YX1Z4BUA0SEZRNFY.glb",
-      "body_note": "rigged + walk · YX1Z (local master _7)",
-      "spawn": { "x": 3, "z": 0.5 }
-    },
-    {
-      "id": "sal",
-      "label": "Sal",
-      "role": "Debug",
-      "status": "ON",
-      "tint": "#38bdf8",
-      "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/I3BP6MFFR8ISI63P.glb",
-      "body_note": "rigged + walk · I3BP",
-      "spawn": { "x": -2.5, "z": -2.5 }
-    },
-    {
-      "id": "vex",
-      "label": "Vex",
-      "role": "Fight",
-      "status": "ON",
-      "tint": "#f87171",
-      "force_tint": false,
-      "glb_url": "/motion-lab/poyo-cdn/7M4JKNDUW52AZ3LI.glb",
-      "body_note": "rigged + walk · shot multi 7M4J",
-      "spawn": { "x": 2.5, "z": -2.5 }
+      "glb_url": "/motion-lab/meshy6_character.glb",
+      "body_note": "PRE-RIGGED walk/jump · assets_3d/characters/meshy6_placeholder.glb · pilot",
+      "spawn": { "x": 0, "z": 0 }
     }
   ]
 }
