@@ -1,8 +1,8 @@
 {
   "_owner_note": "Voltage = poyo_H 17-clip animation set (walk_fwd real). See HANDOFFS/GROK_ANIMATION_SET_INTEGRATION.md + static/motion-lab/animated/",
   "title": "VOLTAGE · ANIMATION SET",
-  "subtitle": "poyo_H · idle + walk_fwd + full 17 moves · WASD walks for real",
-  "banner": "VOLTAGE · POYO_H ANIM SET · NO SLIDE",
+  "subtitle": "poyo_H 17 clips · WASD walk · B/N/K/L combat · Space jump (local animated/)",
+  "banner": "VOLTAGE · 17-SET · KEYPRESS CONTROLLER",
   "engine": {
     "name": "meshy-6",
     "animation_sets": true,
