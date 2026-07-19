@@ -195,7 +195,7 @@
   <div class="shell">
     <aside class="roster">
       <h1 id="title">WORLD'S FIRST 3D AGENTS</h1>
-      <p id="sub">Voltage · poyo_H 17-set. Click to pilot. WASD walk · Space jump · B punch · N heavy · K kick · L roundhouse · G block · Q dodge · C cast · T taunt · H hurt · X KO</p>
+      <p id="sub">ONE agent: Voltage (Supabase poyo_H). Click to pilot. WASD walk · Space jump · B punch · N heavy · K kick · L roundhouse · G block · Q dodge · C cast · T taunt · H hurt · X KO</p>
       <div class="row">
         <button type="button" class="btn primary" id="btn-rally">Rally mid</button>
         <button type="button" class="btn" id="btn-scatter">Scatter</button>
@@ -612,23 +612,38 @@
         });
         let usedGlb = glb;
         try {
-          // Prefer full 17-clip animation_set (poyo_H etc.) — real walk_fwd, not ice-skate
+          // Prefer full 17-clip animation_set — Supabase first (manifest_remote), then local
           const animChar = meta.anim_char || meta.animation_char || null;
           const animSetInline = meta.animation_set || null;
           if (animChar || animSetInline) {
             let setMap = animSetInline;
             if (!setMap && animChar) {
-              try {
-                const man = await fetch('/static/motion-lab/animated/manifest.json?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
-                const files = man.characters && man.characters[animChar];
-                if (files) {
+              const manifestUrls = [
+                '/static/motion-lab/animated/manifest_remote.json',
+                '/static/motion-lab/animated/manifest_supabase.json',
+                '/static/motion-lab/animated/manifest.json',
+              ];
+              for (const mu of manifestUrls) {
+                try {
+                  const r = await fetch(mu + '?v=' + Date.now(), { cache: 'no-store' });
+                  if (!r.ok) continue;
+                  const man = await r.json();
+                  const files = man.characters && man.characters[animChar];
+                  if (!files) continue;
                   setMap = {};
                   for (const [k, f] of Object.entries(files)) {
-                    setMap[k] = '/static/motion-lab/animated/' + f;
+                    // Absolute URL (Supabase) or relative filename (local)
+                    setMap[k] = (typeof f === 'string' && (f.startsWith('http') || f.startsWith('/')))
+                      ? f
+                      : '/static/motion-lab/animated/' + f;
                   }
+                  if (setMap.idle) {
+                    console.info('[agent-field] anim set from', mu);
+                    break;
+                  }
+                } catch (me) {
+                  console.warn('[agent-field] manifest fail', mu, me);
                 }
-              } catch (me) {
-                console.warn('[agent-field] manifest fail', me);
               }
             }
             if (setMap && setMap.idle) {
@@ -636,6 +651,7 @@
               const idleGltf = await getGltf(setMap.idle);
               c.attachGltf(idleGltf, meta.spawn || { x: 0, z: 0 });
               const att = await c.attachAnimationSet(setMap, GLTFLoader);
+              usedGlb = setMap.idle;
               bodySummary.push(`${meta.label}=animset(${(att.clips || []).length} clips${att.errors?.length ? '+err' : ''})`);
             } else {
               const gltf = await getGltf(glb);
@@ -691,21 +707,22 @@
         // Last-ditch: force one pre-rigged Voltage from CDN
         showErr('Config bodies failed — forcing Voltage pre-rigged from poyo-cdn…');
         try {
+          const SB = 'https://biofeygmxomcpaxqkgfe.supabase.co/storage/v1/object/public/arena-anims/poyo_H';
+          const setMap = {
+            idle: SB + '/idle.glb', walk_fwd: SB + '/walk_fwd.glb', walk_back: SB + '/walk_back.glb',
+            strafe_left: SB + '/strafe_left.glb', strafe_right: SB + '/strafe_right.glb',
+            run: SB + '/run.glb', jump: SB + '/jump.glb', punch: SB + '/punch.glb',
+            heavy_punch: SB + '/heavy_punch.glb', kick: SB + '/kick.glb', roundhouse: SB + '/roundhouse.glb',
+            block: SB + '/block.glb', dodge: SB + '/dodge.glb', cast: SB + '/cast.glb',
+            taunt: SB + '/taunt.glb', hurt: SB + '/hurt.glb', ko: SB + '/ko.glb',
+          };
           const meta = {
             id: 'voltage', label: 'Voltage', role: 'Commander', status: 'ON',
-            tint: '#00ff88', anim_char: 'poyo_H',
-            glb_url: '/static/motion-lab/animated/poyo_H_idle.glb',
-            spawn: { x: 0, z: 0 },
+            tint: '#00ff88', anim_char: 'poyo_H', glb_url: setMap.idle, spawn: { x: 0, z: 0 },
           };
           const c = new CharacterController({
             id: meta.id, parent: scene, config: controllerConfig, floorY: 0, tint: meta.tint,
           });
-          const man = await fetch('/static/motion-lab/animated/manifest.json?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
-          const files = man.characters.poyo_H;
-          const setMap = {};
-          for (const [k, f] of Object.entries(files || {})) {
-            setMap[k] = '/static/motion-lab/animated/' + f;
-          }
           if (setMap.idle) {
             const idleGltf = await getGltf(setMap.idle);
             c.attachGltf(idleGltf, meta.spawn);
