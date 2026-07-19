@@ -1,8 +1,8 @@
 {
-  "_owner_note": "4 RIGGED only · all via poyo-cdn (local *.glb gitignored on Render). Nick found these 4.",
-  "title": "4 RIGGED · LIVE",
-  "subtitle": "4 agents · 4 Meshy rigged walk bodies · CDN-backed",
-  "banner": "4 RIGGED · POYO CDN · WALK",
+  "_owner_note": "ONE pre-rigged agent on Field: Voltage + PoYo HVJJ (CDN). Local *.glb gitignored on Render.",
+  "title": "VOLTAGE · PRE-RIGGED",
+  "subtitle": "1 agent · Meshy-6 pre-rigged walk/jump · click Voltage to pilot",
+  "banner": "VOLTAGE · PRE-RIGGED · WALK + JUMP",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
@@ -10,7 +10,7 @@
     "rigging": true,
     "animation": true,
     "placeholder_glb": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
-    "pipeline": "4 rigged PoYo → poyo-cdn → CharacterController walk"
+    "pipeline": "pre-rigged GLB → poyo-cdn → CharacterController → Voltage"
   },
   "movement": {
     "move_speed": 5.2,
@@ -18,10 +18,10 @@
     "bounds_radius": 16,
     "target_height_m": 1.75,
     "jump_velocity": 5.2,
-    "wander_radius": 10,
-    "wander_idle_ms_min": 800,
-    "wander_idle_ms_max": 2400,
-    "hop_chance": 0.12,
+    "wander_radius": 8,
+    "wander_idle_ms_min": 600,
+    "wander_idle_ms_max": 1800,
+    "hop_chance": 0.15,
     "auto_scatter_on_load": true
   },
   "field": {
@@ -47,41 +47,8 @@
       "tint": "#00ff88",
       "force_tint": true,
       "glb_url": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
-      "body_note": "RIGGED · HVJJ",
-      "spawn": { "x": 0, "z": 2.5 }
-    },
-    {
-      "id": "ashley",
-      "label": "Ashley",
-      "role": "Support",
-      "status": "ON",
-      "tint": "#ff7eb6",
-      "force_tint": true,
-      "glb_url": "/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb",
-      "body_note": "RIGGED · XK66",
-      "spawn": { "x": -3, "z": 0.5 }
-    },
-    {
-      "id": "rook",
-      "label": "Rook",
-      "role": "Floor",
-      "status": "ON",
-      "tint": "#fbbf24",
-      "force_tint": true,
-      "glb_url": "/motion-lab/poyo-cdn/YX1Z4BUA0SEZRNFY.glb",
-      "body_note": "RIGGED · YX1Z",
-      "spawn": { "x": 3, "z": 0.5 }
-    },
-    {
-      "id": "sal",
-      "label": "Sal",
-      "role": "Debug",
-      "status": "ON",
-      "tint": "#38bdf8",
-      "force_tint": true,
-      "glb_url": "/motion-lab/poyo-cdn/I3BP6MFFR8ISI63P.glb",
-      "body_note": "RIGGED · I3BP",
-      "spawn": { "x": 0, "z": -2.5 }
+      "body_note": "PRE-RIGGED walk/jump · HVJJ CDN",
+      "spawn": { "x": 0, "z": 0 }
     }
   ]
 }
