@@ -1,8 +1,8 @@
 {
-  "_owner_note": "Voltage solo. Body must load on Render: use poyo-cdn (local *.glb is gitignored). meshy6_character also CDN-falls-back in app.py.",
-  "title": "VOLTAGE · PRE-RIGGED WALK/JUMP",
-  "subtitle": "1 agent · rigged walk body · CDN-backed so board never empty",
-  "banner": "VOLTAGE ONLY · RIGGED WALK · LIVE CDN",
+  "_owner_note": "4 RIGGED only · all via poyo-cdn (local *.glb gitignored on Render). Nick found these 4.",
+  "title": "4 RIGGED · LIVE",
+  "subtitle": "4 agents · 4 Meshy rigged walk bodies · CDN-backed",
+  "banner": "4 RIGGED · POYO CDN · WALK",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
@@ -10,8 +10,7 @@
     "rigging": true,
     "animation": true,
     "placeholder_glb": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
-    "master_file": "static/motion-lab/poyo_HVJJMMENE81S5A8A.glb",
-    "pipeline": "Meshy-6 pre-rigged walk/jump → CDN proxy if local missing → Voltage"
+    "pipeline": "4 rigged PoYo → poyo-cdn → CharacterController walk"
   },
   "movement": {
     "move_speed": 5.2,
@@ -22,8 +21,8 @@
     "wander_radius": 10,
     "wander_idle_ms_min": 800,
     "wander_idle_ms_max": 2400,
-    "hop_chance": 0.14,
-    "auto_scatter_on_load": false
+    "hop_chance": 0.12,
+    "auto_scatter_on_load": true
   },
   "field": {
     "size": 40,
@@ -48,8 +47,41 @@
       "tint": "#00ff88",
       "force_tint": true,
       "glb_url": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
-      "body_note": "PRE-RIGGED walk/jump · PoYo HVJJ (CDN live; local poyo_HVJJMMENE81S5A8A.glb) · pilot",
-      "spawn": { "x": 0, "z": 0 }
+      "body_note": "RIGGED · HVJJ",
+      "spawn": { "x": 0, "z": 2.5 }
+    },
+    {
+      "id": "ashley",
+      "label": "Ashley",
+      "role": "Support",
+      "status": "ON",
+      "tint": "#ff7eb6",
+      "force_tint": true,
+      "glb_url": "/motion-lab/poyo-cdn/XK66107KNAZF7C4L.glb",
+      "body_note": "RIGGED · XK66",
+      "spawn": { "x": -3, "z": 0.5 }
+    },
+    {
+      "id": "rook",
+      "label": "Rook",
+      "role": "Floor",
+      "status": "ON",
+      "tint": "#fbbf24",
+      "force_tint": true,
+      "glb_url": "/motion-lab/poyo-cdn/YX1Z4BUA0SEZRNFY.glb",
+      "body_note": "RIGGED · YX1Z",
+      "spawn": { "x": 3, "z": 0.5 }
+    },
+    {
+      "id": "sal",
+      "label": "Sal",
+      "role": "Debug",
+      "status": "ON",
+      "tint": "#38bdf8",
+      "force_tint": true,
+      "glb_url": "/motion-lab/poyo-cdn/I3BP6MFFR8ISI63P.glb",
+      "body_note": "RIGGED · I3BP",
+      "spawn": { "x": 0, "z": -2.5 }
     }
   ]
 }
