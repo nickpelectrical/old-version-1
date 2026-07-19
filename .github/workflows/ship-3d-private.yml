@@ -1,0 +1,45 @@
+name: ship-3d-private
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/ship-3d-private.yml"
+      - "scripts/ship_3d_private.py"
+
+permissions:
+  contents: write
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply 3D private law (gates + gitignore + docs)
+        run: python3 scripts/ship_3d_private.py
+
+      - name: Untrack GLBs if still in index (no force-add)
+        run: |
+          set +e
+          # Drop tracked prototype GLB and any other tracked glbs under ignore paths
+          git ls-files '*.glb' '**/*.glb' | while read -r f; do
+            echo "git rm --cached $f"
+            git rm --cached -- "$f" || true
+          done
+          # assets_3d if tracked
+          git ls-files 'assets_3d' | while read -r f; do
+            git rm --cached -r -- "$f" 2>/dev/null || git rm --cached -- "$f" || true
+          done
+          exit 0
+
+      - name: Commit push main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .gitignore app.py HANDOFFS/3D_PRIVATE.md AI_LOGBOOK.md scripts/inspect_glb_rig.py scripts/ship_3d_private.py .github/workflows/ship-3d-private.yml || true
+          # staged deletions from rm --cached
+          git add -u || true
+          if git diff --cached --quiet; then echo "already shipped"; exit 0; fi
+          git commit -m "3D private: login/admin gates, gitignore GLBs, law doc"
+          git push origin HEAD:main
