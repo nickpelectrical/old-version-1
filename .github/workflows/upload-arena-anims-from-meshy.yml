@@ -1,0 +1,173 @@
+name: upload-arena-anims-from-meshy
+
+# Rebuilds 17x3 animation GLBs from existing Meshy rig_task_ids and uploads
+# to Supabase public bucket arena-anims. Use when local shell cannot upload.
+on:
+  workflow_dispatch:
+    inputs:
+      supabase_secret:
+        description: Supabase sb_secret / service key
+        required: true
+        type: string
+      meshy_api_key:
+        description: Meshy API key (msy_)
+        required: true
+        type: string
+      supabase_url:
+        required: true
+        default: https://biofeygmxomcpaxqkgfe.supabase.co
+        type: string
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Ensure bucket + animate + upload 51 GLBs
+        env:
+          SUPABASE_URL: ${{ github.event.inputs.supabase_url }}
+          SUPABASE_KEY: ${{ github.event.inputs.supabase_secret }}
+          MESHY_API_KEY: ${{ github.event.inputs.meshy_api_key }}
+        run: |
+          python3 <<'PY'
+          import json, os, sys, time, urllib.error, urllib.request
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+
+          SB = os.environ["SUPABASE_URL"].rstrip("/")
+          SK = os.environ["SUPABASE_KEY"]
+          MK = os.environ["MESHY_API_KEY"]
+          BUCKET = "arena-anims"
+          PUBLIC = f"{SB}/storage/v1/object/public/{BUCKET}"
+
+          RIGS = {
+              "poyo_H": "019f7906-0814-7553-8d4e-a598580d93c1",
+              "poyo_I": "019f790d-a855-7100-89c2-70c627d50457",
+              "poyo_X": "019f790d-a85c-740f-bc8a-2e204b152462",
+          }
+          ACTIONS = {
+              "idle": 0, "walk_fwd": 1, "walk_back": 544,
+              "strafe_left": 572, "strafe_right": 582, "run": 14,
+              "jump": 466, "punch": 192, "heavy_punch": 193,
+              "kick": 206, "roundhouse": 207, "block": 138,
+              "dodge": 158, "cast": 125, "taunt": 88,
+              "hurt": 178, "ko": 183,
+          }
+
+          def req(method, url, headers=None, data=None, timeout=120):
+              h = dict(headers or {})
+              r = urllib.request.Request(url, data=data, method=method, headers=h)
+              try:
+                  with urllib.request.urlopen(r, timeout=timeout) as resp:
+                      return resp.status, resp.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+
+          st, body = req(
+              "POST", f"{SB}/storage/v1/bucket",
+              {"Authorization": f"Bearer {SK}", "apikey": SK, "Content-Type": "application/json"},
+              json.dumps({"id": BUCKET, "name": BUCKET, "public": True}).encode(),
+          )
+          print("bucket POST", st, body[:120])
+
+          def create_anim(rig_id, action_id):
+              st, body = req(
+                  "POST", "https://api.meshy.ai/openapi/v1/animations",
+                  {"Authorization": f"Bearer {MK}", "Content-Type": "application/json"},
+                  json.dumps({"rig_task_id": rig_id, "action_id": action_id}).encode(),
+              )
+              if st not in (200, 201, 202):
+                  raise RuntimeError(f"create anim HTTP {st}: {body[:200]}")
+              j = json.loads(body)
+              return j.get("result") or j.get("id")
+
+          def poll_anim(task_id, timeout_s=600):
+              t0 = time.time()
+              while time.time() - t0 < timeout_s:
+                  st, body = req(
+                      "GET", f"https://api.meshy.ai/openapi/v1/animations/{task_id}",
+                      {"Authorization": f"Bearer {MK}"},
+                  )
+                  if st != 200:
+                      time.sleep(4)
+                      continue
+                  j = json.loads(body)
+                  status = j.get("status")
+                  if status == "SUCCEEDED":
+                      url = (j.get("result") or {}).get("animation_glb_url") or j.get("animation_glb_url")
+                      if not url:
+                          raise RuntimeError(f"no glb url: {body[:300]}")
+                      return url
+                  if status in ("FAILED", "CANCELED"):
+                      raise RuntimeError(f"anim {task_id} {status}: {body[:300]}")
+                  time.sleep(5)
+              raise TimeoutError(task_id)
+
+          def download(url):
+              st, body = req("GET", url, timeout=180)
+              if st != 200 or len(body) < 100:
+                  raise RuntimeError(f"download HTTP {st} len={len(body)}")
+              return body
+
+          def upload(path, data):
+              st, body = req(
+                  "POST", f"{SB}/storage/v1/object/{BUCKET}/{path}",
+                  {
+                      "Authorization": f"Bearer {SK}",
+                      "apikey": SK,
+                      "Content-Type": "model/gltf-binary",
+                      "x-upsert": "true",
+                  },
+                  data,
+                  timeout=180,
+              )
+              return st in (200, 201), st, body[:120]
+
+          jobs = []
+          for char, rig in RIGS.items():
+              for action, aid in ACTIONS.items():
+                  jobs.append((char, action, rig, aid))
+
+          print(f"jobs={len(jobs)}")
+          ok = fail = 0
+          fails = []
+
+          def one(item):
+              char, action, rig, aid = item
+              dest = f"{char}/{action}.glb"
+              try:
+                  tid = create_anim(rig, aid)
+                  print(f"  created {dest} task={tid}")
+                  url = poll_anim(tid)
+                  data = download(url)
+                  good, st, msg = upload(dest, data)
+                  if not good:
+                      return dest, False, f"upload HTTP {st} {msg}"
+                  return dest, True, f"ok {len(data)}b"
+              except Exception as e:
+                  return dest, False, str(e)[:200]
+
+          with ThreadPoolExecutor(max_workers=3) as pool:
+              futs = [pool.submit(one, j) for j in jobs]
+              for fut in as_completed(futs):
+                  dest, good, msg = fut.result()
+                  if good:
+                      ok += 1
+                      print(f"OK  {dest} {msg}")
+                  else:
+                      fail += 1
+                      fails.append(f"{dest}: {msg}")
+                      print(f"FAIL {dest}: {msg}")
+
+          print(f"\n=== RESULT ok={ok} fail={fail} ===")
+          for f in fails:
+              print(" ", f)
+          for sample in [
+              f"{PUBLIC}/poyo_H/idle.glb",
+              f"{PUBLIC}/poyo_H/walk_fwd.glb",
+              f"{PUBLIC}/poyo_I/punch.glb",
+              f"{PUBLIC}/poyo_X/ko.glb",
+          ]:
+              st, body = req("GET", sample, timeout=60)
+              print(f"public {st} {len(body)} {sample}")
+          sys.exit(0 if fail == 0 else 1)
+          PY
