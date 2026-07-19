@@ -338,6 +338,17 @@
   // Other AI: idle wander a little
   function updateNpc(dt, now) {
     for (const a of agents) {
+      if (a.isPilot) continue;
+      if (!a._next) a._next = now + 800;
+      if (now < a._next) continue;
+      a._next = now + 1800 + Math.random() * 2200;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 4 + Math.random() * 10;
+      a._tx = Math.cos(ang) * rad;
+      a._tz = Math.sin(ang) * rad;
+      if (a.clips.walk_fwd) a.play('walk_fwd');
+    }
+    for (const a of agents) {
       if (a.isPilot || a._tx == null) continue;
       const dx = a._tx - a.root.position.x;
       const dz = a._tz - a.root.position.z;
