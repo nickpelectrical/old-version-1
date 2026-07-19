@@ -1,17 +1,17 @@
 {
-  "_owner_note": "Voltage alone · meshy6 pre-rigged walk/jump body. Field + Colosseum both load this crew list.",
+  "_owner_note": "Voltage solo. Body must load on Render: use poyo-cdn (local *.glb is gitignored). meshy6_character also CDN-falls-back in app.py.",
   "title": "VOLTAGE · PRE-RIGGED WALK/JUMP",
-  "subtitle": "1 agent · meshy6_character · walk + jump baked",
-  "banner": "VOLTAGE ONLY · MESHY6 PRE-RIGGED",
+  "subtitle": "1 agent · rigged walk body · CDN-backed so board never empty",
+  "banner": "VOLTAGE ONLY · RIGGED WALK · LIVE CDN",
   "engine": {
     "name": "meshy-6",
     "model": "meshy-6-multi-image-to-3d",
     "via": "PoYo",
     "rigging": true,
     "animation": true,
-    "placeholder_glb": "/motion-lab/meshy6_character.glb",
-    "master_file": "assets_3d/characters/meshy6_placeholder.glb",
-    "pipeline": "Meshy-6 pre-rigged walk/jump → CharacterController → Voltage"
+    "placeholder_glb": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
+    "master_file": "static/motion-lab/poyo_HVJJMMENE81S5A8A.glb",
+    "pipeline": "Meshy-6 pre-rigged walk/jump → CDN proxy if local missing → Voltage"
   },
   "movement": {
     "move_speed": 5.2,
@@ -34,10 +34,10 @@
     "sun_intensity": 1.35
   },
   "defaults": {
-    "placeholder_glb": "/motion-lab/meshy6_character.glb",
+    "placeholder_glb": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
     "body_engine": "meshy-6",
     "status": "ON",
-    "force_tint": false
+    "force_tint": true
   },
   "crew": [
     {
@@ -46,9 +46,9 @@
       "role": "Commander",
       "status": "ON",
       "tint": "#00ff88",
-      "force_tint": false,
-      "glb_url": "/motion-lab/meshy6_character.glb",
-      "body_note": "PRE-RIGGED walk/jump · assets_3d/characters/meshy6_placeholder.glb · pilot",
+      "force_tint": true,
+      "glb_url": "/motion-lab/poyo-cdn/HVJJMMENE81S5A8A.glb",
+      "body_note": "PRE-RIGGED walk/jump · PoYo HVJJ (CDN live; local poyo_HVJJMMENE81S5A8A.glb) · pilot",
       "spawn": { "x": 0, "z": 0 }
     }
   ]
