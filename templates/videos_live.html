@@ -21,7 +21,7 @@
       </nav>
       <div class="header-actions">
         {% if user %}
-        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> {{ user.picture_credits|default(0) }} credits</a>
+        <a class="credit-pill" href="/buy-credits"><span class="dot"></span> <span id="header-credits">{{ user.picture_credits|default(0) }}</span> credits</a>
         <a class="btn btn-ghost btn-sm" href="/dashboard">Dashboard</a>
         {% else %}
         <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
@@ -80,16 +80,24 @@
           </div>
         </details>
 
-        <details class="disclose">
+        <details class="disclose" open>
           <summary>Extend a clip</summary>
           <div class="disclose-body stack">
-            <p class="field-hint" style="margin:0;">Library videos and character 360° spins can be the extend source. ~6 credits.</p>
-            <div class="dropzone">Bring your own .mp4 · or pick library video</div>
+            <p class="field-hint" style="margin:0;">Library videos and character 360° spins can be the extend source. ~6 credits / sec.</p>
+            <div class="dropzone" id="extend-dropzone">Bring your own .mp4 · or pick library video</div>
+            <input type="file" id="extend-file" accept="video/*" style="display:none" />
             <div class="field" style="margin:0;">
               <label for="extend-prompt">Extend prompt (optional)</label>
               <input id="extend-prompt" class="input" placeholder="camera pulls back slowly…" />
             </div>
-            <button type="button" class="btn btn-secondary">⤢ Extend <span class="cost">· 6 credits</span></button>
+            <div class="row" style="gap:0.5rem;align-items:center;">
+              <button type="button" class="btn btn-secondary" id="btn-extend">⤢ Extend (<span id="extend-cost">6</span> credits)</button>
+              <select id="extend-secs" class="select" style="width:auto;min-width:5rem;">
+                <option value="6" selected>6s</option>
+                <option value="8">8s</option>
+                <option value="10">10s</option>
+              </select>
+            </div>
           </div>
         </details>
 
@@ -115,14 +123,14 @@
         <div class="panel">
           <h2 style="margin:0 0 0.75rem;font-size:1rem;">Result</h2>
           <div class="media-frame wide" id="vid-frame">
-            <span class="ph">Video preview</span>
+            <span class="ph" id="vid-placeholder">Video preview</span>
             <span class="ph dim">~60s when generating</span>
             <video id="vid-result" controls playsinline style="display:none;width:100%;max-height:420px;"></video>
           </div>
           <p id="vid-status" class="field-hint"></p>
-          <div class="action-bar">
-            <button type="button" class="btn btn-secondary btn-sm">↓ Download</button>
-            <button type="button" class="btn btn-ghost btn-sm">⤢ Extend more</button>
+          <div class="action-bar" id="vid-actions" style="display:none;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-download" data-url="">↓ Download</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-extend-more">⤢ Extend more</button>
           </div>
         </div>
 
@@ -145,6 +153,8 @@
   </main>
 
 <script src="/static/js/studio_jobs.js?v=gen-opt-3"></script>
+<script src="/static/js/video_extend.js?v=ext-1"></script>
+<script src="/static/js/extend_byo.js?v=ext-1"></script>
 <script>
 (function(){
   const LOGGED_IN = {{ 'true' if user else 'false' }};
@@ -158,6 +168,10 @@
     const vid=$('vid-result');
     if(vid && url){ vid.src=url; vid.style.display='block'; }
     document.querySelectorAll('#vid-frame .ph').forEach(n=>n.style.display='none');
+    const actions = $('vid-actions');
+    if(actions) actions.style.display = 'flex';
+    const dl = $('btn-download');
+    if(dl) dl.dataset.url = url || '';
     status(okMsg||'Done', true);
   }
   function wanStatus(m, ok){
@@ -216,6 +230,93 @@
     }
     finally{ btn.disabled=false; }
   });
+
+  // ── Extend wiring (video_extend.js + extend_byo.js) ──────────────────────
+  if (window.PercfectVideoExtend && window.PercfectExtendByo) {
+    // BYO drop / file / paste
+    PercfectExtendByo.wire({
+      zoneId: 'extend-dropzone',
+      fileInputId: 'extend-file',
+      videoId: 'vid-result',
+      placeholderId: 'vid-placeholder',
+      actionsId: 'vid-actions',
+      downloadId: 'btn-download',
+      setInput: (src) => { window._extendInput = src; }
+    });
+
+    // Click the dropzone to open file picker
+    const zone = $('extend-dropzone');
+    const fileInput = $('extend-file');
+    if (zone && fileInput) {
+      zone.addEventListener('click', () => fileInput.click());
+    }
+
+    const ext = PercfectVideoExtend.bind({
+      btnId: 'btn-extend',
+      costId: 'extend-cost',
+      promptId: 'extend-prompt',
+      videoId: 'vid-result',
+      placeholderId: 'vid-placeholder',
+      actionsId: 'vid-actions',
+      downloadId: 'btn-download',
+      creditsId: 'header-credits',
+      defaultSec: 6,
+      creditsPerSecond: 6,
+      getSource: () => PercfectExtendByo.getSource({
+        videoId: 'vid-result',
+        downloadId: 'btn-download'
+      }),
+      onBefore: () => {
+        if (!LOGGED_IN) { location.href = '/login?next=/percfectstudios/videos'; return false; }
+      },
+      onError: (msg) => status(msg, false),
+      onSuccess: (data) => {
+        status('Extended · +' + (data.charged || '') + ' credits', true);
+        showResult(data.url, 'Extended');
+      }
+    });
+
+    // Duration chips
+    const secsSel = $('extend-secs');
+    if (secsSel) {
+      secsSel.addEventListener('change', () => {
+        const s = parseInt(secsSel.value, 10) || 6;
+        ext.setDuration(s);
+      });
+    }
+
+    // "Extend more" button in result bar
+    const moreBtn = $('btn-extend-more');
+    if (moreBtn) {
+      moreBtn.addEventListener('click', () => {
+        // Re-use the last result as source
+        const url = ($('btn-download') && $('btn-download').dataset.url) || ($('vid-result') && $('vid-result').src);
+        if (url && !url.startsWith('blob:')) {
+          window._extendInput = { url };
+          ext.run();
+        } else {
+          status('Generate or drop a video first', false);
+        }
+      });
+    }
+  } else {
+    console.warn('video_extend.js or extend_byo.js missing — Extend button will not work');
+  }
+
+  // Download helper
+  const dlBtn = $('btn-download');
+  if (dlBtn) {
+    dlBtn.addEventListener('click', () => {
+      const url = dlBtn.dataset.url;
+      if (url) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'percfect-video.mp4';
+        a.target = '_blank';
+        a.click();
+      }
+    });
+  }
 })();
 </script>
 
