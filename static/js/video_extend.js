@@ -20,7 +20,7 @@
     if (!videoEl || !url) return;
     const bust = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
     videoEl.onerror = () => {
-      if (cfg.onError) cfg.onError('Extended video failed to load — try again or use Download.');
+      if (cfg.onError) cfg.onError('Extended video failed to load — try Download or run Extend again.');
     };
     videoEl.pause();
     videoEl.src = bust;
@@ -98,11 +98,21 @@
       btn.innerHTML = '⤢ Extend (<span id="' + cfg.costId + '">' + creditCost(extendSec) + '</span> credits)';
     }
 
+    function fail(msg) {
+      // Hard stop: always tell the user the real error
+      const text = (msg && String(msg).trim()) || 'Extend failed. You were not charged.';
+      if (cfg.onError) cfg.onError(text);
+      stopProgress();
+    }
+
     async function run() {
-      if (cfg.onBefore) cfg.onBefore();
+      if (cfg.onBefore) {
+        const ok = cfg.onBefore();
+        if (ok === false) return;
+      }
       const src = cfg.getSource ? cfg.getSource() : null;
       if (!src || (!src.url && !src.file)) {
-        if (cfg.onError) cfg.onError(cfg.noSourceMsg || 'No video to extend yet.');
+        fail(cfg.noSourceMsg || 'No video to extend yet. Drop an MP4 or generate one first.');
         return;
       }
 
@@ -120,20 +130,22 @@
       fd.append('prompt', buildPrompt(cfg.promptId));
 
       try {
-        const res = await fetch(ENDPOINT, { method: 'POST', body: fd });
+        const res = await fetch(ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' });
         let data;
         try {
           data = global.PercfectStudioJobs
             ? await global.PercfectStudioJobs.resolveGenerationResponse(res, {
+                kind: 'extend',
                 onProgress: (d, label) => { if (stageProg) stageProg(d, label); },
               })
             : await res.json();
         } catch (e) {
-          if (cfg.onError) cfg.onError(e.message || 'Extend failed. You were not charged.');
+          // Timeout / failed job / network inside poll — stop and show exact message
+          fail((e && e.message) || 'Extend failed. You were not charged.');
           return;
         }
-        if (!data.url) {
-          if (cfg.onError) cfg.onError(data.error || 'Extend failed. You were not charged.');
+        if (!data || !data.url) {
+          fail((data && data.error) || 'Extend failed — no video returned. You were not charged.');
           return;
         }
         const videoEl = document.getElementById(cfg.videoId);
@@ -152,9 +164,7 @@
         }
         if (cfg.onSuccess) cfg.onSuccess(data);
       } catch (e) {
-        if (cfg.onError) {
-          cfg.onError((e && e.message) || 'Connection lost during extend — wait 30s and try again (not charged if it failed early).');
-        }
+        fail((e && e.message) || 'Connection lost during extend. Generation stopped. You were not charged — try again.');
       } finally {
         stopProgress();
         resetBtn(btn);
