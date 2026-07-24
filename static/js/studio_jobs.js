@@ -249,42 +249,61 @@
   api.queueLabel = queueLabel;
 
   /**
-   * Stage-based progress driver (replaces elapsed-seconds counters).
-   * Returns an onProgress(data, label) function that fills a bar by job STAGE:
-   *   queued/pending ~10% (shows "N ahead" when known), processing 40%→90%
-   *   slow creep, saving/done 100%.
-   * opts: { bar: el|id, label: el|id, prefix: string }  (all optional)
-   * Call the returned fn's .done() on success, .reset() to clear.
+   * Honest stage progress — bar only moves when the job status actually changes.
+   * Never invents % from elapsed time or poll ticks.
+   * If the server sends progress / percent / pct (0–100 or 0–1), that wins.
+   * Otherwise:
+   *   queued/pending → 12%
+   *   processing/running → 55% (holds until done — no creep)
+   *   saving → 90%
+   *   done → 100%
    */
   api.makeStageProgress = function makeStageProgress(opts) {
     opts = opts || {};
     const $ = (x) => (typeof x === 'string' ? document.getElementById(x) : x || null);
     let pct = 0;
     function paint(p, text) {
-      pct = Math.max(pct, p); // never go backwards
+      pct = Math.max(pct, Math.min(100, p));
       const bar = $(opts.bar);
       const lab = $(opts.label);
       if (bar) bar.style.width = pct + '%';
       if (lab && text) lab.textContent = (opts.prefix || '') + text;
     }
+    function readServerPct(data) {
+      if (!data || typeof data !== 'object') return null;
+      const raw =
+        data.progress != null ? data.progress :
+        data.percent != null ? data.percent :
+        data.pct != null ? data.pct :
+        (data.result && (data.result.progress != null ? data.result.progress :
+          data.result.percent != null ? data.result.percent : null));
+      if (raw == null || raw === '') return null;
+      let n = Number(raw);
+      if (!isFinite(n)) return null;
+      if (n > 0 && n <= 1) n = n * 100; // 0–1 → 0–100
+      return Math.max(0, Math.min(100, n));
+    }
     function onProgress(data, label) {
+      const serverPct = readServerPct(data);
+      if (serverPct != null) {
+        paint(serverPct, label || queueLabel(data || {}));
+        return;
+      }
       const st = String((data && data.status) || '').toLowerCase();
       if (st === 'queued' || st === 'pending' || !st) {
-        paint(10, label || queueLabel(data || {}));
+        paint(12, label || queueLabel(data || {}));
       } else if (st === 'processing' || st === 'running') {
-        // slow creep 40 → 90 while the render is actually happening
-        const next = pct < 40 ? 40 : Math.min(90, pct + 1.5);
-        pct = 0; // allow paint() to take `next` exactly
-        paint(next, label || 'Rendering…');
+        // Fixed mid-point. Does NOT creep with time or polls.
+        paint(55, label || 'Rendering…');
       } else if (st === 'saving') {
-        paint(95, 'Saving…');
+        paint(90, 'Saving…');
       } else if (st === 'done' || st === 'completed' || st === 'success') {
         paint(100, 'Done');
       } else {
-        paint(Math.min(90, pct || 10), label || 'Working…');
+        paint(Math.max(pct, 12), label || 'Working…');
       }
     }
-    onProgress.done = function (text) { pct = 0; paint(100, text || 'Done'); };
+    onProgress.done = function (text) { paint(100, text || 'Done'); };
     onProgress.reset = function () {
       pct = 0;
       const bar = $(opts.bar);
