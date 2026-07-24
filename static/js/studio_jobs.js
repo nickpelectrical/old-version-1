@@ -90,7 +90,8 @@
   api.pollStudioJob = async function pollStudioJob(jobId, opts) {
     let interval = (opts && opts.intervalMs) || POLL_MS;
     const onProgress = opts && opts.onProgress;
-    let deadline = Date.now() + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
+    const startMs = Date.now();
+    let deadline = startMs + ((opts && opts.deadlineMs) || DEADLINE_VIDEO_MS);
     let deadlineSet = !!(opts && opts.deadlineMs);
 
     // Session-only paths (login cookie). Never /api/generation-job (that is for API keys).
@@ -196,7 +197,15 @@
       }
       await new Promise((r) => setTimeout(r, interval));
     }
-    throw new Error('Still rendering — check Your PERCFECT PHOTOS below in a minute (refresh the page).');
+
+    // Deadline hit — never go silent. Tell the user generation stopped and they were not charged.
+    const waitedSec = Math.round((Date.now() - startMs) / 1000);
+    const waitedMin = Math.max(1, Math.round(waitedSec / 60));
+    throw new Error(
+      'Timed out after ' +
+        waitedMin +
+        ' min. Generation stopped. You were not charged. Try again or use a shorter length.'
+    );
   };
 
   api.resolveGenerationResponse = async function resolveGenerationResponse(res, opts) {
