@@ -74,22 +74,30 @@
       if (el) { el.textContent = ''; el.style.display = 'none'; }
       if (timer) { clearInterval(timer); timer = null; }
       stageProg = (global.PercfectStudioJobs && global.PercfectStudioJobs.makeStageProgress)
-        ? global.PercfectStudioJobs.makeStageProgress({ bar: cfg.progressBar })
+        ? global.PercfectStudioJobs.makeStageProgress({
+            bar: cfg.progressBar,
+            label: cfg.progressLabel || null,
+          })
         : null;
-      if (stageProg) stageProg({ status: 'queued' });
+      if (stageProg) stageProg({ status: 'queued' }, 'Starting…');
     }
 
-    function stopProgress() {
+    function stopProgress(success) {
       if (timer) {
         clearInterval(timer);
         timer = null;
       }
       const bar = document.getElementById(cfg.progressBar);
-      if (bar) bar.style.width = '100%';
-      setTimeout(() => {
-        const wrap = document.getElementById(cfg.progressWrap);
+      const wrap = document.getElementById(cfg.progressWrap);
+      if (success) {
+        if (stageProg && stageProg.done) stageProg.done('Done');
+        else if (bar) bar.style.width = '100%';
+        setTimeout(() => { if (wrap) wrap.style.display = 'none'; }, 400);
+      } else {
+        if (stageProg && stageProg.reset) stageProg.reset();
+        else if (bar) bar.style.width = '0%';
         if (wrap) wrap.style.display = 'none';
-      }, 400);
+      }
     }
 
     function resetBtn(btn) {
@@ -99,10 +107,9 @@
     }
 
     function fail(msg) {
-      // Hard stop: always tell the user the real error
+      // Hard stop: always tell the user the real error (progress stopped in finally)
       const text = (msg && String(msg).trim()) || 'Extend failed. You were not charged.';
       if (cfg.onError) cfg.onError(text);
-      stopProgress();
     }
 
     async function run() {
@@ -129,6 +136,7 @@
       fd.append('duration', extendSec);
       fd.append('prompt', buildPrompt(cfg.promptId));
 
+      let ok = false;
       try {
         const res = await fetch(ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' });
         let data;
@@ -163,10 +171,11 @@
           deductCredits(cfg.creditsId, charged);
         }
         if (cfg.onSuccess) cfg.onSuccess(data);
+        ok = true;
       } catch (e) {
         fail((e && e.message) || 'Connection lost during extend. Generation stopped. You were not charged — try again.');
       } finally {
-        stopProgress();
+        stopProgress(ok);
         resetBtn(btn);
       }
     }
