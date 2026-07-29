@@ -157,7 +157,7 @@
               <span style="font-family:var(--font-mono);font-size:0.8rem;color:var(--accent-2);"><span id="vid-elapsed">0</span>s</span>
             </div>
             <div style="background:var(--bg-2);border-radius:99px;height:8px;overflow:hidden;">
-              <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 1s linear;"></div>
+              <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 0.35s ease;"></div>
             </div>
             <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem;text-align:center;">Usually 60–120 seconds · do not refresh</div>
           </div>
@@ -209,11 +209,11 @@
         <div class="photos-results">
           <div id="extend-progress-wrap" class="vid-progress-card" style="display:none">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
-              <span style="font-size:0.85rem;font-weight:600;">Extending your video…</span>
+              <span style="font-size:0.85rem;font-weight:600;" id="extend-progress-label">Extending your video…</span>
               <span style="font-family:var(--font-mono);font-size:0.8rem;color:var(--accent-2);"><span id="extend-elapsed">0</span>s</span>
             </div>
             <div style="background:var(--bg-2);border-radius:99px;height:8px;overflow:hidden;">
-              <div id="extend-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 1s linear;"></div>
+              <div id="extend-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 0.35s ease;"></div>
             </div>
             <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem;text-align:center;">Extension can take several minutes · do not refresh</div>
           </div>
@@ -886,9 +886,9 @@ body.theme-videos .generate-btn-video {
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=gen-opt-3"></script>
-<script src="/static/js/video_extend.js"></script>
-<script src="/static/js/extend_byo.js"></script>
+<script src="/static/js/studio_jobs.js?v=honest-prog-2"></script>
+<script src="/static/js/video_extend.js?v=honest-prog-2"></script>
+<script src="/static/js/extend_byo.js?v=ext-2"></script>
 
 
 <script>const STUDIO_MODE = {{ mode|tojson }};</script>
@@ -1753,6 +1753,7 @@ async function _generateBatch(batchN) {
 }
 
 let _vidTimer = null;
+let _vidStageProg = null;
 
 async function _generateVideo() {
   let prompt = document.getElementById('vid-prompt').value.trim();
@@ -1769,22 +1770,33 @@ async function _generateVideo() {
   const imgUrl = document.getElementById('vid-image-url')?.value?.trim();
   if (imgUrl) fd.append('image_url', imgUrl);
   if (window._droppedImageFile) fd.append('image_file', window._droppedImageFile);
+  let ok = false;
   try {
-    const res = await fetch('/percfectstudios/generate-video', {method:'POST', body:fd});
+    const res = await fetch('/percfectstudios/generate-video', {method:'POST', body:fd, credentials:'same-origin'});
     let data;
     try {
       data = await PercfectStudioJobs.resolveGenerationResponse(res, {
-        onProgress: (_d, label) => {
-          const el = document.getElementById('vid-progress-label');
-          if (el) el.textContent = label;
+        kind: 'video',
+        onProgress: (d, label) => {
+          if (_vidStageProg) _vidStageProg(d, label);
+          else {
+            const el = document.getElementById('vid-progress-label');
+            if (el) el.textContent = label || 'Working…';
+          }
         },
       });
-    } catch (e) { showError('vid', e.message || 'Generation failed.'); return; }
+    } catch (e) {
+      showError('vid', e.message || 'Generation failed. You were not charged.');
+      return;
+    }
+    if (!data || !data.url) {
+      showError('vid', (data && data.error) || 'No video returned. You were not charged.');
+      return;
+    }
     const vid = document.getElementById('vid-result');
     vid.src = data.url;
     vid.style.display = 'block';
     document.getElementById('vid-placeholder').style.display = 'none';
-    document.getElementById('vid-progress-wrap').style.display = 'none';
     document.getElementById('vid-download').dataset.url = data.url;
     document.getElementById('vid-actions').style.display = 'flex';
     setExtendInput({ url: data.url });
@@ -1792,33 +1804,49 @@ async function _generateVideo() {
     const el = document.getElementById('vid-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || 0));
     loadGallery();
-  } catch(e) { showError('vid','Network error — please try again.'); }
-  finally { setLoading('vid', false); stopVideoProgress(); }
-}
-
-function videoProgressMaxSec() {
-  const d = parseInt(_duration, 10) || 5;
-  return 180 + d * 60;
+    ok = true;
+  } catch(e) {
+    showError('vid', (e && e.message) || 'Network error — generation stopped. You were not charged.');
+  } finally {
+    setLoading('vid', false);
+    stopVideoProgress(ok);
+  }
 }
 
 function startVideoProgress() {
-  let elapsed = 0;
-  const MAX = videoProgressMaxSec();
+  // Bar moves only on real job status (queued → processing → done).
+  // Elapsed seconds are a clock only — never drive the bar.
+  if (_vidTimer) { clearInterval(_vidTimer); _vidTimer = null; }
   document.getElementById('vid-progress-wrap').style.display = 'block';
-  document.getElementById('vid-progress-label').textContent = 'Generating your video…';
+  document.getElementById('vid-progress-label').textContent = 'Starting…';
   document.getElementById('vid-elapsed').textContent = '0';
   document.getElementById('vid-progress-bar').style.width = '0%';
+  _vidStageProg = (window.PercfectStudioJobs && PercfectStudioJobs.makeStageProgress)
+    ? PercfectStudioJobs.makeStageProgress({ bar: 'vid-progress-bar', label: 'vid-progress-label' })
+    : null;
+  if (_vidStageProg) _vidStageProg({ status: 'queued' }, 'Starting…');
+  let elapsed = 0;
   _vidTimer = setInterval(() => {
     elapsed++;
-    document.getElementById('vid-elapsed').textContent = elapsed;
-    document.getElementById('vid-progress-bar').style.width = Math.min(95, (elapsed / MAX) * 100) + '%';
-    if (elapsed > MAX) document.getElementById('vid-progress-label').textContent = 'Still working… longer clips can take several minutes';
+    const el = document.getElementById('vid-elapsed');
+    if (el) el.textContent = elapsed;
   }, 1000);
 }
 
-function stopVideoProgress() {
+function stopVideoProgress(ok) {
   if (_vidTimer) { clearInterval(_vidTimer); _vidTimer = null; }
-  document.getElementById('vid-progress-bar').style.width = '100%';
+  const wrap = document.getElementById('vid-progress-wrap');
+  const bar = document.getElementById('vid-progress-bar');
+  if (ok) {
+    if (_vidStageProg && _vidStageProg.done) _vidStageProg.done('Done');
+    else if (bar) bar.style.width = '100%';
+    setTimeout(() => { if (wrap) wrap.style.display = 'none'; }, 400);
+  } else {
+    if (_vidStageProg && _vidStageProg.reset) _vidStageProg.reset();
+    else if (bar) bar.style.width = '0%';
+    if (wrap) wrap.style.display = 'none';
+  }
+  _vidStageProg = null;
 }
 
 function sendToVideoFromResult() { sendToVideo(); }
@@ -1914,6 +1942,7 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   promptId: 'extend-prompt',
   progressWrap: 'extend-progress-wrap',
   progressBar: 'extend-progress-bar',
+  progressLabel: 'extend-progress-label',
   progressElapsed: 'extend-elapsed',
   videoId: 'vid-result',
   downloadId: 'vid-download',
