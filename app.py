@@ -59,6 +59,8 @@ from credit_wallet import (
     image_cost,
     package_line_item,
     photo_generate_cost,
+    snap_extend_duration,
+    snap_video_duration,
     subscription_line_item,
     topup_bonus_credits,
     video_cost,
@@ -6040,6 +6042,7 @@ def percfect_photos():
         "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="photos",
+        video_rate=VIDEO_CREDITS_PER_SECOND,
     )
 
 
@@ -6052,39 +6055,40 @@ def percfect_photos_mock():
     )
 
 
-@app.route("/studios/percfectvideos")
-@app.route("/studios/videos")  # natural alias — was 404; product path is /percfectstudios/videos
-@app.route("/percfectvideos")
-@app.route("/percfectstudios/videos")  # Vercel already rewrites /percfectstudios/*
-@app.route("/studio/videos")
-def percfect_videos():
-    """PERCFECT VIDEOS — full studio (animate, extend, library). Hardwired board.
-
-    Product path = percfectstudios.html videos mode (July 16 Claude test state).
-    Not the thin videos_live mock.
-    """
+def _render_videos_product():
+    """Product Videos board only (percfectstudios.html). Does not touch videos_live or other pages."""
     return render_template(
         "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="videos",
+        video_rate=VIDEO_CREDITS_PER_SECOND,
     )
+
+
+@app.route("/studios/percfectvideos")
+@app.route("/studios/videos")
+@app.route("/percfectvideos")
+@app.route("/percfectstudios/videos")
+@app.route("/studio/videos")
+def percfect_videos():
+    """PERCFECT VIDEOS product page."""
+    return _render_videos_product()
+
 
 @app.route("/percfectstudios/videos-legacy")
 def percfect_videos_legacy():
-    """Old all-in-one studio shell (kept for bookmarks)."""
-    return render_template(
-        "percfectstudios.html",
-        user=_studio_user_credits(),
-        studio_mode="videos",
-    )
+    """Bookmark alias — same product board."""
+    return _render_videos_product()
 
 
 @app.route("/percfectstudios/videos-mock")
 def percfect_videos_mock():
+    """Leave videos_live alone — separate mock page, not product."""
     return render_template(
         "videos_live.html",
         user=_studio_user_credits(),
     )
+
 
 
 @app.route("/studios/characters")
@@ -6610,8 +6614,14 @@ def generate_video():
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
-    # Video API: one start frame only
+    # Up to 4 UI refs; xAI start frame = first filled
     image_url = _get_form_image_url()
+    if not image_url:
+        try:
+            slots = _get_form_reference_slots(4)
+            image_url = next((u for u in slots if u), None)
+        except Exception:
+            image_url = None
     # model: default grok (top). wan-2.2 = Replicate WAN under Extend only.
     model = (request.form.get("model") or "grok").strip().lower()
 
@@ -6619,8 +6629,11 @@ def generate_video():
         # Nick: WAN is fixed 200 seconds — no other choice
         duration = 200
     else:
-        duration = int(request.form.get("duration", 6))
-        duration = max(5, min(15, duration))
+        try:
+            duration = int(request.form.get("duration", 6))
+        except (TypeError, ValueError):
+            duration = 6
+        duration = snap_video_duration(duration, 6)
 
     cost = video_cost(duration)
     bal = _user_credits(user_data)
@@ -6673,7 +6686,7 @@ def extend_video():
         secs = int(request.form.get("duration", EXTEND_SECONDS))
     except (TypeError, ValueError):
         secs = EXTEND_SECONDS
-    secs = max(2, min(15, secs))
+    secs = snap_extend_duration(secs, EXTEND_SECONDS)
 
     if not video_url:
         return jsonify({"error": "No video to extend."}), 400

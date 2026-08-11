@@ -50,6 +50,30 @@ def _video_rate() -> int:
 
 VIDEO_CREDITS_PER_SECOND = _video_rate()
 
+# Generate lengths only (never 5). Extend uses VIDEO_EXTEND_OPTIONS.
+VIDEO_DURATION_OPTIONS = (6, 10, 15)
+VIDEO_EXTEND_OPTIONS = (6, 8, 10)
+
+
+def snap_video_duration(seconds, default: int = 6) -> int:
+    try:
+        s = int(seconds)
+    except (TypeError, ValueError):
+        return 6 if default not in VIDEO_DURATION_OPTIONS else int(default)
+    if s in VIDEO_DURATION_OPTIONS:
+        return s
+    return min(VIDEO_DURATION_OPTIONS, key=lambda x: abs(x - s))
+
+
+def snap_extend_duration(seconds, default: int = 6) -> int:
+    try:
+        s = int(seconds)
+    except (TypeError, ValueError):
+        return 6 if default not in VIDEO_EXTEND_OPTIONS else int(default)
+    if s in VIDEO_EXTEND_OPTIONS:
+        return s
+    return min(VIDEO_EXTEND_OPTIONS, key=lambda x: abs(x - s))
+
 
 def image_cost(count: int = 1) -> int:
     return IMAGE_CREDIT_COST * max(1, int(count))
