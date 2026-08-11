@@ -6648,6 +6648,12 @@ def generate_video():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
+    # Normalize 📸1️⃣… tags (from click-to-ref in the prompt) → <IMAGE_N>
+    try:
+        prompt = _normalize_image_ref_tags(prompt)
+    except Exception:
+        pass
+
     payload = {
         "prompt": prompt,
         "image_url": image_url,
