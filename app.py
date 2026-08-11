@@ -51,11 +51,14 @@ from credit_wallet import (
     MAX_REFERENCE_PHOTOS,
     SUBSCRIPTION_PLANS,
     VIDEO_CREDITS_PER_SECOND,
+    VIDEO_EXTEND_CREDITS_PER_SECOND,
+    VIDEO_REF_CREDITS_PER_SECOND,
     add_credits_update,
     attach_stripe_price_ids,
     character_generate_cost,
     credit_balance,
     deduct_update,
+    extend_video_cost,
     image_cost,
     package_line_item,
     photo_generate_cost,
@@ -64,6 +67,7 @@ from credit_wallet import (
     subscription_line_item,
     topup_bonus_credits,
     video_cost,
+    video_rate_for_refs,
 )
 
 
@@ -2309,6 +2313,53 @@ def _persist_video_bytes(content: bytes, *, content_type: str = "video/mp4") -> 
         file_options={"content-type": content_type, "upsert": "true"},
     )
     return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+
+
+def _ensure_mp4_bytes(content: bytes, *, filename: str = "") -> bytes:
+    """Free local remux/transcode to H.264 MP4 (ffmpeg). Never calls xAI.
+
+    Browser trim often produces WebM; xAI extend requires real .mp4.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    if not content or len(content) < 32:
+        return content
+    name = (filename or "").lower()
+    # EBML / webm magic
+    is_webm = content[:4] == b"\x1a\x45\xdf\xa3" or name.endswith(".webm") or "webm" in name
+    is_mp4 = b"ftyp" in content[:64] or name.endswith(".mp4")
+    if is_mp4 and not is_webm:
+        return content
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return content
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            src_ext = ".webm" if is_webm else ".bin"
+            src = os.path.join(td, "in" + src_ext)
+            dst = os.path.join(td, "out.mp4")
+            with open(src, "wb") as f:
+                f.write(content)
+            for cmd in (
+                [ffmpeg, "-y", "-i", src, "-c", "copy", "-movflags", "+faststart", dst],
+                [
+                    ffmpeg, "-y", "-i", src,
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-movflags", "+faststart", dst,
+                ],
+            ):
+                try:
+                    r = subprocess.run(cmd, capture_output=True, timeout=120)
+                    if r.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 1000:
+                        with open(dst, "rb") as f:
+                            return f.read()
+                except Exception:
+                    continue
+    except Exception:
+        app.logger.exception("local mp4 remux failed")
+    return content
 
 
 # ── Hidden prompt engine ("secret sauce") ─────────────────
@@ -6126,6 +6177,8 @@ def _render_videos_product():
         user=_studio_user_credits(),
         studio_mode="videos",
         video_rate=VIDEO_CREDITS_PER_SECOND,
+        video_ref_rate=VIDEO_REF_CREDITS_PER_SECOND,
+        video_extend_rate=VIDEO_EXTEND_CREDITS_PER_SECOND,
     )
 
 
@@ -6701,14 +6754,6 @@ def generate_video():
             duration = 6
         duration = snap_video_duration(duration, 6)
 
-    cost = video_cost(duration)
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < cost:
-        return jsonify({
-            "error": f"Not enough credits. This {duration}s video needs {cost} credits "
-                     f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}.",
-        }), 402
-
     # Normalize 📸1️⃣… → <IMAGE_N>, densify slots for xAI reference-to-video
     try:
         prompt = _normalize_image_ref_tags(prompt or "")
@@ -6721,6 +6766,16 @@ def generate_video():
     image_url = ref_images[0] if len(ref_images) == 1 else (ref_images[0] if ref_images else None)
     # 2+ refs → real multi-ref (reference_images). 1 ref → start-frame image-to-video.
     reference_images = ref_images if len(ref_images) >= 2 else None
+    n_refs = len(ref_images) if ref_images else 0
+
+    cost = video_cost(duration, num_reference_images=n_refs)
+    rate = video_rate_for_refs(n_refs)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"Not enough credits. This {duration}s video needs {cost} credits "
+                     f"({rate}/sec) — you have {bal}.",
+        }), 402
 
     if not prompt and (image_url or reference_images):
         prompt = "animate this"
@@ -6753,7 +6808,11 @@ def extend_video():
     video_file = request.files.get("video_file")
     if not video_url and video_file and video_file.filename:
         try:
-            video_url = _persist_video_bytes(video_file.read())
+            raw = video_file.read()
+            fn = (video_file.filename or "").lower()
+            # Free local remux: browser trim is often webm; xAI extend needs real mp4
+            raw = _ensure_mp4_bytes(raw, filename=fn)
+            video_url = _persist_video_bytes(raw, content_type="video/mp4")
         except Exception:
             app.logger.exception("extend BYO upload failed")
             return jsonify({"error": "Could not upload your video — try a shorter MP4 or paste a URL."}), 500
@@ -6771,11 +6830,11 @@ def extend_video():
     if not video_url:
         return jsonify({"error": "No video to extend."}), 400
 
-    cost = video_cost(secs)
+    cost = extend_video_cost(secs)
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
         return jsonify({"error": f"Extending by {secs}s costs {cost} credits "
-                                 f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}. "
+                                 f"({VIDEO_EXTEND_CREDITS_PER_SECOND}/sec) — you have {bal}. "
                                  f"Grab more credits or pick a shorter extend."}), 402
 
     payload = {

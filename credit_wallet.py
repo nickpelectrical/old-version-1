@@ -2,7 +2,10 @@
 
 One balance for everything:
   • 1 credit = 1 image generate/unlock
-  • VIDEO_CREDITS_PER_SECOND credits per second of AI video (default 6, range 5–10)
+  • VIDEO_CREDITS_PER_SECOND — base gen 0–1 ref (default 3 → 6s = 18)
+  • VIDEO_REF_CREDITS_PER_SECOND — multi-ref 2–4 (default 6 → 6s = 36)
+  • VIDEO_EXTEND_CREDITS_PER_SECOND — extend (default 6 → +6s = 36)
+  • Trim free (local)
 
 Legacy DB columns picture_credits + video_credits are merged for display and spend.
 New purchases add to picture_credits (video_credits still honored on read).
@@ -19,7 +22,7 @@ REFERENCE_PHOTO_CREDIT_COST = 1
 MAX_REFERENCE_PHOTOS = 3  # 1️⃣📸 2️⃣📸 3️⃣📸 — Characters + Percfect Pictures
 # Percfect Precision (character super-accuracy path) — flat 5, no per-ref surcharge
 PERCFECT_PRECISION_COST = 5
-# Video animate: one start image only (API limit)
+MAX_VIDEO_REFERENCE_PHOTOS = 4
 
 
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
@@ -42,13 +45,33 @@ def photo_generate_cost(num_reference_photos: int = 0) -> int:
 
 
 def _video_rate() -> int:
+    """Base gen 0–1 ref. Nick: 3/s → 6s = 18."""
     try:
-        return max(5, min(10, int(os.getenv("PERCFECT_VIDEO_CREDITS_PER_SECOND", "6"))))
+        return max(1, min(20, int(os.getenv("PERCFECT_VIDEO_CREDITS_PER_SECOND", "3"))))
+    except (TypeError, ValueError):
+        return 3
+
+
+def _video_ref_rate() -> int:
+    """Multi-ref 2–4. Nick: 6/s → 6s = 36."""
+    try:
+        r = int(os.getenv("PERCFECT_VIDEO_REF_CREDITS_PER_SECOND", "6"))
+    except (TypeError, ValueError):
+        r = 6
+    return max(_video_rate(), min(20, r))
+
+
+def _video_extend_rate() -> int:
+    """Extend. Nick: 6/s → +6s = 36."""
+    try:
+        return max(1, min(20, int(os.getenv("PERCFECT_VIDEO_EXTEND_CREDITS_PER_SECOND", "6"))))
     except (TypeError, ValueError):
         return 6
 
 
 VIDEO_CREDITS_PER_SECOND = _video_rate()
+VIDEO_REF_CREDITS_PER_SECOND = _video_ref_rate()
+VIDEO_EXTEND_CREDITS_PER_SECOND = _video_extend_rate()
 
 # Generate lengths only (never 5). Extend uses VIDEO_EXTEND_OPTIONS.
 VIDEO_DURATION_OPTIONS = (6, 10, 15)
@@ -79,8 +102,21 @@ def image_cost(count: int = 1) -> int:
     return IMAGE_CREDIT_COST * max(1, int(count))
 
 
-def video_cost(seconds: int) -> int:
-    return max(1, int(seconds)) * VIDEO_CREDITS_PER_SECOND
+def video_rate_for_refs(num_reference_images: int = 0) -> int:
+    n = max(0, min(int(MAX_VIDEO_REFERENCE_PHOTOS), int(num_reference_images or 0)))
+    if n >= 2:
+        return int(VIDEO_REF_CREDITS_PER_SECOND)
+    return int(VIDEO_CREDITS_PER_SECOND)
+
+
+def video_cost(seconds: int, num_reference_images: int = 0) -> int:
+    """Generate cost. 0–1 ref = base rate; 2+ refs = multi rate. Not extend."""
+    return max(1, int(seconds)) * video_rate_for_refs(num_reference_images)
+
+
+def extend_video_cost(seconds: int) -> int:
+    """Extend cost. Default 6/s → +6 = 36."""
+    return max(1, int(seconds)) * int(VIDEO_EXTEND_CREDITS_PER_SECOND)
 
 # ── One-time packs (no subscription) ─────────────────────
 # Session = ~5-hour creative binge at mixed image + short-video pace.

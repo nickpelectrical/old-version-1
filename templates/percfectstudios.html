@@ -130,9 +130,9 @@
             <span class="style-chip" onclick="setDuration(this,10)">10s</span>
             <span class="style-chip" onclick="setDuration(this,15)">15s</span>
           </div>
-          <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">6</span> credits/sec · 480p</p>
+          <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
           <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
-            <span id="vid-btn-text">Generate (<span id="vid-cost">36</span>)</span>
+            <span id="vid-btn-text">Generate (<span id="vid-cost">18</span>)</span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
           </button>
           <label class="vid-save-toggle" style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.75rem;line-height:1.35;cursor:pointer;color:var(--text-muted);">
@@ -212,16 +212,21 @@
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
           <input type="hidden" id="extend-video-url" value="" />
-          {# Clip highlighter — only after user picks Trim 6/10/15 on the right #}
-          <div id="extend-trim-wrap" class="extend-trim-wrap" style="display:none">
+          {# QT-style: yellow range = keep · two handles · scrub · Trim saves NEW source · then Extend #}
+          <div id="extend-trim-wrap" class="extend-trim-wrap">
             <p class="credit-note" style="margin:0 0 .4rem;text-align:left;">
-              Clip highlighter · drag the <strong style="color:#fbbf24">yellow</strong> window to pick which <span id="extend-trim-len-label">6</span>s
+              <strong style="color:#fbbf24">Yellow</strong> = keep · drag handles · free Trim saves a new clip · then Extend
             </p>
-            <div class="clip-hl-track" id="clip-hl-track" title="Drag yellow bar to choose portion">
+            <div class="clip-hl-track" id="clip-hl-track" title="Drag yellow ends to set in/out">
               <div class="clip-hl-rail"></div>
-              <div class="clip-hl-window" id="clip-hl-window" role="slider" aria-label="Trim window" tabindex="0"></div>
+              <div class="clip-hl-window" id="clip-hl-window" role="group" aria-label="Keep range">
+                <span class="clip-hl-handle clip-hl-handle-l" id="clip-hl-h-l" aria-label="In"></span>
+                <span class="clip-hl-handle clip-hl-handle-r" id="clip-hl-h-r" aria-label="Out"></span>
+              </div>
+              <div class="clip-hl-playhead" id="clip-hl-playhead" aria-hidden="true"></div>
             </div>
-            <p class="credit-note" id="extend-trim-label" style="margin:.35rem 0 0;text-align:center;">Pick Trim 6s / 10s / 15s on the right</p>
+            <p class="credit-note" id="extend-trim-label" style="margin:.35rem 0 0;text-align:center;">Load a source, set yellow range, hit Trim (free) or skip and Extend</p>
+            <button type="button" class="btn-outline-accent btn-sm" id="trim-apply-btn" style="width:100%;margin-top:.5rem;" onclick="applyTrimToSource()">✂ Trim · save as new clip (free)</button>
           </div>
           <div id="extend-progress-wrap" class="vid-progress-card" style="display:none;margin-top:.65rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
@@ -234,20 +239,14 @@
         </div>
 
         <div class="photos-col photos-col-adv">
-          <div class="photos-adv-label">Trim (optional)</div>
-          <div class="style-chips photos-split-chips duration-chips" id="trim-chips" role="group" aria-label="Trim length">
-            <span class="style-chip" id="trim-chip-6" onclick="setTrimWindow(this,6)">Trim 6s</span>
-            <span class="style-chip" id="trim-chip-10" onclick="setTrimWindow(this,10)">Trim 10s</span>
-            <span class="style-chip" id="trim-chip-15" onclick="setTrimWindow(this,15)">Trim 15s</span>
-          </div>
-          <p class="credit-note" style="text-align:center;margin:0 0 .75rem;">Optional · only if you want a portion, or if xAI says the clip is too long</p>
           <div class="photos-adv-label">Extend by</div>
           <div class="style-chips photos-split-chips duration-chips" id="extend-chips" role="group" aria-label="Extend seconds">
             <span class="style-chip active" onclick="setExtend(this,6)">+6s</span>
             <span class="style-chip" onclick="setExtend(this,8)">+8s</span>
             <span class="style-chip" onclick="setExtend(this,10)">+10s</span>
           </div>
-          <p class="credit-note" style="text-align:center;margin:0;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
+          <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
+          <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>
         </div>
       </div>
     </div>
@@ -443,19 +442,36 @@ body.theme-videos .videos-result-one {
 .clip-hl-window {
   position: absolute;
   top: 3px; bottom: 3px; left: 0;
-  min-width: 12px;
+  min-width: 16px;
   border-radius: 6px;
-  background: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.45);
   border: 2px solid #fbbf24;
   box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
-  cursor: grab;
   z-index: 2;
+  pointer-events: none;
 }
-.clip-hl-window:active { cursor: grabbing; }
-#trim-chips .style-chip.active {
-  background: rgba(251, 191, 36, 0.2);
-  border-color: #fbbf24;
-  color: #fbbf24;
+.clip-hl-handle {
+  position: absolute;
+  top: -2px; bottom: -2px;
+  width: 12px;
+  background: #fbbf24;
+  border-radius: 3px;
+  cursor: ew-resize;
+  pointer-events: auto;
+  z-index: 3;
+  box-shadow: 0 0 6px rgba(0,0,0,.4);
+}
+.clip-hl-handle-l { left: -2px; }
+.clip-hl-handle-r { right: -2px; }
+.clip-hl-playhead {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 2px;
+  background: #fff;
+  z-index: 4;
+  pointer-events: none;
+  left: 0;
+  opacity: 0.9;
 }
 .photos-col-prompt {
   grid-area: prompt;
@@ -1053,12 +1069,33 @@ body.theme-videos .generate-btn-video {
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const ANIMATE_DEFAULT_PROMPT = 'animate this';
-/* Video price law: credits per second (server VIDEO_CREDITS_PER_SECOND). Never 1:1. */
-const VIDEO_RATE = {{ video_rate|default(6)|int }};
+/* Credits only on page — never $ / margin. Nick lock: base 3 · multi 6 · extend 6. */
+const VIDEO_RATE = {{ video_rate|default(3)|int }};
+const VIDEO_REF_RATE = {{ video_ref_rate|default(6)|int }};
+const VIDEO_EXTEND_RATE = {{ video_extend_rate|default(6)|int }};
 const VIDEO_DURATIONS = [6, 10, 15];
 function videoCreditCost(secs) {
   const s = VIDEO_DURATIONS.includes(parseInt(secs, 10)) ? parseInt(secs, 10) : 6;
-  return s * VIDEO_RATE;
+  const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
+  const rate = n >= 2 ? VIDEO_REF_RATE : VIDEO_RATE;
+  return s * rate;
+}
+function videoGenRate() {
+  const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
+  return n >= 2 ? VIDEO_REF_RATE : VIDEO_RATE;
+}
+function updateVidCostUI() {
+  const rate = videoGenRate();
+  const cost = videoCreditCost(_duration || 6);
+  const vc = document.getElementById('vid-cost');
+  if (vc) vc.textContent = String(cost);
+  const rateNote = document.getElementById('vid-rate-note');
+  if (rateNote) rateNote.textContent = String(rate);
+  const note = document.getElementById('duration-note');
+  if (note) {
+    note.innerHTML = (_duration || 6) + ' seconds · <span id="vid-rate-note">' + rate + '</span> credits/sec'
+      + (videoRefCount() >= 2 ? ' · multi-ref' : '');
+  }
 }
 
 function hasVideoReference() {
@@ -1134,13 +1171,14 @@ function vidPaintSlots() {
         '<button type="button" class="vid-ref-x" aria-label="Remove" onclick="event.stopPropagation();vidRemoveRef(' + i + ')">×</button>';
     }
   }
-  // First filled ref → start-frame hooks for xAI (single image today)
+  // First filled ref → legacy single-image hooks; all slots sent via appendVideoRefs
   const first = videoRefs.find(Boolean);
   window._droppedImageFile = (first && first.kind === 'file' && first.file) ? first.file : null;
   const urlEl = document.getElementById('vid-image-url');
   if (urlEl) {
     urlEl.value = (first && (first.url || (first.preview && String(first.preview).startsWith('http') ? first.preview : ''))) || '';
   }
+  if (typeof updateVidCostUI === 'function') updateVidCostUI();
 }
 function vidRemoveRef(i) { videoRefs[i] = null; vidPaintSlots(); }
 function clearVidRefs() {
@@ -1184,7 +1222,7 @@ function vidAddUrl(url, preferred) {
   vidPlaceRef({ kind: 'url', url, preview: url }, preferred != null ? preferred : null);
 }
 function appendVideoRefs(fd) {
-  // First filled → primary image for xAI (single start frame today)
+  // All filled slots → server multi-ref when 2+
   let primary = false;
   videoRefs.forEach((r, i) => {
     if (!r) return;
@@ -2273,15 +2311,7 @@ function setDuration(chip, secs) {
   root.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
   if (chip) chip.classList.add('active');
   _duration = secs;
-  const cost = videoCreditCost(secs);
-  const note = document.getElementById('duration-note');
-  if (note) {
-    note.innerHTML = secs + ' seconds · <span id="vid-rate-note">' + VIDEO_RATE + '</span> credits/sec';
-  }
-  const vc = document.getElementById('vid-cost');
-  if (vc) vc.textContent = String(cost);
-  const rateNote = document.getElementById('vid-rate-note');
-  if (rateNote) rateNote.textContent = String(VIDEO_RATE);
+  updateVidCostUI();
 }
 
 /* ── Extend (one input: { file } or { url }) ───────────── */
@@ -2343,20 +2373,19 @@ function isVideoTooLongError(msg) {
   return false;
 }
 
-/** xAI said too long → tell user to trim. Never auto-trim. */
+/** xAI said too long → tell user to Trim first (save new clip), then Extend. */
 function suggestTrimForTooLong(rawMsg) {
-  document.querySelectorAll('#trim-chips .style-chip').forEach((c) => {
-    c.style.boxShadow = '0 0 0 2px #fbbf24';
-    setTimeout(() => { c.style.boxShadow = ''; }, 2800);
-  });
   const lab = document.getElementById('extend-trim-label');
-  if (lab && _clipHl.windowSec == null) {
-    lab.textContent = '← xAI: clip too long — pick Trim 6s / 10s / 15s, then drag the yellow bar';
+  if (lab) lab.textContent = 'Clip too long for xAI — set yellow range, hit Trim (free), then Extend';
+  const tb = document.getElementById('trim-apply-btn');
+  if (tb) {
+    tb.style.boxShadow = '0 0 0 2px #fbbf24';
+    setTimeout(() => { tb.style.boxShadow = ''; }, 2800);
   }
   document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   return (
-    'xAI says this video is too long to extend. ' +
-    'Trim it: pick Trim 6s, 10s, or 15s on the right, slide the yellow bar to the portion you want, then hit Extend again.'
+    'Clip is too long to extend. ' +
+    'Set the yellow keep range, hit Trim (saves a new free clip), then hit Extend.'
   );
 }
 
@@ -2374,18 +2403,13 @@ function hideExtendError() {
 }
 
 const EXTEND_DURATIONS = [6, 8, 10];
-const TRIM_WINDOW_OPTIONS = [6, 10, 15];
 let _extendSec = 6;
-/** Clip highlighter state — no auto-trim until user picks 6/10/15 */
-let _clipHl = {
-  windowSec: null, // 6 | 10 | 15 after user clicks Trim button
-  startSec: 0,
-  sourceDur: 0,
-};
+/** QT-style keep range: inSec / outSec. Trim button saves NEW source. Extend never auto-trims. */
+let _clipHl = { inSec: 0, outSec: 0, sourceDur: 0, playhead: 0 };
 
 function extendCreditCost(secs) {
   const s = EXTEND_DURATIONS.includes(parseInt(secs, 10)) ? parseInt(secs, 10) : 6;
-  return s * VIDEO_RATE;
+  return s * VIDEO_EXTEND_RATE;
 }
 
 function getSourceDuration() {
@@ -2394,76 +2418,35 @@ function getSourceDuration() {
   return _clipHl.sourceDur || 0;
 }
 
-/** User picks Trim 6s / 10s / 15s — then yellow bar appears under middle video. */
-function setTrimWindow(chip, secs) {
-  secs = parseInt(secs, 10);
-  if (!TRIM_WINDOW_OPTIONS.includes(secs)) secs = 6;
-  document.querySelectorAll('#trim-chips .style-chip').forEach((c) => c.classList.remove('active'));
-  if (chip) chip.classList.add('active');
-  _clipHl.windowSec = secs;
-  const lenLab = document.getElementById('extend-trim-len-label');
-  if (lenLab) lenLab.textContent = String(secs);
-  const wrap = document.getElementById('extend-trim-wrap');
-  if (wrap) wrap.style.display = 'block';
-  const dur = getSourceDuration();
-  if (dur > 0) {
-    // Place window at start of clip (user slides it)
-    _clipHl.startSec = 0;
-    if (secs > dur) {
-      // Source shorter than window — use full source
-      _clipHl.startSec = 0;
-    }
-  } else {
-    _clipHl.startSec = 0;
-  }
-  paintClipHighlighter();
-  // Seek preview to window start so user sees where they are
-  const prev = document.getElementById('extend-drop-preview');
-  if (prev && isFinite(prev.duration)) {
-    try { prev.currentTime = _clipHl.startSec; } catch (_e) {}
-  }
-}
-
 function paintClipHighlighter() {
   const track = document.getElementById('clip-hl-track');
   const win = document.getElementById('clip-hl-window');
   const lab = document.getElementById('extend-trim-label');
-  const wrap = document.getElementById('extend-trim-wrap');
+  const ph = document.getElementById('clip-hl-playhead');
   if (!track || !win) return;
-
-  if (_clipHl.windowSec == null) {
-    if (wrap) wrap.style.display = 'none';
-    if (lab) lab.textContent = 'Trim is optional — only needed for long clips or if you want a specific portion';
-    return;
-  }
-  if (wrap) wrap.style.display = 'block';
 
   const dur = getSourceDuration();
   _clipHl.sourceDur = dur;
-  const wSec = _clipHl.windowSec;
-  let start = _clipHl.startSec || 0;
-  let winSec = wSec;
-
-  if (dur > 0) {
-    winSec = Math.min(wSec, dur);
-    const maxStart = Math.max(0, dur - winSec);
-    if (start > maxStart) start = maxStart;
-    if (start < 0) start = 0;
-    _clipHl.startSec = start;
-    const leftPct = (start / dur) * 100;
-    const widthPct = (winSec / dur) * 100;
-    win.style.left = leftPct + '%';
-    win.style.width = Math.max(widthPct, 2) + '%';
-    if (lab) {
-      const end = start + winSec;
-      lab.textContent =
-        'Yellow = ' + winSec.toFixed(0) + 's window · ' +
-        start.toFixed(1) + 's → ' + end.toFixed(1) + 's of ' + dur.toFixed(1) + 's clip · drag to choose portion';
-    }
-  } else {
+  if (dur <= 0) {
     win.style.left = '0%';
-    win.style.width = '40%';
-    if (lab) lab.textContent = 'Load a source video, then drag the yellow ' + wSec + 's bar';
+    win.style.width = '100%';
+    if (lab) lab.textContent = 'Load a source video first';
+    return;
+  }
+  if (!_clipHl.outSec || _clipHl.outSec > dur) _clipHl.outSec = dur;
+  if (_clipHl.inSec < 0) _clipHl.inSec = 0;
+  if (_clipHl.inSec >= _clipHl.outSec) _clipHl.inSec = Math.max(0, _clipHl.outSec - 0.5);
+  const leftPct = (_clipHl.inSec / dur) * 100;
+  const widthPct = ((_clipHl.outSec - _clipHl.inSec) / dur) * 100;
+  win.style.left = leftPct + '%';
+  win.style.width = Math.max(widthPct, 1) + '%';
+  if (ph) ph.style.left = ((_clipHl.playhead || _clipHl.inSec) / dur) * 100 + '%';
+  if (lab) {
+    const span = _clipHl.outSec - _clipHl.inSec;
+    lab.textContent =
+      'Keep ' + span.toFixed(1) + 's · ' +
+      _clipHl.inSec.toFixed(1) + 's → ' + _clipHl.outSec.toFixed(1) + 's of ' + dur.toFixed(1) + 's · ' +
+      'Trim saves new clip · or Extend as-is if short enough';
   }
 }
 
@@ -2471,120 +2454,174 @@ function wireExtendTrimFromPreview() {
   const prev = document.getElementById('extend-drop-preview');
   if (!prev) return;
   const onMeta = () => {
-    _clipHl.sourceDur = prev.duration || 0;
-    // Do NOT auto-enable trim — only paint if user already picked 6/10/15
-    if (_clipHl.windowSec != null) paintClipHighlighter();
+    const d = prev.duration || 0;
+    _clipHl.sourceDur = d;
+    _clipHl.inSec = 0;
+    _clipHl.outSec = d;
+    _clipHl.playhead = 0;
+    paintClipHighlighter();
   };
   prev.removeEventListener('loadedmetadata', onMeta);
   prev.addEventListener('loadedmetadata', onMeta);
+  prev.ontimeupdate = () => {
+    if (isFinite(prev.currentTime)) {
+      _clipHl.playhead = prev.currentTime;
+      const ph = document.getElementById('clip-hl-playhead');
+      const dur = getSourceDuration();
+      if (ph && dur > 0) ph.style.left = (prev.currentTime / dur) * 100 + '%';
+    }
+  };
   if (prev.readyState >= 1) onMeta();
 }
 
 (function initClipHighlighterDrag() {
   const track = document.getElementById('clip-hl-track');
-  const win = document.getElementById('clip-hl-window');
-  if (!track || !win) return;
+  const hL = document.getElementById('clip-hl-h-l');
+  const hR = document.getElementById('clip-hl-h-r');
+  if (!track) return;
+  let mode = null; // 'in' | 'out' | 'seek'
 
-  let dragging = false;
-
-  function posToStart(clientX) {
+  function xToSec(clientX) {
     const rect = track.getBoundingClientRect();
     const dur = getSourceDuration();
     if (!dur || rect.width <= 0) return 0;
-    const wSec = Math.min(_clipHl.windowSec || 6, dur);
-    const maxStart = Math.max(0, dur - wSec);
-    // Center window on click, or drag by left edge
     let frac = (clientX - rect.left) / rect.width;
     frac = Math.max(0, Math.min(1, frac));
-    // Position so grab is near center of window
-    let start = frac * dur - wSec / 2;
-    if (start < 0) start = 0;
-    if (start > maxStart) start = maxStart;
-    return start;
+    return frac * dur;
   }
-
-  function onDown(e) {
-    if (_clipHl.windowSec == null) return;
-    dragging = true;
+  function onDown(e, which) {
+    mode = which;
     const x = e.touches ? e.touches[0].clientX : e.clientX;
-    _clipHl.startSec = posToStart(x);
-    paintClipHighlighter();
+    const sec = xToSec(x);
     const prev = document.getElementById('extend-drop-preview');
-    if (prev) {
-      try { prev.currentTime = _clipHl.startSec; } catch (_e) {}
+    if (mode === 'in') {
+      _clipHl.inSec = Math.min(sec, _clipHl.outSec - 0.5);
+      if (prev) try { prev.currentTime = _clipHl.inSec; } catch (_e) {}
+    } else if (mode === 'out') {
+      _clipHl.outSec = Math.max(sec, _clipHl.inSec + 0.5);
+      if (prev) try { prev.currentTime = _clipHl.outSec; } catch (_e) {}
+    } else {
+      _clipHl.playhead = sec;
+      if (prev) try { prev.currentTime = sec; } catch (_e) {}
     }
+    paintClipHighlighter();
     e.preventDefault();
+    e.stopPropagation();
   }
   function onMove(e) {
-    if (!dragging) return;
+    if (!mode) return;
     const x = e.touches ? e.touches[0].clientX : e.clientX;
-    _clipHl.startSec = posToStart(x);
-    paintClipHighlighter();
+    const sec = xToSec(x);
     const prev = document.getElementById('extend-drop-preview');
-    if (prev) {
-      try { prev.currentTime = _clipHl.startSec; } catch (_e) {}
+    if (mode === 'in') {
+      _clipHl.inSec = Math.max(0, Math.min(sec, _clipHl.outSec - 0.5));
+      if (prev) try { prev.currentTime = _clipHl.inSec; } catch (_e) {}
+    } else if (mode === 'out') {
+      const dur = getSourceDuration();
+      _clipHl.outSec = Math.min(dur, Math.max(sec, _clipHl.inSec + 0.5));
+      if (prev) try { prev.currentTime = _clipHl.outSec; } catch (_e) {}
+    } else {
+      _clipHl.playhead = sec;
+      if (prev) try { prev.currentTime = sec; } catch (_e) {}
     }
+    paintClipHighlighter();
     e.preventDefault();
   }
-  function onUp() { dragging = false; }
+  function onUp() { mode = null; }
 
-  track.addEventListener('mousedown', onDown);
-  win.addEventListener('mousedown', onDown);
+  if (hL) {
+    hL.addEventListener('mousedown', (e) => onDown(e, 'in'));
+    hL.addEventListener('touchstart', (e) => onDown(e, 'in'), { passive: false });
+  }
+  if (hR) {
+    hR.addEventListener('mousedown', (e) => onDown(e, 'out'));
+    hR.addEventListener('touchstart', (e) => onDown(e, 'out'), { passive: false });
+  }
+  track.addEventListener('mousedown', (e) => {
+    if (e.target === hL || e.target === hR) return;
+    onDown(e, 'seek');
+  });
+  track.addEventListener('touchstart', (e) => {
+    if (e.target === hL || e.target === hR) return;
+    onDown(e, 'seek');
+  }, { passive: false });
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
-  track.addEventListener('touchstart', onDown, { passive: false });
   window.addEventListener('touchmove', onMove, { passive: false });
   window.addEventListener('touchend', onUp);
 })();
 
 /**
- * Trim is OPTIONAL.
- * - Short clip (≤15s) + no trim chosen → send full video as-is (normal extend).
- * - Long clip (>15s) + no trim chosen → tell user to trim (required for xAI).
- * - User picked Trim 6/10/15 + yellow bar → send that portion only.
+ * FEATURE 2 — Trim (optional, free):
+ * Cut yellow range → save as NEW source clip. Does NOT extend.
+ * FEATURE 3 — Extend: uses current source only (already-trimmed or original). No auto-trim.
  */
 async function getExtendPayloadSource() {
   let src = getExtendSource();
   if (!src || (!src.url && !src.file)) return null;
   const prev = document.getElementById('extend-drop-preview');
   const dur = prev && isFinite(prev.duration) ? prev.duration : 0;
+  if (dur > 15.05) {
+    throw new Error(
+      'This clip is over 15s. Set the yellow range, hit Trim (free, saves new clip), then Extend.'
+    );
+  }
+  return src;
+}
 
-  // No source media loaded in preview yet — still allow URL/file passthrough if short path
+/** Free local trim → replace source with new clip. Then user can Extend. */
+async function applyTrimToSource() {
+  hideExtendError();
+  const prev = document.getElementById('extend-drop-preview');
   if (!prev || !prev.src) {
-    return src;
+    showExtendError('Drop or generate a source video first.');
+    return;
   }
-
-  // Optional trim NOT used → only block if we know the clip is too long for xAI
-  if (_clipHl.windowSec == null) {
-    if (dur > 15.05) {
-      throw new Error(
-        'This clip is over 15s (xAI limit). Use optional Trim: pick 6s / 10s / 15s on the right, ' +
-        'slide the yellow bar to the portion you want, then Extend again.'
-      );
-    }
-    // Short clip, no trim chosen → extend whole video as-is
-    return src;
-  }
-
-  // User opted into trim highlighter
+  const dur = getSourceDuration();
   if (!dur) {
-    throw new Error('Wait for the source video to load, then set the yellow bar.');
+    showExtendError('Wait for the video to load, then set the yellow range.');
+    return;
   }
   paintClipHighlighter();
-  const start = _clipHl.startSec || 0;
-  const winSec = Math.min(_clipHl.windowSec, dur);
-  const end = Math.min(dur, start + winSec);
-  const span = end - start;
-  if (span < 1.5) {
-    throw new Error('Selected trim portion is too short.');
+  const start = _clipHl.inSec || 0;
+  const end = Math.min(dur, _clipHl.outSec || dur);
+  if (end - start < 1.5) {
+    showExtendError('Keep range is too short — drag the yellow handles.');
+    return;
   }
-
-  // Full clip selected and already short enough → no re-encode
-  if (start <= 0.05 && end >= dur - 0.05 && dur <= 15.05) {
-    return src;
+  if (start <= 0.05 && end >= dur - 0.05) {
+    showExtendError('Yellow range is the whole clip — nothing to trim. Adjust handles or just Extend.');
+    return;
   }
-  const file = await captureVideoRange(prev, start, end);
-  return { file };
+  const btn = document.getElementById('trim-apply-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Trimming…'; }
+  try {
+    const file = await captureVideoRange(prev, start, end);
+    const blobUrl = URL.createObjectURL(file);
+    window._extendInput = { file };
+    const extUrl = document.getElementById('extend-video-url');
+    if (extUrl) extUrl.value = '';
+    prev.src = blobUrl;
+    prev.style.display = 'block';
+    const zone = document.getElementById('extend-drop-zone');
+    if (zone) zone.classList.add('has-video');
+    const lab = document.getElementById('extend-drop-label');
+    if (lab) lab.style.display = 'none';
+    _clipHl.inSec = 0;
+    _clipHl.outSec = 0;
+    _clipHl.sourceDur = 0;
+    wireExtendTrimFromPreview();
+    const tl = document.getElementById('extend-trim-label');
+    if (tl) tl.textContent = 'Trimmed · new clip is the source · set Extend duration and hit Extend';
+    hideExtendError();
+  } catch (e) {
+    showExtendError((e && e.message) || 'Trim failed.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '✂ Trim · save as new clip (free)';
+    }
+  }
 }
 
 function captureVideoRange(videoEl, start, end) {
@@ -2636,7 +2673,7 @@ function captureVideoRange(videoEl, start, end) {
 
 const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   defaultSec: 6,
-  creditsPerSecond: VIDEO_RATE,
+  creditsPerSecond: VIDEO_EXTEND_RATE,
   chipsSelector: '#extend-chips',
   chipSelector: '.style-chip',
   chipActiveClass: 'active',
@@ -2665,16 +2702,13 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   },
 }) : { setDuration() {}, run() { showExtendError('Extend unavailable — refresh the page.'); } });
 
-// Sync rate label + default extend cost on load
+// Sync rate label + default costs on load
 (function initVideoRateLabels() {
   const er = document.getElementById('extend-rate-note');
-  if (er) er.textContent = String(VIDEO_RATE);
+  if (er) er.textContent = String(VIDEO_EXTEND_RATE);
   const ec = document.getElementById('extend-cost');
   if (ec) ec.textContent = String(extendCreditCost(6));
-  const vr = document.getElementById('vid-rate-note');
-  if (vr) vr.textContent = String(VIDEO_RATE);
-  const vc = document.getElementById('vid-cost');
-  if (vc && STUDIO_MODE === 'videos') vc.textContent = String(videoCreditCost(6));
+  if (STUDIO_MODE === 'videos' && typeof updateVidCostUI === 'function') updateVidCostUI();
 })();
 
 function setExtend(chip, secs) {

@@ -365,7 +365,12 @@ def handle_extend(user_id: int, payload: dict) -> dict:
     prompt = payload["prompt"]
     video_url = payload["video_url"]
     secs = int(payload.get("secs") or a.EXTEND_SECONDS)
-    cost = int(payload.get("cost") or a.video_cost(secs))
+    # Extend rate is separate from base gen (Nick: 6 cr/s → +6s = 36)
+    try:
+        from credit_wallet import extend_video_cost
+        cost = int(payload.get("cost") or extend_video_cost(secs))
+    except Exception:
+        cost = int(payload.get("cost") or a.video_cost(secs))
     is_admin = bool(payload.get("is_admin"))
 
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
