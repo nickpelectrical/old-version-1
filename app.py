@@ -344,7 +344,9 @@ HIGHFIVE_MF_ACTION = (
     "They attack each other, unleashing their arousal in a passionate display of affection, "
     "seeming somewhat unnecessarily and explicitly overdoing it to the viewer."
 )
-# "More" chips — each has a matching default background for stage + prompt scene.
+# "More" chips — paid heat scenes (+ARENA_EXTRA_SCENE_CREDITS). NICK PRODUCT — DO NOT DELETE.
+# Innocent labels; suggestive action text. Bots keep scrubbing these; put them back.
+# Each has a matching default background for stage + prompt scene.
 ARENA_ACTIONS_OTHER = {
     "yoga":      {"label": "Partner yoga", "emoji": "🧘", "bg": "studio",
                   "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},

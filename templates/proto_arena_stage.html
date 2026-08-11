@@ -42,6 +42,23 @@
           <span>{{ a.emoji }}</span> {{ a.label }}
         </button>
         {% endfor %}
+        {# MORE / heat chips FIRST — pink + 18 badge so people notice. +credits surcharge. DO NOT DELETE. #}
+        <div class="ap-cat ap-cat-more">
+          <span class="ap-18-badge" title="18 and older">18</span>
+          More · heat · +{{ x18_extra|default(15) }} credits
+        </div>
+        <button type="button" class="ap-chip ap-chip-more" data-action="lewd" data-extra="1" onclick="apSelectAction('lewd', this)">
+          <span class="ap-18-badge" aria-hidden="true">18</span>
+          <span>🎲</span> Surprise me
+          <span class="ap-chip-extra">+{{ x18_extra|default(15) }}</span>
+        </button>
+        {% for key, a in other_actions.items() %}
+        <button type="button" class="ap-chip ap-chip-more" data-action="{{ key }}" data-extra="1"{% if a.bg %} data-bg="{{ a.bg }}"{% endif %} onclick="apSelectAction('{{ key }}', this)">
+          <span class="ap-18-badge" aria-hidden="true">18</span>
+          <span>{{ a.emoji }}</span> {{ a.label }}
+          <span class="ap-chip-extra">+{{ x18_extra|default(15) }}</span>
+        </button>
+        {% endfor %}
         {% for cat in ['Combat','Sports','Dance','Racing'] %}
         <div class="ap-cat">{{ cat }}</div>
         {% for key, a in scenarios.items() if a.category == cat %}
@@ -49,12 +66,6 @@
           <span>{{ a.emoji }}</span> {{ a.label }}
         </button>
         {% endfor %}
-        {% endfor %}
-        <div class="ap-cat">More</div>
-        {% for key, a in other_actions.items() %}
-        <button type="button" class="ap-chip" data-action="{{ key }}"{% if a.bg %} data-bg="{{ a.bg }}"{% endif %} onclick="apSelectAction('{{ key }}', this)">
-          <span>{{ a.emoji }}</span> {{ a.label }}
-        </button>
         {% endfor %}
       </div>
       <input type="text" id="ap-custom" class="ap-custom" maxlength="400" placeholder="Custom interaction…" onfocus="apSelectAction('custom')" />
@@ -278,18 +289,73 @@ body.arena-proto-page footer { display: none !important; }
   letter-spacing: .1em; text-transform: uppercase; color: rgba(240,198,116,.65);
   margin: .55rem 0 .3rem;
 }
+.ap-cat-more {
+  display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+  color: #ffb6c9;
+  border-top: 1px solid rgba(255, 80, 140, .45);
+  padding-top: .5rem;
+  margin-top: .35rem;
+  text-shadow: 0 0 12px rgba(255, 80, 140, .35);
+}
 .ap-chips { display: flex; flex-direction: column; gap: .28rem; }
 .ap-chip {
-  display: flex; align-items: center; gap: .4rem;
+  display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
   text-align: left; border: 1px solid rgba(255,255,255,.1);
   background: rgba(0,0,0,.35); color: #fff6ea;
   border-radius: 10px; padding: .4rem .55rem; font-size: .78rem; font-weight: 600;
-  cursor: pointer; transition: border-color .15s, background .15s, transform .12s;
+  cursor: pointer; transition: border-color .15s, background .15s, transform .12s, box-shadow .15s;
 }
 .ap-chip:hover { border-color: var(--accent); transform: translateX(2px); }
 .ap-chip.on {
   background: linear-gradient(135deg, rgba(232,165,75,.35), rgba(196,92,42,.25));
   border-color: #e8a54b; color: #fff;
+}
+/* Restricted / heat pack — loud pink so they don't get lost */
+.ap-chip-more {
+  border: 1.5px solid #ff4d94;
+  background: linear-gradient(135deg, rgba(255, 45, 120, .42), rgba(140, 20, 90, .55));
+  color: #ffe4f0;
+  box-shadow: 0 0 14px rgba(255, 60, 140, .35), inset 0 0 20px rgba(255, 80, 160, .12);
+}
+.ap-chip-more:hover {
+  border-color: #ff8cc8;
+  transform: translateX(3px);
+  box-shadow: 0 0 20px rgba(255, 80, 160, .55);
+}
+.ap-chip-more.on {
+  background: linear-gradient(135deg, #ff2d78, #c41e6a 55%, #8b1450);
+  border-color: #ffb3d9;
+  color: #fff;
+  box-shadow: 0 0 22px rgba(255, 60, 140, .65);
+}
+/* Movie-style 18 restricted badge */
+.ap-18-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 .2rem;
+  border-radius: 4px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: .62rem;
+  font-weight: 900;
+  letter-spacing: .02em;
+  line-height: 1;
+  color: #fff;
+  background: #c41e3a;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px #8b0000, 0 1px 4px rgba(0,0,0,.45);
+}
+.ap-chip-extra {
+  margin-left: auto;
+  font-size: .65rem; font-weight: 800; font-family: var(--font-mono);
+  color: #ffd6ea;
+  background: rgba(0,0,0,.35);
+  padding: .12rem .35rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 150, 200, .4);
 }
 .ap-custom {
   width: 100%; margin-top: .55rem;
@@ -443,6 +509,10 @@ body.arena-proto-page footer { display: none !important; }
 (function () {
   const LOGGED_IN = {{ 'true' if user else 'false' }};
   const VIDEO_RATE = {{ video_rate|default(6) }};
+  const X18_EXTRA = {{ x18_extra|default(15)|int }};
+  const X18_KEYS = new Set({{ (x18_action_keys or [])|list|tojson }});
+  X18_KEYS.add('lewd');
+  X18_KEYS.add('brandon');
   // Fixed P1/P2 slots (null = empty). Never a flat list that loses slot identity.
   let selected = [null, null];
   let selectedAction = null;
@@ -546,11 +616,19 @@ body.arena-proto-page footer { display: none !important; }
   }
   window.apDur = apDur;
 
+  function actionHasExtra(key) {
+    if (!key) return false;
+    return X18_KEYS.has(String(key).toLowerCase());
+  }
   function updateCost() {
     const el = $('ap-cost');
     if (!el) return;
     const base = selectedDuration * VIDEO_RATE;
-    el.textContent = selectedDuration + 's · ~' + base + ' credits · 2 players + scene';
+    const extra = actionHasExtra(selectedAction) ? X18_EXTRA : 0;
+    const total = base + extra;
+    el.textContent = extra
+      ? (selectedDuration + 's · ' + total + ' credits (' + base + ' + ' + extra + ' More)')
+      : (selectedDuration + 's · ~' + total + ' credits · 2 players + scene');
   }
 
   function paintPlayers() {
