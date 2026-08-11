@@ -2916,8 +2916,16 @@ def generate_video_xai(
     image_url: str = None,
     duration: int = 6,
     api_key: str = None,
+    reference_images: list = None,
 ) -> dict:
-    """Image→video / text→video. GO-3 adaptive poll. Media keys only."""
+    """Text / image-to-video / reference-to-video. GO-3 adaptive poll. Media keys only.
+
+    Modes (xAI — never fake multi-ref):
+      • 0 images → text-to-video
+      • 1 image  → image-to-video (start frame via ``image``)
+      • 2–4 images → reference-to-video (``reference_images`` + <IMAGE_N> in prompt)
+        Cannot combine ``image`` + ``reference_images`` (xAI 400).
+    """
     from xai_keys import get_api_key, video_model_ids
 
     key = (api_key or get_api_key() or "").strip()
@@ -2927,21 +2935,67 @@ def generate_video_xai(
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
+
+    # Dense list of public HTTPS URLs for refs
+    ref_urls: list = []
+    for u in (reference_images or []):
+        if not u:
+            continue
+        try:
+            pu = _public_image_url_for_xai(str(u).strip())
+        except Exception:
+            pu = str(u).strip()
+        if pu and pu not in ref_urls:
+            ref_urls.append(pu)
+        if len(ref_urls) >= 4:
+            break
+
     safe_image = None
-    if image_url:
-        # xAI must HTTP-fetch this; relative /media and expired temp links fail (pack 360)
-        safe_image = _public_image_url_for_xai(image_url)
+    if image_url and len(ref_urls) < 2:
+        # Single start-frame path only when NOT doing multi-ref
+        try:
+            safe_image = _public_image_url_for_xai(image_url)
+        except Exception:
+            safe_image = image_url
+    elif len(ref_urls) == 1 and not image_url:
+        # One ref, no explicit image_url → treat as start-frame animate
+        safe_image = ref_urls[0]
+        ref_urls = []
+
+    use_reference_to_video = len(ref_urls) >= 2
+
+    # Prefer 1.5 for multi-ref (docs); fall back to default pool
+    models = list(video_model_ids())
+    if use_reference_to_video:
+        preferred = []
+        for m in (
+            (os.getenv("XAI_VIDEO_MODEL_REF") or "").strip(),
+            "grok-imagine-video-1.5",
+            "grok-imagine-video",
+        ):
+            if m and m not in preferred:
+                preferred.append(m)
+        for m in models:
+            if m not in preferred:
+                preferred.append(m)
+        models = preferred
 
     last_submit_err = None
     job = None
-    for model in video_model_ids():
+    mode_label = "reference-to-video" if use_reference_to_video else (
+        "image-to-video" if safe_image else "text-to-video"
+    )
+    for model in models:
         payload = {
             "model": model,
             "prompt": prompt,
             "duration": duration,
             "resolution": "480p",
         }
-        if safe_image:
+        if use_reference_to_video:
+            # Real multi-ref — xAI reference-to-video (no ``image`` field)
+            payload["reference_images"] = [{"url": u} for u in ref_urls]
+        elif safe_image:
             payload["image"] = {"url": safe_image}
         resp = requests.post(
             f"{XAI_BASE_URL}/videos/generations",
@@ -2953,19 +3007,25 @@ def generate_video_xai(
             job = resp.json()
             break
         last_submit_err = f"xAI video error {resp.status_code} model={model}: {resp.text}"
-        # Only try next model id when this key clearly lacks that model
         body = (resp.text or "").lower()
         if resp.status_code in (404, 400, 403) and any(
             k in body for k in ("model", "not found", "does not exist", "not available")
         ):
+            continue
+        # Multi-ref 400 on one model — try next model before giving up
+        if use_reference_to_video and resp.status_code in (400, 422) and len(models) > 1:
             continue
         break
 
     if job is None:
         try:
             app.logger.error(
-                "xAI video submit failed key_tail=%s image=%s err=%s",
-                (key or "")[-8:], (safe_image or "")[:120], (last_submit_err or "")[:600],
+                "xAI video submit failed mode=%s key_tail=%s refs=%d image=%s err=%s",
+                mode_label,
+                (key or "")[-8:],
+                len(ref_urls),
+                (safe_image or "")[:120],
+                (last_submit_err or "")[:600],
             )
         except Exception:
             pass
@@ -2973,13 +3033,17 @@ def generate_video_xai(
 
     job_id = job.get("request_id") or job.get("id")
     if not job_id:
-        # Synchronous response with URL already
         return job
 
     try:
         app.logger.info(
-            "xAI video submitted job=%s key_tail=%s duration=%s image=%s",
-            str(job_id)[:24], (key or "")[-8:], duration, (safe_image or "")[:100],
+            "xAI video submitted mode=%s job=%s key_tail=%s duration=%s refs=%d image=%s",
+            mode_label,
+            str(job_id)[:24],
+            (key or "")[-8:],
+            duration,
+            len(ref_urls) if use_reference_to_video else 0,
+            (safe_image or "")[:100],
         )
     except Exception:
         pass
@@ -6614,14 +6678,16 @@ def generate_video():
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
-    # Up to 4 UI refs; xAI start frame = first filled
-    image_url = _get_form_image_url()
-    if not image_url:
-        try:
-            slots = _get_form_reference_slots(4)
-            image_url = next((u for u in slots if u), None)
-        except Exception:
-            image_url = None
+    # Slot-stable refs 0–3 (📸1️⃣–📸4️⃣). Rehost so xAI can fetch public URLs.
+    try:
+        slots = _rehost_ref_slots(_get_form_reference_slots(4))
+    except Exception:
+        slots = [None, None, None, None]
+    # Legacy single image_file / image_url → slot 0 if empty
+    legacy = _get_form_image_url()
+    if legacy and not slots[0]:
+        slots[0] = legacy
+
     # model: default grok (top). wan-2.2 = Replicate WAN under Extend only.
     model = (request.form.get("model") or "grok").strip().lower()
 
@@ -6643,20 +6709,28 @@ def generate_video():
                      f"({VIDEO_CREDITS_PER_SECOND}/sec) — you have {bal}.",
         }), 402
 
-    if not prompt and image_url:
+    # Normalize 📸1️⃣… → <IMAGE_N>, densify slots for xAI reference-to-video
+    try:
+        prompt = _normalize_image_ref_tags(prompt or "")
+    except Exception:
+        pass
+    try:
+        ref_images, prompt = _align_photo_prompt_and_refs(prompt or "", slots)
+    except Exception:
+        ref_images = [u for u in slots if u]
+    image_url = ref_images[0] if len(ref_images) == 1 else (ref_images[0] if ref_images else None)
+    # 2+ refs → real multi-ref (reference_images). 1 ref → start-frame image-to-video.
+    reference_images = ref_images if len(ref_images) >= 2 else None
+
+    if not prompt and (image_url or reference_images):
         prompt = "animate this"
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
-    # Normalize 📸1️⃣… tags (from click-to-ref in the prompt) → <IMAGE_N>
-    try:
-        prompt = _normalize_image_ref_tags(prompt)
-    except Exception:
-        pass
-
     payload = {
         "prompt": prompt,
-        "image_url": image_url,
+        "image_url": image_url if not reference_images else None,
+        "reference_images": reference_images,
         "duration": duration,
         "cost": cost,
         "is_admin": current_user.is_admin,

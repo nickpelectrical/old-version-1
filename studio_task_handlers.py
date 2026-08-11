@@ -290,6 +290,16 @@ def handle_video(user_id: int, payload: dict) -> dict:
     a = _app()
     prompt = payload["prompt"]
     image_url = payload.get("image_url")
+    reference_images = payload.get("reference_images") or None
+    if isinstance(reference_images, list):
+        reference_images = [u for u in reference_images if u]
+        if len(reference_images) < 2:
+            # 0–1 dense list → single image path
+            if reference_images and not image_url:
+                image_url = reference_images[0]
+            reference_images = None
+    else:
+        reference_images = None
     duration = int(payload.get("duration") or 6)
     cost = int(payload.get("cost") or a.video_cost(duration))
     is_admin = bool(payload.get("is_admin"))
@@ -309,18 +319,27 @@ def handle_video(user_id: int, payload: dict) -> dict:
             )
         duration = int(getattr(replicate_wan, "WAN_DURATION_SEC", 200) or 200)
         cost = int(payload.get("cost") or a.video_cost(duration))
+        # WAN path: first ref only (no multi-ref API)
+        wan_img = image_url or ((reference_images or [None])[0])
         result = replicate_wan.generate_video_wan_replicate(
-            prompt, image_url=image_url, duration=duration
+            prompt, image_url=wan_img, duration=duration
         )
         video_url = (result.get("video") or {}).get("url") or result.get("url")
         used_model = "wan-2.2"
     else:
-        # Top-of-page default: Grok / xAI
-        result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
+        # 2+ refs → xAI reference-to-video; 0–1 → text / image-to-video
+        result = a.generate_video_xai(
+            prompt,
+            image_url=image_url,
+            duration=duration,
+            api_key=_job_media_key(),
+            reference_images=reference_images,
+        )
         video_url = (result.get("video") or {}).get("url") \
             or result.get("url") \
             or (result.get("data") or [{}])[0].get("url")
-
+        if reference_images:
+            used_model = "grok-imagine-video-ref"
     if not video_url:
         raise Exception("Video generator returned no URL.")
     video_url = a._persist_video(video_url)
