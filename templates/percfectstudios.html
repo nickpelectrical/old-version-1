@@ -234,13 +234,13 @@
         </div>
 
         <div class="photos-col photos-col-adv">
-          <div class="photos-adv-label">Trim window</div>
+          <div class="photos-adv-label">Trim (optional)</div>
           <div class="style-chips photos-split-chips duration-chips" id="trim-chips" role="group" aria-label="Trim length">
             <span class="style-chip" id="trim-chip-6" onclick="setTrimWindow(this,6)">Trim 6s</span>
             <span class="style-chip" id="trim-chip-10" onclick="setTrimWindow(this,10)">Trim 10s</span>
             <span class="style-chip" id="trim-chip-15" onclick="setTrimWindow(this,15)">Trim 15s</span>
           </div>
-          <p class="credit-note" style="text-align:center;margin:0 0 .75rem;">Not automatic · pick a length, then slide the yellow bar</p>
+          <p class="credit-note" style="text-align:center;margin:0 0 .75rem;">Optional · only if you want a portion, or if xAI says the clip is too long</p>
           <div class="photos-adv-label">Extend by</div>
           <div class="style-chips photos-split-chips duration-chips" id="extend-chips" role="group" aria-label="Extend seconds">
             <span class="style-chip active" onclick="setExtend(this,6)">+6s</span>
@@ -2385,7 +2385,7 @@ function paintClipHighlighter() {
 
   if (_clipHl.windowSec == null) {
     if (wrap) wrap.style.display = 'none';
-    if (lab) lab.textContent = 'Pick Trim 6s / 10s / 15s on the right, then slide the yellow bar';
+    if (lab) lab.textContent = 'Trim is optional — only needed for long clips or if you want a specific portion';
     return;
   }
   if (wrap) wrap.style.display = 'block';
@@ -2489,31 +2489,49 @@ function wireExtendTrimFromPreview() {
   window.addEventListener('touchend', onUp);
 })();
 
-/** Use yellow-bar selection only after user picked Trim 6/10/15. */
+/**
+ * Trim is OPTIONAL.
+ * - Short clip (≤15s) + no trim chosen → send full video as-is (normal extend).
+ * - Long clip (>15s) + no trim chosen → tell user to trim (required for xAI).
+ * - User picked Trim 6/10/15 + yellow bar → send that portion only.
+ */
 async function getExtendPayloadSource() {
   let src = getExtendSource();
   if (!src || (!src.url && !src.file)) return null;
   const prev = document.getElementById('extend-drop-preview');
   const dur = prev && isFinite(prev.duration) ? prev.duration : 0;
 
-  // User must pick a trim window length first
-  if (_clipHl.windowSec == null) {
-    throw new Error('Pick Trim 6s, 10s, or 15s on the right, then slide the yellow bar under the video.');
-  }
-  if (!dur || !prev || !prev.src) {
-    throw new Error('Load a source video first (generate above, drop MP4, or library).');
+  // No source media loaded in preview yet — still allow URL/file passthrough if short path
+  if (!prev || !prev.src) {
+    return src;
   }
 
+  // Optional trim NOT used → only block if we know the clip is too long for xAI
+  if (_clipHl.windowSec == null) {
+    if (dur > 15.05) {
+      throw new Error(
+        'This clip is over 15s — xAI needs a shorter input. Optional but required here: ' +
+        'pick Trim 6s / 10s / 15s on the right, slide the yellow bar, then Extend again.'
+      );
+    }
+    // 6s / 10s / 15s (or unknown duration): extend whole clip, no trim
+    return src;
+  }
+
+  // User opted into trim highlighter
+  if (!dur) {
+    throw new Error('Wait for the source video to load, then set the yellow bar.');
+  }
   paintClipHighlighter();
   const start = _clipHl.startSec || 0;
   const winSec = Math.min(_clipHl.windowSec, dur);
   const end = Math.min(dur, start + winSec);
   const span = end - start;
   if (span < 1.5) {
-    throw new Error('Selected portion is too short.');
+    throw new Error('Selected trim portion is too short.');
   }
 
-  // Full clip = exact window and short enough → send original
+  // Full clip selected and already short enough → no re-encode
   if (start <= 0.05 && end >= dur - 0.05 && dur <= 15.05) {
     return src;
   }
