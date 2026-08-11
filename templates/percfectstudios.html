@@ -2510,11 +2510,11 @@ async function getExtendPayloadSource() {
   if (_clipHl.windowSec == null) {
     if (dur > 15.05) {
       throw new Error(
-        'This clip is over 15s — xAI needs a shorter input. Optional but required here: ' +
-        'pick Trim 6s / 10s / 15s on the right, slide the yellow bar, then Extend again.'
+        'This clip is over 15s (xAI limit). Use optional Trim: pick 6s / 10s / 15s on the right, ' +
+        'slide the yellow bar to the portion you want, then Extend again.'
       );
     }
-    // 6s / 10s / 15s (or unknown duration): extend whole clip, no trim
+    // Short clip, no trim chosen → extend whole video as-is
     return src;
   }
 
