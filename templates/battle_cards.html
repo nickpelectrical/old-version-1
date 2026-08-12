@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Percfect · Battle Cards</title>
+  <link rel="icon" type="image/png" href="/static/assets/brand/favicon-64.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap" rel="stylesheet" />
+  <script src="/static/js/studio_jobs.js?v=gen-opt-3" defer></script>
+  <style>
+    :root {
+      --bg: #050608; --ink: #f5f0e6; --muted: rgba(245,240,230,.72); --dim: rgba(245,240,230,.42);
+      --gold: #ffc107; --line: rgba(255,193,7,.22);
+      --font-card: "Bebas Neue", Impact, sans-serif; --font-body: "DM Sans", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; background: radial-gradient(ellipse 70% 40% at 50% -5%, rgba(255,193,7,.12), transparent 50%), var(--bg);
+      color: var(--ink); font-family: var(--font-body);
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+    .top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+      padding: 1rem clamp(1.2rem,4vw,2.5rem); border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: .55rem; font-family: var(--font-card); font-size: 1.5rem; letter-spacing: .06em; }
+    .brand span { color: var(--gold); }
+    .p-crown { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; border: 2px solid var(--gold); background: #f5c400; }
+    .p-crown img { width: 100%; height: 100%; object-fit: cover; }
+    .top a { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); padding: .4rem .8rem; border-radius: 999px; }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+    h1 { font-family: var(--font-card); font-size: clamp(2rem,5vw,2.8rem); color: var(--gold); text-align: center; letter-spacing: .05em; }
+    .sub { text-align: center; color: var(--muted); font-size: .88rem; margin: .4rem 0 1.25rem; line-height: 1.45; }
+    .status { text-align: center; font-size: .8rem; color: var(--dim); min-height: 1.2em; margin-bottom: .75rem; }
+    .status.err { color: #f87171; } .status.ok { color: #86efac; }
+    .vs-row {
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: start;
+      margin-bottom: 1.25rem;
+    }
+    @media (max-width: 640px) { .vs-row { grid-template-columns: 1fr; } .vs-mid { order: -1; } }
+    .slot {
+      border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #0c0c10;
+      min-height: 280px; display: flex; flex-direction: column;
+    }
+    .slot-tag {
+      font-size: .55rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+      padding: .4rem .65rem; background: rgba(255,193,7,.1); color: var(--gold); border-bottom: 1px solid var(--line);
+    }
+    .slot-art {
+      position: relative; flex: 1; min-height: 200px; background: #08080c;
+    }
+    .slot-art video, .slot-art img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top;
+    }
+    .slot-art .ph {
+      position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,193,7,.2);
+      font-family: var(--font-card); font-size: 2.5rem;
+    }
+    .slot-name {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 2;
+      padding: .5rem .6rem; text-align: center;
+      background: linear-gradient(180deg, rgba(0,0,0,.8), transparent);
+      font-family: var(--font-card); font-size: 1.25rem; color: var(--gold); letter-spacing: .04em;
+    }
+    .slot-stats {
+      position: absolute; right: .4rem; bottom: .4rem; z-index: 2;
+      background: rgba(0,0,0,.72); border: 1px solid rgba(255,193,7,.35); border-radius: 8px;
+      padding: .3rem .4rem; font-size: .55rem; min-width: 4.2rem;
+    }
+    .slot-stats div { display: flex; justify-content: space-between; gap: .4rem; margin: .1rem 0; }
+    .slot-stats .k { color: var(--dim); text-transform: uppercase; font-weight: 800; letter-spacing: .06em; }
+    .slot-stats .v { font-family: var(--font-card); font-size: .95rem; color: var(--gold); }
+    .vs-mid { display: flex; flex-direction: column; align-items: center; gap: .65rem; padding-top: 2rem; }
+    .vs { font-family: var(--font-card); font-size: 2rem; color: var(--gold); }
+    .dur { display: flex; gap: .35rem; }
+    .dur button, .bg-pick button, .gen {
+      border: 1px solid var(--line); border-radius: 999px; padding: .4rem .75rem; font-size: .75rem; font-weight: 700; color: var(--muted);
+    }
+    .dur button.on, .bg-pick button.on { border-color: var(--gold); color: var(--gold); background: rgba(255,193,7,.12); }
+    .gen {
+      background: var(--gold); color: #111 !important; border-color: var(--gold); font-weight: 900; padding: .55rem 1.2rem; font-size: .85rem;
+    }
+    .gen:disabled { opacity: .45; cursor: not-allowed; }
+    .cost { font-size: .72rem; color: var(--dim); text-align: center; }
+    .bg-pick { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin: 1rem 0; max-width: 640px; margin-left: auto; margin-right: auto; }
+    .pick-label { font-family: var(--font-card); letter-spacing: .08em; color: var(--gold); text-align: center; margin: 1rem 0 .5rem; font-size: .95rem; }
+    .roster { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
+    .roster button {
+      width: 58px; height: 58px; border-radius: 10px; overflow: hidden; border: 2px solid transparent; padding: 0; background: #111; position: relative;
+    }
+    .roster button img { width: 100%; height: 100%; object-fit: cover; }
+    .roster button.on { border-color: var(--gold); }
+    .roster button .nm {
+      position: absolute; left: 0; right: 0; bottom: 0; font-size: .4rem; font-weight: 800; text-align: center;
+      background: rgba(0,0,0,.75); color: var(--gold); padding: .1rem;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .which { text-align: center; font-size: .75rem; color: var(--muted); margin-bottom: .5rem; }
+    .which strong { color: var(--gold); }
+    .result { margin-top: 1.25rem; text-align: center; }
+    .result video { width: min(720px, 100%); border-radius: 12px; background: #000; border: 1px solid var(--line); }
+    .err { color: #f87171; text-align: center; font-size: .85rem; margin-top: .75rem; }
+    .empty { text-align: center; color: var(--muted); padding: 2rem; }
+    .empty a { color: var(--gold); font-weight: 700; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="p-crown"><img src="/static/assets/brand/percfect_p_crown.jpg" alt="" /></div>
+      BATTLE <span>CARDS</span>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <a href="/studios/trading-cards">Trading Cards</a>
+      <a href="/studios/percfectcharacter">Characters</a>
+      <a href="/studios/percfectcharacter/arena">Arena</a>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <h1>BATTLE CARDS</h1>
+    <p class="sub">
+      Two of <strong style="color:var(--gold)">your</strong> cards fight. Fight only — stats decide who hits harder and who moves first.
+      Separate from the Arena.
+    </p>
+    <div class="status" id="status">Loading your characters…</div>
+    <div class="err" id="err" hidden></div>
+
+    <div id="main">
+      <div class="vs-row">
+        <div class="slot" id="slot0">
+          <div class="slot-tag">Card 1</div>
+          <div class="slot-art" id="art0">
+            <div class="ph">+</div>
+          </div>
+        </div>
+        <div class="vs-mid">
+          <div class="vs">VS</div>
+          <div class="dur" id="dur">
+            <button type="button" class="on" data-sec="6">6s</button>
+            <button type="button" data-sec="10">10s</button>
+            <button type="button" data-sec="15">15s</button>
+          </div>
+          <button type="button" class="gen" id="gen" disabled>⚔ Fight</button>
+          <div class="cost" id="cost">Pick 2 cards</div>
+        </div>
+        <div class="slot" id="slot1">
+          <div class="slot-tag">Card 2</div>
+          <div class="slot-art" id="art1">
+            <div class="ph">+</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pick-label">SETTING</div>
+      <div class="bg-pick" id="bgs">
+        {% for b in backgrounds %}
+        <button type="button" data-key="{{ b.key }}"{% if b.key == 'arena' %} class="on"{% endif %}>{{ b.label }}</button>
+        {% endfor %}
+      </div>
+
+      <div class="pick-label">YOUR CHARACTERS</div>
+      <p class="which">Tap a character for <strong id="whichSlot">Card 1</strong> · then the other for Card 2</p>
+      <div class="roster" id="roster"></div>
+
+      <div class="result" id="result" hidden>
+        <video id="vid" controls playsinline loop></video>
+      </div>
+    </div>
+
+    <div class="empty" id="empty" hidden></div>
+  </div>
+
+  <script>
+  (function () {
+    const VIDEO_RATE = {{ video_rate|default(6)|int }};
+    const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
+    let chars = [];
+    let slots = [null, null];
+    let fillSlot = 0;
+    let duration = 6;
+    let bg = 'arena';
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function isF(g) {
+      g = String(g || '').toLowerCase();
+      return g === 'female' || g === 'f' || g === 'woman' || g === 'girl' || g === 'she';
+    }
+    function statKeys(g) {
+      return isF(g) ? ['Power','Style','Seduction'] : ['Power','Swag','Speed'];
+    }
+    async function rollStats(gender, seed) {
+      const keys = statKeys(gender);
+      const out = {};
+      for (let i = 0; i < keys.length; i++) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed + '|' + keys[i] + '|' + i));
+        const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+        out[keys[i]] = 60 + (parseInt(hex.slice(0, 8), 16) % 40);
+      }
+      return out;
+    }
+    function setStatus(m, cls) {
+      const el = $('status');
+      el.textContent = m || '';
+      el.className = 'status' + (cls ? ' ' + cls : '');
+    }
+    function err(m) {
+      const el = $('err');
+      if (!m) { el.hidden = true; el.textContent = ''; return; }
+      el.hidden = false; el.textContent = m;
+    }
+    function updateCost() {
+      const n = slots.filter(Boolean).length;
+      const cost = duration * VIDEO_RATE;
+      $('cost').textContent = n < 2
+        ? 'Pick 2 cards · fight only'
+        : duration + 's fight · ' + cost + ' credits · stats drive the match';
+      $('gen').disabled = n < 2;
+      $('whichSlot').textContent = fillSlot === 0 ? 'Card 1' : 'Card 2';
+    }
+
+    function paintSlot(i) {
+      const c = slots[i];
+      const art = $('art' + i);
+      if (!c) {
+        art.innerHTML = '<div class="ph">+</div>';
+        return;
+      }
+      const spin = (c.spin_video_url || '').trim();
+      const still = (c.primary_image_url || (c.images && c.images[0]) || '').trim();
+      const stats = c.stats || {};
+      const statHtml = Object.keys(stats).map(function (k) {
+        return '<div><span class="k">' + esc(k) + '</span><span class="v">' + stats[k] + '</span></div>';
+      }).join('');
+      let media = '<div class="ph">' + esc((c.name || '?').slice(0, 2).toUpperCase()) + '</div>';
+      if (spin) media = '<video src="' + esc(spin) + '" muted loop autoplay playsinline></video>';
+      else if (still) media = '<img src="' + esc(still) + '" alt="" />';
+      art.innerHTML =
+        media +
+        '<div class="slot-name">' + esc((c.name || 'Unnamed').toUpperCase()) + '</div>' +
+        '<div class="slot-stats">' + statHtml + '</div>';
+      const v = art.querySelector('video');
+      if (v) v.play().catch(function () {});
+    }
+
+    async function assign(c) {
+      if (slots[0] && String(slots[0].id) === String(c.id)) { fillSlot = 1; }
+      if (slots[1] && String(slots[1].id) === String(c.id)) {
+        // swap fill target
+        fillSlot = slots[0] && String(slots[0].id) === String(c.id) ? 1 : 0;
+      }
+      if (fillSlot === 0 && slots[1] && String(slots[1].id) === String(c.id)) {
+        err('Pick a different card for Card 1.');
+        return;
+      }
+      if (fillSlot === 1 && slots[0] && String(slots[0].id) === String(c.id)) {
+        err('Pick a different card for Card 2.');
+        return;
+      }
+      err('');
+      if (!c.stats) c.stats = await rollStats(c.gender, String(c.id) + '|' + (c.name || ''));
+      slots[fillSlot] = c;
+      paintSlot(fillSlot);
+      fillSlot = fillSlot === 0 ? 1 : 0;
+      updateCost();
+      document.querySelectorAll('.roster button').forEach(function (b) {
+        const id = b.dataset.id;
+        const on = (slots[0] && String(slots[0].id) === id) || (slots[1] && String(slots[1].id) === id);
+        b.classList.toggle('on', !!on);
+      });
+      setStatus(
+        (slots[0] ? slots[0].name : '—') + ' vs ' + (slots[1] ? slots[1].name : '—'),
+        slots[0] && slots[1] ? 'ok' : ''
+      );
+    }
+
+    $('dur').addEventListener('click', function (e) {
+      const b = e.target.closest('button[data-sec]');
+      if (!b) return;
+      duration = parseInt(b.dataset.sec, 10) || 6;
+      $('dur').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      updateCost();
+    });
+    $('bgs').addEventListener('click', function (e) {
+      const b = e.target.closest('button[data-key]');
+      if (!b) return;
+      bg = b.dataset.key;
+      $('bgs').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+
+    $('gen').addEventListener('click', async function () {
+      err('');
+      if (!LOGGED_IN) { location.href = '/login?next=/studios/battle-cards'; return; }
+      if (!slots[0] || !slots[1]) { err('Pick 2 cards first.'); return; }
+      const btn = $('gen');
+      btn.disabled = true;
+      btn.textContent = 'Fighting…';
+      setStatus('Building fight from card stats…');
+      try {
+        const fd = new FormData();
+        fd.append('character_ids', slots[0].id + ',' + slots[1].id);
+        fd.append('duration', String(duration));
+        fd.append('bg_preset', bg || 'arena');
+        const res = await fetch('/studios/battle-cards/generate', { method: 'POST', body: fd, credentials: 'same-origin' });
+        let data;
+        if (window.PercfectStudioJobs && PercfectStudioJobs.resolveGenerationResponse) {
+          data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+            kind: 'arena',
+            onProgress: function (_d, label) { setStatus(label || 'Fighting…'); },
+          });
+        } else {
+          data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed');
+        }
+        const url = data.url || (data.result && data.result.url);
+        if (!url) throw new Error(data.error || 'No video returned');
+        $('result').hidden = false;
+        const v = $('vid');
+        v.src = url;
+        v.play().catch(function () {});
+        setStatus('Fight ready', 'ok');
+      } catch (e) {
+        err((e && e.message) || 'Fight failed');
+        setStatus('Fight failed', 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚔ Fight';
+        updateCost();
+      }
+    });
+
+    async function boot() {
+      try {
+        const res = await fetch('/studios/percfectcharacter/characters', {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        if (res.status === 401) {
+          $('main').hidden = true;
+          $('empty').hidden = false;
+          $('empty').innerHTML = 'Please <a href="/login?next=/studios/battle-cards">log in</a>.';
+          setStatus('Log in required', 'err');
+          return;
+        }
+        if (!res.ok) throw new Error('Could not load characters');
+        const data = await res.json();
+        chars = data.characters || [];
+        if (!chars.length) {
+          $('main').hidden = true;
+          $('empty').hidden = false;
+          $('empty').innerHTML = 'No characters yet. <a href="/studios/percfectcharacter">Build some</a>, then fight.';
+          setStatus('No characters', 'err');
+          return;
+        }
+        for (let i = 0; i < chars.length; i++) {
+          chars[i].stats = await rollStats(chars[i].gender, String(chars[i].id) + '|' + (chars[i].name || ''));
+        }
+        const roster = $('roster');
+        roster.innerHTML = '';
+        chars.forEach(function (c) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.id = String(c.id);
+          const url = c.primary_image_url || (c.images && c.images[0]) || '';
+          b.innerHTML = (url ? '<img src="' + esc(url) + '" alt="" />' : '<span style="display:grid;place-items:center;height:100%;color:var(--gold);font-family:var(--font-card)">' + esc((c.name||'?').slice(0,2).toUpperCase()) + '</span>') +
+            '<span class="nm">' + esc(c.name || '?') + '</span>';
+          b.addEventListener('click', function () { assign(c); });
+          roster.appendChild(b);
+        });
+
+        const q = new URLSearchParams(location.search);
+        const p1 = q.get('p1');
+        const p2 = q.get('p2');
+        if (p1) {
+          const a = chars.find(function (c) { return String(c.id) === String(p1); });
+          if (a) { fillSlot = 0; await assign(a); }
+        }
+        if (p2) {
+          const b = chars.find(function (c) { return String(c.id) === String(p2); });
+          if (b) { fillSlot = 1; await assign(b); }
+        }
+        setStatus(chars.length + ' card(s) ready · fight only · stats drive the match', 'ok');
+        updateCost();
+      } catch (e) {
+        setStatus((e && e.message) || 'Load failed', 'err');
+      }
+    }
+    boot();
+  })();
+  </script>
+</body>
+</html>

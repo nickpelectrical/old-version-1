@@ -3508,12 +3508,139 @@ def kodi_zip_aliases():
 @app.route("/prototype/cards")
 @app.route("/studios/trading-cards")
 def proto_trading_cards():
-    """GTA-style trading cards for roster · P👑 Percfect mark · gendered stats.
+    """Trading Cards product — roster as 3D cards (spin on bg + stats).
 
-    Guys: Power · Swag · Speed
-    Girls: Power · Style · Seduction
+    Free to view. Stats feed Battle Cards fights.
+    Guys: Power · Swag · Speed · Girls: Power · Style · Seduction.
     """
-    return render_template("proto_trading_cards.html")
+    return render_template("trading_cards.html")
+
+
+@app.route("/studios/battle-cards")
+def battle_cards_page():
+    """Battle Cards — two trading cards fight. Separate from Arena (fight-only + card stats)."""
+    user_data = None
+    bal = 0
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = supabase.table("users").select(
+                "picture_credits,video_credits"
+            ).eq("id", current_user.id).single().execute()
+            user_data = res.data
+            bal = _user_credits(user_data)
+        except Exception:
+            user_data = None
+    backgrounds = []
+    for b in ARENA_BACKGROUNDS:
+        row = {"key": b["key"], "label": b["label"]}
+        backgrounds.append(row)
+    return render_template(
+        "battle_cards.html",
+        user=user_data,
+        balance=bal,
+        backgrounds=backgrounds,
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+        logged_in=bool(current_user.is_authenticated),
+    )
+
+
+@app.route("/studios/battle-cards/generate", methods=["POST"])
+@login_required
+def battle_cards_generate():
+    """Fight video from two card fighters. Fight-only; stats drive the prompt.
+
+    Reuses arena job kind + composite helpers. Does NOT call or modify arena_generate().
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+
+    ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
+    if len(ids) != 2:
+        return jsonify({"error": "Pick exactly 2 cards to battle."}), 400
+    if ids[0] == ids[1]:
+        return jsonify({"error": "Pick two different cards."}), 400
+
+    bg_key = (request.form.get("bg_preset") or "arena").strip()
+    preset = ARENA_BG_BY_KEY.get(bg_key) or ARENA_BG_BY_KEY.get("arena") or {}
+    scene = preset.get("scene")
+    bg_image = _load_background_image(preset["key"]) if preset.get("key") else None
+
+    try:
+        duration = int(request.form.get("duration", 6))
+    except (TypeError, ValueError):
+        duration = 6
+    duration = max(5, min(15, duration))
+    cost = video_cost(duration)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": (
+                f"Battle needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) — "
+                f"you have {bal}."
+            ),
+            "needed": cost,
+            "balance": bal,
+        }), 402
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .in_("id", ids)
+        .eq("user_id", current_user.id)
+        .execute()
+    )
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    if len(rows) < 2:
+        return jsonify({"error": "One or both cards could not be loaded from your roster."}), 400
+
+    # Keep form order (Card 1 vs Card 2)
+    ordered_ids = [i for i in ids if str(i) in rows or i in rows]
+    if len(ordered_ids) < 2:
+        ordered_ids = list(rows.keys())[:2]
+
+    prompt = _battle_cards_fight_prompt(rows, ordered_ids, scene)
+    if not prompt:
+        return jsonify({"error": "Could not build fight prompt."}), 400
+
+    raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
+    primaries = _primaries_for_ids(rows, ordered_ids, raw_vids)
+    if len(primaries) != 2:
+        return jsonify({"error": "Both cards need a portrait image."}), 400
+
+    try:
+        composite = (
+            composite_on_background(primaries, bg_image)
+            if bg_image is not None
+            else composite_characters(primaries)
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+    payload = {
+        "prompt": prompt,
+        "composite": _persist_data_uri(composite),
+        "duration": duration,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+        "source": "battle_cards",
+    }
+    job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
+    resp = async_payload(job_id)
+    resp["mode"] = "battle_cards"
+    resp["stats"] = {
+        str(cid): character_card_stats(
+            rows[str(cid)].get("id") if str(cid) in rows else cid,
+            (rows.get(str(cid)) or {}).get("name") or "",
+            (rows.get(str(cid)) or {}).get("gender") or "",
+        )
+        for cid in ordered_ids
+        if str(cid) in rows
+    }
+    return jsonify(resp)
 
 
 # 3D page (/3d) embeds Three.js board + GLB. Public read-only allowlist.
@@ -3617,8 +3744,8 @@ def proto_stage_assets(filename):
 @app.route("/studios/hero-cards")
 @login_required
 def hero_cards_page():
-    """Hero Cards — every roster character rendered as a flippable trading card."""
-    return render_template("hero_cards.html")
+    """Alias → Trading Cards product page."""
+    return redirect("/studios/trading-cards")
 
 
 @app.route("/proto/card-lab")
@@ -3989,7 +4116,8 @@ def api_lab_vex_book():
 
 
 
-# Trading card art — GTA V + concept art + 3D animated. Logo: percfect_p_crown.jpg (not Rockstar R)
+# Trading card art — concept-art + 3D animated loading-screen vibe (backend only; never show style name in UI).
+# Logo: percfect_p_crown.jpg (not third-party marks).
 TRADING_CARD_STYLE = (
     "GTA V style concept art, high-end 3D animated rendering, "
     "loading-screen character portrait, bold clean black outlines, "
@@ -4003,7 +4131,9 @@ TRADING_CARD_LOGO_RULE = (
     "That image is the logo. Do NOT use Rockstar Games or the Rockstar R mark."
 )
 TRADING_CARD_LOGO_PATH = "static/assets/brand/percfect_p_crown.jpg"
-TRADING_CARD_COST = 2  # 1 gen + 1 identity (logo is free brand mark, not extra charge)
+TRADING_CARD_COST = 2  # legacy Imagine path if used (not on product cards page)
+# Buy premade character → roster / trading card deck (wallet credits, not Stripe)
+TRADING_CARD_BUY_CREDITS = 30
 
 
 def _trading_card_logo_url() -> str:
@@ -4013,7 +4143,11 @@ def _trading_card_logo_url() -> str:
 
 
 def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
-    """Deterministic 60–99 stats from seed. Guys vs girls sheet."""
+    """Deterministic 60–99 stats from seed. Guys vs girls sheet.
+
+    Shared by Trading Cards UI and Arena fight flavor. Customer-facing name:
+    character / card stats (never brand the style in UI copy).
+    """
     import hashlib
 
     g = (gender or "").strip().lower()
@@ -4028,6 +4162,72 @@ def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
         h = hashlib.sha256(f"{seed}|{k}|{i}".encode()).hexdigest()
         out[k] = 60 + (int(h[:8], 16) % 40)  # 60–99
     return out
+
+
+def character_card_stats(char_id, name: str, gender: str) -> dict:
+    """Card stats for Trading Cards + Battle Cards (same seed)."""
+    return _trading_card_stats_for_gender(gender, f"{char_id}|{name or ''}")
+
+
+def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
+    """Fight-only prompt for Battle Cards. Stats drive choreography (no numbers on screen).
+
+    Does NOT use Arena action chips — always a martial fight between the two card fighters.
+    """
+    bg = (scene or "").strip() or "inside the ancient Roman Colosseum on a sand floor"
+    if not rows or not ids or len(ids) < 2:
+        return ""
+
+    fighters = []
+    for cid in ids[:2]:
+        c = rows.get(str(cid)) or rows.get(cid) or {}
+        name = (c.get("name") or "Fighter").strip() or "Fighter"
+        gender = (c.get("gender") or "").strip()
+        stats = character_card_stats(c.get("id") or cid, name, gender)
+        power = int(stats.get("Power") or 70)
+        # Guys: Swag/Speed · Girls: Style/Seduction — map to fight roles
+        speed = int(stats.get("Speed") or stats.get("Style") or 70)
+        flair = int(stats.get("Swag") or stats.get("Seduction") or stats.get("Style") or 70)
+        total = power + speed + flair
+        top_name, top_val = max(stats.items(), key=lambda kv: kv[1]) if stats else ("Power", power)
+        fighters.append({
+            "name": name,
+            "stats": stats,
+            "power": power,
+            "speed": speed,
+            "flair": flair,
+            "total": total,
+            "top": top_name,
+            "top_val": top_val,
+        })
+
+    a, b = fighters[0], fighters[1]
+    # Edge: who leads the fight (not a guaranteed knockout script — visual advantage)
+    if a["total"] >= b["total"]:
+        leader, trailing = a, b
+    else:
+        leader, trailing = b, a
+    faster = a if a["speed"] >= b["speed"] else b
+    harder = a if a["power"] >= b["power"] else b
+
+    base = character_action_prompt("fight", bg, char_count=2)
+    if not base:
+        base = (
+            f"The two characters engage in an energetic, dynamic martial-arts fight "
+            f"with dodging, striking and acrobatic action poses {bg}."
+        )
+
+    stat_block = (
+        f" Card matchup (do NOT show numbers, stat bars, or text on screen — only body language and choreography): "
+        f"{a['name']} Power {a['power']}, initiative {a['speed']}, presence {a['flair']}; "
+        f"{b['name']} Power {b['power']}, initiative {b['speed']}, presence {b['flair']}. "
+        f"{faster['name']} is faster — strikes and dodges first. "
+        f"{harder['name']} hits harder — heavier impacts when they land. "
+        f"{leader['name']} has the overall edge (strongest trait: {leader['top']}) and should look more dominant "
+        f"by the end, while {trailing['name']} still fights hard and lands some hits. "
+        f"Cinematic martial-arts battle, clear winner energy for the stronger card without gore."
+    )
+    return f"{base}{stat_block}"
 
 
 def _trading_card_prompt(name: str, gender: str, stats: dict, desc: str = "", *, has_logo_ref: bool = True) -> str:
@@ -4133,7 +4333,7 @@ def character_trading_card():
     bal = _user_credits(user_data)
     if not is_admin and bal < cost:
         return jsonify({
-            "error": f"Trading card needs {cost} credits (GTA art + identity ref) — you have {bal}."
+            "error": f"Trading card needs {cost} credits (card art + identity ref) — you have {bal}."
         }), 402
 
     desc = user_facing_character_prompt(ser.get("prompt") or char.get("prompt") or "")
@@ -4276,7 +4476,7 @@ def character_trading_cards_generate_all():
         "skipped": skipped,
         "cost_each": TRADING_CARD_COST,
         "enqueued": len(jobs),
-        "message": f"Queued {len(jobs)} GTA trading card(s) · {TRADING_CARD_COST} credits each when done.",
+        "message": f"Queued {len(jobs)} trading card(s) · {TRADING_CARD_COST} credits each when done.",
     })
 
 
@@ -9009,7 +9209,11 @@ def character_shop_buy():
     if not listing:
         return jsonify({"error": "That premade character is no longer available."}), 404
 
-    price = max(1, int(listing.get("price_credits") or char_shop.SHOP_PRICE_DEFAULT))
+    # Product floor: 30 credits for now (Trading Cards / shop buy)
+    price = max(
+        int(TRADING_CARD_BUY_CREDITS),
+        int(listing.get("price_credits") or char_shop.SHOP_PRICE_DEFAULT or TRADING_CARD_BUY_CREDITS),
+    )
     res = supabase.table("users").select("picture_credits,video_credits").eq(
         "id", current_user.id
     ).single().execute()
@@ -9017,7 +9221,7 @@ def character_shop_buy():
     bal = _user_credits(user_row)
     if not current_user.is_admin and bal < price:
         return jsonify({
-            "error": f"This character costs {price} credits — you have {bal}. Buy credits first.",
+            "error": f"This card costs {price} credits — you have {bal}. Buy credits first.",
             "needed": price,
             "balance": bal,
         }), 402

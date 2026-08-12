@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Percfect · Trading Cards</title>
+  <link rel="icon" type="image/png" href="/static/assets/brand/favicon-64.png" />
+  <link rel="apple-touch-icon" href="/static/assets/brand/logo-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050608;
+      --ink: #f5f0e6;
+      --muted: rgba(245, 240, 230, 0.72);
+      --dim: rgba(245, 240, 230, 0.42);
+      --gold: #ffc107;
+      --accent: #c084fc;
+      --line: rgba(255, 193, 7, 0.22);
+      --font-card: "Bebas Neue", Impact, sans-serif;
+      --font-body: "DM Sans", system-ui, sans-serif;
+      --font-mono: "Share Tech Mono", ui-monospace, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+
+    .page {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 70% 45% at 50% -5%, rgba(255, 193, 7, 0.12), transparent 50%),
+        radial-gradient(ellipse 40% 35% at 100% 100%, rgba(120, 20, 40, 0.16), transparent 50%),
+        var(--bg);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem clamp(1.2rem, 4vw, 2.5rem);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-card);
+      font-size: 1.55rem;
+      letter-spacing: 0.06em;
+    }
+    .brand span { color: var(--gold); }
+    .p-crown {
+      width: 42px; height: 42px;
+      border-radius: 9px;
+      overflow: hidden;
+      border: 2px solid var(--gold);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 4px 12px rgba(255,193,7,0.3);
+      background: #f5c400;
+      flex-shrink: 0;
+    }
+    .p-crown img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .top-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .pill {
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 0.3rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 193, 7, 0.45);
+      color: var(--gold);
+      background: rgba(255, 193, 7, 0.1);
+    }
+    .top-meta a {
+      font-size: 0.78rem;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .top-meta a:hover { color: var(--ink); border-color: rgba(255,193,7,0.5); }
+
+    .hero {
+      text-align: center;
+      padding: 1.15rem 1.2rem 0.35rem;
+      max-width: 36rem;
+      margin: 0 auto;
+    }
+    .hero h1 {
+      font-family: var(--font-card);
+      font-size: clamp(2rem, 5.5vw, 3rem);
+      letter-spacing: 0.05em;
+      line-height: 0.95;
+      color: var(--gold);
+      text-shadow: 0 2px 0 #000, 0 0 20px rgba(255,193,7,0.25);
+      margin-bottom: 0.4rem;
+    }
+    .hero p {
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
+
+    .status-bar {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--dim);
+      min-height: 1.2em;
+      padding: 0.35rem 1rem;
+    }
+    .status-bar.err { color: #f87171; }
+    .status-bar.ok { color: #86efac; }
+
+    .stage-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem 1rem 1.5rem;
+      gap: 1rem;
+    }
+
+    .stage {
+      perspective: 1400px;
+      width: min(320px, 86vw);
+      aspect-ratio: 2.5 / 3.5;
+      position: relative;
+    }
+
+    .card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .card.is-dragging { cursor: grabbing; }
+    .card.is-snap {
+      transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: #0b0b0b;
+      border: 3px solid var(--gold);
+      box-shadow:
+        0 20px 40px rgba(0,0,0,0.65),
+        inset 0 0 0 1px rgba(255,255,255,0.06);
+    }
+    .face-front { transform: rotateY(0deg); }
+    .face-back  { transform: rotateY(180deg); }
+
+    .card.common .face { border-color: #6b6578; }
+    .card.rare .face { border-color: #a855f7; }
+    .card.holo .face { border-color: transparent; }
+    .card.holo::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 16px;
+      background: conic-gradient(from var(--ang, 0deg), #ff5ec4, #ffd75e, #5effa8, #5ec4ff, #b45eff, #ff5ec4);
+      z-index: -1;
+      animation: spinang 3.5s linear infinite;
+      pointer-events: none;
+    }
+    @property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+    @keyframes spinang { to { --ang: 360deg; } }
+
+    /* Full-bleed art: 360 / portrait fills the whole front */
+    .card-art {
+      position: absolute;
+      inset: 0;
+      background: #0a0a0a;
+      overflow: hidden;
+    }
+    .card-art video,
+    .card-art img.still {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      display: block;
+      background: #0a0a0a;
+    }
+    .card-art .placeholder {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-card);
+      font-size: 3rem;
+      color: rgba(255,193,7,0.18);
+      background: linear-gradient(160deg, #1a1520, #0a0a0a);
+    }
+
+    .card-logo {
+      position: absolute;
+      top: 0.5rem;
+      left: 0.5rem;
+      z-index: 8;
+      width: 36px;
+      height: 36px;
+      border-radius: 7px;
+      overflow: hidden;
+      background: #f5c400;
+      border: 1.5px solid #111;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.55);
+    }
+    .card-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Name overlay ON TOP of the 360 */
+    .name-banner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 7;
+      padding: 0.55rem 2.6rem 0.45rem 3.1rem;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.55) 70%, transparent 100%);
+      pointer-events: none;
+    }
+    .name-banner .name {
+      font-family: var(--font-card);
+      font-size: 1.55rem;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      text-shadow: 0 2px 0 #111, 0 0 14px rgba(0,0,0,0.9);
+      line-height: 1.05;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .name-banner .sub {
+      font-size: 0.48rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(245,240,230,0.55);
+      margin-top: 0.1rem;
+    }
+
+    .gender-tag {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.5rem;
+      z-index: 8;
+      font-size: 0.52rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 0.18rem 0.38rem;
+      border-radius: 3px;
+      background: rgba(0,0,0,0.75);
+      border: 1px solid rgba(255,193,7,0.5);
+      color: var(--gold);
+    }
+
+    /* Stats bottom-right on front */
+    .stats-corner {
+      position: absolute;
+      right: 0.45rem;
+      bottom: 0.45rem;
+      z-index: 7;
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+      min-width: 4.6rem;
+      padding: 0.35rem 0.4rem;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.72);
+      border: 1px solid rgba(255,193,7,0.35);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      pointer-events: none;
+    }
+    .stats-corner .stat {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.45rem;
+    }
+    .stats-corner .k {
+      font-size: 0.48rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+    .stats-corner .v {
+      font-family: var(--font-card);
+      font-size: 1.05rem;
+      color: var(--gold);
+      line-height: 1;
+    }
+    .stats-corner .v.hot {
+      color: #fff;
+      text-shadow: 0 0 8px rgba(255,193,7,0.55);
+    }
+
+    /* Back */
+    .back-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 0.85rem 0.8rem 0.75rem;
+      gap: 0.5rem;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(255,193,7,0.1), transparent 55%),
+        #0a0a0a;
+      overflow: auto;
+    }
+    .back-title {
+      font-family: var(--font-card);
+      font-size: 1.35rem;
+      color: var(--gold);
+      text-align: center;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid rgba(255,193,7,0.25);
+      padding-bottom: 0.3rem;
+    }
+    .back-desc {
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: var(--muted);
+      flex: 1;
+    }
+    .back-stats { display: flex; flex-direction: column; gap: 0.28rem; }
+    .back-stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.32rem 0.45rem;
+      border: 1px solid rgba(255,193,7,0.2);
+      border-radius: 5px;
+      background: rgba(0,0,0,0.4);
+    }
+    .back-stat-row .k {
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-size: 0.62rem;
+    }
+    .back-stat-row .v {
+      font-family: var(--font-card);
+      font-size: 1.15rem;
+      color: var(--gold);
+    }
+    .abilities { display: flex; flex-direction: column; gap: 0.35rem; }
+    .ability {
+      border: 1px solid rgba(192,132,252,0.3);
+      border-radius: 8px;
+      padding: 0.4rem 0.55rem;
+      background: rgba(124,58,237,0.08);
+    }
+    .ability .ab-name { font-weight: 800; font-size: 0.78rem; color: var(--accent); }
+    .ability .ab-text { color: #a89bc4; font-size: 0.68rem; margin-top: 2px; }
+    .ability.locked { border-style: dashed; opacity: 0.75; }
+    .back-foot {
+      margin-top: auto;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.52rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #6d5f8f;
+      padding-top: 0.3rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: center;
+      align-items: center;
+      max-width: 420px;
+    }
+    .controls button {
+      background: #171126;
+      color: var(--ink);
+      border: 1px solid rgba(192,132,252,0.35);
+      border-radius: 99px;
+      padding: 0.42rem 0.9rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .controls button:hover { border-color: var(--gold); color: var(--gold); }
+    .controls button.active {
+      background: #7c3aed;
+      border-color: #7c3aed;
+      color: #fff;
+    }
+    .controls .btn-gold {
+      background: rgba(255,193,7,0.15);
+      border-color: rgba(255,193,7,0.5);
+      color: var(--gold);
+    }
+
+    .hint {
+      color: #7d6f9e;
+      font-size: 0.72rem;
+      text-align: center;
+      max-width: 340px;
+      line-height: 1.4;
+    }
+
+    .pick-label {
+      font-family: var(--font-card);
+      font-size: 1rem;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      text-align: center;
+    }
+    .roster {
+      display: flex;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 560px;
+    }
+    .roster button {
+      width: 64px;
+      height: 64px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      padding: 0;
+      background: #111;
+      position: relative;
+    }
+    .roster button img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .roster button .ph {
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+      font-family: var(--font-card);
+      font-size: 1.1rem;
+      color: var(--gold);
+    }
+    .roster button.active {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(255,193,7,0.3);
+    }
+    .roster button .rname {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      font-size: 0.42rem;
+      font-weight: 800;
+      text-align: center;
+      padding: 0.12rem 0.1rem;
+      background: rgba(0,0,0,0.75);
+      color: var(--gold);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .actions-row a, .actions-row button.cta {
+      font-size: 0.8rem;
+      font-weight: 800;
+      padding: 0.5rem 1rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255,193,7,0.45);
+      color: var(--gold);
+      background: rgba(255,193,7,0.12);
+    }
+    .actions-row a.primary {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+
+    .buy-block {
+      width: min(520px, 94vw);
+      margin-top: 0.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--line);
+    }
+    .buy-head { text-align: center; margin-bottom: 0.75rem; }
+    .buy-head h2 {
+      font-family: var(--font-card);
+      font-size: 1.25rem;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+    .buy-head p { font-size: 0.78rem; color: var(--muted); margin-top: 0.2rem; }
+    .buy-head strong { color: var(--gold); }
+    .buy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 0.65rem;
+    }
+    .buy-card {
+      background: #111;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .buy-card img {
+      width: 100%;
+      aspect-ratio: 3/4;
+      object-fit: cover;
+    }
+    .buy-card-body { padding: 0.45rem 0.5rem 0.55rem; }
+    .buy-card-name {
+      font-weight: 800;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .buy-card-price {
+      font-size: 0.65rem;
+      color: var(--gold);
+      font-weight: 700;
+      margin: 0.15rem 0 0.4rem;
+    }
+    .buy-card button {
+      width: 100%;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 0.4rem;
+      border-radius: 8px;
+      background: var(--gold);
+      color: #111;
+    }
+    .buy-card button:disabled { opacity: 0.5; }
+    .buy-loading, .buy-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--dim);
+      padding: 0.75rem;
+    }
+    .buy-more {
+      text-align: center;
+      margin-top: 0.65rem;
+      font-size: 0.75rem;
+    }
+    .buy-more a { color: var(--gold); font-weight: 700; text-decoration: underline; }
+
+    .empty {
+      text-align: center;
+      padding: 2rem 1.25rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.5;
+      max-width: 28rem;
+    }
+    .empty a { color: var(--gold); font-weight: 700; text-decoration: underline; }
+
+    .foot {
+      text-align: center;
+      padding: 0.8rem 1.25rem 1.4rem;
+      font-size: 0.68rem;
+      color: var(--dim);
+      border-top: 1px solid var(--line);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card, .card.holo::before { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <div class="brand">
+        <div class="p-crown">
+          <img src="/static/assets/brand/percfect_p_crown.jpg" alt="Percfect" width="42" height="42" />
+        </div>
+        PERCFECT <span>CARDS</span>
+      </div>
+      <div class="top-meta">
+        <span class="pill">Your roster · 360 on card</span>
+        <a href="/studios/percfectcharacter">Characters</a>
+        <a href="/studios/battle-cards">Battle Cards</a>
+        <a href="/">Home</a>
+      </div>
+    </header>
+
+    <div class="hero">
+      <h1>TRADING CARDS</h1>
+      <p>
+        Pick a character you already built. Their <strong style="color:var(--gold)">360°</strong> fills the card —
+        name on top, stats on the card.
+      </p>
+    </div>
+
+    <div class="status-bar" id="status">Loading your characters…</div>
+
+    <div class="stage-wrap" id="main-stage">
+      <div class="stage">
+        <div class="card holo" id="card" role="img" aria-label="Trading card">
+          <!-- FRONT -->
+          <div class="face face-front">
+            <div class="card-art" id="art">
+              <video id="spinVid" muted playsinline loop preload="auto" style="display:none"></video>
+              <img class="still" id="stillImg" alt="" style="display:none" />
+              <div class="placeholder" id="artPh">?</div>
+            </div>
+            <div class="card-logo">
+              <img src="/static/assets/brand/percfect_p_crown.jpg" alt="" />
+            </div>
+            <div class="name-banner">
+              <div class="name" id="name">—</div>
+              <div class="sub" id="sub">Percfect · Character Series</div>
+            </div>
+            <span class="gender-tag" id="genderTag">—</span>
+            <div class="stats-corner" id="statsCorner"></div>
+          </div>
+          <!-- BACK -->
+          <div class="face face-back">
+            <div class="card-logo">
+              <img src="/static/assets/brand/percfect_p_crown.jpg" alt="" />
+            </div>
+            <div class="back-body">
+              <div class="back-title" id="backName">—</div>
+              <p class="back-desc" id="desc">Pick a character below to put them on this card.</p>
+              <div class="back-stats" id="statsBack"></div>
+              <div class="abilities" id="abilities"></div>
+              <div class="back-foot">PercfectAI · Trading Cards · 2026</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button type="button" class="btn-gold" id="btnFlip">Snap Flip</button>
+        <button type="button" id="btnReset">Reset View</button>
+        <button type="button" data-tier="common">Common</button>
+        <button type="button" data-tier="rare">Rare</button>
+        <button type="button" data-tier="holo" class="active">Holo</button>
+      </div>
+
+      <p class="hint" id="hint">
+        Choose a character from your list — their 360 fills the card. Drag to spin · flip for full stats.
+      </p>
+
+      <div class="pick-label">YOUR CHARACTERS</div>
+      <div class="roster" id="roster" aria-label="Character list"></div>
+
+      <div class="actions-row">
+        <a class="primary" id="btnBattle" href="/studios/battle-cards">⚔ Battle Cards</a>
+        <a href="/studios/percfectcharacter">＋ Build character</a>
+      </div>
+
+      <div class="buy-block" id="buyBlock">
+        <div class="buy-head">
+          <h2>Buy a card</h2>
+          <p><strong>30 credits</strong> · premade character joins your roster</p>
+        </div>
+        <div class="buy-grid" id="buyGrid">
+          <div class="buy-loading" id="buyLoading">Loading shop…</div>
+        </div>
+        <p class="buy-more"><a href="/studios/character-shop">Full shop →</a></p>
+      </div>
+    </div>
+
+    <div class="empty" id="empty" style="display:none"></div>
+
+    <footer class="foot">
+      Free to view · Pick from Characters roster · Buy premade · 30 credits
+    </footer>
+  </div>
+
+  <script>
+  (function () {
+    const card = document.getElementById("card");
+    const video = document.getElementById("spinVid");
+    const stillImg = document.getElementById("stillImg");
+    const artPh = document.getElementById("artPh");
+
+    let rotY = 0, rotX = 0;
+    let dragging = false;
+    let startX = 0, startY = 0, baseY = 0, baseX = 0;
+    let characters = [];
+    let current = null;
+    let hasSpin = false;
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function isFemale(gender) {
+      const g = String(gender || "").toLowerCase();
+      return g === "female" || g === "f" || g === "woman" || g === "girl" || g === "she";
+    }
+
+    function statKeys(gender) {
+      return isFemale(gender)
+        ? ["Power", "Style", "Seduction"]
+        : ["Power", "Swag", "Speed"];
+    }
+
+    async function rollStats(gender, seed) {
+      const keys = statKeys(gender);
+      const out = {};
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const buf = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(seed + "|" + k + "|" + i)
+        );
+        const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+        out[k] = 60 + (parseInt(hex.slice(0, 8), 16) % 40);
+      }
+      return out;
+    }
+
+    function setStatus(msg, cls) {
+      const el = document.getElementById("status");
+      if (!el) return;
+      el.textContent = msg || "";
+      el.className = "status-bar" + (cls ? " " + cls : "");
+    }
+
+    function applyTransform() {
+      card.style.transform = "rotateY(" + rotY + "deg) rotateX(" + rotX + "deg)";
+    }
+
+    function isBackFacing() {
+      let r = ((rotY % 360) + 360) % 360;
+      return r > 90 && r < 270;
+    }
+
+    // Drag: scrub 360 video when on front; free-orbit card when flipping/back
+    card.addEventListener("pointerdown", function (e) {
+      if (e.button != null && e.button !== 0) return;
+      dragging = true;
+      card.classList.add("is-dragging");
+      card.classList.remove("is-snap");
+      startX = e.clientX;
+      startY = e.clientY;
+      baseY = rotY;
+      baseX = rotX;
+      card.setPointerCapture?.(e.pointerId);
+    });
+
+    card.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      if (hasSpin && video.duration && !isBackFacing()) {
+        let t = (video.currentTime || 0) + (dx / 240) * video.duration;
+        t = ((t % video.duration) + video.duration) % video.duration;
+        video.currentTime = t;
+        startX = e.clientX;
+        // light tilt only while scrubbing spin
+        rotX = Math.max(-10, Math.min(10, baseX - dy * 0.1));
+        rotY = 0;
+        applyTransform();
+      } else {
+        rotY = baseY + dx * 0.55;
+        rotX = Math.max(-28, Math.min(28, baseX - dy * 0.22));
+        applyTransform();
+      }
+    });
+
+    function endDrag(e) {
+      if (!dragging) return;
+      dragging = false;
+      card.classList.remove("is-dragging");
+      try { card.releasePointerCapture?.(e.pointerId); } catch (_) {}
+    }
+    card.addEventListener("pointerup", endDrag);
+    card.addEventListener("pointercancel", endDrag);
+
+    document.getElementById("btnFlip").addEventListener("click", function () {
+      card.classList.add("is-snap");
+      rotY = isBackFacing() ? 0 : 180;
+      rotX = 0;
+      applyTransform();
+      setTimeout(function () { card.classList.remove("is-snap"); }, 560);
+    });
+
+    document.getElementById("btnReset").addEventListener("click", function () {
+      card.classList.add("is-snap");
+      rotY = 0;
+      rotX = 0;
+      applyTransform();
+      if (hasSpin && video.duration) video.currentTime = 0;
+      setTimeout(function () { card.classList.remove("is-snap"); }, 560);
+    });
+
+    document.querySelectorAll("[data-tier]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll("[data-tier]").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        card.className = "card " + btn.dataset.tier;
+        applyTransform();
+      });
+    });
+
+    function renderStats(stats) {
+      const keys = Object.keys(stats || {});
+      document.getElementById("statsCorner").innerHTML = keys.map(function (k) {
+        const v = stats[k];
+        const hot = v >= 90 ? " hot" : "";
+        return '<div class="stat"><span class="k">' + esc(k) +
+          '</span><span class="v' + hot + '">' + v + "</span></div>";
+      }).join("");
+      document.getElementById("statsBack").innerHTML = keys.map(function (k) {
+        return '<div class="back-stat-row"><span class="k">' + esc(k) +
+          '</span><span class="v">' + stats[k] + "</span></div>";
+      }).join("");
+    }
+
+    function abilitiesFor(c, stats) {
+      const keys = Object.keys(stats || {});
+      const top = keys.slice().sort(function (a, b) {
+        return (stats[b] || 0) - (stats[a] || 0);
+      })[0] || "Power";
+      const topV = stats[top] || 70;
+      return [
+        {
+          name: "⚔️ " + top + " Surge",
+          text: top + " " + topV + " — leads with " + top.toLowerCase() + " in Battle Cards."
+        },
+        {
+          name: isFemale(c.gender) ? "✨ Signature Style" : "🛡️ Street Cred",
+          text: isFemale(c.gender)
+            ? "Style and Seduction shape presence in the fight."
+            : "Swag and Speed decide who strikes first."
+        },
+        {
+          name: "🔒 ???",
+          text: "Hidden ability — revealed to the owner only.",
+          locked: true
+        }
+      ];
+    }
+
+    function renderAbilities(list) {
+      const el = document.getElementById("abilities");
+      el.innerHTML = (list || []).map(function (a) {
+        return '<div class="ability' + (a.locked ? " locked" : "") + '">' +
+          '<div class="ab-name">' + esc(a.name) + "</div>" +
+          '<div class="ab-text">' + esc(a.text) + "</div></div>";
+      }).join("");
+    }
+
+    function clearArt() {
+      hasSpin = false;
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      } catch (_) {}
+      video.style.display = "none";
+      stillImg.style.display = "none";
+      stillImg.removeAttribute("src");
+      if (artPh) artPh.style.display = "grid";
+    }
+
+    async function loadChar(c) {
+      current = c;
+      const displayName = (c.name || "Unnamed").toUpperCase();
+      document.getElementById("name").textContent = displayName;
+      document.getElementById("backName").textContent = displayName;
+      document.getElementById("sub").textContent = "Percfect · Character Series";
+      document.getElementById("genderTag").textContent = isFemale(c.gender) ? "Girl" : "Guy";
+      const desc = (c.prompt || "").trim() ||
+        ((c.name || "This fighter") + " — built on Characters. Stats shape Battle Cards.");
+      document.getElementById("desc").textContent = desc;
+
+      if (!c.stats) {
+        c.stats = await rollStats(c.gender, String(c.id) + "|" + (c.name || ""));
+      }
+      renderStats(c.stats);
+      renderAbilities(abilitiesFor(c, c.stats));
+
+      clearArt();
+      if (artPh) {
+        artPh.textContent = (c.name || "??").slice(0, 2).toUpperCase();
+      }
+
+      const spin = (c.spin_video_url || "").trim();
+      const still = (c.primary_image_url || (c.images && c.images[0]) || "").trim();
+
+      if (spin) {
+        hasSpin = true;
+        video.src = spin;
+        video.style.display = "block";
+        if (artPh) artPh.style.display = "none";
+        video.play().then(function () {
+          // Keep looping so the card feels alive; drag still scrubs
+        }).catch(function () {});
+        document.getElementById("hint").textContent =
+          "Drag to spin " + (c.name || "them") + " 360° · name on top · stats bottom-right · flip for full sheet";
+        setStatus((c.name || "Character") + " on card · 360 ready", "ok");
+      } else if (still) {
+        stillImg.src = still;
+        stillImg.style.display = "block";
+        if (artPh) artPh.style.display = "none";
+        document.getElementById("hint").textContent =
+          "Portrait on card (no 360 yet). Finish a 360 on Characters for a full turntable card.";
+        setStatus((c.name || "Character") + " on card · portrait only", "ok");
+      } else {
+        document.getElementById("hint").textContent =
+          "This character has no image yet — open Characters and build them first.";
+        setStatus("No portrait or 360 on this character", "err");
+      }
+
+      // Battle deep-link with this card as p1
+      const battle = document.getElementById("btnBattle");
+      if (battle && c.id != null) {
+        battle.href = "/studios/battle-cards?p1=" + encodeURIComponent(c.id);
+      }
+
+      card.classList.add("is-snap");
+      rotY = 0;
+      rotX = 0;
+      applyTransform();
+      setTimeout(function () { card.classList.remove("is-snap"); }, 560);
+
+      document.querySelectorAll(".roster button").forEach(function (b) {
+        b.classList.toggle("active", String(b.dataset.id) === String(c.id));
+      });
+    }
+
+    function buildRosterStrip() {
+      const roster = document.getElementById("roster");
+      roster.innerHTML = "";
+      characters.forEach(function (c) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.id = String(c.id);
+        b.title = c.name || "Character";
+        const url = c.primary_image_url || (c.images && c.images[0]) || "";
+        const label = esc((c.name || "?").slice(0, 10));
+        if (url) {
+          b.innerHTML = '<img src="' + esc(url) + '" alt="" /><span class="rname">' + label + "</span>";
+        } else {
+          b.innerHTML = '<span class="ph">' + esc((c.name || "?").slice(0, 2).toUpperCase()) +
+            '</span><span class="rname">' + label + "</span>";
+        }
+        b.addEventListener("click", function () { loadChar(c); });
+        roster.appendChild(b);
+      });
+    }
+
+    async function loadRoster() {
+      setStatus("Loading your characters…");
+      document.getElementById("main-stage").style.display = "";
+      document.getElementById("empty").style.display = "none";
+
+      try {
+        const res = await fetch("/studios/percfectcharacter/characters", {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (res.status === 401 || res.status === 302) {
+          document.getElementById("main-stage").style.display = "none";
+          document.getElementById("empty").style.display = "block";
+          document.getElementById("empty").innerHTML =
+            'Please <a href="/login?next=/studios/trading-cards">log in</a> to put your characters on cards.';
+          setStatus("Log in to load characters.", "err");
+          return;
+        }
+        if (!res.ok) throw new Error("Could not load characters");
+        const data = await res.json();
+        characters = data.characters || [];
+      } catch (e) {
+        setStatus((e && e.message) || "Failed to load", "err");
+        return;
+      }
+
+      if (!characters.length) {
+        document.getElementById("main-stage").style.display = "none";
+        document.getElementById("empty").style.display = "block";
+        document.getElementById("empty").innerHTML =
+          'No characters yet. <a href="/studios/percfectcharacter">Build one on Characters</a> — then pick them here for a trading card.';
+        setStatus("No characters yet.", "err");
+        return;
+      }
+
+      for (let i = 0; i < characters.length; i++) {
+        const c = characters[i];
+        c.stats = await rollStats(c.gender, String(c.id) + "|" + (c.name || ""));
+      }
+
+      buildRosterStrip();
+
+      const params = new URLSearchParams(location.search);
+      const want = params.get("char") || params.get("p1");
+      let pick = characters[0];
+      if (want) {
+        const found = characters.find(function (c) { return String(c.id) === String(want); });
+        if (found) pick = found;
+      }
+      await loadChar(pick);
+      setStatus(
+        characters.length + " character(s) · tap one to put them on the card",
+        "ok"
+      );
+    }
+
+    const BUY_CREDITS = 30;
+
+    async function loadBuyShop() {
+      const grid = document.getElementById("buyGrid");
+      const loading = document.getElementById("buyLoading");
+      try {
+        const res = await fetch("/api/character-shop", {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        const data = await res.json().catch(function () { return {}; });
+        const listings = data.listings || [];
+        if (loading) loading.remove();
+        if (!listings.length) {
+          grid.innerHTML =
+            '<div class="buy-empty">No premades listed. Build free on ' +
+            '<a href="/studios/percfectcharacter" style="color:var(--gold)">Characters</a>.</div>';
+          return;
+        }
+        grid.innerHTML = "";
+        listings.slice(0, 12).forEach(function (item) {
+          const price = Math.max(1, parseInt(item.price_credits, 10) || BUY_CREDITS);
+          const name = item.name || "Character";
+          const img = item.preview_primary_url || item.primary_image_url || item.preview_url || "";
+          const id = item.id;
+          const el = document.createElement("article");
+          el.className = "buy-card";
+          el.innerHTML =
+            (img
+              ? '<img src="' + esc(img) + '" alt="" loading="lazy" />'
+              : '<div style="aspect-ratio:3/4;display:grid;place-items:center;color:var(--gold);font-family:var(--font-card)">' +
+                esc(name.slice(0, 2).toUpperCase()) + "</div>") +
+            '<div class="buy-card-body">' +
+            '<div class="buy-card-name">' + esc(name) + "</div>" +
+            '<div class="buy-card-price">' + price + " credits</div>" +
+            '<button type="button" class="buy-btn">Buy → roster</button></div>';
+          el.querySelector(".buy-btn").addEventListener("click", function () {
+            buyCard(id, price, name, el.querySelector(".buy-btn"));
+          });
+          grid.appendChild(el);
+        });
+      } catch (e) {
+        if (loading) loading.textContent = "Shop unavailable.";
+      }
+    }
+
+    async function buyCard(id, price, name, btn) {
+      if (!confirm('Buy "' + name + '" for ' + price + " credits?")) return;
+      if (btn) { btn.disabled = true; btn.textContent = "Buying…"; }
+      try {
+        const res = await fetch("/studios/character-shop/buy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ listing_id: id }),
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (res.status === 401) {
+          location.href = "/login?next=/studios/trading-cards";
+          return;
+        }
+        if (!res.ok) {
+          setStatus(data.error || "Purchase failed", "err");
+          if (res.status === 402) setTimeout(function () { location.href = "/buy-credits"; }, 1400);
+          if (btn) { btn.disabled = false; btn.textContent = "Buy → roster"; }
+          return;
+        }
+        setStatus(data.message || ("Added " + name), "ok");
+        if (btn) { btn.textContent = "✓ On roster"; btn.disabled = true; }
+        await loadRoster();
+      } catch (e) {
+        setStatus((e && e.message) || "Network error", "err");
+        if (btn) { btn.disabled = false; btn.textContent = "Buy → roster"; }
+      }
+    }
+
+    applyTransform();
+    loadRoster();
+    loadBuyShop();
+  })();
+  </script>
+</body>
+</html>

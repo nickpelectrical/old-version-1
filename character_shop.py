@@ -16,7 +16,8 @@ from typing import Any, Dict, List, Optional
 SHOP_STORAGE_BUCKET = "previews"
 SHOP_STORAGE_PATH = "shop/premade_catalog.json"
 SHOP_MAX_DEFAULT = 25
-# Owner-set default price for premade listings (image credits)
+# Owner-set default price for premade listings (wallet credits).
+# Product: Trading Cards + shop buy — 30 credits for now (Nick 2026-08-12).
 SHOP_PRICE_DEFAULT = 30
 VERSIONS_META_FLAG = "__percfect_versions__"
 WATERMARK_LABEL = "PERCFECT"

@@ -86,3 +86,4 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 | **This session** | [2026-07-13_Grok-agent_02_CHARACTERS_BE.md](changes/sessions/2026-07-13_Grok-agent_02_CHARACTERS_BE.md) |
 
 **New agent touching this lane → create new file:** `changes/sessions/YYYY-MM-DD_YOURNAME_02_CHARACTERS_BE.md`
+**2026-08-12 · Grok agent · trading-cards route → product template; hero-cards redirect; character_card_stats + Arena stats flavor in arena_generate; strip GTA from customer API messages ·** `app.py`

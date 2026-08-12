@@ -1,5 +1,16 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-08-12 · Grok · Lane: Characters · Trading Cards product (spin + stats + Arena)
+
+- **Product:** `/studios/trading-cards` — real subpage (not demo mocks)
+- **UX:** roster cards free to view; drag scrubs 360 spin white-keyed over swappable backgrounds; flip for lore/stats/abilities; Common/Rare/Holo chrome
+- **Stats:** Power·Swag·Speed (guys) / Power·Style·Seduction (girls) — shared with Arena fight prompt flavor
+- **Loop:** Characters → Trading Cards → Arena (`?p1=&p2=&action=fight`)
+- **No customer “GTA” copy**; no Imagine “card art” button on this page (backend style constants unchanged for old job if ever used)
+- **Fix:** `/studios/hero-cards` redirects to trading-cards (was missing `hero_cards.html`)
+- Files: `templates/trading_cards.html`, `percfect_character.html`, `proto_arena_stage.html`, `base.html`, `app.py`
+- Deployed: **no** (await Nick push)
+
 ## 2026-07-19 · Voltage · 3D PRIVATE law locked
 
 - Nick: **anything 3D is private** (GitHub private OK; not public dump).

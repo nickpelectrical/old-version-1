@@ -81,3 +81,5 @@ fd.append('name', document.getElementById('char-name').value.trim());
 **New agent touching this lane → create new file:** `changes/sessions/YYYY-MM-DD_YOURNAME_02_CHARACTERS_FE.md`
 
 **2026-07-15 · Grok agent · Fix Create-another-character resetBuilder: clear refs+renderRefThumbs, 4 gen slots, wide/spin/output, detach in-flight jobs via builderEpoch, refresh credits · task `93296c80` ·** `templates/percfect_character.html`
+
+**2026-08-12 · Grok agent · Trading Cards product page (`/studios/trading-cards`): 360 spin on bg, stats, flip, roster, Arena deep-link; Characters + base nav links; no customer GTA copy ·** `templates/trading_cards.html`, `percfect_character.html`, `base.html`
