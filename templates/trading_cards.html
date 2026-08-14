@@ -286,6 +286,185 @@
       border: 1px solid rgba(255,193,7,0.5);
       color: var(--gold);
     }
+    .rarity-tag {
+      position: absolute;
+      top: 2.1rem;
+      right: 0.5rem;
+      z-index: 8;
+      font-size: 0.48rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.16rem 0.35rem;
+      border-radius: 3px;
+      background: rgba(124,58,237,0.85);
+      border: 1px solid rgba(192,132,252,0.6);
+      color: #fff;
+      max-width: 42%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .card.frame-pokemon .face { border-color: #ffcb05; }
+    .card.frame-baseball .face { border-color: #e8e8ec; }
+    .card.frame-custom .face { border-color: #c084fc; }
+    .card.rarity-common .face { border-color: #6b6578; }
+    .card.rarity-rare .rarity-tag { background: rgba(124,58,237,0.9); }
+    .card.rarity-ultimate .rarity-tag,
+    .card.rarity-mythic .rarity-tag {
+      background: linear-gradient(90deg, #b45309, #f59e0b);
+      border-color: #fbbf24;
+    }
+    .card.rarity-ultimate .face,
+    .card.rarity-mythic .face { border-color: #ffc107; }
+
+    .credit-line {
+      margin-top: 0.55rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      justify-content: center;
+      align-items: center;
+    }
+    .studio-panel {
+      width: min(420px, 94vw);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 0.85rem 0.9rem;
+      background: rgba(15, 12, 22, 0.9);
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .studio-row { display: flex; flex-direction: column; gap: 0.35rem; }
+    .studio-lab {
+      font-size: 0.58rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+    .studio-input {
+      width: 100%;
+      background: #0a0a0e;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: var(--ink);
+      padding: 0.5rem 0.65rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .chip-row button {
+      background: #171126;
+      border: 1px solid rgba(192,132,252,0.3);
+      border-radius: 999px;
+      padding: 0.32rem 0.7rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .chip-row button.active {
+      background: rgba(255,193,7,0.15);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .stats-edit {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.4rem;
+    }
+    .stats-edit label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      font-size: 0.55rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+    .stats-edit input {
+      background: #0a0a0e;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--gold);
+      font-family: var(--font-card);
+      font-size: 1.1rem;
+      padding: 0.35rem 0.4rem;
+      text-align: center;
+    }
+    .export-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: stretch;
+    }
+    .export-row button {
+      flex: 1;
+      min-width: 140px;
+      border-radius: 999px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+    .cta-static {
+      background: rgba(255,193,7,0.12);
+      border: 1px solid rgba(255,193,7,0.5);
+      color: var(--gold);
+    }
+    .cta-spin {
+      background: var(--gold);
+      border: 1px solid var(--gold);
+      color: #111;
+    }
+    .export-row button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .export-result {
+      font-size: 0.78rem;
+      color: #86efac;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .export-result a { color: var(--gold); font-weight: 800; text-decoration: underline; }
+    .packs-teaser { width: min(520px, 94vw); margin-top: 0.25rem; }
+    .pack-sub { text-align: center; font-size: 0.75rem; color: var(--dim); margin-bottom: 0.65rem; }
+    .pack-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.55rem;
+    }
+    .pack-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 0.7rem 0.65rem;
+      background: #0c0c12;
+      text-align: center;
+    }
+    .pack-card.featured { border-color: rgba(255,193,7,0.45); }
+    .pack-name { font-weight: 800; font-size: 0.85rem; }
+    .pack-desc { font-size: 0.68rem; color: var(--dim); margin: 0.25rem 0 0.4rem; }
+    .pack-price { font-family: var(--font-card); font-size: 1.2rem; color: var(--gold); }
+    .pack-btn {
+      display: inline-block;
+      margin-top: 0.45rem;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #111;
+    }
+    .pack-soon {
+      display: inline-block;
+      margin-top: 0.45rem;
+      font-size: 0.65rem;
+      color: var(--dim);
+      font-weight: 700;
+    }
 
     /* Stats bottom-right on front */
     .stats-corner {
@@ -623,10 +802,19 @@
     </header>
 
     <div class="hero">
-      <h1>TRADING CARDS</h1>
+      <h1>PERCFECT CARDS</h1>
       <p>
-        Pick a character you already built. Their <strong style="color:var(--gold)">360°</strong> fills the card —
-        name on top, stats on the card.
+        Pick a character from your roster. Their <strong style="color:var(--gold)">360°</strong> fills the card —
+        name on top, stats on the card. Save a static image or spinning card with credits.
+      </p>
+      <p class="credit-line" id="creditLine">
+        {% if logged_in %}
+        <span class="pill"><span id="card-credits">{{ balance|default(0) }}</span> credits</span>
+        · Static <strong>{{ card_static_credits|default(2) }}</strong> · Spin <strong>{{ card_spin_credits|default(5) }}</strong>
+        · <a href="/buy-credits" style="color:var(--gold);font-weight:700">Buy credits</a>
+        {% else %}
+        <a href="/login?next=/studios/trading-cards" style="color:var(--gold);font-weight:700">Log in</a> to save cards
+        {% endif %}
       </p>
     </div>
 
@@ -650,6 +838,7 @@
               <div class="sub" id="sub">Percfect · Character Series</div>
             </div>
             <span class="gender-tag" id="genderTag">—</span>
+            <span class="rarity-tag" id="rarityTag">Rare</span>
             <div class="stats-corner" id="statsCorner"></div>
           </div>
           <!-- BACK -->
@@ -671,13 +860,42 @@
       <div class="controls">
         <button type="button" class="btn-gold" id="btnFlip">Snap Flip</button>
         <button type="button" id="btnReset">Reset View</button>
-        <button type="button" data-tier="common">Common</button>
-        <button type="button" data-tier="rare">Rare</button>
-        <button type="button" data-tier="holo" class="active">Holo</button>
+      </div>
+
+      <div class="studio-panel" id="studioPanel">
+        <div class="studio-row">
+          <label class="studio-lab">Card name</label>
+          <input type="text" id="editName" class="studio-input" maxlength="40" placeholder="Name on card" />
+        </div>
+        <div class="studio-row">
+          <span class="studio-lab">Frame</span>
+          <div class="chip-row" id="frameChips">
+            {% for f in card_frames|default([{'key':'hero','label':'Hero'},{'key':'pokemon','label':'Collector'},{'key':'baseball','label':'Classic'},{'key':'custom','label':'Custom'}]) %}
+            <button type="button" data-frame="{{ f.key }}" class="{% if f.key == 'hero' %}active{% endif %}">{{ f.label }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="studio-row">
+          <span class="studio-lab">Rarity</span>
+          <div class="chip-row" id="rarityChips">
+            {% for r in card_rarities|default([{'key':'common','label':'Common'},{'key':'rare','label':'Rare'},{'key':'ultimate','label':'Ultimate Rare'},{'key':'mythic','label':'Mythic'}]) %}
+            <button type="button" data-rarity="{{ r.key }}" class="{% if r.key == 'rare' %}active{% endif %}">{{ r.label }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="studio-row stats-edit" id="statsEdit"></div>
+        <div class="export-row">
+          <button type="button" class="cta-static" id="btnStatic">Save static · {{ card_static_credits|default(2) }} cr</button>
+          <button type="button" class="cta-spin" id="btnSpin">Save spin · {{ card_spin_credits|default(5) }} cr</button>
+        </div>
+        <div class="export-result" id="exportResult" hidden>
+          <a id="exportDl" href="#" target="_blank" rel="noopener">↓ Download / open</a>
+          <span id="exportMsg"></span>
+        </div>
       </div>
 
       <p class="hint" id="hint">
-        Choose a character from your list — their 360 fills the card. Drag to spin · flip for full stats.
+        Choose a character — 360 fills the card. Edit name / rarity / frame, then save static or spin.
       </p>
 
       <div class="pick-label">YOUR CHARACTERS</div>
@@ -686,6 +904,31 @@
       <div class="actions-row">
         <a class="primary" id="btnBattle" href="/studios/battle-cards">⚔ Battle Cards</a>
         <a href="/studios/percfectcharacter">＋ Build character</a>
+      </div>
+
+      <div class="packs-teaser">
+        <div class="pick-label">CARD PACKS</div>
+        <p class="pack-sub">Real-money packs · same credit wallet for single saves</p>
+        <div class="pack-grid">
+          <div class="pack-card">
+            <div class="pack-name">Starter Pack</div>
+            <div class="pack-desc">5 spinning cards · mixed rarity</div>
+            <div class="pack-price">$9.99</div>
+            <a class="pack-btn" href="/buy-credits">Credits →</a>
+          </div>
+          <div class="pack-card featured">
+            <div class="pack-name">Themed Collection</div>
+            <div class="pack-desc">Enchantress / themed sets</div>
+            <div class="pack-price">$19.99–$24.99</div>
+            <span class="pack-soon">Stripe packs soon</span>
+          </div>
+          <div class="pack-card">
+            <div class="pack-name">Weekly Mythic</div>
+            <div class="pack-desc">Limited numbered drops</div>
+            <div class="pack-price">$29.99–$49.99</div>
+            <span class="pack-soon">Coming soon</span>
+          </div>
+        </div>
       </div>
 
       <div class="buy-block" id="buyBlock">
@@ -720,6 +963,11 @@
     let characters = [];
     let current = null;
     let hasSpin = false;
+    let selectedFrame = "hero";
+    let selectedRarity = "rare";
+    const COST_STATIC = {{ card_static_credits|default(2)|int }};
+    const COST_SPIN = {{ card_spin_credits|default(5)|int }};
+    const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
 
     function esc(s) {
       return String(s || "")
@@ -831,14 +1079,174 @@
       setTimeout(function () { card.classList.remove("is-snap"); }, 560);
     });
 
-    document.querySelectorAll("[data-tier]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        document.querySelectorAll("[data-tier]").forEach(function (b) { b.classList.remove("active"); });
-        btn.classList.add("active");
-        card.className = "card " + btn.dataset.tier;
-        applyTransform();
-      });
+    function applyCardChrome() {
+      card.className = "card frame-" + selectedFrame + " rarity-" + selectedRarity;
+      if (selectedRarity === "ultimate" || selectedRarity === "mythic") {
+        card.classList.add("holo");
+      }
+      const rt = document.getElementById("rarityTag");
+      if (rt) {
+        const labels = {
+          common: "Common",
+          rare: "Rare",
+          ultimate: "Ultimate Rare",
+          mythic: "Mythic",
+        };
+        rt.textContent = labels[selectedRarity] || selectedRarity;
+      }
+      const sub = document.getElementById("sub");
+      if (sub) {
+        sub.textContent = (labelsSafe(selectedRarity) || "Rare") + " · Percfect";
+      }
+      applyTransform();
+    }
+    function labelsSafe(r) {
+      const labels = {
+        common: "Common",
+        rare: "Rare",
+        ultimate: "Ultimate Rare",
+        mythic: "Mythic",
+      };
+      return labels[r] || r;
+    }
+
+    document.getElementById("frameChips").addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-frame]");
+      if (!b) return;
+      document.querySelectorAll("#frameChips button").forEach(function (x) { x.classList.remove("active"); });
+      b.classList.add("active");
+      selectedFrame = b.dataset.frame || "hero";
+      applyCardChrome();
     });
+    document.getElementById("rarityChips").addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-rarity]");
+      if (!b) return;
+      document.querySelectorAll("#rarityChips button").forEach(function (x) { x.classList.remove("active"); });
+      b.classList.add("active");
+      selectedRarity = b.dataset.rarity || "rare";
+      applyCardChrome();
+    });
+
+    document.getElementById("editName").addEventListener("input", function () {
+      const v = (this.value || "").trim().toUpperCase() || "—";
+      document.getElementById("name").textContent = v;
+      document.getElementById("backName").textContent = v;
+    });
+
+    function readStatsFromInputs() {
+      const out = {};
+      document.querySelectorAll("#statsEdit input[data-stat]").forEach(function (inp) {
+        const k = inp.dataset.stat;
+        let n = parseInt(inp.value, 10);
+        if (isNaN(n)) n = 70;
+        n = Math.max(1, Math.min(99, n));
+        out[k] = n;
+      });
+      return out;
+    }
+
+    function paintStatEditors(stats) {
+      const box = document.getElementById("statsEdit");
+      const keys = Object.keys(stats || {});
+      box.innerHTML = keys.map(function (k) {
+        return '<label>' + esc(k) +
+          '<input type="number" min="1" max="99" data-stat="' + esc(k) +
+          '" value="' + (stats[k] || 70) + '" /></label>';
+      }).join("");
+      box.querySelectorAll("input").forEach(function (inp) {
+        inp.addEventListener("change", function () {
+          const s = readStatsFromInputs();
+          if (current) current.stats = s;
+          renderStats(s);
+        });
+      });
+    }
+
+    function setCredits(n) {
+      const el = document.getElementById("card-credits");
+      if (el && n != null && !isNaN(n)) el.textContent = String(n);
+    }
+
+    async function exportCard(mode) {
+      if (!LOGGED_IN) {
+        location.href = "/login?next=/studios/trading-cards";
+        return;
+      }
+      if (!current || current.id == null) {
+        setStatus("Pick a character first.", "err");
+        return;
+      }
+      const name = (document.getElementById("editName").value || current.name || "Unknown").trim();
+      const stats = readStatsFromInputs();
+      const btn = mode === "spin" ? document.getElementById("btnSpin") : document.getElementById("btnStatic");
+      const path = mode === "spin"
+        ? "/studios/trading-cards/export-spin"
+        : "/studios/trading-cards/export-static";
+      if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+      errClear();
+      setStatus(mode === "spin" ? "Saving spinning card…" : "Building static card…");
+      try {
+        const res = await fetch(path, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            character_id: current.id,
+            name: name,
+            rarity: selectedRarity,
+            frame: selectedFrame,
+            stats: stats,
+          }),
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (res.status === 401) {
+          location.href = "/login?next=/studios/trading-cards";
+          return;
+        }
+        if (!res.ok) {
+          setStatus(data.error || "Save failed", "err");
+          if (res.status === 402) {
+            setTimeout(function () { location.href = "/buy-credits"; }, 1400);
+          }
+          return;
+        }
+        if (data.balance != null) setCredits(data.balance);
+        setStatus(data.message || "Saved", "ok");
+        const er = document.getElementById("exportResult");
+        const dl = document.getElementById("exportDl");
+        const msg = document.getElementById("exportMsg");
+        er.hidden = false;
+        const url = data.poster_url || data.url;
+        dl.href = url || "#";
+        dl.textContent = mode === "spin" ? "↓ Open spin video" : "↓ Download card image";
+        if (mode === "spin" && data.url) {
+          dl.href = data.url;
+        }
+        msg.textContent = data.charged != null ? ("−" + data.charged + " credits") : "";
+        // If static, show the composed card as still on front
+        if (mode === "static" && data.url) {
+          hasSpin = false;
+          try { video.pause(); video.removeAttribute("src"); video.load(); } catch (_) {}
+          video.style.display = "none";
+          stillImg.src = data.url;
+          stillImg.style.display = "block";
+          if (artPh) artPh.style.display = "none";
+        }
+      } catch (e) {
+        setStatus((e && e.message) || "Network error", "err");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = mode === "spin"
+            ? ("Save spin · " + COST_SPIN + " cr")
+            : ("Save static · " + COST_STATIC + " cr");
+        }
+      }
+    }
+    function errClear() {}
+    document.getElementById("btnStatic").addEventListener("click", function () { exportCard("static"); });
+    document.getElementById("btnSpin").addEventListener("click", function () { exportCard("spin"); });
+    applyCardChrome();
 
     function renderStats(stats) {
       const keys = Object.keys(stats || {});
@@ -906,7 +1314,8 @@
       const displayName = (c.name || "Unnamed").toUpperCase();
       document.getElementById("name").textContent = displayName;
       document.getElementById("backName").textContent = displayName;
-      document.getElementById("sub").textContent = "Percfect · Character Series";
+      const en = document.getElementById("editName");
+      if (en) en.value = c.name || "";
       document.getElementById("genderTag").textContent = isFemale(c.gender) ? "Girl" : "Guy";
       const desc = (c.prompt || "").trim() ||
         ((c.name || "This fighter") + " — built on Characters. Stats shape Battle Cards.");
@@ -916,7 +1325,9 @@
         c.stats = await rollStats(c.gender, String(c.id) + "|" + (c.name || ""));
       }
       renderStats(c.stats);
+      paintStatEditors(c.stats);
       renderAbilities(abilitiesFor(c, c.stats));
+      applyCardChrome();
 
       clearArt();
       if (artPh) {

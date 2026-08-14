@@ -3504,16 +3504,420 @@ def kodi_zip_aliases():
     return send_from_directory("static/kodi", name)
 
 
+@app.route("/cards")
 @app.route("/proto/cards")
 @app.route("/prototype/cards")
 @app.route("/studios/trading-cards")
 def proto_trading_cards():
-    """Trading Cards product — roster as 3D cards (spin on bg + stats).
+    """Percfect Cards studio — roster → framed card · static 2 cr · spin 5 cr.
 
-    Free to view. Stats feed Battle Cards fights.
-    Guys: Power · Swag · Speed · Girls: Power · Style · Seduction.
+    Free to preview. Stats feed Battle Cards fights.
     """
-    return render_template("trading_cards.html")
+    user_data = None
+    bal = 0
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = supabase.table("users").select(
+                "picture_credits,video_credits"
+            ).eq("id", current_user.id).single().execute()
+            user_data = res.data
+            bal = _user_credits(user_data)
+        except Exception:
+            user_data = None
+    return render_template(
+        "trading_cards.html",
+        user=user_data,
+        balance=bal,
+        logged_in=bool(current_user.is_authenticated),
+        card_static_credits=CARD_STATIC_CREDITS,
+        card_spin_credits=CARD_SPIN_CREDITS,
+        card_frames=CARD_FRAMES,
+        card_rarities=CARD_RARITIES,
+        buy_credits=TRADING_CARD_BUY_CREDITS,
+    )
+
+
+def _compose_trading_card_image(
+    src_url: str,
+    *,
+    name: str,
+    rarity: str = "rare",
+    frame: str = "hero",
+    stats: dict = None,
+    gender: str = "",
+) -> bytes:
+    """Rasterize a shareable static card PNG: portrait fills art, name top, stats corner, frame."""
+    from PIL import ImageDraw, ImageFont
+
+    # Fetch source
+    if (src_url or "").startswith("data:"):
+        header, b64 = src_url.split(",", 1)
+        raw = base64.b64decode(b64)
+    else:
+        r = requests.get(src_url, timeout=40)
+        r.raise_for_status()
+        raw = r.content
+
+    char = Image.open(BytesIO(raw)).convert("RGBA")
+    # Card canvas 2.5 : 3.5
+    W, H = 750, 1050
+    card = Image.new("RGBA", (W, H), (10, 10, 14, 255))
+
+    # Character fills full art (cover, top-weighted)
+    cw, ch = char.size
+    scale = max(W / float(cw), H / float(ch))
+    nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
+    _res = getattr(Image, "Resampling", Image)
+    _lanczos = getattr(_res, "LANCZOS", Image.LANCZOS)
+    char = char.resize((nw, nh), _lanczos)
+    ox = (W - nw) // 2
+    oy = 0  # top-align for headroom
+    # Crop to canvas
+    left = max(0, -ox)
+    top = max(0, -oy)
+    right = left + W
+    bottom = top + H
+    if right > nw:
+        right = nw
+        left = max(0, nw - W)
+    if bottom > nh:
+        bottom = nh
+        top = max(0, nh - H)
+    cropped = char.crop((left, top, min(nw, left + W), min(nh, top + H)))
+    if cropped.size != (W, H):
+        cropped = cropped.resize((W, H), _lanczos)
+    card.paste(cropped, (0, 0), cropped)
+
+    draw = ImageDraw.Draw(card)
+
+    # Frame colors by rarity / style
+    rarity = (rarity or "rare").lower()
+    frame = (frame or "hero").lower()
+    if rarity in ("mythic", "ultimate", "ultimate rare"):
+        border = (255, 193, 7, 255)
+        accent = (255, 215, 80, 255)
+    elif rarity == "rare":
+        border = (168, 85, 247, 255)
+        accent = (192, 132, 252, 255)
+    else:
+        border = (120, 115, 140, 255)
+        accent = (200, 195, 210, 255)
+    if frame == "pokemon":
+        border = (255, 203, 5, 255) if rarity != "common" else border
+    elif frame == "baseball":
+        border = (240, 240, 245, 255) if rarity == "common" else border
+
+    # Outer frame
+    for t in range(0, 14):
+        draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=border)
+    # Inner gold line
+    draw.rectangle([18, 18, W - 19, H - 19], outline=accent)
+
+    # Top name banner
+    draw.rectangle([0, 0, W, 110], fill=(0, 0, 0, 200))
+    name_txt = (name or "UNKNOWN").strip().upper()[:28]
+    font_name = None
+    font_sm = None
+    for path in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial Bold.ttf",
+    ):
+        try:
+            font_name = ImageFont.truetype(path, 52)
+            font_sm = ImageFont.truetype(path, 20)
+            break
+        except Exception:
+            pass
+    if font_name is None:
+        font_name = ImageFont.load_default()
+        font_sm = font_name
+
+    bbox = draw.textbbox((0, 0), name_txt, font=font_name)
+    tw = bbox[2] - bbox[0]
+    draw.text(((W - tw) // 2, 28), name_txt, fill=(255, 193, 7, 255), font=font_name)
+    sub = f"{(rarity or 'rare').replace('_', ' ').title()} · Percfect"
+    bbox2 = draw.textbbox((0, 0), sub, font=font_sm)
+    tw2 = bbox2[2] - bbox2[0]
+    draw.text(((W - tw2) // 2, 82), sub, fill=(200, 190, 170, 220), font=font_sm)
+
+    # Stats box bottom-right
+    stats = stats or {}
+    if not stats:
+        stats = character_card_stats(0, name_txt, gender)
+    lines = list(stats.items())[:3]
+    box_w, line_h = 200, 36
+    box_h = 16 + line_h * max(1, len(lines))
+    bx, by = W - box_w - 28, H - box_h - 28
+    draw.rounded_rectangle(
+        [bx, by, bx + box_w, by + box_h],
+        radius=12,
+        fill=(0, 0, 0, 200),
+        outline=(255, 193, 7, 180),
+    )
+    yy = by + 10
+    for k, v in lines:
+        label = f"{str(k)[:12].upper()}"
+        val = str(int(v)) if str(v).isdigit() or isinstance(v, (int, float)) else str(v)[:4]
+        draw.text((bx + 12, yy), label, fill=(160, 155, 150, 255), font=font_sm)
+        vb = draw.textbbox((0, 0), val, font=font_name)
+        draw.text((bx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=(255, 193, 7, 255), font=font_sm)
+        yy += line_h
+
+    # Logo badge top-left
+    try:
+        logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
+        if os.path.isfile(logo_path):
+            logo = Image.open(logo_path).convert("RGBA")
+            logo = logo.resize((64, 64), Image.Resampling.LANCZOS)
+            card.paste(logo, (24, 22), logo)
+    except Exception:
+        pass
+
+    out = BytesIO()
+    card.convert("RGB").save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _persist_image_bytes(data: bytes, *, ext: str = "png", content_type: str = "image/png") -> str:
+    """Upload raw image bytes to public previews bucket; return absolute URL."""
+    path = f"cards/{uuid.uuid4().hex}.{ext}"
+    supabase.storage.from_("previews").upload(
+        path, data,
+        file_options={"content-type": content_type, "upsert": "true"},
+    )
+    return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+
+
+@app.route("/studios/trading-cards/export-static", methods=["POST"])
+@login_required
+def trading_cards_export_static():
+    """Save a static trading card image · CARD_STATIC_CREDITS (2)."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    is_admin = bool(current_user.is_admin)
+    cost = CARD_STATIC_CREDITS
+    bal = _user_credits(user_data)
+    if not is_admin and bal < cost:
+        return jsonify({
+            "error": f"Static card needs {cost} credits — you have {bal}.",
+            "needed": cost,
+            "balance": bal,
+        }), 402
+
+    body = request.get_json(silent=True) or {}
+    char_id = body.get("character_id") or request.form.get("character_id")
+    name = (body.get("name") or request.form.get("name") or "").strip()
+    rarity = (body.get("rarity") or request.form.get("rarity") or "rare").strip().lower()
+    frame = (body.get("frame") or request.form.get("frame") or "hero").strip().lower()
+    stats = body.get("stats") if isinstance(body.get("stats"), dict) else {}
+    if not stats:
+        raw = request.form.get("stats") or ""
+        if raw:
+            try:
+                stats = json.loads(raw)
+            except Exception:
+                stats = {}
+
+    if not char_id:
+        return jsonify({"error": "Pick a character first."}), 400
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", current_user.id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
+    if not char:
+        return jsonify({"error": "Character not found on your roster."}), 404
+    try:
+        ser = _serialize_character(char)
+    except Exception:
+        ser = char
+    src = (
+        ser.get("primary_image_url")
+        or (ser.get("images") or [None])[0]
+        or char.get("primary_image_url")
+        or ""
+    )
+    if not src:
+        return jsonify({"error": "Character needs a portrait first."}), 400
+    if not name:
+        name = (ser.get("name") or char.get("name") or "Unknown").strip()
+    gender = (ser.get("gender") or char.get("gender") or "").strip()
+    if not stats:
+        stats = character_card_stats(cid, name, gender)
+
+    try:
+        png = _compose_trading_card_image(
+            src, name=name, rarity=rarity, frame=frame, stats=stats, gender=gender,
+        )
+        url = _persist_image_bytes(png, ext="png", content_type="image/png")
+    except Exception as e:
+        app.logger.exception("card static compose failed")
+        return jsonify({"error": f"Could not build card: {e}"}), 500
+
+    if not is_admin:
+        if not _apply_spend(
+            current_user.id, user_data, cost,
+            {"images_today": int(user_data.get("images_today") or 0) + 1},
+        ):
+            return jsonify({"error": "Could not charge credits."}), 402
+
+    try:
+        supabase.table("generations").insert({
+            "user_id": current_user.id,
+            "type": "image",
+            "prompt": f"[card_static] {name} · {rarity} · {frame}",
+            "output_url": url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
+
+    new_bal = bal if is_admin else max(0, bal - cost)
+    return jsonify({
+        "ok": True,
+        "url": url,
+        "mode": "static",
+        "charged": 0 if is_admin else cost,
+        "balance": new_bal,
+        "name": name,
+        "rarity": rarity,
+        "frame": frame,
+        "stats": stats,
+        "message": f"Static card saved · {0 if is_admin else cost} credits",
+    })
+
+
+@app.route("/studios/trading-cards/export-spin", methods=["POST"])
+@login_required
+def trading_cards_export_spin():
+    """Save spinning card (character 360) · CARD_SPIN_CREDITS (5)."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    is_admin = bool(current_user.is_admin)
+    cost = CARD_SPIN_CREDITS
+    bal = _user_credits(user_data)
+    if not is_admin and bal < cost:
+        return jsonify({
+            "error": f"Spinning card needs {cost} credits — you have {bal}.",
+            "needed": cost,
+            "balance": bal,
+        }), 402
+
+    body = request.get_json(silent=True) or {}
+    char_id = body.get("character_id") or request.form.get("character_id")
+    name = (body.get("name") or request.form.get("name") or "").strip()
+    rarity = (body.get("rarity") or request.form.get("rarity") or "rare").strip().lower()
+    frame = (body.get("frame") or request.form.get("frame") or "hero").strip().lower()
+    stats = body.get("stats") if isinstance(body.get("stats"), dict) else {}
+
+    if not char_id:
+        return jsonify({"error": "Pick a character first."}), 400
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", current_user.id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
+    if not char:
+        return jsonify({"error": "Character not found on your roster."}), 404
+    try:
+        ser = _serialize_character(char)
+    except Exception:
+        ser = char
+    spin = (ser.get("spin_video_url") or char.get("spin_video_url") or "").strip()
+    if not spin:
+        return jsonify({
+            "error": "This character has no 360° yet. Finish the spin on Characters first.",
+        }), 400
+    if not name:
+        name = (ser.get("name") or char.get("name") or "Unknown").strip()
+    gender = (ser.get("gender") or char.get("gender") or "").strip()
+    if not stats:
+        stats = character_card_stats(cid, name, gender)
+
+    # Re-persist spin so the card delivery URL is durable
+    try:
+        spin_url = _persist_video(spin) if not (
+            SUPABASE_URL and spin.startswith(f"{SUPABASE_URL}/storage/")
+        ) else spin
+    except Exception:
+        spin_url = spin
+
+    if not is_admin:
+        if not _apply_spend(
+            current_user.id, user_data, cost,
+            {"videos_today": int(user_data.get("videos_today") or 0) + 1},
+        ):
+            return jsonify({"error": "Could not charge credits."}), 402
+
+    try:
+        supabase.table("generations").insert({
+            "user_id": current_user.id,
+            "type": "video",
+            "prompt": f"[card_spin] {name} · {rarity} · {frame} · stats={stats}",
+            "output_url": spin_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
+
+    # Also ship a static poster frame for share thumbnails
+    poster_url = None
+    try:
+        src = (
+            ser.get("primary_image_url")
+            or (ser.get("images") or [None])[0]
+            or char.get("primary_image_url")
+            or ""
+        )
+        if src:
+            png = _compose_trading_card_image(
+                src, name=name, rarity=rarity, frame=frame, stats=stats, gender=gender,
+            )
+            poster_url = _persist_image_bytes(png, ext="png", content_type="image/png")
+    except Exception:
+        pass
+
+    new_bal = bal if is_admin else max(0, bal - cost)
+    return jsonify({
+        "ok": True,
+        "url": spin_url,
+        "poster_url": poster_url,
+        "mode": "spin",
+        "charged": 0 if is_admin else cost,
+        "balance": new_bal,
+        "name": name,
+        "rarity": rarity,
+        "frame": frame,
+        "stats": stats,
+        "message": f"Spinning card saved · {0 if is_admin else cost} credits",
+    })
 
 
 @app.route("/studios/battle-cards")
@@ -4134,6 +4538,21 @@ TRADING_CARD_LOGO_PATH = "static/assets/brand/percfect_p_crown.jpg"
 TRADING_CARD_COST = 2  # legacy Imagine path if used (not on product cards page)
 # Buy premade character → roster / trading card deck (wallet credits, not Stripe)
 TRADING_CARD_BUY_CREDITS = 30
+# Percfect Cards product (wired into /studios/trading-cards)
+CARD_STATIC_CREDITS = 2   # save static card image
+CARD_SPIN_CREDITS = 5     # save spinning card (uses character 360)
+CARD_FRAMES = (
+    {"key": "hero", "label": "Hero"},
+    {"key": "pokemon", "label": "Collector"},
+    {"key": "baseball", "label": "Classic"},
+    {"key": "custom", "label": "Custom"},
+)
+CARD_RARITIES = (
+    {"key": "common", "label": "Common"},
+    {"key": "rare", "label": "Rare"},
+    {"key": "ultimate", "label": "Ultimate Rare"},
+    {"key": "mythic", "label": "Mythic"},
+)
 
 
 def _trading_card_logo_url() -> str:
