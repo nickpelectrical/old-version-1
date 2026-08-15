@@ -388,5 +388,7 @@
     "shop": "Free starters advertise; paid keeps set special",
     "quality_bar": "People should feel wild / time-in-service collector energy — not bat-cheap packs",
     "shop_count": 15
-  }
+  },
+  "layout": "tcg_got_ref",
+  "layout_note": "Series banner · portrait window · gold name plate · 4 stat chips · logo footer (Nick GoT refs)"
 }
