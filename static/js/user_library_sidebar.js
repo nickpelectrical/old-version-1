@@ -73,14 +73,24 @@
       document.removeEventListener('keydown', onKey);
     };
 
+    let applying = false;
     const mkBtn = (label, cls, fn) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = cls || 'lib-lb-btn';
       b.textContent = label;
       b.onclick = (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        fn();
+        // One click only — stacked clicks were freezing UI then filling every ref slot
+        if (b.disabled || applying) return;
+        const ret = fn(b);
+        if (ret && typeof ret.then === 'function') {
+          b.disabled = true;
+          ret.finally(() => {
+            /* leave disabled if close() removes the overlay */
+          });
+        }
       };
       return b;
     };
@@ -218,11 +228,57 @@
       }
     }
 
+    /** ONE ref box only. Close lightbox + library. Never scroll to Extend. */
+    async function useAsReferenceOnce(btn) {
+      if (applying) return;
+      applying = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Setting…';
+      }
+      close(); // lightbox first
+      try {
+        let slot = -1;
+        if (document.getElementById('vid-ref-slots')) {
+          if (typeof global.applyLibraryVideoImage === 'function') {
+            slot = await global.applyLibraryVideoImage(payload, null);
+          } else if (typeof global.vidAddUrl === 'function') {
+            slot = global.vidAddUrl(url, null);
+          }
+          if (slot == null || slot < 0) throw new Error('All 4 video refs are full');
+          toast('Ref ' + (Number(slot) + 1) + ' set');
+        } else if (document.getElementById('img-ref-slots')) {
+          if (typeof global.applyLibraryImage === 'function') {
+            slot = await global.applyLibraryImage(payload, null);
+          } else if (typeof global.photoAddUrl === 'function') {
+            slot = global.photoAddUrl(url, null);
+          }
+          if (slot == null || slot < 0) throw new Error('All photo refs are full');
+          toast('Ref ' + (Number(slot) + 1) + ' set');
+        } else {
+          toast('Open Videos or Photos to use a reference');
+          return;
+        }
+        setOpen(false); // close library so they can hit Generate
+        // Stay on gen panel — do NOT scroll to Extend
+        try {
+          document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (_e) { /* ignore */ }
+      } catch (err) {
+        applying = false;
+        toast((err && err.message) || 'Could not set reference');
+      }
+    }
+
     // —— Contextual CTAs (primary first) ——
     if (isVideo) {
       actions.appendChild(mkBtn('⤢ Extend', 'lib-lb-btn', goExtendVideo));
     } else if (o.kind === 'character') {
       actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
+      // Character still can also be a single video/photo ref
+      if (document.getElementById('vid-ref-slots') || document.getElementById('img-ref-slots')) {
+        actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', useAsReferenceOnce));
+      }
       actions.appendChild(mkBtn('⚔ Take to Arena', 'lib-lb-btn', goArena));
       if (o.spin) {
         actions.appendChild(mkBtn('Play 360°', 'lib-lb-btn', () => {
@@ -266,28 +322,10 @@
       if (typeof global.applyLibraryImage === 'function'
           || typeof global.applyLibraryVideoImage === 'function'
           || typeof global.vidAddUrl === 'function'
-          || typeof global.photoAddUrl === 'function') {
-        actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', async () => {
-          try {
-            if (typeof global.applyLibraryVideoImage === 'function' && document.getElementById('vid-ref-slots')) {
-              await global.applyLibraryVideoImage(payload);
-              toast('Set as video reference');
-            } else if (typeof global.applyLibraryImage === 'function') {
-              await global.applyLibraryImage(payload);
-              toast('Set as photo reference');
-            } else if (typeof global.vidAddUrl === 'function' && document.getElementById('vid-ref-slots')) {
-              global.vidAddUrl(url, null);
-              toast('Set as video reference');
-            } else if (typeof global.photoAddUrl === 'function') {
-              global.photoAddUrl(url, null);
-              toast('Set as photo reference');
-            }
-            close();
-            setOpen(false);
-          } catch (err) {
-            toast(err.message || 'Could not apply');
-          }
-        }));
+          || typeof global.photoAddUrl === 'function'
+          || document.getElementById('vid-ref-slots')
+          || document.getElementById('img-ref-slots')) {
+        actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', useAsReferenceOnce));
       }
     }
 
@@ -320,8 +358,11 @@
    * On Photos/Videos pages: one tap puts a still into the next empty ref box.
    * Returns true if it dropped. Full blow-up is the ⛶ zoom button.
    */
+  let _dropStillBusy = false;
   async function tryDropStillIntoPageRefs(el) {
     if (!el || pickMode) return false;
+    // One tap = one slot. Ignore re-entry while painting (was multi-filling all 4).
+    if (_dropStillBusy) return true;
     const p = payloadFromEl(el);
     const kind = (p.kind || p.type || '').toLowerCase();
     // Only stills for ref boxes (not videos / 3d)
@@ -338,17 +379,26 @@
         toast('All 4 video refs are full');
         return true;
       }
-      if (typeof addVid === 'function') {
-        addVid(url, null);
-        if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
-        if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
-        toast('Dropped into video reference');
-        return true;
-      }
-      if (typeof global.applyLibraryVideoImage === 'function') {
-        await global.applyLibraryVideoImage(p);
-        toast('Dropped into video reference');
-        return true;
+      _dropStillBusy = true;
+      try {
+        if (typeof addVid === 'function') {
+          const slot = addVid(url, null);
+          if (slot < 0) {
+            toast('All 4 video refs are full');
+            return true;
+          }
+          if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
+          if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
+          toast('Ref ' + (Number(slot) + 1) + ' set');
+          return true;
+        }
+        if (typeof global.applyLibraryVideoImage === 'function') {
+          await global.applyLibraryVideoImage(p);
+          toast('Video reference set');
+          return true;
+        }
+      } finally {
+        setTimeout(() => { _dropStillBusy = false; }, 350);
       }
     }
 
@@ -361,15 +411,24 @@
         toast('All photo refs are full');
         return true;
       }
-      if (typeof addPhoto === 'function') {
-        addPhoto(url, null);
-        toast('Dropped into photo reference');
-        return true;
-      }
-      if (typeof global.applyLibraryImage === 'function') {
-        await global.applyLibraryImage(p);
-        toast('Dropped into photo reference');
-        return true;
+      _dropStillBusy = true;
+      try {
+        if (typeof addPhoto === 'function') {
+          const slot = addPhoto(url, null);
+          if (slot < 0) {
+            toast('All photo refs are full');
+            return true;
+          }
+          toast('Ref ' + (Number(slot) + 1) + ' set');
+          return true;
+        }
+        if (typeof global.applyLibraryImage === 'function') {
+          await global.applyLibraryImage(p);
+          toast('Photo reference set');
+          return true;
+        }
+      } finally {
+        setTimeout(() => { _dropStillBusy = false; }, 350);
       }
     }
     return false;
@@ -1399,8 +1458,23 @@
     });
   }
 
+  /** Open library on a specific tab (e.g. 'photos' from Videos ref P-button). */
+  function openOnTab(tabName) {
+    const name = tabName || 'photos';
+    if (!pickMode) {
+      tab = name;
+      document.querySelectorAll('.lib-tab').forEach((el) => {
+        el.classList.toggle('active', el.dataset.tab === name);
+      });
+    }
+    setOpen(true);
+    if (cache) render();
+    else loadLibrary();
+  }
+
   global.PercfectLibrary = {
     open: () => setOpen(true),
+    openOnTab,
     close: () => setOpen(false),
     toggle,
     reload: () => { cache = null; return loadLibrary(); },

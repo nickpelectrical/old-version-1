@@ -216,14 +216,15 @@
       await new Promise((r) => setTimeout(r, interval));
     }
 
-    // Deadline hit — never go silent. Tell the user generation stopped and they were not charged.
+    // Deadline hit — surface as our hang (caller maps to error 69069 + retry).
     const waitedSec = Math.round((Date.now() - startMs) / 1000);
-    const waitedMin = Math.max(1, Math.round(waitedSec / 60));
-    throw new Error(
-      'Timed out after ' +
-        waitedMin +
-        ' min. Generation stopped. You were not charged. Try again or use a shorter length.'
+    const err = new Error(
+      'Error 69069 — no finish for ~2 minutes (our side). You were not charged if it never completed.'
     );
+    err.code = '69069';
+    err.reason = 'timeout';
+    err.waitedSec = waitedSec;
+    throw err;
   };
 
   api.resolveGenerationResponse = async function resolveGenerationResponse(res, opts) {

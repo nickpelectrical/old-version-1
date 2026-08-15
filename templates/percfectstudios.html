@@ -135,6 +135,17 @@
             <span id="vid-btn-text">Generate (<span id="vid-cost">18</span>)</span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
           </button>
+          {# Progress lives under Generate so it is always visible (not buried in mid frame) #}
+          <div id="vid-progress-wrap" class="vid-progress-card" style="display:none;margin-top:0.65rem;" aria-live="polite">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;gap:.5rem;">
+              <span style="font-size:0.85rem;font-weight:600;" id="vid-progress-label">Starting…</span>
+              <span style="font-size:0.95rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent-2,#a78bfa);" id="vid-progress-pct">0%</span>
+            </div>
+            <div style="background:var(--bg-2);border-radius:99px;height:14px;overflow:hidden;" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="vid-progress-track">
+              <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 0.35s ease;"></div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="vid-progress-sub">Working…</div>
+          </div>
           <label class="vid-save-toggle" style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.75rem;line-height:1.35;cursor:pointer;color:var(--text-muted);">
             <input type="checkbox" id="vid-save-library" checked style="margin-top:0.2rem;accent-color:var(--accent);" />
             <span><strong style="color:var(--text);">Save to library</strong> · off = download only</span>
@@ -144,16 +155,6 @@
 
         <div class="photos-col photos-col-mid" id="vid-mid-col">
           <div class="vid-mid-frame" id="vid-output-area">
-            <div id="vid-progress-wrap" class="vid-progress-card" style="display:none">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;gap:.5rem;">
-                <span style="font-size:0.85rem;font-weight:600;" id="vid-progress-label">Starting…</span>
-                <span style="font-size:0.85rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent-2,#a78bfa);" id="vid-progress-pct">0%</span>
-              </div>
-              <div style="background:var(--bg-2);border-radius:99px;height:12px;overflow:hidden;">
-                <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 0.35s ease;"></div>
-              </div>
-              <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="vid-progress-sub">Max 2 min — then we stop with an error</div>
-            </div>
             <div class="vid-mid-placeholder" id="vid-placeholder">
               <span>Your video</span>
               <small>480p · appears here</small>
@@ -1091,17 +1092,23 @@ body.theme-videos .generate-btn-video {
   flex-direction:column;align-items:center;justify-content:center;text-align:center;
   gap:.85rem;z-index:5;border-radius:inherit;backdrop-filter:blur(4px);color:var(--accent-3,#a78bfa); }
 .loading-overlay.show{ display:flex; }
-/* Video progress must sit above any overlay remnants */
+/* Progress under Generate — always on screen, never hidden by mid frame */
 #vid-progress-wrap {
   position: relative;
   z-index: 20;
-  width: min(92%, 28rem);
-  margin: 0.75rem auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0.65rem 0 0;
   padding: 0.75rem 0.9rem;
   border-radius: 12px;
-  background: rgba(10,10,18,.92);
+  background: var(--bg-3);
   border: 1px solid var(--border-2);
-  box-shadow: 0 8px 28px rgba(0,0,0,.45);
+  box-shadow: 0 4px 18px rgba(0,0,0,.25);
+  display: none;
+}
+#vid-progress-wrap[style*="display: block"],
+#vid-progress-wrap.is-on {
+  display: block !important;
 }
 .loading-overlay p{ margin:0;font-weight:700;font-size:1.02rem; }
 .loading-overlay small{ color:var(--text-muted);font-weight:500;font-size:.78rem; }
@@ -1134,7 +1141,7 @@ body.theme-videos .generate-btn-video {
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=vid-2min-progress-1"></script>
+<script src="/static/js/studio_jobs.js?v=vid-err-69069-3"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -1234,21 +1241,18 @@ function vidPaintSlots() {
     const mark = VIDEO_MARKERS[i];
     if (!r) {
       cell.classList.remove('filled');
-      cell.title = 'Add reference ' + (i + 1) + ' — library (P) or your computer (+)';
-      // Empty: show P + plus so they choose (not jump straight to computer)
+      cell.title = 'Ref ' + (i + 1) + ' — P library · + computer';
+      // Clean empty slot: only P + plus (no labels / no 📸 clutter)
       cell.innerHTML =
         '<div class="vid-ref-choose" onclick="event.stopPropagation()">' +
-          '<span class="vid-ref-mark" style="position:static;margin-bottom:0.15rem">' + mark + '</span>' +
-          '<span class="vid-ref-choose-label">Add a photo</span>' +
           '<div class="vid-ref-choose-row">' +
-            '<button type="button" class="user-lib-fab user-lib-fab--inline user-lib-fab--sm" title="Your Percfect library" aria-label="Library" ' +
+            '<button type="button" class="user-lib-fab user-lib-fab--inline user-lib-fab--sm" title="Library (Photos)" aria-label="Library" ' +
               'onclick="event.stopPropagation();vidPickFromLibrary(' + i + ')">' +
               '<img src="/static/assets/brand/percfect_p_crown.jpg" alt="Library" />' +
             '</button>' +
             '<button type="button" class="vid-ref-plus" title="From your computer" aria-label="From computer" ' +
               'onclick="event.stopPropagation();vidPickFromComputer(' + i + ')">+</button>' +
           '</div>' +
-          '<span class="vid-ref-choose-cap">P = library · + = computer</span>' +
         '</div>';
     } else {
       cell.classList.add('filled');
@@ -1285,7 +1289,7 @@ function vidPlaceRef(ref, preferred) {
   vidPaintSlots();
   return slot;
 }
-/** Empty slot: open site library (same corner panel) for this slot */
+/** Empty slot: open site library on Photos tab for this slot */
 function vidPickFromLibrary(i) {
   vidPendingSlot = i;
   if (typeof openStudioVideoImagePicker === 'function') openStudioVideoImagePicker();
@@ -1324,9 +1328,22 @@ function vidHandleFile(input) {
     slot = null; // next file → first empty
   });
 }
+/** One pending slot from P-button / chooser; consumed on next library drop. */
+function consumeVidPendingSlot() {
+  const s = (typeof vidPendingSlot === 'number' && vidPendingSlot >= 0 && vidPendingSlot < VIDEO_MAX_REFS)
+    ? vidPendingSlot
+    : null;
+  vidPendingSlot = null;
+  return s;
+}
+window.consumeVidPendingSlot = consumeVidPendingSlot;
+
 function vidAddUrl(url, preferred) {
-  if (!url) return;
-  vidPlaceRef({ kind: 'url', url, preview: url }, preferred != null ? preferred : null);
+  if (!url) return -1;
+  // Only ONE slot per call — never fan-out to all four.
+  let slot = preferred;
+  if (slot == null || slot < 0) slot = consumeVidPendingSlot();
+  return vidPlaceRef({ kind: 'url', url, preview: url }, slot != null ? slot : null);
 }
 function appendVideoRefs(fd) {
   // All filled slots → server multi-ref when 2+
@@ -1558,9 +1575,20 @@ function photoHandleFile(input) {
   };
   r.readAsDataURL(f);
 }
+function consumePhotoPendingSlot() {
+  const s = (typeof photoPendingSlot === 'number' && photoPendingSlot >= 0 && photoPendingSlot < PHOTO_MAX_REFS)
+    ? photoPendingSlot
+    : null;
+  photoPendingSlot = null;
+  return s;
+}
+window.consumePhotoPendingSlot = consumePhotoPendingSlot;
+
 function photoAddUrl(url, preferred) {
-  if (!url) return;
-  photoPlaceRef({ kind: 'url', url, preview: url }, preferred != null ? preferred : null);
+  if (!url) return -1;
+  let slot = preferred;
+  if (slot == null || slot < 0) slot = consumePhotoPendingSlot();
+  return photoPlaceRef({ kind: 'url', url, preview: url }, slot != null ? slot : null);
 }
 function appendStudioRefs(fd, refs) {
   // Slot-stable: index 0 = 📸1️⃣, index 1 = 📸2️⃣, index 2 = 📸3️⃣
@@ -2330,12 +2358,17 @@ async function _generateBatch(batchN) {
   }
 }
 
-const VID_JOB_DEADLINE_MS = 120000; // Nick: hard stop at 2 minutes — never hang forever
+// Nick: never hang forever. If no finish in 2 min → error 69069 (our side) + Retry.
+const VID_JOB_DEADLINE_MS = 120000;
+const VID_ERR_OUR_SIDE = '69069';
 let _vidStageProg = null;
 let _vidJobStartedAt = 0;
 let _vidProgressTimer = null;
 let _vidHardTimer = null;
-let _vidAbortPoll = null;
+let _vidAbortAll = null; // cancel POST + poll + timers
+let _vidLastPct = 0;
+let _vidLastPctAt = 0;
+let _vidGenActive = false;
 
 function showVidResult(url) {
   if (!url) return;
@@ -2364,10 +2397,101 @@ function showVidResult(url) {
   wireExtendTrimFromPreview();
 }
 
+/**
+ * Error 69069 = OUR hang only: nothing finished for 2 straight minutes.
+ * Other failures (xAI moderation, credits, etc.) get plain messages — not 69069.
+ */
+function formatVideoGenError(raw) {
+  const code = raw && raw.code;
+  const msg = String((raw && raw.message) || raw || 'Generation failed.').trim();
+  const low = msg.toLowerCase();
+  // Explicit our-side timeout flag
+  const isOurHang =
+    code === VID_ERR_OUR_SIDE ||
+    /error\s*69069|\b69069\b/.test(msg) ||
+    (raw && raw.reason === 'timeout') ||
+    /no finish for ~?2 min|over 2 minutes with no finish|stuck with no finish/i.test(msg);
+
+  if (isOurHang) {
+    return {
+      code: VID_ERR_OUR_SIDE,
+      text: 'Nothing finished for 2 minutes — that is on us. You were not charged if it never completed. Want to retry?',
+      retry: true,
+    };
+  }
+  // xAI / provider content filter — real response from them
+  if (/(moderat|content.?polic|safety|rejected|blocked|violat|nsfw|disallowed)/i.test(low)) {
+    return {
+      code: null,
+      text: 'xAI blocked this prompt (content moderation). Try changing the prompt slightly, then Generate again.',
+      retry: true,
+    };
+  }
+  if (/session expired|log in/i.test(low)) {
+    return { code: null, text: msg, retry: false };
+  }
+  if (/not enough credits|402/i.test(low)) {
+    return { code: null, text: msg, retry: false };
+  }
+  // Other real errors — show message, offer retry, no fake 69069
+  return {
+    code: null,
+    text: msg || 'Generation failed.',
+    retry: true,
+  };
+}
+
+function showVidError(raw, opts) {
+  opts = opts || {};
+  const info = formatVideoGenError(raw);
+  // Always close progress UI on error
+  stopVidStageProgress(false);
+  const el = document.getElementById('vid-error');
+  if (!el) {
+    alert(info.text);
+    setLoading('vid', false);
+    return;
+  }
+  el.style.display = 'block';
+  el.style.color = '';
+  const codeLine = info.code
+    ? '<div style="font-family:var(--font-mono);font-size:0.78rem;opacity:0.95;margin-bottom:0.35rem;">Error <strong>' +
+      info.code +
+      '</strong> (our side)</div>'
+    : '';
+  const retryHtml =
+    info.retry || opts.forceRetry
+      ? '<div style="margin-top:0.7rem;display:flex;gap:0.5rem;flex-wrap:wrap;">' +
+        '<button type="button" class="btn-accent btn-sm" id="vid-retry-btn" onclick="retryVideoGenerate()">↻ Yes, retry</button>' +
+        '<button type="button" class="btn-outline-accent btn-sm" onclick="document.getElementById(\'vid-error\').style.display=\'none\'">No thanks</button>' +
+        '</div>'
+      : '';
+  el.innerHTML = codeLine + '<div>' + String(info.text).replace(/</g, '&lt;') + '</div>' + retryHtml;
+  setLoading('vid', false);
+  try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_e) {}
+}
+
+function retryVideoGenerate() {
+  const err = document.getElementById('vid-error');
+  if (err) {
+    err.style.display = 'none';
+    err.innerHTML = '';
+  }
+  document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  generateVideo();
+}
+window.retryVideoGenerate = retryVideoGenerate;
+
 function paintVidPct(pct, label) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
+  if (p > _vidLastPct + 0.4) {
+    _vidLastPct = p;
+    _vidLastPctAt = Date.now();
+  }
   const bar = document.getElementById('vid-progress-bar');
   if (bar) bar.style.width = p + '%';
+  const track = document.getElementById('vid-progress-track');
+  if (track) track.setAttribute('aria-valuenow', String(p));
   const pctEl = document.getElementById('vid-progress-pct');
   if (pctEl) pctEl.textContent = p + '%';
   if (label) {
@@ -2378,62 +2502,81 @@ function paintVidPct(pct, label) {
   if (sub && _vidJobStartedAt) {
     const sec = Math.floor((Date.now() - _vidJobStartedAt) / 1000);
     const left = Math.max(0, Math.ceil((VID_JOB_DEADLINE_MS - (Date.now() - _vidJobStartedAt)) / 1000));
-    sub.textContent = sec + 's elapsed · hard stop in ' + left + 's (max 2 min)';
+    sub.textContent = p + '% · ' + sec + 's · stops in ' + left + 's if still not done';
   }
 }
 
 function startVidStageProgress() {
   _vidJobStartedAt = Date.now();
+  _vidLastPct = 0;
+  _vidLastPctAt = Date.now();
+  _vidGenActive = true;
   if (_vidProgressTimer) { clearInterval(_vidProgressTimer); _vidProgressTimer = null; }
   if (_vidHardTimer) { clearTimeout(_vidHardTimer); _vidHardTimer = null; }
   const wrap = document.getElementById('vid-progress-wrap');
-  if (wrap) wrap.style.display = 'block';
+  if (wrap) {
+    wrap.style.display = 'block';
+    wrap.classList.add('is-on');
+    try { wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_e) {}
+  }
   // Never cover the bar with the full-screen spinner
   const ld = document.getElementById('vid-loading');
-  if (ld) ld.classList.remove('show');
-  paintVidPct(3, 'Starting…');
+  if (ld) {
+    ld.classList.remove('show');
+    ld.style.setProperty('display', 'none', 'important');
+  }
+  const ph = document.getElementById('vid-placeholder');
+  if (ph) ph.style.display = 'none';
+  paintVidPct(2, 'Starting…');
   _vidStageProg = (window.PercfectStudioJobs && PercfectStudioJobs.makeStageProgress)
     ? PercfectStudioJobs.makeStageProgress({ bar: 'vid-progress-bar', label: 'vid-progress-label' })
     : null;
   if (_vidStageProg) _vidStageProg({ status: 'queued' }, 'Starting…');
   // Visible % progress over 2 min (caps at 92% until real done)
   _vidProgressTimer = setInterval(() => {
+    if (!_vidGenActive) return;
     const elapsed = Date.now() - _vidJobStartedAt;
-    const soft = Math.min(92, 3 + (elapsed / VID_JOB_DEADLINE_MS) * 89);
+    const soft = Math.min(92, 2 + (elapsed / VID_JOB_DEADLINE_MS) * 90);
     const bar = document.getElementById('vid-progress-bar');
     const cur = bar ? parseFloat(bar.style.width) || 0 : 0;
     paintVidPct(Math.max(cur, soft), null);
+    // Stall: if UI percent never moved for 2 min (and job not done) → hard fail
+    // Soft bar always moves; wall clock is the real safety net below.
   }, 400);
-  // Absolute hard stop — even if a poll fetch hangs
+  // Absolute hard stop — fires even if POST hung and poll never started
   _vidHardTimer = setTimeout(() => {
-    if (_vidAbortPoll) {
-      try { _vidAbortPoll('timeout'); } catch (_e) {}
+    if (_vidAbortAll) {
+      try { _vidAbortAll('timeout'); } catch (_e) {}
     }
-  }, VID_JOB_DEADLINE_MS + 500);
+  }, VID_JOB_DEADLINE_MS);
 }
 
 function onVidJobProgress(data, label) {
+  if (!_vidGenActive) return;
   if (Date.now() - _vidJobStartedAt > VID_JOB_DEADLINE_MS) {
-    throw new Error(
-      'Over 2 minutes with no finish — stopped. You were not charged if it never completed. Try again or use a shorter length.'
-    );
+    const err = new Error('Error ' + VID_ERR_OUR_SIDE + ' — over 2 minutes with no finish.');
+    err.code = VID_ERR_OUR_SIDE;
+    throw err;
   }
   if (_vidStageProg) _vidStageProg(data, label);
-  // Sync % label from bar width after stage paint
   const bar = document.getElementById('vid-progress-bar');
   const w = bar ? parseFloat(bar.style.width) || 0 : 0;
   paintVidPct(w, label || null);
 }
 
 function stopVidStageProgress(ok) {
+  _vidGenActive = false;
   if (_vidProgressTimer) { clearInterval(_vidProgressTimer); _vidProgressTimer = null; }
   if (_vidHardTimer) { clearTimeout(_vidHardTimer); _vidHardTimer = null; }
-  _vidAbortPoll = null;
+  _vidAbortAll = null;
   if (ok) paintVidPct(100, 'Done');
   if (ok && _vidStageProg && _vidStageProg.done) _vidStageProg.done('Done');
   setTimeout(() => {
     const wrap = document.getElementById('vid-progress-wrap');
-    if (wrap) wrap.style.display = 'none';
+    if (wrap) {
+      wrap.style.display = 'none';
+      wrap.classList.remove('is-on');
+    }
   }, ok ? 500 : 0);
   _vidStageProg = null;
 }
@@ -2445,10 +2588,21 @@ async function _generateVideo() {
     document.getElementById('vid-prompt').value = prompt;
   }
   if (!prompt) { showError('vid','Please describe what you want to generate.'); return; }
+  // Kill any prior run
+  if (_vidAbortAll) {
+    try { _vidAbortAll('superseded'); } catch (_e) {}
+  }
   setLoading('vid', true);
-  // Progress card is the loading UI for video (not full-screen spinner)
   const ld = document.getElementById('vid-loading');
-  if (ld) ld.classList.remove('show');
+  if (ld) {
+    ld.classList.remove('show');
+    ld.style.setProperty('display', 'none', 'important');
+  }
+  const errBox = document.getElementById('vid-error');
+  if (errBox) {
+    errBox.style.display = 'none';
+    errBox.innerHTML = '';
+  }
   startVidStageProgress();
   const fd = new FormData();
   fd.append('prompt', prompt);
@@ -2456,34 +2610,57 @@ async function _generateVideo() {
   appendVideoRefs(fd);
   const saveLib = document.getElementById('vid-save-library');
   fd.append('save_to_library', (saveLib && saveLib.checked) ? '1' : '0');
-  let timedOut = false;
+
+  const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  let settled = false;
+  let hardReject = null;
+  const hardStop = new Promise((_, reject) => {
+    hardReject = (reason) => {
+      if (settled) return;
+      settled = true;
+      if (ac) {
+        try { ac.abort(); } catch (_e) {}
+      }
+      const err = new Error(
+        'Error ' + VID_ERR_OUR_SIDE + ' — no finish for ~2 minutes (our side). You were not charged if it never completed.'
+      );
+      err.code = VID_ERR_OUR_SIDE;
+      err.reason = reason || 'timeout';
+      reject(err);
+    };
+  });
+  _vidAbortAll = (reason) => {
+    if (hardReject) hardReject(reason || 'timeout');
+  };
+
   try {
-    const res = await fetch('/percfectstudios/generate-video', {method:'POST', body:fd, credentials:'same-origin'});
-    let data;
-    try {
-      const pollPromise = PercfectStudioJobs.resolveGenerationResponse(res, {
+    const work = (async () => {
+      // POST itself can hang forever without this abort — that was the silent "Generating…" bug
+      const res = await fetch('/percfectstudios/generate-video', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        signal: ac ? ac.signal : undefined,
+      });
+      if (!_vidGenActive || settled) {
+        const err = new Error('Error ' + VID_ERR_OUR_SIDE + ' — generation cancelled.');
+        err.code = VID_ERR_OUR_SIDE;
+        throw err;
+      }
+      paintVidPct(Math.max(_vidLastPct, 8), 'Queued…');
+      return PercfectStudioJobs.resolveGenerationResponse(res, {
         kind: 'video',
         deadlineMs: VID_JOB_DEADLINE_MS,
         onProgress: (d, label) => onVidJobProgress(d, label),
       });
-      const hardStop = new Promise((_, reject) => {
-        _vidAbortPoll = () => {
-          timedOut = true;
-          reject(new Error(
-            'Over 2 minutes — generation stopped. You were not charged if it never completed. Try again or use a shorter length.'
-          ));
-        };
-      });
-      data = await Promise.race([pollPromise, hardStop]);
-    } catch (e) {
-      stopVidStageProgress(false);
-      showError('vid', e.message || 'Generation failed.');
-      return;
-    }
+    })();
+
+    const data = await Promise.race([work, hardStop]);
+    settled = true;
     const url = data.url || data.output_url || (data.result && data.result.url);
     if (!url) {
       stopVidStageProgress(false);
-      showError('vid', data.error || 'No video URL returned.');
+      showVidError(data.error || data.message || 'No video URL returned.');
       return;
     }
     stopVidStageProgress(true);
@@ -2499,11 +2676,20 @@ async function _generateVideo() {
     const el = document.getElementById('vid-credits');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || videoCreditCost(_duration)));
     if (saveLib && saveLib.checked) loadGallery();
-  } catch(e) {
+  } catch (e) {
+    settled = true;
     stopVidStageProgress(false);
-    showError('vid', (e && e.message) || 'Network error — please try again.');
+    if (e && e.reason === 'superseded') return;
+    // AbortError from fetch after hard stop — still show 69069
+    if (e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || '')))) {
+      showVidError({ message: 'Error ' + VID_ERR_OUR_SIDE + ' — no finish for ~2 minutes (our side).' });
+      return;
+    }
+    showVidError(e);
+  } finally {
+    setLoading('vid', false);
+    _vidAbortAll = null;
   }
-  finally { setLoading('vid', false); }
 }
 
 function redoVideo() {
@@ -2527,12 +2713,24 @@ function setLoading(panel, on) {
   const btnSpin = document.getElementById(`${panel}-btn-spinner`);
   if (btnSpin) btnSpin.style.display = on ? '' : 'none';
   const ld = document.getElementById(`${panel}-loading`);
-  if (ld) ld.classList.toggle('show', on);
+  // Videos: progress card only — never full-screen spinner covering the % bar
+  if (ld) {
+    if (panel === 'vid') {
+      ld.classList.remove('show');
+      ld.style.setProperty('display', 'none', 'important');
+    } else {
+      ld.classList.toggle('show', on);
+    }
+  }
   const err = document.getElementById(`${panel}-error`);
-  if (err && on) err.style.display = 'none';
+  if (err && on) {
+    err.style.display = 'none';
+    if (panel === 'vid') err.innerHTML = '';
+  }
   if (on) {
     const ph = document.getElementById(`${panel}-placeholder`);
-    if (ph) ph.style.display = '';
+    // Videos: hide placeholder so progress card is visible in the frame
+    if (ph) ph.style.display = panel === 'vid' ? 'none' : '';
     const r = document.getElementById(`${panel}-result`);
     if (r) {
       r.style.display = 'none';
@@ -2554,6 +2752,10 @@ function setLoading(panel, on) {
 }
 
 function showError(panel, msg) {
+  if (panel === 'vid') {
+    showVidError(msg);
+    return;
+  }
   const el = document.getElementById(`${panel}-error`);
   el.textContent = msg; el.style.display = 'block';
   setLoading(panel, false);
@@ -3075,12 +3277,21 @@ function setupDropZone(zoneId, previewId, labelId, urlInputId, fileVarSetter) {
 function handleFileSelect(input) {
   if (input.files[0]) loadDroppedFile(input.files[0], 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', f => window._droppedImageFile = f);
 }
-/** Photo panel refs — character / photo / background into 📸1–📸3 slots */
-window.applyLibraryImage = async function(p){
-  if(!p) return;
+/** Photo panel refs — character / photo / background into ONE 📸 slot */
+window.applyLibraryImage = async function(p, preferredSlot){
+  if(!p) return -1;
   const url = p.url || p.thumb || p.primary_image_url || '';
   if(!url) throw new Error('No image on that library item');
+  // Always a single slot — never fill all boxes from one click
+  if (document.getElementById('img-ref-slots') && typeof photoAddUrl === 'function') {
+    const slot = photoAddUrl(url, preferredSlot != null ? preferredSlot : null);
+    if (slot < 0) throw new Error('All photo refs are full — clear one first');
+    document.getElementById('img-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('img-prompt')?.focus();
+    return slot;
+  }
   loadImageAsReference(url);
+  return 0;
 };
 
 /** Open the same bottom-right crown library as the FAB. */
@@ -3093,34 +3304,48 @@ function openStudioPhotoPicker(){
   if (fab) fab.click();
 }
 
-/** Video “animate an image” start frame — character, photo, or background still */
-window.applyLibraryVideoImage = async function(p){
-  if(!p) return;
+/** Video ref — ONE slot only (pending P-slot or first empty). Never all four. Never jump to Extend. */
+window.applyLibraryVideoImage = async function(p, preferredSlot){
+  if(!p) return -1;
   const url = p.url || p.thumb || p.primary_image_url || '';
   if(!url) throw new Error('No image on that library item');
   if (typeof vidAddUrl === 'function') {
-    vidAddUrl(url, null);
-  } else {
-    window._droppedImageFile = null;
-    const urlEl = document.getElementById('vid-image-url');
-    if(urlEl) urlEl.value = url;
+    const slot = vidAddUrl(url, preferredSlot != null ? preferredSlot : null);
+    if (slot < 0) throw new Error('All 4 video refs are full — clear one first');
+    if (typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
+    if (typeof updateVidCostUI === 'function') updateVidCostUI();
+    // Stay on generate board only
+    document.getElementById('vid-refs-col')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return slot;
   }
-  if(typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
-  document.getElementById('vid-panel')?.scrollIntoView({ behavior:'smooth', block:'center' });
+  window._droppedImageFile = null;
+  const urlEl = document.getElementById('vid-image-url');
+  if (urlEl) urlEl.value = url;
+  return 0;
 };
 
 /**
- * Same library as the corner crown: click the real FAB (or open the same panel).
- * Drag characters / photos from that panel onto the 4 ref boxes.
+ * Ref P-button: open corner library on Photos tab (not Characters).
  */
 function openStudioVideoImagePicker(){
+  if (typeof PercfectLibrary !== 'undefined') {
+    if (typeof PercfectLibrary.openOnTab === 'function') {
+      PercfectLibrary.openOnTab('photos');
+      return;
+    }
+    if (typeof PercfectLibrary.open === 'function') {
+      PercfectLibrary.open();
+      try {
+        document.querySelectorAll('.lib-tab').forEach((el) => {
+          el.classList.toggle('active', el.dataset.tab === 'photos');
+        });
+      } catch (_e) { /* ignore */ }
+      return;
+    }
+  }
   const fab = document.getElementById('user-lib-fab');
   if (fab) {
     fab.click();
-    return;
-  }
-  if (typeof PercfectLibrary !== 'undefined' && typeof PercfectLibrary.open === 'function') {
-    PercfectLibrary.open();
     return;
   }
   showError('vid', 'Your library (bottom corner) is not loaded — hard-refresh.');
