@@ -1193,10 +1193,8 @@ def handle_spin(user_id: int, payload: dict) -> dict:
             if any(k in msg1 for k in ("moderat", "rejected", "safety", "policy", "blocked")):
                 soft = (
                     "Slow product turntable of the same stylized game character figure, "
-                    "white studio backdrop, rotates in place only on a fixed turntable, "
-                    "smooth 360 degree yaw, fixed camera distance, character fills most of "
-                    "the frame head to toe, no walking toward camera, no zoom, character "
-                    "select UI style, keep outfit and face identical to reference, no text."
+                    "white studio backdrop, smooth 360 degree spin, character select UI style, "
+                    "keep outfit and face identical to reference, no text."
                 )
                 # Second attempt also gets its own key (moderation is per-request, not key)
                 key2 = _fresh_media_key()
