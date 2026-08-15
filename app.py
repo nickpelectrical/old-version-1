@@ -241,7 +241,8 @@ PRINCESS_STYLES = {
 CHARACTER_MULTI_REF_PROMPT = (
     "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
     "consistent character as a clean high-quality 3D animated figure on a pure white "
-    "background. Full body, casual standing pose. "
+    "background. Full body head to toe including feet, casual standing pose. "
+    "Character fills most of the square frame (character select / trading-card size). "
     "Combine identity from the references: prefer face/identity from <IMAGE_1>, "
     "and use later <IMAGE_N> tags for additional angles, outfit, or body detail when present. "
     "Do not invent a different person. High detail, sharp lines, consistent lighting, "
