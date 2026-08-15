@@ -1353,18 +1353,42 @@
       }
       if (spinKey) spinKey.style.mixBlendMode = "normal";
       const d = img.data;
+      // Flood from corners: only bg-connected near-white (keeps white clothes interior)
+      const seen = new Uint8Array(w * h);
+      const q = [];
+      function tryPush(x, y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const i = y * w + x;
+        if (seen[i]) return;
+        const o = i * 4;
+        const r = d[o], g = d[o + 1], b = d[o + 2];
+        const lum = (r + g + b) / 3;
+        const spread = Math.max(r, g, b) - Math.min(r, g, b);
+        if (lum < 200 || spread > 28) return;
+        seen[i] = 1;
+        q.push(i);
+      }
+      tryPush(0, 0); tryPush(w - 1, 0); tryPush(0, h - 1); tryPush(w - 1, h - 1);
+      tryPush((w / 2) | 0, 0); tryPush(0, (h / 2) | 0); tryPush(w - 1, (h / 2) | 0);
+      let qi = 0;
+      while (qi < q.length) {
+        const i = q[qi++];
+        const o = i * 4;
+        const r = d[o], g = d[o + 1], b = d[o + 2];
+        const lum = (r + g + b) / 3;
+        if (lum >= 230) d[o + 3] = 0;
+        else if (lum >= 200) d[o + 3] = Math.min(d[o + 3], Math.floor(((230 - lum) / 30) * 180));
+        const x = i % w, y = (i / w) | 0;
+        tryPush(x + 1, y); tryPush(x - 1, y); tryPush(x, y + 1); tryPush(x, y - 1);
+      }
+      // Second pass: any remaining pure white edges (near-white wall cards)
       for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
         const r = d[i], g = d[i + 1], b = d[i + 2];
         const lum = (r + g + b) / 3;
         const spread = Math.max(r, g, b) - Math.min(r, g, b);
-        // Aggressive white key — full-frame white BG must vanish
-        if (lum >= 248 && spread < 20) {
-          d[i + 3] = 0;
-        } else if (lum >= 235 && spread < 18) {
-          d[i + 3] = Math.min(d[i + 3], Math.floor(((250 - lum) / 15) * 255));
-        } else if (lum >= 220 && spread < 14) {
-          d[i + 3] = Math.min(d[i + 3], Math.floor(((235 - lum) / 20) * 200));
-        }
+        if (lum >= 250 && spread < 12) d[i + 3] = 0;
+        else if (lum >= 242 && spread < 10) d[i + 3] = Math.min(d[i + 3], 40);
       }
       ctx.putImageData(img, 0, 0);
     }
