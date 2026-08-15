@@ -160,6 +160,20 @@
     .card.is-snap {
       transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
+    /* Idle showcase: whole card auto-spins (no 360 video generation) */
+    .card.is-auto-spin {
+      animation: cardIdleSpin 10s linear infinite;
+    }
+    .card.is-dragging.is-auto-spin,
+    .card.is-snap.is-auto-spin,
+    .card.is-auto-paused {
+      animation-play-state: paused;
+    }
+    @keyframes cardIdleSpin {
+      from { transform: rotateY(-18deg) rotateX(4deg); }
+      50% { transform: rotateY(18deg) rotateX(-2deg); }
+      to { transform: rotateY(-18deg) rotateX(4deg); }
+    }
 
     .face {
       --theme-border: #ffc107;
@@ -1018,13 +1032,13 @@
     <div class="hero">
       <h1>PERCFECT CARDS</h1>
       <p>
-        Front · <strong style="color:var(--gold)">name top-left</strong> · <strong style="color:var(--gold)">4 stats bottom-left</strong> · logo bottom-right · 360 on scene.
-        Flip · secret abilities only. Clean spins come from <strong>Characters</strong> build (not green-screen key).
+        Front · <strong style="color:var(--gold)">one front-view shot</strong> on the theme · name top-left · 4 stats bottom-left · logo bottom-right.
+        Card <strong style="color:var(--gold)">auto-spins</strong> (no 360 gen). Flip · secret abilities only.
       </p>
       <p class="credit-line" id="creditLine">
         {% if logged_in %}
         <span class="pill"><span id="card-credits">{{ balance|default(0) }}</span> credits</span>
-        · Static <strong>{{ card_static_credits|default(2) }}</strong> · Spin <strong>{{ card_spin_credits|default(5) }}</strong>
+        · Save card <strong>{{ card_static_credits|default(2) }}</strong> cr
         · <a href="/buy-credits" style="color:var(--gold);font-weight:700">Buy credits</a>
         {% else %}
         <a href="/login?next=/studios/trading-cards" style="color:var(--gold);font-weight:700">Log in</a> to save cards
@@ -1083,6 +1097,7 @@
 
       <div class="controls">
         <button type="button" class="btn-gold" id="btnFlip">Snap Flip</button>
+        <button type="button" id="btnAutoSpin" class="btn-gold" title="Idle card spin — no video generation">Auto spin · on</button>
         <button type="button" id="btnReset">Reset View</button>
       </div>
 
@@ -1144,7 +1159,7 @@
         <div class="studio-row stats-edit" id="statsEdit"></div>
         <div class="export-row">
           <button type="button" class="cta-static" id="btnStatic">Save static · {{ card_static_credits|default(2) }} cr</button>
-          <button type="button" class="cta-spin" id="btnSpin">Save spin · {{ card_spin_credits|default(5) }} cr</button>
+          <button type="button" class="cta-spin" id="btnSpin" hidden disabled title="Disabled — cards use front-view still + auto card spin, no 360 gen">360 spin · off</button>
         </div>
         <div class="export-result" id="exportResult" hidden>
           <a id="exportDl" href="#" target="_blank" rel="noopener">↓ Download / open</a>
@@ -1222,14 +1237,16 @@
     let startX = 0, startY = 0, baseY = 0, baseX = 0;
     let characters = [];
     let current = null;
-    let hasSpin = false;
+    let hasSpin = false; // legacy 360 video path — OFF by product: front still only
     let keyRaf = 0;
+    let autoCardSpin = true; // whole-card idle spin, not AI 360 gen
     let selectedFrame = "princess";
     let selectedRarity = "rare";
     let statsPlace = "front"; // always front — 4 stats; back is secret abilities only
     const COST_STATIC = {{ card_static_credits|default(2)|int }};
     const COST_SPIN = {{ card_spin_credits|default(5)|int }};
     const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
+    const USE_SPIN_VIDEO = false; // product: one front-view shot · card auto-spins · no gen
 
     /** Key pure / near-white background to transparent (princess 360 white wall fix). */
     function keyWhitePixels(ctx, w, h) {
@@ -1392,8 +1409,34 @@
       el.className = "status-bar" + (cls ? " " + cls : "");
     }
 
+    function setAutoSpinUI() {
+      const b = document.getElementById("btnAutoSpin");
+      if (b) b.textContent = autoCardSpin ? "Auto spin · on" : "Auto spin · off";
+      if (autoCardSpin && !dragging) {
+        card.classList.add("is-auto-spin");
+        card.classList.remove("is-auto-paused");
+        card.style.transform = ""; // let CSS own transform
+      } else {
+        card.classList.remove("is-auto-spin");
+        card.classList.add("is-auto-paused");
+      }
+    }
+
     function applyTransform() {
+      // Manual drag / flip overrides idle CSS spin
+      card.classList.remove("is-auto-spin");
       card.style.transform = "rotateY(" + rotY + "deg) rotateX(" + rotX + "deg)";
+    }
+
+    function resumeAutoSpinSoon() {
+      if (!autoCardSpin) return;
+      setTimeout(function () {
+        if (dragging) return;
+        rotY = 0;
+        rotX = 0;
+        card.style.transform = "";
+        setAutoSpinUI();
+      }, 400);
     }
 
     function isBackFacing() {
@@ -1401,12 +1444,13 @@
       return r > 90 && r < 270;
     }
 
-    // Drag: scrub 360 video when on front; free-orbit card when flipping/back
+    // Drag: free-orbit the physical card (front still + flip to abilities)
     card.addEventListener("pointerdown", function (e) {
       if (e.button != null && e.button !== 0) return;
       dragging = true;
       card.classList.add("is-dragging");
       card.classList.remove("is-snap");
+      card.classList.remove("is-auto-spin");
       startX = e.clientX;
       startY = e.clientY;
       baseY = rotY;
@@ -1418,22 +1462,9 @@
       if (!dragging) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
-
-      if (hasSpin && video.duration && !isBackFacing()) {
-        let t = (video.currentTime || 0) + (dx / 240) * video.duration;
-        t = ((t % video.duration) + video.duration) % video.duration;
-        video.currentTime = t;
-        paintKeyFrame();
-        startX = e.clientX;
-        // light tilt only while scrubbing spin
-        rotX = Math.max(-10, Math.min(10, baseX - dy * 0.1));
-        rotY = 0;
-        applyTransform();
-      } else {
-        rotY = baseY + dx * 0.55;
-        rotX = Math.max(-28, Math.min(28, baseX - dy * 0.22));
-        applyTransform();
-      }
+      rotY = baseY + dx * 0.55;
+      rotX = Math.max(-28, Math.min(28, baseX - dy * 0.22));
+      applyTransform();
     });
 
     function endDrag(e) {
@@ -1441,25 +1472,48 @@
       dragging = false;
       card.classList.remove("is-dragging");
       try { card.releasePointerCapture?.(e.pointerId); } catch (_) {}
+      resumeAutoSpinSoon();
     }
     card.addEventListener("pointerup", endDrag);
     card.addEventListener("pointercancel", endDrag);
 
     document.getElementById("btnFlip").addEventListener("click", function () {
+      autoCardSpin = false; // flip to see back — user can re-enable auto spin
+      setAutoSpinUI();
       card.classList.add("is-snap");
       rotY = isBackFacing() ? 0 : 180;
       rotX = 0;
       applyTransform();
       setTimeout(function () { card.classList.remove("is-snap"); }, 560);
     });
-
+    const btnAuto = document.getElementById("btnAutoSpin");
+    if (btnAuto) {
+      btnAuto.addEventListener("click", function () {
+        autoCardSpin = !autoCardSpin;
+        if (autoCardSpin) {
+          rotY = 0;
+          rotX = 0;
+          card.style.transform = "";
+        } else {
+          applyTransform();
+        }
+        setAutoSpinUI();
+      });
+    }
     document.getElementById("btnReset").addEventListener("click", function () {
       card.classList.add("is-snap");
       rotY = 0;
       rotX = 0;
-      applyTransform();
-      if (hasSpin && video.duration) video.currentTime = 0;
-      setTimeout(function () { card.classList.remove("is-snap"); }, 560);
+      if (autoCardSpin) {
+        card.style.transform = "";
+        setTimeout(function () {
+          card.classList.remove("is-snap");
+          setAutoSpinUI();
+        }, 200);
+      } else {
+        applyTransform();
+        setTimeout(function () { card.classList.remove("is-snap"); }, 560);
+      }
     });
 
     function applyCardChrome() {
@@ -1703,8 +1757,9 @@
     }
     function errClear() {}
     document.getElementById("btnStatic").addEventListener("click", function () { exportCard("static"); });
-    document.getElementById("btnSpin").addEventListener("click", function () { exportCard("spin"); });
+    // Spin export disabled — product is front still + CSS card auto-spin
     applyCardChrome();
+    setAutoSpinUI();
 
     function renderStats(stats) {
       // Front only — always the 4 gendered stats
@@ -1872,51 +1927,31 @@
         artPh.textContent = (c.name || "??").slice(0, 2).toUpperCase();
       }
 
-      const spin = (c.spin_video_url || "").trim();
-      const still = (c.primary_image_url || (c.images && c.images[0]) || "").trim();
+      // Product: front-view still only — whole card auto-spins (no 360 video gen)
+      hasSpin = false;
+      stopKeyLoop();
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      } catch (_) {}
+      video.style.display = "none";
+      if (spinKey) spinKey.style.display = "none";
 
-      if (spin) {
-        hasSpin = true;
-        // Hidden source video; canvas paints white-keyed character over theme
-        video.classList.add("key-source");
-        video.crossOrigin = "anonymous";
-        video.src = spin;
-        video.style.display = "block"; // tiny offscreen source
-        if (spinKey) spinKey.style.display = "block";
-        if (artPh) artPh.style.display = "none";
-        video.loop = true;
-        video.muted = true;
-        const onMeta = function () {
-          paintKeyFrame();
-          startKeyLoop();
-        };
-        video.addEventListener("loadeddata", onMeta, { once: true });
-        video.play().catch(function () {});
-        startKeyLoop();
-        document.getElementById("hint").textContent =
-          "White BG keyed out · scene shows through · drag to scrub · flip for stats.";
-        setStatus((c.name || "Character") + " keyed onto card", "ok");
-      } else if (still) {
+      const still = (c.primary_image_url || (c.images && c.images[0]) || "").trim();
+      if (still) {
         stillImg.crossOrigin = "anonymous";
+        stillImg.style.mixBlendMode = "normal";
         stillImg.src = still;
-        stillImg.style.display = "none"; // prefer keyed canvas
+        stillImg.style.display = "block";
         if (artPh) artPh.style.display = "none";
-        if (stillImg.complete) keyStillImage();
-        else stillImg.onload = function () { keyStillImage(); };
-        // Fallback visible still until key runs
-        setTimeout(function () {
-          if (spinKey && spinKey.style.display === "none") {
-            stillImg.style.display = "block";
-            stillImg.style.mixBlendMode = "multiply";
-          }
-        }, 400);
         document.getElementById("hint").textContent =
-          "Portrait keyed onto theme (no 360). Finish a 360 on Characters for spin.";
-        setStatus((c.name || "Character") + " on card · need 360 for spin", "ok");
+          "Front-view on theme · card auto-spins · snap flip for secret abilities.";
+        setStatus((c.name || "Character") + " on card · front view", "ok");
       } else {
         document.getElementById("hint").textContent =
-          "This character has no image yet — open Characters and build them first.";
-        setStatus("No portrait or 360 on this character", "err");
+          "This character has no front image yet — open Characters and generate one shot first.";
+        setStatus("No portrait on this character", "err");
       }
 
       // Battle deep-link with this card as p1
@@ -1925,11 +1960,11 @@
         battle.href = "/studios/battle-cards?p1=" + encodeURIComponent(c.id);
       }
 
-      card.classList.add("is-snap");
       rotY = 0;
       rotX = 0;
-      applyTransform();
-      setTimeout(function () { card.classList.remove("is-snap"); }, 560);
+      autoCardSpin = true;
+      card.style.transform = "";
+      setAutoSpinUI();
 
       document.querySelectorAll(".roster button").forEach(function (b) {
         b.classList.toggle("active", String(b.dataset.id) === String(c.id));
