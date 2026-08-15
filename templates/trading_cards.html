@@ -1546,37 +1546,89 @@
       }).join("");
     }
 
-    function abilitiesFor(c, stats) {
-      const keys = Object.keys(stats || {});
-      const top = keys.slice().sort(function (a, b) {
-        return (stats[b] || 0) - (stats[a] || 0);
-      })[0] || "Power";
-      const topV = stats[top] || 70;
+    /** Default catalog matches server (_card_abilities_catalog). Unlock at Lv 1–4. */
+    function defaultAbilityCatalog(gender) {
+      const isF = isFemale(gender);
       return [
         {
-          name: "⚔️ " + top + " Surge",
-          text: top + " " + topV + " — leads with " + top.toLowerCase() + " in Battle Cards."
+          id: "first_strike",
+          level: 1,
+          name: "⚔️ First Strike",
+          text: "Opens the fight aggressive — pressure from the first clash."
         },
         {
-          name: isFemale(c.gender) ? "✨ Signature Style" : "🛡️ Street Cred",
-          text: isFemale(c.gender)
-            ? "Style and Seduction shape presence in the fight."
-            : "Swag and Speed decide who strikes first."
+          id: "iron_guard",
+          level: 2,
+          name: "🛡️ Iron Guard",
+          text: "Soaks a heavy hit mid-fight and keeps standing."
         },
         {
-          name: "🔒 ???",
-          text: "Hidden ability — revealed to the owner only.",
-          locked: true
+          id: "momentum",
+          level: 3,
+          name: "💨 Momentum Shift",
+          text: "Turns the tide after a combo — sudden speed and flair."
+        },
+        {
+          id: "finisher",
+          level: 4,
+          name: isF ? "💋 Siren Finale" : "🔥 Overdrive Finale",
+          text: isF
+            ? "Ultimate presence — Beauty and Seduction dominate the closing beats."
+            : "Ultimate push — Attack and Swag explode in the final exchange."
         }
       ];
+    }
+
+    function abilitiesFor(c) {
+      const level = Math.max(1, Math.min(4, parseInt(c && c.card_level, 10) || 1));
+      const fromServer = (c && Array.isArray(c.card_abilities) && c.card_abilities.length)
+        ? c.card_abilities
+        : null;
+      const catalog = fromServer || defaultAbilityCatalog(c && c.gender);
+      return catalog.map(function (a) {
+        const need = parseInt(a.level, 10) || 1;
+        const unlocked = (typeof a.unlocked === "boolean")
+          ? a.unlocked
+          : (level >= need);
+        return {
+          id: a.id || ("lv" + need),
+          level: need,
+          name: a.name || ("Ability " + need),
+          text: a.text || "",
+          unlocked: unlocked,
+          locked: !unlocked
+        };
+      });
+    }
+
+    function paintLevel(c) {
+      const level = Math.max(1, Math.min(4, parseInt(c && c.card_level, 10) || 1));
+      const xp = Math.max(0, parseInt(c && c.card_xp, 10) || 0);
+      const toNext = (c && c.card_xp_to_next != null) ? parseInt(c.card_xp_to_next, 10) : null;
+      const badge = document.getElementById("cardLevelBadge");
+      const back = document.getElementById("backLevel");
+      if (badge) badge.textContent = "Lv " + level;
+      if (back) {
+        if (level >= 4) {
+          back.textContent = "Level " + level + " MAX · " + xp + " XP · all abilities unlocked";
+        } else if (toNext != null && !isNaN(toNext)) {
+          back.textContent = "Level " + level + " · " + xp + " XP · " + toNext + " XP to Lv " + (level + 1);
+        } else {
+          back.textContent = "Level " + level + " · " + xp + " XP · win battles to level up";
+        }
+      }
     }
 
     function renderAbilities(list) {
       const el = document.getElementById("abilities");
       el.innerHTML = (list || []).map(function (a) {
-        return '<div class="ability' + (a.locked ? " locked" : "") + '">' +
-          '<div class="ab-name">' + esc(a.name) + "</div>" +
-          '<div class="ab-text">' + esc(a.text) + "</div></div>";
+        const locked = !!a.locked;
+        const lv = a.level || "";
+        return '<div class="ability' + (locked ? " locked" : "") + '">' +
+          '<div class="ab-name">' + esc(a.name || "") +
+          (lv ? '<span class="ab-lvl">Lv' + lv + (locked ? " · locked" : " · unlocked") + "</span>" : "") +
+          "</div>" +
+          '<div class="ab-text">' + esc(a.text || "") + "</div></div>";
       }).join("");
     }
 

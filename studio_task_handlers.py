@@ -436,6 +436,8 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         out["ticket_win"] = win
         out["winner_name"] = payload.get("winner_name")
         out["battle_mode"] = payload.get("battle_mode")
+        out["winner_char_id"] = payload.get("winner_char_id")
+        out["loser_char_id"] = payload.get("loser_char_id")
         msgs = []
         if win > 0 and not is_admin:
             try:
@@ -444,7 +446,7 @@ def handle_arena(user_id: int, payload: dict) -> dict:
                 msgs.append(f"+{win} tickets")
             except Exception:
                 pass
-        # Card XP / levels
+        # Card XP / levels — abilities unlock at 1, 2, 3, 4
         progress_notes = []
         try:
             wcid = payload.get("winner_char_id")
@@ -455,14 +457,17 @@ def handle_arena(user_id: int, payload: dict) -> dict:
                 prog = a._award_card_xp(user_id, wcid, wxp)
                 if prog:
                     out["winner_progress"] = prog
+                    unlocked = prog.get("unlocked_count") or 0
                     progress_notes.append(
-                        f"Lv{prog.get('level')} · +{wxp} XP"
-                        + (f" · {prog.get('unlocked_count')}/4 abilities" if prog.get("unlocked_count") else "")
+                        f"Lv{prog.get('level')} · +{wxp} XP · {unlocked}/4 abilities"
                     )
             if lcid and lxp and str(lcid) != str(wcid):
                 prog = a._award_card_xp(user_id, lcid, lxp)
                 if prog:
                     out["loser_progress"] = prog
+                    progress_notes.append(
+                        f"loser Lv{prog.get('level')} · +{lxp} XP"
+                    )
         except Exception:
             pass
         wname = payload.get("winner_name") or "card"

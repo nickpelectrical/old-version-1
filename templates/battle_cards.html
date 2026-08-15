@@ -301,9 +301,12 @@
       if (spin) media = '<video src="' + esc(spin) + '" muted loop autoplay playsinline></video>';
       else if (still) media = '<img src="' + esc(still) + '" alt="" />';
       const lv = c.card_level || 1;
+      const unlocked = (c.card_abilities || []).filter(function (a) { return a && a.unlocked; }).length
+        || Math.min(4, lv);
       art.innerHTML =
         media +
-        '<div class="slot-name">' + esc((c.name || 'Unnamed').toUpperCase()) + ' · Lv' + lv + '</div>' +
+        '<div class="slot-name">' + esc((c.name || 'Unnamed').toUpperCase()) + ' · Lv' + lv +
+          ' · ' + unlocked + '/4 abil</div>' +
         '<div class="slot-stats">' + statHtml + '</div>';
       const v = art.querySelector('video');
       if (v) v.play().catch(function () {});
@@ -455,15 +458,42 @@
         const v = $('vid');
         v.src = url;
         v.play().catch(function () {});
-        let meta = '';
-        if (result.winner_name || (data.winner && data.winner.name)) {
-          meta = 'Winner: ' + (result.winner_name || data.winner.name);
+        // Prefer server message (includes tickets + card XP / level notes)
+        let meta = result.message || data.message || '';
+        if (!meta) {
+          if (result.winner_name || (data.winner && data.winner.name)) {
+            meta = 'Winner: ' + (result.winner_name || data.winner.name);
+          }
+          if (result.ticket_win || data.ticket_win) {
+            meta += (meta ? ' · ' : '') + '+' + (result.ticket_win || data.ticket_win) + ' tickets';
+          }
         }
-        if (result.ticket_win || data.ticket_win) {
-          meta += (meta ? ' · ' : '') + '+' + (result.ticket_win || data.ticket_win) + ' tickets';
-        } else if (result.message) {
-          meta = result.message;
+        // Apply XP progress to local roster + slots so next pick shows new level
+        function applyProg(charId, prog) {
+          if (!charId || !prog) return;
+          chars.forEach(function (ch) {
+            if (String(ch.id) !== String(charId)) return;
+            ch.card_level = prog.level || ch.card_level;
+            ch.card_xp = prog.xp != null ? prog.xp : ch.card_xp;
+            ch.card_xp_to_next = prog.xp_to_next;
+            ch.card_abilities = prog.abilities || ch.card_abilities;
+          });
+          [0, 1].forEach(function (i) {
+            if (slots[i] && String(slots[i].id) === String(charId)) {
+              slots[i].card_level = prog.level || slots[i].card_level;
+              slots[i].card_xp = prog.xp != null ? prog.xp : slots[i].card_xp;
+              slots[i].card_abilities = prog.abilities || slots[i].card_abilities;
+              paintSlot(i);
+            }
+          });
         }
+        const wp = result.winner_progress || data.winner_progress;
+        const lp = result.loser_progress || data.loser_progress;
+        const wcid = result.winner_char_id || data.winner_char_id;
+        const lcid = result.loser_char_id || data.loser_char_id;
+        if (wp && wcid) applyProg(wcid, wp);
+        else if (wp && mode === 'ai' && slots[0]) applyProg(slots[0].id, wp);
+        if (lp && lcid) applyProg(lcid, lp);
         $('resultMeta').textContent = meta;
         setStatus(meta || 'Fight ready', 'ok');
       } catch (e) {
