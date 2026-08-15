@@ -285,21 +285,35 @@
       min-width: 4.5rem;
     }
 
-    .card-logo {
+    /* Front logo stamp — bottom-right (not top-left) */
+    .face-front .card-logo {
       position: absolute;
-      top: 0.5rem;
-      left: 0.5rem;
-      z-index: 8;
-      width: 40px;
-      height: 40px;
-      border-radius: 9px;
+      top: auto;
+      left: auto;
+      right: 0.45rem;
+      bottom: 0.45rem;
+      z-index: 9;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
       overflow: hidden;
       background: #f5c400;
-      border: 2px solid #111;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.55);
+      border: 2.5px solid #111;
+      box-shadow:
+        0 3px 12px rgba(0,0,0,0.65),
+        0 0 0 2px rgba(255,193,7,0.45);
+    }
+    .face-front .card-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      /* slightly different crop so it reads as corner mark, not nameplate badge */
+      object-position: center 35%;
+      transform: scale(1.08);
     }
     .card-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    /* Official serial — opposite corner from logo */
+    /* Official serial — top-right */
     .card-serial {
       position: absolute;
       top: 0.55rem;
@@ -332,19 +346,23 @@
       letter-spacing: 0.08em;
       margin: 0 0 0.35rem;
     }
+    /* Level sits just above stats (bottom-left stack) */
     .card-level-badge {
       position: absolute;
-      left: 0.5rem;
-      bottom: 0.55rem;
+      left: 0.45rem;
+      bottom: auto;
+      top: auto;
+      /* JS pins above stats; fallback */
+      bottom: 7.2rem;
       z-index: 8;
       font-family: var(--font-card);
-      font-size: 0.85rem;
+      font-size: 0.8rem;
       letter-spacing: 0.06em;
       color: #111;
       background: linear-gradient(135deg, #ffc107, #f59e0b);
       border: 1.5px solid #111;
       border-radius: 8px;
-      padding: 0.2rem 0.45rem;
+      padding: 0.18rem 0.4rem;
       box-shadow: 0 2px 8px rgba(0,0,0,0.45);
     }
     .back-level {
@@ -371,21 +389,25 @@
       margin-left: 0.35rem;
     }
 
-    /* Name overlay ON TOP of the 360 */
+    /* Name — top-left (front chrome) */
     .name-banner {
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 7;
-      padding: 0.55rem 2.6rem 0.45rem 3.1rem;
-      text-align: center;
-      background: linear-gradient(180deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.55) 70%, transparent 100%);
+      top: 0.45rem;
+      left: 0.45rem;
+      right: auto;
+      max-width: 58%;
+      z-index: 8;
+      padding: 0.35rem 0.55rem 0.4rem;
+      text-align: left;
+      background: linear-gradient(135deg, rgba(0,0,0,0.88), rgba(0,0,0,0.55));
+      border: 1px solid rgba(255,193,7,0.35);
+      border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
       pointer-events: none;
     }
     .name-banner .name {
       font-family: var(--font-card);
-      font-size: 1.55rem;
+      font-size: 1.35rem;
       letter-spacing: 0.04em;
       color: var(--gold);
       text-shadow: 0 2px 0 #111, 0 0 14px rgba(0,0,0,0.9);
@@ -397,7 +419,7 @@
     .name-banner .sub {
       font-size: 0.48rem;
       font-weight: 700;
-      letter-spacing: 0.16em;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
       color: rgba(245,240,230,0.55);
       margin-top: 0.1rem;
@@ -621,21 +643,22 @@
       font-weight: 700;
     }
 
-    /* Stats bottom-right on front */
+    /* Stats — bottom-left · logo bottom-right · name top-left */
     .stats-corner {
-      position: absolute;
-      right: 0.45rem;
-      bottom: 0.45rem;
-      z-index: 7;
-      display: flex;
+      position: absolute !important;
+      left: 0.45rem !important;
+      right: auto !important;
+      bottom: 0.45rem !important;
+      z-index: 8;
+      display: flex !important;
       flex-direction: column;
-      gap: 0.22rem;
-      min-width: 4.6rem;
-      padding: 0.35rem 0.4rem;
+      gap: 0.18rem;
+      min-width: 4.8rem;
+      padding: 0.35rem 0.45rem;
       border-radius: 8px;
-      background: rgba(0,0,0,0.72);
-      border: 1px solid rgba(255,193,7,0.35);
-      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      background: rgba(0,0,0,0.78);
+      border: 1px solid rgba(255,193,7,0.4);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
       pointer-events: none;
     }
     .stats-corner .stat {
@@ -995,8 +1018,8 @@
     <div class="hero">
       <h1>PERCFECT CARDS</h1>
       <p>
-        Pick a character → theme on the <strong style="color:var(--gold)">front</strong> (360 + 4 stats).
-        Snap flip → <strong style="color:var(--gold)">secret abilities</strong> only (owner side).
+        Front · <strong style="color:var(--gold)">name top-left</strong> · <strong style="color:var(--gold)">4 stats bottom-left</strong> · logo bottom-right · 360 on scene.
+        Flip · secret abilities only. Clean spins come from <strong>Characters</strong> build (not green-screen key).
       </p>
       <p class="credit-line" id="creditLine">
         {% if logged_in %}
@@ -1024,8 +1047,9 @@
               <div class="placeholder" id="artPh">?</div>
               <div class="theme-frame" id="themeFrame" aria-hidden="true"></div>
             </div>
-            <div class="card-logo">
-              <img src="/static/assets/brand/percfect_p_crown.jpg" alt="" />
+            <!-- Corner mark bottom-right (round stamp — different placement from serial) -->
+            <div class="card-logo" id="frontLogo" title="Percfect">
+              <img src="/static/assets/brand/logo-cut.png?v=corner1" alt="Percfect" />
             </div>
             <div class="name-banner">
               <div class="name" id="name">—</div>
@@ -1479,24 +1503,36 @@
           "url('/static/assets/cards/themes/" + selectedFrame + "/frame.svg')";
       }
 
-      // Stats always on front (4 stats); back is abilities only
+      // Front chrome lock: name top-left · stats bottom-left · logo bottom-right
       const corner = document.getElementById("statsCorner");
       if (corner) {
         corner.classList.remove("is-hidden-front");
-        if (layout === "legend") {
-          corner.style.right = "auto";
-          corner.style.left = "0.55rem";
-        } else {
-          corner.style.left = "auto";
-          corner.style.right = "0.45rem";
-        }
-        // Leave room above level badge (bottom-left)
-        corner.style.bottom = "2.35rem";
+        corner.style.left = "0.45rem";
+        corner.style.right = "auto";
+        corner.style.bottom = "0.45rem";
       }
-      const nameBanner = document.querySelector(".name-banner");
+      const lvBadge = document.getElementById("cardLevelBadge");
+      if (lvBadge) {
+        // stack above stats (4 rows ≈ 6.5rem)
+        lvBadge.style.left = "0.45rem";
+        lvBadge.style.bottom = "7.1rem";
+        lvBadge.style.right = "auto";
+        lvBadge.style.top = "auto";
+      }
+      const nameBanner = document.querySelector(".face-front .name-banner");
       if (nameBanner) {
         nameBanner.style.textAlign = "left";
-        nameBanner.style.paddingLeft = "0.75rem";
+        nameBanner.style.left = "0.45rem";
+        nameBanner.style.right = "auto";
+        nameBanner.style.top = "0.45rem";
+        nameBanner.style.maxWidth = "58%";
+      }
+      const frontLogo = document.getElementById("frontLogo");
+      if (frontLogo) {
+        frontLogo.style.right = "0.45rem";
+        frontLogo.style.bottom = "0.45rem";
+        frontLogo.style.left = "auto";
+        frontLogo.style.top = "auto";
       }
       const tagEl = document.getElementById("editTagline");
       const tag = tagEl ? (tagEl.value || "").trim() : "";

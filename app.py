@@ -3943,12 +3943,27 @@ def _compose_trading_card_image(
         stats = character_card_stats(char_id or 0, name_txt, gender)
     lines = list(stats.items())[:4]
 
-    def _paste_logo(xy, size=56):
+    def _paste_logo(xy, size=56, *, path=None, circle=False):
+        """Paste Percfect mark. Default crown; corner stamp can use logo-cut."""
         try:
-            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
+            logo_path = os.path.join(app.root_path, path or TRADING_CARD_LOGO_PATH)
+            if not os.path.isfile(logo_path):
+                logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
             if os.path.isfile(logo_path):
                 logo = Image.open(logo_path).convert("RGBA").resize((size, size), _lanczos)
-                card.paste(logo, xy, logo)
+                if circle:
+                    # Round badge for bottom-right corner stamp
+                    mask = Image.new("L", (size, size), 0)
+                    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
+                    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                    out.paste(logo, (0, 0))
+                    out.putalpha(mask)
+                    # gold ring
+                    ring = ImageDraw.Draw(out)
+                    ring.ellipse([1, 1, size - 2, size - 2], outline=(255, 193, 7, 255), width=3)
+                    card.paste(out, xy, out)
+                else:
+                    card.paste(logo, xy, logo)
                 return True
         except Exception:
             pass
@@ -3998,10 +4013,19 @@ def _compose_trading_card_image(
         draw.text((100 + (W - 140 - tw) // 2, plate_y + 8), name_txt, fill=name_col, font=font_name)
         _draw_serial("tr")
 
+        # Corner stamp bottom-right (room for Nick's new logo asset later)
+        _paste_logo(
+            (W - 72, H - 72), 56,
+            path="static/assets/brand/logo-cut.png",
+            circle=True,
+        )
+        draw = ImageDraw.Draw(card)
+
         if stats_on_front:
+            # Stats bottom-left
             box_w, line_h = 150, 28
             box_h = 12 + line_h * max(1, len(lines))
-            sx, sy = art_x + 8, art_y + art_h - box_h - 12
+            sx, sy = 22, H - box_h - 22
             draw.rectangle([sx, sy, sx + box_w, sy + box_h], fill=(0, 0, 0, 230), outline=outer, width=2)
             yy = sy + 6
             for k, v in lines:
@@ -4045,24 +4069,28 @@ def _compose_trading_card_image(
         for ox, oy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):
             draw.text((28 + ox, 24 + oy), name_txt, fill=(0, 0, 0, 255), font=font_big)
         draw.text((28, 24), name_txt, fill=name_col if name_col[0] > 40 else (245, 240, 230, 255), font=font_big)
-        # Percfect logo top-right corner (official mark)
-        if _paste_logo((W - 88, 22), 64):
-            draw = ImageDraw.Draw(card)
-        # Official serial bottom-left
-        _draw_serial("bl")
+        # Name top-left already drawn; logo bottom-right; serial top-right
+        _paste_logo(
+            (W - 72, H - 72), 56,
+            path="static/assets/brand/logo-cut.png",
+            circle=True,
+        )
+        draw = ImageDraw.Draw(card)
+        _draw_serial("tr")
         # Series / tagline under name
         sub = tag or (theme.get("series") or theme.get("label") or "PERCFECT")
         draw.text((32, 90), str(sub).upper()[:28], fill=accent, font=font_sm)
 
         if stats_on_front or layout == "tcg":
-            # TCG-style bars bottom plate (optional front)
-            panel_h = 150 if layout == "tcg" else 140
+            # Compact 4-stat block bottom-left (not full-width plate over art)
+            box_w, line_h = 168, 30
+            box_h = 14 + line_h * max(1, len(lines))
+            sx, sy = 22, H - box_h - 22
             draw.rounded_rectangle(
-                [20, H - panel_h - 18, W - 20, H - 18],
-                radius=10, fill=(250, 248, 242, 235), outline=outer, width=3,
+                [sx, sy, sx + box_w, sy + box_h],
+                radius=8, fill=(0, 0, 0, 230), outline=outer, width=2,
             )
-            bar_x, bar_y = 40, H - panel_h + 12
-            bar_w = W - 100
+            yy = sy + 8
             for k, v in lines:
                 val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else 70
                 lab = str(k)[:8].upper()
@@ -4070,58 +4098,44 @@ def _compose_trading_card_image(
                     "ATTACK": "ATK", "DEFENCE": "DEF", "DEFENSE": "DEF",
                     "SPEED": "SPD", "SWAG": "SWG", "SEDUCTION": "SED", "BEAUTY": "BTY",
                 }.get(lab, lab[:4])
-                draw.text((bar_x, bar_y), short, fill=(30, 30, 30, 255), font=font_sm)
-                # track
-                track_x = bar_x + 56
-                draw.rounded_rectangle(
-                    [track_x, bar_y + 2, track_x + bar_w - 56, bar_y + 16],
-                    radius=4, fill=(40, 40, 45, 255),
-                )
-                fill_w = int((bar_w - 56) * max(0.05, min(1.0, val / 100.0)))
-                col = accent if short not in ("SED", "BTY") else (236, 72, 153, 255)
-                if short == "ATK":
-                    col = (220, 38, 38, 255)
-                elif short == "DEF":
-                    col = (249, 115, 22, 255)
-                elif short == "SPD":
-                    col = (234, 179, 8, 255)
-                draw.rounded_rectangle(
-                    [track_x, bar_y + 2, track_x + fill_w, bar_y + 16],
-                    radius=4, fill=col,
-                )
-                bar_y += 28
+                draw.text((sx + 10, yy), short, fill=(200, 200, 200, 255), font=font_sm)
+                draw.text((sx + box_w - 48, yy - 2), str(val), fill=accent, font=font_stat)
+                yy += line_h
 
     else:
-        # Default rings + name + logo + serial
+        # Default: name top-left · logo bottom-right · stats bottom-left · serial top-right
         for t in range(0, 12):
             draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
         draw.rectangle([14, 14, W - 15, H - 15], outline=mid)
         draw.rectangle([20, 20, W - 21, H - 21], outline=inner)
-        draw.rectangle([0, 0, W, 110], fill=(0, 0, 0, 200))
-        bbox = draw.textbbox((0, 0), name_txt, font=font_name)
-        tw = bbox[2] - bbox[0]
-        draw.text(((W - tw) // 2, 28), name_txt, fill=name_col, font=font_name)
+        # Name plate top-left
+        draw.rounded_rectangle(
+            [18, 18, min(W - 120, 18 + 420), 100],
+            radius=10, fill=(0, 0, 0, 210), outline=outer, width=2,
+        )
+        draw.text((28, 28), name_txt[:22], fill=name_col, font=font_name)
         sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme.get('label') or 'Percfect'}"
-        bbox2 = draw.textbbox((0, 0), sub, font=font_sm)
-        tw2 = bbox2[2] - bbox2[0]
-        draw.text(((W - tw2) // 2, 82), sub, fill=(200, 190, 170, 220), font=font_sm)
-        _paste_logo((22, 22), 56)
+        draw.text((28, 72), sub[:32], fill=(200, 190, 170, 220), font=font_sm)
+        _paste_logo(
+            (W - 72, H - 72), 56,
+            path="static/assets/brand/logo-cut.png",
+            circle=True,
+        )
         draw = ImageDraw.Draw(card)
         _draw_serial("tr")
         if stats_on_front:
-            box_w, line_h = 200, 32
-            box_h = 16 + line_h * max(1, len(lines))
-            sx, sy = W - box_w - 28, H - box_h - 28
+            box_w, line_h = 168, 30
+            box_h = 14 + line_h * max(1, len(lines))
+            sx, sy = 22, H - box_h - 22
             draw.rounded_rectangle(
                 [sx, sy, sx + box_w, sy + box_h],
-                radius=12, fill=(0, 0, 0, 200), outline=stat_border,
+                radius=10, fill=(0, 0, 0, 210), outline=stat_border, width=2,
             )
-            yy = sy + 10
+            yy = sy + 8
             for k, v in lines:
-                draw.text((sx + 12, yy), str(k)[:12].upper(), fill=(160, 155, 150, 255), font=font_sm)
+                draw.text((sx + 12, yy), str(k)[:10].upper(), fill=(160, 155, 150, 255), font=font_sm)
                 val = str(int(v)) if isinstance(v, (int, float)) or str(v).isdigit() else str(v)[:4]
-                vb = draw.textbbox((0, 0), val, font=font_name)
-                draw.text((sx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=name_col, font=font_sm)
+                draw.text((sx + box_w - 44, yy - 2), val, fill=name_col, font=font_stat)
                 yy += line_h
 
     out = BytesIO()
