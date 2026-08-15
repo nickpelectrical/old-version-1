@@ -3721,7 +3721,7 @@ def _compose_trading_card_image(
             short = {
                 "ATTACK": "ATK", "DEFENCE": "DEF", "DEFENSE": "DEF",
                 "SPEED": "SPD", "SWAG": "SWG", "SEDUCTION": "SED",
-                "POWER": "ATK", "STYLE": "SWG",
+                "BEAUTY": "BTY", "POWER": "ATK", "STYLE": "SWG",
             }.get(lab, lab[:6])
             val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else v
             draw.text((sx + 10, yy), f"{short}", fill=(200, 200, 200, 255), font=font_sm)
@@ -4780,14 +4780,14 @@ def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
     """Deterministic 60–99 card stats from seed.
 
     Men: Attack · Defence · Speed · Swag
-    Women: Attack · Defence · Speed · Seduction
+    Women: Attack · Defence · Beauty · Seduction
     """
     import hashlib
 
     g = (gender or "").strip().lower()
     is_f = g in ("female", "f", "woman", "girl", "she")
     keys = (
-        ["Attack", "Defence", "Speed", "Seduction"]
+        ["Attack", "Defence", "Beauty", "Seduction"]
         if is_f
         else ["Attack", "Defence", "Speed", "Swag"]
     )
@@ -4818,10 +4818,11 @@ def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
         name = (c.get("name") or "Fighter").strip() or "Fighter"
         gender = (c.get("gender") or "").strip()
         stats = character_card_stats(c.get("id") or cid, name, gender)
-        # Men: Attack · Defence · Speed · Swag · Women: Attack · Defence · Speed · Seduction
+        # Men: Attack · Defence · Speed · Swag
+        # Women: Attack · Defence · Beauty · Seduction
         atk = int(stats.get("Attack") or stats.get("Power") or 70)
         defence = int(stats.get("Defence") or stats.get("Defense") or 70)
-        speed = int(stats.get("Speed") or 70)
+        speed = int(stats.get("Speed") or stats.get("Beauty") or 70)
         flair = int(stats.get("Swag") or stats.get("Seduction") or stats.get("Style") or 70)
         total = atk + defence + speed + flair
         top_name, top_val = max(stats.items(), key=lambda kv: kv[1]) if stats else ("Attack", atk)
@@ -4854,13 +4855,19 @@ def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
             f"with dodging, striking and acrobatic action poses {bg}."
         )
 
+    def _sheet_line(f):
+        s = f["stats"] or {}
+        return " · ".join(f"{k} {v}" for k, v in s.items()) or (
+            f"Attack {f['atk']} · Defence {f['defence']}"
+        )
+
     stat_block = (
         f" Card matchup (do NOT show numbers, stat bars, or text on screen — only body language and choreography): "
-        f"{a['name']} Attack {a['atk']}, Defence {a['defence']}, Speed {a['speed']}, presence {a['flair']}; "
-        f"{b['name']} Attack {b['atk']}, Defence {b['defence']}, Speed {b['speed']}, presence {b['flair']}. "
-        f"{faster['name']} is faster — strikes and dodges first. "
+        f"{a['name']} ({_sheet_line(a)}); {b['name']} ({_sheet_line(b)}). "
+        f"{faster['name']} is quicker / more fluid — acts first. "
         f"{harder['name']} hits harder — heavier attacks. "
         f"{tougher['name']} soaks more hits — tougher defence. "
+        f"Beauty/Seduction/Swag read as presence, allure, and style in motion. "
         f"{leader['name']} has the overall edge (strongest trait: {leader['top']}) and should look more dominant "
         f"by the end, while {trailing['name']} still fights hard and lands some hits. "
         f"Cinematic martial-arts battle, clear winner energy for the stronger card without gore."
