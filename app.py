@@ -685,8 +685,18 @@ CHARACTER_POSES = [
     ),
 ]
 
-# Full character pack (new front + L/R/back + 360° spin) — Motion extract build + Character approve.
-CHARACTER_PACK_CREDIT_COST = 40  # Make it a character? (40) — 4 angles + 360°
+# Full character pack after preview approve: 360° video first, then 4 stills snapped from video.
+# Nick: 1 image credit + 1× 6s 480p video (same rate as studio video gen).
+CHARACTER_SPIN_DURATION_SEC = 6
+
+
+def character_pack_credit_cost() -> int:
+    """Pack buy = 1 img + 6s 480p video credits (snapshots free after spin)."""
+    return int(IMAGE_CREDIT_COST) + int(video_cost(CHARACTER_SPIN_DURATION_SEC))
+
+
+# Legacy constant name (templates / motion pack) — always compute live
+CHARACTER_PACK_CREDIT_COST = character_pack_credit_cost()  # e.g. 1+18=19 at 3 cr/s
 # New look on the SAME roster entry (Version 2, 3, …) — not a separate product.
 # No separate "prop" tier: any Version change is a full look at VERSION_FULL_COST.
 VERSION_LIGHT_COST = 10  # legacy alias — treated as full (no prop tier)
@@ -694,7 +704,6 @@ VERSION_FULL_COST = 10   # outfit / look → Version 2+ on SAME player card
 # Optional: promote active Version look to its own roster card + dedicated 360 spin
 VERSION_SPLIT_COST = 30
 CHARACTER_REGEN_CREDIT_COST = 1
-CHARACTER_SPIN_DURATION_SEC = 6
 
 
 def pose_edit_prompt(pose_desc: str) -> str:
@@ -8927,7 +8936,7 @@ def percfect_character_legacy():
         user=user_data,
         initial_characters=initial_characters,
         is_admin=bool(current_user.is_authenticated and current_user.is_admin),
-        pack_cost=CHARACTER_PACK_CREDIT_COST,
+        pack_cost=character_pack_credit_cost(),
         packages=CREDIT_PACKAGES,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
     )
@@ -9034,12 +9043,54 @@ def character_precision_seed():
     )
 
 
+@app.route("/studios/percfectcharacter/pack", methods=["POST"])
+@login_required
+def character_pack():
+    """After preview approve: 360 video FIRST (6s 480p), then 4 stills from that video.
+
+    Cost: 1 image credit + 1× video_cost(6). Preview (1st shot) already charged few credits.
+    """
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,images_today,videos_today"
+    ).eq("id", current_user.id).single().execute()
+    u = res.data or {}
+
+    primary = request.form.get("primary_image_url", "").strip()
+    prompt = request.form.get("prompt", "").strip()
+    gender = request.form.get("gender", "").strip()
+    name = (request.form.get("name", "").strip() or "Unnamed Character")[:80]
+    source_mode = request.form.get("source_mode", "describe").strip()
+    if not primary:
+        return jsonify({"error": "Generate a first shot first."}), 400
+
+    pack_cost = character_pack_credit_cost()
+    bal = _user_credits(u)
+    if not current_user.is_admin and bal < pack_cost:
+        return jsonify({
+            "error": (
+                f"Character pack needs {pack_cost} credits "
+                f"(1 image + 6s video) — you have {bal}."
+            ),
+            "needed": pack_cost,
+        }), 402
+
+    payload = {
+        "primary_image_url": primary,
+        "prompt": prompt,
+        "gender": gender,
+        "name": name,
+        "source_mode": source_mode,
+        "is_admin": current_user.is_admin,
+        "pack_cost": pack_cost,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_pack", payload)))
+
+
 @app.route("/studios/percfectcharacter/finalize", methods=["POST"])
 @login_required
 def character_finalize():
-    """Step 2 (after approval): generate the other 3 shots and save the character to the
-    roster. Costs 3 image credits. The 360 spin is a separate request (generate-spin) so
-    neither call exceeds the proxy timeout."""
+    """Legacy: image-edit L/R/back. Prefer /pack (360 first → snapshot 4 from video)."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,video_credits,images_today"
@@ -9054,14 +9105,15 @@ def character_finalize():
     if not primary:
         return jsonify({"error": "Approve a shot first."}), 400
 
-    extra_n = 3
+    pack_cost = character_pack_credit_cost()
     bal = _user_credits(u)
-    if not current_user.is_admin and bal < extra_n:
+    if not current_user.is_admin and bal < pack_cost:
         return jsonify({
-            "error": f"You need {extra_n} credits to build the full character — you have {bal}. Buy credits or redeem a coupon code.",
-            "needed": extra_n,
+            "error": f"You need {pack_cost} credits for the full character — you have {bal}.",
+            "needed": pack_cost,
         }), 402
 
+    # Prefer new pack path (360 first, then stills from video)
     payload = {
         "primary_image_url": primary,
         "prompt": prompt,
@@ -9069,8 +9121,9 @@ def character_finalize():
         "name": name,
         "source_mode": source_mode,
         "is_admin": current_user.is_admin,
+        "pack_cost": pack_cost,
     }
-    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_finalize", payload)))
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_pack", payload)))
 
 
 @app.route("/studios/percfectcharacter/refine", methods=["POST"])

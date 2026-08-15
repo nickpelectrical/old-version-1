@@ -20,6 +20,7 @@
       kind === 'batch' ||
       kind === 'character_one' ||
       kind === 'character_precision_seed' ||
+      kind === 'character_pack' ||
       kind === 'character_finalize' ||
       kind === 'character_refine' ||
       kind === 'api_image' ||
@@ -32,6 +33,10 @@
       if (kind === 'batch' || kind === 'character_finalize' || kind === 'character_restyle') {
         return Math.max(DEADLINE_IMAGE_MS, 240000);
       }
+      if (kind === 'character_pack') {
+        // 360 video + frame extract
+        return Math.max(DEADLINE_VIDEO_MS, 300000);
+      }
       return DEADLINE_IMAGE_MS;
     }
     // Studio video / arena / extend — 2 min max
@@ -39,11 +44,12 @@
       kind === 'video' ||
       kind === 'extend' ||
       kind === 'spin' ||
+      kind === 'character_pack' ||
       kind === 'arena' ||
       kind === 'fight' ||
       kind === 'api_video'
     ) {
-      return DEADLINE_VIDEO_MS;
+      return kind === 'character_pack' ? Math.max(DEADLINE_VIDEO_MS, 300000) : DEADLINE_VIDEO_MS;
     }
     // Motion extract / retarget can be long (local MediaPipe + optional gen)
     if (

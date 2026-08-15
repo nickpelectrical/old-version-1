@@ -110,7 +110,7 @@
           <textarea class="form-control" id="review-prompt" rows="2" style="display:none" aria-hidden="true"></textarea>
         </div>
         <div class="review-row chars-make-row">
-          <button type="button" class="btn-accent chars-make-btn" id="make-char-btn" onclick="approveOne()">Make it a character? ({{ pack_cost|default(40) }}) · clean 4 + 360</button>
+          <button type="button" class="btn-accent chars-make-btn" id="make-char-btn" onclick="approveOne()">Make it a character? ({{ pack_cost|default(19) }}) · 360 + 4 stills</button>
           <button type="button" class="btn-outline-accent" id="not-char-btn" onclick="rejectFirstShot()">Not this character</button>
           <button type="button" class="btn-outline-accent" onclick="regenFront()">↻ Start building again</button>
         </div>
@@ -703,7 +703,7 @@
 /* Keep three equal photo squares on all widths */
 </style>
 
-<script src="/static/js/studio_jobs.js?v=precision-seed-ref-1"></script>
+<script src="/static/js/studio_jobs.js?v=char-pack-360-1"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
@@ -752,7 +752,7 @@ function updateGenCostUI(){
   const lab = document.getElementById('gen-btn-label');
   if(lab) lab.textContent = 'Start building';
   const make = document.getElementById('make-char-btn');
-  if(make) make.textContent = 'Make it a character? (' + PACK_COST + ') · clean 4 + 360';
+  if(make) make.textContent = 'Make it a character? (' + PACK_COST + ') · 360 + 4 clean stills';
 }
 function toggleCharTip(e, id){
   if(e){ e.preventDefault(); e.stopPropagation(); }
@@ -1501,7 +1501,9 @@ function rejectFirstShot(){
   document.getElementById('desc')?.focus();
 }
 
-/* ── Step 2: purchase pack → clean 4 angles + 360 (no WM) ── */
+/* ── Step 2: purchase pack → 360 FIRST, then 4 stills from video (no WM) ──
+ * Cost: 1 image + 1× 6s 480p video. Preview was already few credits.
+ */
 function approveOne(){ requireAuth(_approveOne); }
 function setReviewDisabled(on){ document.querySelectorAll('#review-section .review-row button, #review-section .chars-make-row button').forEach(b=>{ b.disabled=on; }); }
 function endApprove(){ state.busy=false; setReviewDisabled(false); stopFinProgress(); }
@@ -1509,16 +1511,14 @@ async function _approveOne(){
   const epoch = builderEpoch;
   if(!state.candidate){ err('review-err','Generate a shot first.'); return; }
   if(state.busy){ return; }
-  // Pack = clean 4 + 360 (no watermark). Preview was already few credits.
   if(getImgCredits()<PACK_COST){
     openCreditPayModal({needed:PACK_COST,onPaid:()=>_approveOne()});
     return;
   }
   state.busy=true; setReviewDisabled(true);
   hide('review-err'); hide('fin-err');
-  startFinProgress('Building clean pack (4 angles + 360)…');
+  startFinProgress('360° spin first… then 4 clean stills from the video');
 
-  // Phase 1 — build the other 3 shots + save the character (masters, no WM)
   state.savedId=null;
   const fd=new FormData();
   fd.append('primary_image_url',state.candidate);
@@ -1529,12 +1529,16 @@ async function _approveOne(){
   try{
     let data;
     try {
-      data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/finalize', fd, {
+      // Single pack job: 360 first → snapshot 4 from video (1 img + 6s video credits)
+      data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/pack', fd, {
+        kind: 'character_pack',
         deadlineMs: 600000,
         onProgress: (_d, label) => {
           if (epoch !== builderEpoch) return;
           finProgress(_d);
-          setFinLabel(label);
+          const st = String((_d && _d.status) || '').toLowerCase();
+          if (st === 'processing' || st === 'running') setFinLabel('Creating 360°… then snapping 4 stills');
+          else setFinLabel(label || 'Building pack…');
         },
       });
     } catch (e) {
@@ -1543,25 +1547,43 @@ async function _approveOne(){
         openCreditPayModal({needed: e.data.needed || PACK_COST, onPaid: () => _approveOne()});
         endApprove(); return;
       }
-      loudErr('fin-err', e.message || 'Build failed.'); endApprove(); return;
+      loudErr('fin-err', e.message || 'Pack build failed.'); endApprove(); return;
     }
     if (epoch !== builderEpoch) return;
-    if((data.images||[]).length<4){
-      loudErr('fin-err',data.warning||'Not all 4 angles were generated — try Approve again.');
+    const images = data.images || [];
+    const spinUrl = data.spin_video_url || data.url || '';
+    if(!data.character || !data.character.id){
+      loudErr('fin-err', data.error || 'Pack did not return a character.');
       endApprove(); return;
     }
     hide('review-section');
-    renderFinalShots(data.images||[]);
     show('final-section');
     hide('char-pack-actions'); hide('refine-section'); hide('editprompt-section');
-    document.getElementById('final-section').scrollIntoView({behavior:'smooth',block:'start'});
     state.savedId = data.character.id;
-    state.shots = data.images || [];
-    // Pack owned → remove preview WM (clean masters)
+    state.shots = images.length ? images : [state.candidate];
+    // Show 360 first when ready
+    if (spinUrl) {
+      const v = document.getElementById('final-spin');
+      const badge = document.getElementById('chars-wide-badge');
+      const wideImg = document.getElementById('chars-wide-img');
+      if (wideImg) { wideImg.style.display = 'none'; }
+      if (v) {
+        v.src = spinUrl;
+        v.style.display = 'block';
+        try { v.play(); } catch (_e) {}
+      }
+      if (badge) { badge.style.display = 'inline'; badge.textContent = '360° spin'; }
+      document.getElementById('chars-wide')?.classList.add('has-media');
+      document.getElementById('chars-wide')?.classList.remove('wm-preview');
+    }
+    if (images.length) renderFinalShots(images);
+    else paintGenSlotsFromState();
     syncPreviewWatermark();
     paintGenSlotsFromState();
+    if (data.charged) adjCredit('img-credits', -data.charged);
     loadRoster();
-    await runCharacterSpin(true);
+    document.getElementById('final-section')?.scrollIntoView({behavior:'smooth',block:'start'});
+    if (spinUrl) showCharacterPack(data.download_url);
     syncPreviewWatermark();
     if (epoch !== builderEpoch) return;
   }catch(e){

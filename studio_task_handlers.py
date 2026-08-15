@@ -1627,8 +1627,282 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     return out
 
 
+def _snapshot_angles_from_spin_video(a, video_url: str, n: int = 4) -> list:
+    """Pull n evenly spaced frames from a 360 spin video → persist stills (no WM).
+
+    Order approx front / side / back / side for a full yaw. Used after pack purchase
+    so angles come from the video, not a second image-gen wave.
+    """
+    import os
+    import tempfile
+
+    import cv2
+    import requests
+    from io import BytesIO
+    from PIL import Image
+
+    if not video_url:
+        raise Exception("No spin video to snapshot angles from.")
+    r = requests.get(video_url, timeout=120)
+    r.raise_for_status()
+    content = r.content
+    if not content or len(content) < 1000:
+        raise Exception("Spin video download was empty.")
+
+    path = None
+    urls = []
+    try:
+        fd, path = tempfile.mkstemp(suffix=".mp4")
+        os.write(fd, content)
+        os.close(fd)
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            raise Exception("Could not open spin video for frames.")
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        if total < 1:
+            # fallback: read until end counting
+            total = 0
+            while True:
+                ok, _ = cap.read()
+                if not ok:
+                    break
+                total += 1
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        if total < 1:
+            raise Exception("Spin video has no frames.")
+        n = max(1, min(8, int(n or 4)))
+        for i in range(n):
+            # first frame + evenly around the spin (0, 1/3, 2/3, last for n=4)
+            if n == 1:
+                idx = 0
+            else:
+                idx = int(round(i * (total - 1) / (n - 1)))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, min(total - 1, idx)))
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            im = Image.fromarray(rgb)
+            buf = BytesIO()
+            im.save(buf, format="JPEG", quality=92)
+            data = buf.getvalue()
+            if hasattr(a, "_persist_image_bytes"):
+                u = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
+            else:
+                # data-uri then persist_image if needed
+                import base64
+                b64 = base64.b64encode(data).decode("ascii")
+                u = a._persist_image(f"data:image/jpeg;base64,{b64}")
+            if u:
+                urls.append(u)
+        cap.release()
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except Exception:
+                pass
+    if len(urls) < 1:
+        raise Exception("Could not snapshot any frames from the 360 video.")
+    # Ensure we have n slots: pad with last if short
+    while len(urls) < n and urls:
+        urls.append(urls[-1])
+    return urls[:n]
+
+
+@register("character_pack")
+def handle_character_pack(user_id: int, payload: dict) -> dict:
+    """Purchase pack: 360 video FIRST from approved front, then 4 stills from that video.
+
+    Separate from preview (few credits). Charges CHARACTER_PACK_CREDIT_COST once.
+    No watermark on pack masters.
+    """
+    from credit_wallet import credit_balance
+
+    a = _app()
+    is_admin = bool(payload.get("is_admin"))
+    primary = (payload.get("primary_image_url") or "").strip()
+    prompt = payload.get("prompt") or ""
+    gender = payload.get("gender") or ""
+    name = (payload.get("name") or "Unnamed Character")[:80]
+    source_mode = payload.get("source_mode") or "describe"
+    if not primary:
+        raise Exception("Approve a first shot before buying the pack.")
+
+    pack_cost = int(
+        payload.get("pack_cost")
+        or getattr(a, "CHARACTER_PACK_CREDIT_COST", 40)
+        or 40
+    )
+    res = a.supabase.table("users").select(
+        "picture_credits,video_credits,images_today,videos_today"
+    ).eq("id", user_id).single().execute()
+    u = res.data or {}
+    bal = credit_balance(u)
+    if not is_admin and bal < pack_cost:
+        raise Exception(
+            f"Full pack (360 + 4 clean stills) needs {pack_cost} credits — you have {bal}."
+        )
+
+    # Public primary for xAI spin
+    if hasattr(a, "_public_image_url_for_xai"):
+        try:
+            primary = a._public_image_url_for_xai(primary) or primary
+        except Exception:
+            pass
+    primary = a._persist_image(primary) if hasattr(a, "_persist_image") else primary
+
+    save_prompt = ""
+    if hasattr(a, "user_facing_character_prompt"):
+        save_prompt = a.user_facing_character_prompt(prompt) or ""
+    if not save_prompt:
+        save_prompt = (
+            payload.get("user_description") or payload.get("description") or ""
+        ).strip()[:280]
+
+    motion_profile = None
+    try:
+        motion_profile = a.build_motion_profile(primary)
+    except Exception:
+        motion_profile = None
+
+    insert_row = {
+        "user_id": user_id,
+        "name": name,
+        "gender": gender,
+        "images": [primary],
+        "primary_image_url": primary,
+        "spin_video_url": None,
+        "prompt": save_prompt,
+        "source_mode": source_mode,
+    }
+    try:
+        row = a.supabase.table("characters").insert({
+            **insert_row,
+            **({"motion_profile": motion_profile} if motion_profile is not None else {}),
+        }).execute()
+    except Exception:
+        row = a.supabase.table("characters").insert(insert_row).execute()
+    char = row.data[0]
+    char_id = char.get("id")
+
+    # ── 1) 360 video FIRST (from approved front still) ──
+    duration = int(getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)
+    video_url = None
+    xai_err = None
+    key = _fresh_media_key()
+    try:
+        result = a.generate_video_xai(
+            a.CHARACTER_SPIN_PROMPT, primary, duration, api_key=key
+        )
+        video_url = (result.get("video") or {}).get("url") or result.get("url")
+        if not video_url:
+            out = result.get("output") or result.get("result") or {}
+            if isinstance(out, dict):
+                video_url = (out.get("video") or {}).get("url") or out.get("url")
+        if video_url:
+            video_url = a._persist_video(video_url)
+        else:
+            xai_err = "xAI returned no video URL"
+    except Exception as e:
+        xai_err = str(e)
+        # soft re-prompt only on moderation (existing spin pattern) — use Nick's soft string as-is
+        msg1 = str(e).lower()
+        if any(k in msg1 for k in ("moderat", "rejected", "safety", "policy", "blocked")):
+            soft = (
+                "Slow product turntable of the same stylized game character figure, "
+                "white studio backdrop, smooth 360 degree spin, character select UI style, "
+                "keep outfit and face identical to reference, no text."
+            )
+            try:
+                result = a.generate_video_xai(soft, primary, duration, api_key=_fresh_media_key())
+                video_url = (result.get("video") or {}).get("url") or result.get("url")
+                if video_url:
+                    video_url = a._persist_video(video_url)
+                    xai_err = None
+            except Exception as e2:
+                xai_err = str(e2) or xai_err
+
+    if not video_url:
+        # Leave roster row with front only so user can retry 360 later
+        raise Exception(
+            f"360° spin failed first ({xai_err or 'unknown'}). "
+            "Front shot is saved — Retry 360 from the roster, then angles can be snapped."
+        )
+
+    # ── 2) Snapshot 4 stills FROM the 360 video (not a second image-gen) ──
+    try:
+        images = _snapshot_angles_from_spin_video(a, video_url, n=4)
+    except Exception as e:
+        # Spin succeeded — keep it; angles fallback to primary x4 so pack still delivers
+        try:
+            a.app.logger.warning("pack snapshot from video failed: %s", e)
+        except Exception:
+            pass
+        images = [primary, primary, primary, primary]
+
+    # Prefer approved front as image[0] if snapshots drifted
+    if images and primary:
+        images[0] = primary
+
+    try:
+        a.supabase.table("characters").update({
+            "images": images,
+            "primary_image_url": primary,
+            "spin_video_url": video_url,
+            "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }).eq("id", char_id).execute()
+    except Exception:
+        a.supabase.table("characters").update({
+            "images": images,
+            "spin_video_url": video_url,
+        }).eq("id", char_id).execute()
+
+    if not is_admin:
+        if not a._apply_spend(
+            user_id, u, pack_cost,
+            {
+                "images_today": int(u.get("images_today") or 0) + 1,
+                "videos_today": int(u.get("videos_today") or 0) + 1,
+            },
+        ):
+            raise Exception("No credits remaining after pack. Contact support if charged incorrectly.")
+
+    try:
+        a.supabase.table("generations").insert({
+            "user_id": user_id,
+            "type": "video",
+            "prompt": a.CHARACTER_SPIN_PROMPT,
+            "output_url": video_url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+    except Exception:
+        pass
+
+    cres = (
+        a.supabase.table("characters")
+        .select("*")
+        .eq("id", char_id)
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+    char_out = (cres.data or [char])[0]
+    return {
+        "ok": True,
+        "character": a._serialize_character(char_out),
+        "images": images,
+        "url": video_url,
+        "spin_video_url": video_url,
+        "type": "character_pack",
+        "charged": 0 if is_admin else pack_cost,
+        "download_url": f"/studios/percfectcharacter/download/{char_id}",
+    }
+
+
 @register("character_finalize")
 def handle_character_finalize(user_id: int, payload: dict) -> dict:
+    """Legacy: gen L/R/back via image-edit. Prefer character_pack (360 first → snapshot 4)."""
     from credit_wallet import credit_balance
 
     a = _app()
