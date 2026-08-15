@@ -1236,45 +1236,102 @@ function appendVideoRefs(fd) {
     }
   });
 }
+function vidIngestImageFile(f, preferredSlot) {
+  if (!f || !(f.type || '').startsWith('image/')) return false;
+  const r = new FileReader();
+  r.onload = (ev) => vidPlaceRef({ kind: 'file', file: f, preview: ev.target.result }, preferredSlot);
+  r.readAsDataURL(f);
+  return true;
+}
+function vidIngestDropEvent(e, preferredSlot) {
+  e.preventDefault();
+  e.stopPropagation();
+  const files = e.dataTransfer && e.dataTransfer.files;
+  if (files && files.length) {
+    let slot = preferredSlot;
+    for (let i = 0; i < files.length; i++) {
+      if (vidIngestImageFile(files[i], slot != null ? slot : null)) slot = null;
+    }
+    return true;
+  }
+  try {
+    const raw = e.dataTransfer.getData('application/x-percfect-library');
+    if (raw) {
+      const p = JSON.parse(raw);
+      const url = (p && (p.url || p.thumb || p.primary_image_url)) || '';
+      if (url) { vidAddUrl(url, preferredSlot != null ? preferredSlot : null); return true; }
+    }
+  } catch (_e) { /* ignore */ }
+  const uri = ((e.dataTransfer && (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'))) || '')
+    .trim().split('\n')[0].trim();
+  if (uri && /^https?:\/\//i.test(uri)) {
+    vidAddUrl(uri, preferredSlot != null ? preferredSlot : null);
+    return true;
+  }
+  return false;
+}
 (function initVidRefs() {
   if (!document.getElementById('vid-ref-slots')) return;
   vidPaintSlots();
+  const grid = document.getElementById('vid-ref-slots');
+  if (grid) {
+    grid.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (_e) {}
+      grid.classList.add('drag-over');
+    });
+    grid.addEventListener('dragleave', (e) => {
+      if (!grid.contains(e.relatedTarget)) grid.classList.remove('drag-over');
+    });
+    grid.addEventListener('drop', (e) => {
+      grid.classList.remove('drag-over');
+      vidIngestDropEvent(e, null);
+    });
+  }
   for (let i = 0; i < VIDEO_MAX_REFS; i++) {
     const cell = document.getElementById('vid-ref-' + i);
     if (!cell) continue;
-    cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('drag-over'); });
+    cell.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (_e) {}
+      cell.classList.add('drag-over');
+    });
     cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
     cell.addEventListener('drop', (e) => {
-      e.preventDefault();
       cell.classList.remove('drag-over');
-      const f = e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f && f.type.startsWith('image/')) {
-        vidPendingSlot = i;
-        const r = new FileReader();
-        r.onload = (ev) => vidPlaceRef({ kind: 'file', file: f, preview: ev.target.result }, i);
-        r.readAsDataURL(f);
-      }
+      vidIngestDropEvent(e, i);
     });
   }
-  // Paste image into prompt → next empty ref
-  const ta = document.getElementById('vid-prompt');
-  if (ta) {
-    ta.addEventListener('paste', (e) => {
-      const cd = e.clipboardData;
-      if (!cd || !cd.items) return;
+  // Paste image while focused on prompt or refs → real ref slots (not hidden legacy zone)
+  function vidPasteImageHandler(e) {
+    const cd = e.clipboardData;
+    if (!cd) return;
+    if (cd.items) {
       for (let j = 0; j < cd.items.length; j++) {
         if (cd.items[j].kind !== 'file') continue;
         const f = cd.items[j].getAsFile();
-        if (f && f.type.startsWith('image/')) {
+        if (f && (f.type || '').startsWith('image/')) {
           e.preventDefault();
-          const r = new FileReader();
-          r.onload = (ev) => vidPlaceRef({ kind: 'file', file: f, preview: ev.target.result }, null);
-          r.readAsDataURL(f);
+          e.stopPropagation();
+          vidIngestImageFile(f, null);
           return;
         }
       }
-    }, true);
+    }
+    if (cd.files && cd.files.length) {
+      for (let j = 0; j < cd.files.length; j++) {
+        if (vidIngestImageFile(cd.files[j], null)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+    }
   }
+  const ta = document.getElementById('vid-prompt');
+  if (ta) ta.addEventListener('paste', vidPasteImageHandler, true);
+  if (grid) grid.addEventListener('paste', vidPasteImageHandler, true);
 })();
 
 /* ── Percfect Pictures: 3 refs — click filled pic to drop 2 emojis into prompt ── */
@@ -1849,43 +1906,84 @@ function loadImageAsReference(url) {
 }
 
 function sendToVideo(url) {
-  const src = url || document.getElementById('img-result')?.src;
+  const src = url || document.getElementById('img-result')?.src
+    || document.getElementById('img-download')?.dataset?.url || '';
   if (!src) return;
-  // Photos page → hand off to PERCFECT Videos page
+  // Photos page → hand off URL to Videos (ref + animate this)
   if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'photos') {
-    try { sessionStorage.setItem('percfect_animate_url', src); } catch (_e) {}
+    try {
+      sessionStorage.setItem('percfect_animate_url', src);
+      sessionStorage.setItem('percfect_animate_prompt', ANIMATE_DEFAULT_PROMPT || 'animate this');
+    } catch (_e) {}
     window.location.href = '/percfectstudios/videos?animate=1';
     return;
   }
-  const urlEl = document.getElementById('vid-image-url');
-  if (!urlEl) {
-    try { sessionStorage.setItem('percfect_animate_url', src); } catch (_e) {}
-    window.location.href = '/percfectstudios/videos?animate=1';
+  // Already on Videos — put still into real 4-slot refs (not legacy hidden drop only)
+  if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'videos' && typeof vidAddUrl === 'function') {
+    if (!videoRefCount()) {
+      vidAddUrl(src, 0);
+    } else {
+      // Don't wipe existing refs; fill first empty or slot 0 if empty
+      const slot = (typeof vidFirstEmpty === 'function' && vidFirstEmpty() >= 0) ? vidFirstEmpty() : 0;
+      if (!videoRefs[0]) vidAddUrl(src, 0);
+      else if (slot >= 0) vidAddUrl(src, slot);
+    }
+    if (typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
+    const ta = document.getElementById('vid-prompt');
+    if (ta && !ta.value.trim()) ta.value = ANIMATE_DEFAULT_PROMPT || 'animate this';
+    document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    ta?.focus();
+    if (typeof updateVidCostUI === 'function') updateVidCostUI();
     return;
   }
-  urlEl.value = src;
-  window._droppedImageFile = null;
-  const prev = document.getElementById('drop-preview');
-  const zone = document.getElementById('drop-zone');
-  const label = document.getElementById('drop-label');
-  if (prev) { prev.src = src; prev.style.display = 'block'; }
-  if (zone) zone.classList.add('has-image');
-  if (label) label.style.display = 'none';
-  document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  if (typeof ensureAnimatePrompt === 'function') ensureAnimatePrompt();
-  document.getElementById('vid-prompt')?.focus();
+  // Fallback: navigate to Videos with handoff
+  try {
+    sessionStorage.setItem('percfect_animate_url', src);
+    sessionStorage.setItem('percfect_animate_prompt', ANIMATE_DEFAULT_PROMPT || 'animate this');
+  } catch (_e) {}
+  window.location.href = '/percfectstudios/videos?animate=1';
 }
 
 function applyAnimateHandoff() {
   if (typeof STUDIO_MODE === 'undefined' || STUDIO_MODE !== 'videos') return;
   let src = null;
+  let wantPrompt = null;
   try {
     const q = new URLSearchParams(location.search);
-    if (q.get('animate')) src = sessionStorage.getItem('percfect_animate_url');
+    if (q.get('animate') || q.get('image_url')) {
+      src = sessionStorage.getItem('percfect_animate_url') || q.get('image_url');
+      wantPrompt = sessionStorage.getItem('percfect_animate_prompt');
+    }
   } catch (_e) {}
   if (!src) return;
-  try { sessionStorage.removeItem('percfect_animate_url'); } catch (_e) {}
-  sendToVideo(src);
+  try {
+    sessionStorage.removeItem('percfect_animate_url');
+    sessionStorage.removeItem('percfect_animate_prompt');
+  } catch (_e) {}
+  // Real ref slot so Generate sends the image
+  if (typeof vidAddUrl === 'function') {
+    vidAddUrl(src, 0);
+  } else {
+    const urlEl = document.getElementById('vid-image-url');
+    if (urlEl) urlEl.value = src;
+  }
+  const ta = document.getElementById('vid-prompt');
+  if (ta) {
+    if (!ta.value.trim()) ta.value = wantPrompt || ANIMATE_DEFAULT_PROMPT || 'animate this';
+  } else if (typeof ensureAnimatePrompt === 'function') {
+    ensureAnimatePrompt();
+  }
+  document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (typeof updateVidCostUI === 'function') updateVidCostUI();
+  // Clean ?animate= from URL without reload
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has('animate') || u.searchParams.has('image_url')) {
+      u.searchParams.delete('animate');
+      u.searchParams.delete('image_url');
+      history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
+    }
+  } catch (_e) {}
 }
 
 function sendToVideoFromUrl(url) {
@@ -2861,24 +2959,42 @@ window.applyLibraryVideoImage = async function(p){
   document.getElementById('vid-panel')?.scrollIntoView({ behavior:'smooth', block:'center' });
 };
 
-/** Library picker for video refs (photos · characters · backgrounds) — up to 4 */
+/** Library picker for video refs — current 📚 sidebar (/api/my-library), not old empty gallery */
 function openStudioVideoImagePicker(){
-  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openPhotoPicker !== 'function'){
-    if(typeof PercfectLibrary !== 'undefined' && PercfectLibrary.open) PercfectLibrary.open();
+  if (typeof PercfectLibrary === 'undefined') {
+    showError('vid', 'Library not loaded — refresh the page.');
     return;
   }
-  const room = Math.max(1, VIDEO_MAX_REFS - videoRefCount());
-  PercfectLibrary.openPhotoPicker({
-    title: 'Pick reference images (photo · character · background)',
-    max: room,
-    open: true,
-    onDone: async (_ids, items) => {
-      for (const item of (items || [])) {
-        if (videoRefCount() >= VIDEO_MAX_REFS) break;
-        await applyLibraryVideoImage(item);
-      }
-    },
-  });
+  const room = Math.max(1, VIDEO_MAX_REFS - (typeof videoRefCount === 'function' ? videoRefCount() : 0));
+  const onDone = async (_ids, items) => {
+    for (const item of (items || [])) {
+      if (typeof videoRefCount === 'function' && videoRefCount() >= VIDEO_MAX_REFS) break;
+      await applyLibraryVideoImage(item);
+    }
+    if (typeof updateVidCostUI === 'function') updateVidCostUI();
+  };
+  // Prefer photo picker (still photos + characters + backgrounds when picking)
+  if (typeof PercfectLibrary.openPhotoPicker === 'function') {
+    PercfectLibrary.openPhotoPicker({
+      title: 'Pick reference (photos · characters · backgrounds)',
+      max: room,
+      open: true,
+      onDone,
+    });
+    return;
+  }
+  if (typeof PercfectLibrary.openPicker === 'function') {
+    PercfectLibrary.openPicker({
+      tab: 'photos',
+      kind: 'photos',
+      max: room,
+      title: 'Pick reference (photos · characters · backgrounds)',
+      open: true,
+      onDone,
+    });
+    return;
+  }
+  if (typeof PercfectLibrary.open === 'function') PercfectLibrary.open();
 }
 
 /** Library picker for extend source (videos · character 360°) */
@@ -2992,12 +3108,19 @@ if (window.PercfectPasteDrop) {
     onFile: f => loadDroppedFile(f, 'img-ref-slots', null, null, null, null),
     onUrl: u => photoAddUrl(u, null),
   });
-  // Video: one start frame only
-  PercfectPasteDrop.bind({
-    zone: 'drop-zone', accept: 'image', urlInputId: 'vid-image-url',
-    onFile: f => loadDroppedFile(f, 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', x => window._droppedImageFile = x),
-    onUrl: u => loadImageUrlRef(u, 'drop-zone', 'drop-preview', 'drop-label', 'vid-image-url', x => window._droppedImageFile = x),
-  });
+  // Videos: paste into 4 real ref slots (never the hidden legacy drop-zone)
+  if (document.getElementById('vid-ref-slots')) {
+    PercfectPasteDrop.bind({
+      zone: 'vid-ref-slots', accept: 'image',
+      onFile: f => vidIngestImageFile(f, null),
+      onUrl: u => vidAddUrl(u, null),
+    });
+    PercfectPasteDrop.bind({
+      zone: 'vid-prompt', accept: 'image',
+      onFile: f => vidIngestImageFile(f, null),
+      onUrl: u => vidAddUrl(u, null),
+    });
+  }
 }
 
 // Photos handoff (edit / library → photos page)
@@ -3086,17 +3209,15 @@ loadGallery();
     setTimeout(() => document.getElementById('img-panel')?.scrollIntoView({ behavior: 'smooth' }), 300);
     return;
   }
-  // Videos: single start frame only
-  const urlEl = document.getElementById('vid-image-url');
-  if (!urlEl) return;
-  urlEl.value = ref;
-  const prev = document.getElementById('drop-preview');
-  if (prev) { prev.src = ref; prev.style.display = 'block'; }
-  document.getElementById('drop-zone')?.classList.add('has-image');
-  const lab = document.getElementById('drop-label');
-  if (lab) lab.style.display = 'none';
+  // Videos: real ref slot + animate prompt
+  if (typeof vidAddUrl === 'function') vidAddUrl(ref, 0);
+  else {
+    const urlEl = document.getElementById('vid-image-url');
+    if (urlEl) urlEl.value = ref;
+  }
   const vp = document.getElementById('vid-prompt');
-  if (vp && !vp.value) vp.value = 'The princess comes to life, gentle magical movement, cinematic';
+  if (vp && !vp.value.trim()) vp.value = ANIMATE_DEFAULT_PROMPT || 'animate this';
+  if (typeof updateVidCostUI === 'function') updateVidCostUI();
   setTimeout(() => document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth' }), 300);
 })();
 

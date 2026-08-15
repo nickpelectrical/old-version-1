@@ -717,7 +717,19 @@
 
     let items = [];
     if (tab === 'characters') items = cache.characters || [];
-    else if (tab === 'photos') items = cache.photos || [];
+    else if (tab === 'photos') {
+      // Photo-ref pickers (Videos/Photos): show photos + character stills + backgrounds
+      // so the panel is not empty when gens live under another tab.
+      if (pickMode && (pickMode.kind === 'photos' || pickMode.kind === 'photo'
+          || pickMode.kind === 'images' || pickMode.kind === 'image')) {
+        items = []
+          .concat(cache.photos || [])
+          .concat(cache.characters || [])
+          .concat(cache.backgrounds || []);
+      } else {
+        items = cache.photos || [];
+      }
+    }
     else if (tab === 'videos') items = cache.videos || [];
     else if (tab === 'backgrounds') items = cache.backgrounds || [];
     else if (tab === '3d') items = cache.characters3d || [];
@@ -727,7 +739,9 @@
         characters: pickMode
           ? 'No characters yet — build one from extract (50-credit pack) or Character studio, then come back.'
           : 'No characters yet — build some in Character studio.',
-        photos: 'No photos yet — generate in Studio or save from Motion.',
+        photos: pickMode
+          ? 'No stills yet — generate Photos, save Characters, or Motion backgrounds, then pick here.'
+          : 'No photos yet — generate in Studio or save from Motion.',
         videos: 'No videos yet — generate in Studio, Arena, or Motion overlay.',
         backgrounds: 'No backgrounds yet — use “Fill shadows → Arena still” on Motion.',
         '3d': 'No 3D bodies yet — generate on /3d (Meshy) or upload a .glb here.',
@@ -1000,6 +1014,40 @@
         }
       },
     });
+
+    // Videos page: 4 ref slots (+ grid) — library drag from sidebar
+    const vidRefGrid = $('vid-ref-slots') || document.querySelector('[data-lib-drop="image"]#vid-ref-slots');
+    if (vidRefGrid) {
+      const dropIntoVidRef = async (p, preferredSlot) => {
+        if (typeof global.applyLibraryVideoImage === 'function') {
+          // Prefer slot-aware helper when present
+          if (typeof global.vidAddUrl === 'function') {
+            const url = p.url || p.thumb || p.primary_image_url || '';
+            if (!url) throw new Error('No image on that library item');
+            global.vidAddUrl(url, preferredSlot != null ? preferredSlot : null);
+            if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
+            return;
+          }
+          await global.applyLibraryVideoImage(p);
+          return;
+        }
+        if (typeof global.applyLibraryImage === 'function') {
+          await global.applyLibraryImage(p);
+        }
+      };
+      registerDropZone(vidRefGrid, {
+        accept: ['image', 'photo', 'character', 'background'],
+        onDrop: async (p) => { await dropIntoVidRef(p, null); },
+      });
+      for (let si = 0; si < 4; si++) {
+        const cell = $('vid-ref-' + si);
+        if (!cell) continue;
+        registerDropZone(cell, {
+          accept: ['image', 'photo', 'character', 'background'],
+          onDrop: async (p) => { await dropIntoVidRef(p, si); },
+        });
+      }
+    }
 
     // Studio / any page: video extend source
     registerDropZone($('extend-drop-zone') || document.querySelector('[data-lib-drop="video"]'), {
