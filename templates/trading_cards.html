@@ -276,15 +276,48 @@
       top: 0.5rem;
       left: 0.5rem;
       z-index: 8;
-      width: 36px;
-      height: 36px;
-      border-radius: 7px;
+      width: 40px;
+      height: 40px;
+      border-radius: 9px;
       overflow: hidden;
       background: #f5c400;
-      border: 1.5px solid #111;
+      border: 2px solid #111;
       box-shadow: 0 2px 8px rgba(0,0,0,0.55);
     }
     .card-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    /* Official serial — opposite corner from logo */
+    .card-serial {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.5rem;
+      z-index: 8;
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+      background: rgba(0,0,0,0.78);
+      border: 1px solid rgba(255,193,7,0.45);
+      border-radius: 6px;
+      padding: 0.22rem 0.4rem;
+      text-shadow: 0 1px 3px #000;
+    }
+    .face-front .rarity-tag {
+      top: 2.15rem;
+      right: 0.5rem;
+    }
+    .face-front .gender-tag {
+      top: 3.55rem;
+      right: 0.5rem;
+    }
+    .back-serial {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--gold);
+      letter-spacing: 0.08em;
+      margin: 0 0 0.5rem;
+    }
 
     /* Name overlay ON TOP of the 360 */
     .name-banner {
@@ -402,6 +435,29 @@
       padding: 0.5rem 0.65rem;
       font-size: 0.95rem;
       font-weight: 700;
+    }
+    .serial-inputs {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .serial-prefix, .serial-slash {
+      font-family: var(--font-mono);
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .serial-num {
+      width: 5.5rem;
+      text-align: center;
+      font-family: var(--font-mono);
+      color: var(--gold);
+    }
+    .serial-hint {
+      font-size: 0.65rem;
+      color: var(--dim);
+      margin-top: 0.25rem;
+      line-height: 1.35;
     }
     .chip-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .chip-row button {
@@ -888,6 +944,7 @@
             </div>
             <span class="gender-tag" id="genderTag">—</span>
             <span class="rarity-tag" id="rarityTag">Rare</span>
+            <div class="card-serial" id="cardSerial">Nº — / 1000</div>
             <div class="stats-corner" id="statsCorner"></div>
           </div>
           <!-- BACK -->
@@ -897,10 +954,11 @@
             </div>
             <div class="back-body">
               <div class="back-title" id="backName">—</div>
+              <p class="back-serial" id="backSerial">Official card Nº — / 1000</p>
               <p class="back-desc" id="desc">Pick a character below to put them on this card.</p>
               <div class="back-stats" id="statsBack"></div>
               <div class="abilities" id="abilities"></div>
-              <div class="back-foot">PercfectAI · Trading Cards · 2026</div>
+              <div class="back-foot">PercfectAI · Official numbered card · 2026</div>
             </div>
           </div>
         </div>
@@ -915,6 +973,16 @@
         <div class="studio-row">
           <label class="studio-lab">Card name</label>
           <input type="text" id="editName" class="studio-input" maxlength="40" placeholder="Name on card" />
+        </div>
+        <div class="studio-row serial-row">
+          <label class="studio-lab">Official card number</label>
+          <div class="serial-inputs">
+            <span class="serial-prefix">Nº</span>
+            <input type="number" id="editSerial" class="studio-input serial-num" min="1" max="99999" placeholder="42" />
+            <span class="serial-slash">/</span>
+            <input type="number" id="editEdition" class="studio-input serial-num" min="1" max="99999" value="1000" />
+          </div>
+          <p class="serial-hint">Auto-assigned per character · edit to override · logo + number = official card</p>
         </div>
         <div class="studio-row">
           <span class="studio-lab">Theme · scene background + border</span>
@@ -1080,6 +1148,33 @@
         out[k] = 60 + (parseInt(hex.slice(0, 8), 16) % 40);
       }
       return out;
+    }
+
+    function formatSerial(num, edition) {
+      const ed = Math.max(1, parseInt(edition, 10) || 1000);
+      const n = Math.max(1, Math.min(ed, parseInt(num, 10) || 1));
+      const digits = Math.max(3, String(ed).length);
+      return "Nº " + String(n).padStart(digits, "0") + " / " + ed;
+    }
+
+    async function defaultSerial(charId, name, edition) {
+      const ed = Math.max(1, parseInt(edition, 10) || 1000);
+      const seed = "percfect-card|" + String(charId) + "|" + String(name || "");
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed));
+      const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+      return 1 + (parseInt(hex.slice(0, 8), 16) % ed);
+    }
+
+    function paintSerial() {
+      const numEl = document.getElementById("editSerial");
+      const edEl = document.getElementById("editEdition");
+      const num = numEl && numEl.value ? numEl.value : 1;
+      const ed = edEl && edEl.value ? edEl.value : 1000;
+      const txt = formatSerial(num, ed);
+      const a = document.getElementById("cardSerial");
+      const b = document.getElementById("backSerial");
+      if (a) a.textContent = txt;
+      if (b) b.textContent = "Official card " + txt;
     }
 
     function setStatus(msg, cls) {
@@ -1272,6 +1367,10 @@
     if (tagInput) {
       tagInput.addEventListener("input", function () { applyCardChrome(); });
     }
+    ["editSerial", "editEdition"].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", paintSerial);
+    });
 
     function readStatsFromInputs() {
       const out = {};
@@ -1337,6 +1436,9 @@
             frame: selectedFrame,
             stats: stats,
             tagline: (document.getElementById("editTagline") && document.getElementById("editTagline").value) || "",
+            serial_num: parseInt((document.getElementById("editSerial") || {}).value, 10) || undefined,
+            edition: parseInt((document.getElementById("editEdition") || {}).value, 10) || 1000,
+            stats_on_front: statsPlace === "front" ? "1" : "0",
           }),
         });
         const data = await res.json().catch(function () { return {}; });
@@ -1468,6 +1570,15 @@
       renderStats(c.stats);
       paintStatEditors(c.stats);
       renderAbilities(abilitiesFor(c, c.stats));
+      // Official numbered card — deterministic per character (editable)
+      const edEl = document.getElementById("editEdition");
+      const snEl = document.getElementById("editSerial");
+      const ed = (edEl && parseInt(edEl.value, 10)) || 1000;
+      if (edEl && !edEl.value) edEl.value = "1000";
+      if (snEl) {
+        snEl.value = String(await defaultSerial(c.id, c.name || "", ed));
+      }
+      paintSerial();
       applyCardChrome();
 
       clearArt();

@@ -3562,6 +3562,10 @@ def _compose_trading_card_image(
     stats: dict = None,
     gender: str = "",
     tagline: str = "",
+    serial_num: int = None,
+    edition: int = 1000,
+    char_id=None,
+    stats_on_front: bool = False,
 ) -> bytes:
     """Rasterize static card PNG: theme background + border + name + stats.
 
@@ -3653,6 +3657,12 @@ def _compose_trading_card_image(
     draw = ImageDraw.Draw(card)
     name_txt = (name or "UNKNOWN").strip().upper()[:28]
     tag = (tagline or theme.get("label") or "").strip().upper()[:18]
+    if serial_num is None:
+        serial_num, edition = character_card_serial(char_id or name_txt, name_txt, edition)
+    else:
+        edition = max(1, int(edition or 1000))
+        serial_num = max(1, min(edition, int(serial_num)))
+    serial_txt = _format_card_serial(serial_num, edition)
 
     font_name = font_sm = font_stat = None
     for path in (
@@ -3674,8 +3684,34 @@ def _compose_trading_card_image(
 
     stats = stats or {}
     if not stats:
-        stats = character_card_stats(0, name_txt, gender)
-    lines = list(stats.items())[:3]
+        stats = character_card_stats(char_id or 0, name_txt, gender)
+    lines = list(stats.items())[:4]
+
+    def _paste_logo(xy, size=56):
+        try:
+            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
+            if os.path.isfile(logo_path):
+                logo = Image.open(logo_path).convert("RGBA").resize((size, size), _lanczos)
+                card.paste(logo, xy, logo)
+                return True
+        except Exception:
+            pass
+        return False
+
+    def _draw_serial(corner="tr"):
+        # Official numbered card mark
+        sb = draw.textbbox((0, 0), serial_txt, font=font_sm)
+        sw, sh = sb[2] - sb[0], sb[3] - sb[1]
+        pad = 8
+        if corner == "tr":
+            x1, y1 = W - sw - pad * 2 - 18, 18
+        else:
+            x1, y1 = 18, H - sh - pad * 2 - 18
+        draw.rounded_rectangle(
+            [x1, y1, x1 + sw + pad * 2, y1 + sh + pad * 2],
+            radius=6, fill=(0, 0, 0, 210), outline=outer, width=2,
+        )
+        draw.text((x1 + pad, y1 + pad), serial_txt, fill=accent, font=font_sm)
 
     # --- BORDER ---
     if layout == "legend":
@@ -3692,43 +3728,38 @@ def _compose_trading_card_image(
             [100, plate_y, W - 40, plate_y + plate_h],
             radius=6, fill=(10, 10, 12, 255), outline=outer, width=4,
         )
-        # Circular badge (Percfect mark zone)
+        # Circular badge (Percfect logo)
         bx, by, br = 70, plate_y + plate_h // 2, 34
         draw.ellipse([bx - br, by - br, bx + br, by + br], fill=outer, outline=mid, width=3)
         draw.ellipse([bx - br + 8, by - br + 8, bx + br - 8, by + br - 8], outline=accent, width=2)
-        try:
-            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
-            if os.path.isfile(logo_path):
-                logo = Image.open(logo_path).convert("RGBA").resize((40, 40), _lanczos)
-                card.paste(logo, (bx - 20, by - 20), logo)
-                draw = ImageDraw.Draw(card)
-        except Exception:
+        if not _paste_logo((bx - 20, by - 20), 40):
             draw.text((bx - 10, by - 14), "P", fill=(10, 10, 12, 255), font=font_stat)
+        else:
+            draw = ImageDraw.Draw(card)
 
         bbox = draw.textbbox((0, 0), name_txt, font=font_name)
         tw = bbox[2] - bbox[0]
         draw.text((100 + (W - 140 - tw) // 2, plate_y + 8), name_txt, fill=name_col, font=font_name)
+        _draw_serial("tr")
 
-        # Stats bottom-left (STR / DEF style)
-        box_w, line_h = 150, 28
-        box_h = 12 + line_h * max(1, len(lines))
-        sx, sy = art_x + 8, art_y + art_h - box_h - 12
-        draw.rectangle([sx, sy, sx + box_w, sy + box_h], fill=(0, 0, 0, 230), outline=outer, width=2)
-        yy = sy + 6
-        for k, v in lines:
-            lab = str(k)[:8].upper()
-            # shorten Power/Swag etc. for compact box
-            short = {
-                "ATTACK": "ATK", "DEFENCE": "DEF", "DEFENSE": "DEF",
-                "SPEED": "SPD", "SWAG": "SWG", "SEDUCTION": "SED",
-                "BEAUTY": "BTY", "POWER": "ATK", "STYLE": "SWG",
-            }.get(lab, lab[:6])
-            val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else v
-            draw.text((sx + 10, yy), f"{short}", fill=(200, 200, 200, 255), font=font_sm)
-            draw.text((sx + box_w - 48, yy - 2), str(val), fill=accent, font=font_stat)
-            yy += line_h
+        if stats_on_front:
+            box_w, line_h = 150, 28
+            box_h = 12 + line_h * max(1, len(lines))
+            sx, sy = art_x + 8, art_y + art_h - box_h - 12
+            draw.rectangle([sx, sy, sx + box_w, sy + box_h], fill=(0, 0, 0, 230), outline=outer, width=2)
+            yy = sy + 6
+            for k, v in lines:
+                lab = str(k)[:8].upper()
+                short = {
+                    "ATTACK": "ATK", "DEFENCE": "DEF", "DEFENSE": "DEF",
+                    "SPEED": "SPD", "SWAG": "SWG", "SEDUCTION": "SED",
+                    "BEAUTY": "BTY", "POWER": "ATK", "STYLE": "SWG",
+                }.get(lab, lab[:6])
+                val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else v
+                draw.text((sx + 10, yy), f"{short}", fill=(200, 200, 200, 255), font=font_sm)
+                draw.text((sx + box_w - 48, yy - 2), str(val), fill=accent, font=font_stat)
+                yy += line_h
 
-        # Location / tagline bottom-right
         if tag:
             tb = draw.textbbox((0, 0), tag, font=font_stat)
             tw, th = tb[2] - tb[0], tb[3] - tb[1]
@@ -3737,7 +3768,7 @@ def _compose_trading_card_image(
             draw.rectangle([tx - 8, ty - 4, tx + tw + 8, ty + th + 6], fill=(0, 0, 0, 200))
             draw.text((tx, ty), tag, fill=accent, font=font_stat)
 
-    elif layout == "loading":
+    elif layout in ("loading", "vintage", "tcg"):
         # Thick black outer border
         for t in range(0, 16):
             draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
@@ -3754,45 +3785,58 @@ def _compose_trading_card_image(
                 )
             except Exception:
                 font_big = font_name
-        # Name with shadow outline
+        # Name top-left with outline
         for ox, oy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):
             draw.text((28 + ox, 24 + oy), name_txt, fill=(0, 0, 0, 255), font=font_big)
-        draw.text((28, 24), name_txt, fill=name_col, font=font_big)
-        # Percfect badge top-right
-        try:
-            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
-            if os.path.isfile(logo_path):
-                logo = Image.open(logo_path).convert("RGBA").resize((72, 72), _lanczos)
-                card.paste(logo, (W - 96, 24), logo)
-                draw = ImageDraw.Draw(card)
-        except Exception:
-            pass
-        # Bottom panel
-        panel_h = 160
-        draw.rectangle([16, H - panel_h - 16, W - 16, H - 16], fill=(0, 0, 0, 230))
-        sub = tag or f"{(rarity or 'rare').replace('_', ' ').title()}"
-        draw.text((32, H - panel_h), sub, fill=accent, font=font_stat)
-        # Brick stat bars bottom-right
-        bar_x, bar_y = W - 280, H - panel_h + 36
-        for k, v in lines:
-            val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else 70
-            filled = max(1, min(10, int(round(val / 10))))
-            lab = str(k)[:10].upper()
-            draw.text((bar_x - 100, bar_y), lab, fill=(200, 200, 200, 255), font=font_sm)
-            for i in range(10):
-                col = accent if i < filled else (60, 60, 65, 255)
-                if i < filled and i >= 7:
-                    col = (200, 40, 40, 255)  # hot end like brick reds
-                elif i < filled:
-                    col = (180, 50, 40, 255) if layout == "loading" else accent
-                draw.rectangle(
-                    [bar_x + i * 18, bar_y, bar_x + i * 18 + 14, bar_y + 14],
-                    fill=col,
+        draw.text((28, 24), name_txt, fill=name_col if name_col[0] > 40 else (245, 240, 230, 255), font=font_big)
+        # Percfect logo top-right corner (official mark)
+        if _paste_logo((W - 88, 22), 64):
+            draw = ImageDraw.Draw(card)
+        # Official serial bottom-left
+        _draw_serial("bl")
+        # Series / tagline under name
+        sub = tag or (theme.get("series") or theme.get("label") or "PERCFECT")
+        draw.text((32, 90), str(sub).upper()[:28], fill=accent, font=font_sm)
+
+        if stats_on_front or layout == "tcg":
+            # TCG-style bars bottom plate (optional front)
+            panel_h = 150 if layout == "tcg" else 140
+            draw.rounded_rectangle(
+                [20, H - panel_h - 18, W - 20, H - 18],
+                radius=10, fill=(250, 248, 242, 235), outline=outer, width=3,
+            )
+            bar_x, bar_y = 40, H - panel_h + 12
+            bar_w = W - 100
+            for k, v in lines:
+                val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else 70
+                lab = str(k)[:8].upper()
+                short = {
+                    "ATTACK": "ATK", "DEFENCE": "DEF", "DEFENSE": "DEF",
+                    "SPEED": "SPD", "SWAG": "SWG", "SEDUCTION": "SED", "BEAUTY": "BTY",
+                }.get(lab, lab[:4])
+                draw.text((bar_x, bar_y), short, fill=(30, 30, 30, 255), font=font_sm)
+                # track
+                track_x = bar_x + 56
+                draw.rounded_rectangle(
+                    [track_x, bar_y + 2, track_x + bar_w - 56, bar_y + 16],
+                    radius=4, fill=(40, 40, 45, 255),
                 )
-            bar_y += 28
+                fill_w = int((bar_w - 56) * max(0.05, min(1.0, val / 100.0)))
+                col = accent if short not in ("SED", "BTY") else (236, 72, 153, 255)
+                if short == "ATK":
+                    col = (220, 38, 38, 255)
+                elif short == "DEF":
+                    col = (249, 115, 22, 255)
+                elif short == "SPD":
+                    col = (234, 179, 8, 255)
+                draw.rounded_rectangle(
+                    [track_x, bar_y + 2, track_x + fill_w, bar_y + 16],
+                    radius=4, fill=col,
+                )
+                bar_y += 28
 
     else:
-        # Default rings + centered name + stats corner
+        # Default rings + name + logo + serial
         for t in range(0, 12):
             draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
         draw.rectangle([14, 14, W - 15, H - 15], outline=mid)
@@ -3801,31 +3845,28 @@ def _compose_trading_card_image(
         bbox = draw.textbbox((0, 0), name_txt, font=font_name)
         tw = bbox[2] - bbox[0]
         draw.text(((W - tw) // 2, 28), name_txt, fill=name_col, font=font_name)
-        sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme.get('label') or 'Hero'}"
+        sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme.get('label') or 'Percfect'}"
         bbox2 = draw.textbbox((0, 0), sub, font=font_sm)
         tw2 = bbox2[2] - bbox2[0]
         draw.text(((W - tw2) // 2, 82), sub, fill=(200, 190, 170, 220), font=font_sm)
-        box_w, line_h = 200, 36
-        box_h = 16 + line_h * max(1, len(lines))
-        sx, sy = W - box_w - 28, H - box_h - 28
-        draw.rounded_rectangle(
-            [sx, sy, sx + box_w, sy + box_h],
-            radius=12, fill=(0, 0, 0, 200), outline=stat_border,
-        )
-        yy = sy + 10
-        for k, v in lines:
-            draw.text((sx + 12, yy), str(k)[:12].upper(), fill=(160, 155, 150, 255), font=font_sm)
-            val = str(int(v)) if isinstance(v, (int, float)) or str(v).isdigit() else str(v)[:4]
-            vb = draw.textbbox((0, 0), val, font=font_name)
-            draw.text((sx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=name_col, font=font_sm)
-            yy += line_h
-        try:
-            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
-            if os.path.isfile(logo_path):
-                logo = Image.open(logo_path).convert("RGBA").resize((64, 64), _lanczos)
-                card.paste(logo, (24, 22), logo)
-        except Exception:
-            pass
+        _paste_logo((22, 22), 56)
+        draw = ImageDraw.Draw(card)
+        _draw_serial("tr")
+        if stats_on_front:
+            box_w, line_h = 200, 32
+            box_h = 16 + line_h * max(1, len(lines))
+            sx, sy = W - box_w - 28, H - box_h - 28
+            draw.rounded_rectangle(
+                [sx, sy, sx + box_w, sy + box_h],
+                radius=12, fill=(0, 0, 0, 200), outline=stat_border,
+            )
+            yy = sy + 10
+            for k, v in lines:
+                draw.text((sx + 12, yy), str(k)[:12].upper(), fill=(160, 155, 150, 255), font=font_sm)
+                val = str(int(v)) if isinstance(v, (int, float)) or str(v).isdigit() else str(v)[:4]
+                vb = draw.textbbox((0, 0), val, font=font_name)
+                draw.text((sx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=name_col, font=font_sm)
+                yy += line_h
 
     out = BytesIO()
     card.convert("RGB").save(out, format="PNG", optimize=True)
@@ -3912,10 +3953,28 @@ def trading_cards_export_static():
     if not stats:
         stats = character_card_stats(cid, name, gender)
 
+    edition = 1000
+    serial_num = None
+    try:
+        edition = int(body.get("edition") or request.form.get("edition") or 1000)
+    except (TypeError, ValueError):
+        edition = 1000
+    try:
+        if body.get("serial_num") or request.form.get("serial_num"):
+            serial_num = int(body.get("serial_num") or request.form.get("serial_num"))
+    except (TypeError, ValueError):
+        serial_num = None
+    if serial_num is None:
+        serial_num, edition = character_card_serial(cid, name, edition)
+    stats_on_front = str(body.get("stats_on_front") or request.form.get("stats_on_front") or "").lower() in (
+        "1", "true", "yes", "front",
+    )
+
     try:
         png = _compose_trading_card_image(
             src, name=name, rarity=rarity, frame=frame, stats=stats, gender=gender,
-            tagline=tagline,
+            tagline=tagline, serial_num=serial_num, edition=edition, char_id=cid,
+            stats_on_front=stats_on_front,
         )
         url = _persist_image_bytes(png, ext="png", content_type="image/png")
     except Exception as e:
@@ -3951,7 +4010,10 @@ def trading_cards_export_static():
         "rarity": rarity,
         "frame": frame,
         "stats": stats,
-        "message": f"Static card saved · {0 if is_admin else cost} credits",
+        "serial_num": serial_num,
+        "edition": edition,
+        "serial": _format_card_serial(serial_num, edition),
+        "message": f"Static card saved · {_format_card_serial(serial_num, edition)} · {0 if is_admin else cost} credits",
     })
 
 
@@ -4050,13 +4112,16 @@ def trading_cards_export_spin():
             or ""
         )
         if src:
+            sn, ed = character_card_serial(cid, name, 1000)
             png = _compose_trading_card_image(
                 src, name=name, rarity=rarity, frame=frame, stats=stats, gender=gender,
+                serial_num=sn, edition=ed, char_id=cid, stats_on_front=False,
             )
             poster_url = _persist_image_bytes(png, ext="png", content_type="image/png")
     except Exception:
         pass
 
+    sn, ed = character_card_serial(cid, name, 1000)
     new_bal = bal if is_admin else max(0, bal - cost)
     return jsonify({
         "ok": True,
@@ -4069,7 +4134,10 @@ def trading_cards_export_spin():
         "rarity": rarity,
         "frame": frame,
         "stats": stats,
-        "message": f"Spinning card saved · {0 if is_admin else cost} credits",
+        "serial_num": sn,
+        "edition": ed,
+        "serial": _format_card_serial(sn, ed),
+        "message": f"Spinning card saved · {_format_card_serial(sn, ed)} · {0 if is_admin else cost} credits",
     })
 
 
@@ -4801,6 +4869,24 @@ def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
 def character_card_stats(char_id, name: str, gender: str) -> dict:
     """Card stats for Trading Cards + Battle Cards (same seed)."""
     return _trading_card_stats_for_gender(gender, f"{char_id}|{name or ''}")
+
+
+def character_card_serial(char_id, name: str = "", edition: int = 1000) -> tuple:
+    """Official numbered card serial (1..edition), deterministic per character.
+
+    Returns (number, edition) for display like Nº 0042 / 1000.
+    """
+    import hashlib
+
+    edition = max(1, min(99999, int(edition or 1000)))
+    h = hashlib.sha256(f"percfect-card|{char_id}|{name or ''}".encode()).hexdigest()
+    n = 1 + (int(h[:8], 16) % edition)
+    return n, edition
+
+
+def _format_card_serial(number: int, edition: int) -> str:
+    digits = max(3, len(str(int(edition or 1000))))
+    return f"Nº {int(number):0{digits}d} / {int(edition)}"
 
 
 def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
