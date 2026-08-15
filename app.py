@@ -5640,12 +5640,12 @@ CARD_THEMES = (
 CARD_THEMES_BY_KEY = {t["key"]: t for t in CARD_THEMES}
 # Back-compat alias used by older template/API field name "frame"
 CARD_FRAMES = tuple({"key": t["key"], "label": t["label"]} for t in CARD_THEMES)
-# Studio finish labels only — never printed as text on the card face (rare = holo foil)
+# Studio finish only — never print “Rare” on the face (visual: holo + fire)
 CARD_RARITIES = (
     {"key": "common", "label": "Matte"},
-    {"key": "rare", "label": "Holo"},
-    {"key": "ultimate", "label": "Ultra holo"},
-    {"key": "mythic", "label": "Mythic foil"},
+    {"key": "rare", "label": "Holo + fire"},
+    {"key": "ultimate", "label": "Very Rare · Fire"},
+    {"key": "mythic", "label": "Mythic · Inferno"},
 )
 
 

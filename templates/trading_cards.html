@@ -168,6 +168,7 @@
       cursor: grab;
       touch-action: none;
       user-select: none;
+      overflow: visible; /* flames pop outside */
     }
     .card.is-dragging { cursor: grabbing; }
     .card.is-snap {
@@ -209,19 +210,107 @@
 
     .card.common .face { border-color: #6b6578; }
     .card.rare .face { border-color: #a855f7; }
+    /* VERY RARE = rainbow hologram border (no word on face) */
     .card.holo .face { border-color: transparent; }
     .card.holo::before {
       content: '';
       position: absolute;
-      inset: -3px;
-      border-radius: 16px;
-      background: conic-gradient(from var(--ang, 0deg), #ff5ec4, #ffd75e, #5effa8, #5ec4ff, #b45eff, #ff5ec4);
+      inset: -5px;
+      border-radius: 18px;
+      background: conic-gradient(
+        from var(--ang, 0deg),
+        #ff0080, #ff8c00, #ffee00, #00ff88, #00d4ff, #7b2fff, #ff0080
+      );
       z-index: -1;
-      animation: spinang 3.5s linear infinite;
+      animation: spinang 2.8s linear infinite;
       pointer-events: none;
+      filter: saturate(1.35) brightness(1.1);
+      box-shadow:
+        0 0 28px rgba(255, 80, 40, 0.55),
+        0 0 60px rgba(255, 140, 0, 0.35);
     }
     @property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
     @keyframes spinang { to { --ang: 360deg; } }
+
+    /* FIRE BREATH — flames pop OUT of the card (around user's face art) */
+    .stage { overflow: visible !important; }
+    .stage-wrap { overflow: visible; }
+    .card { overflow: visible; }
+    .card-fire {
+      position: absolute;
+      inset: -18% -12% -28% -12%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    .card.is-fire .card-fire { opacity: 1; }
+    .card-fire .flame {
+      position: absolute;
+      bottom: 8%;
+      width: 42%;
+      height: 55%;
+      border-radius: 50% 50% 40% 40%;
+      background:
+        radial-gradient(ellipse 60% 80% at 50% 100%, #fff3a0 0%, transparent 45%),
+        radial-gradient(ellipse 80% 100% at 50% 90%, #ff6a00 10%, transparent 60%),
+        radial-gradient(ellipse 100% 120% at 50% 100%, #ff2200 0%, transparent 70%);
+      filter: blur(1px);
+      mix-blend-mode: screen;
+      animation: flamePop 0.85s ease-in-out infinite alternate;
+      transform-origin: 50% 100%;
+    }
+    .card-fire .flame.f1 { left: -6%; animation-delay: 0s; height: 62%; }
+    .card-fire .flame.f2 { left: 18%; width: 36%; animation-delay: 0.12s; height: 70%; }
+    .card-fire .flame.f3 { right: 14%; left: auto; width: 38%; animation-delay: 0.22s; height: 68%; }
+    .card-fire .flame.f4 { right: -8%; left: auto; animation-delay: 0.08s; height: 58%; }
+    .card-fire .flame.f5 {
+      left: 50%; transform: translateX(-50%);
+      width: 50%; height: 48%; bottom: -4%;
+      animation: flamePopCore 0.7s ease-in-out infinite alternate;
+    }
+    .card-fire .ember {
+      position: absolute;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #ffcc44;
+      box-shadow: 0 0 8px #ff6600, 0 0 14px #ff2200;
+      animation: emberRise 1.4s linear infinite;
+      opacity: 0.9;
+    }
+    .card-fire .ember.e1 { left: 12%; bottom: 20%; animation-delay: 0s; }
+    .card-fire .ember.e2 { left: 28%; bottom: 15%; animation-delay: 0.3s; }
+    .card-fire .ember.e3 { left: 55%; bottom: 18%; animation-delay: 0.5s; }
+    .card-fire .ember.e4 { left: 72%; bottom: 22%; animation-delay: 0.15s; }
+    .card-fire .ember.e5 { left: 40%; bottom: 12%; animation-delay: 0.7s; width: 4px; height: 4px; }
+    .card-fire .ember.e6 { left: 85%; bottom: 25%; animation-delay: 0.4s; }
+    @keyframes flamePop {
+      0%   { transform: scaleY(0.85) scaleX(0.95) translateY(4%); filter: blur(1px) brightness(0.95); }
+      100% { transform: scaleY(1.2) scaleX(1.08) translateY(-10%); filter: blur(0.5px) brightness(1.25); }
+    }
+    @keyframes flamePopCore {
+      0%   { transform: translateX(-50%) scaleY(0.9) scaleX(1); opacity: 0.85; }
+      100% { transform: translateX(-50%) scaleY(1.35) scaleX(1.1) translateY(-12%); opacity: 1; }
+    }
+    @keyframes emberRise {
+      0%   { transform: translateY(0) scale(1); opacity: 0; }
+      15%  { opacity: 1; }
+      100% { transform: translateY(-120px) scale(0.3); opacity: 0; }
+    }
+    /* Very rare heat glow under card */
+    .card.is-fire {
+      filter: drop-shadow(0 0 18px rgba(255, 80, 0, 0.65))
+              drop-shadow(0 12px 40px rgba(255, 40, 0, 0.4));
+    }
+    .card.is-inferno .card-fire .flame { height: 75%; filter: blur(0.5px) brightness(1.2); }
+    .card.is-inferno .card-fire { inset: -28% -16% -36% -16%; }
+    .card.is-inferno {
+      filter: drop-shadow(0 0 28px rgba(255, 60, 0, 0.85))
+              drop-shadow(0 16px 50px rgba(255, 20, 0, 0.55));
+    }
+    /* Keep faces above fire so user's face reads clean */
+    .card .face { z-index: 2; position: absolute; }
+    .card-fire { z-index: 1; }
 
     /* Full-bleed art: 360 / portrait fills the whole front */
     /* PIPELINE LAYERS (bottom → top):
@@ -708,7 +797,7 @@
       object-position: center 35% !important;
       transform: none !important;
     }
-    /* Foil shimmer for rare+ — visual rarity, no text */
+    /* Foil shimmer on face for rare+ — never print “Rare” */
     .card.holo .face-front::after {
       content: "";
       position: absolute;
@@ -718,14 +807,15 @@
       border-radius: inherit;
       background: linear-gradient(
         115deg,
-        transparent 20%,
-        rgba(255,255,255,0.07) 35%,
-        rgba(168,139,250,0.12) 45%,
-        rgba(255,255,255,0.08) 55%,
-        transparent 70%
+        transparent 18%,
+        rgba(255,255,255,0.12) 32%,
+        rgba(255,180,80,0.14) 42%,
+        rgba(180,120,255,0.12) 52%,
+        rgba(255,255,255,0.1) 62%,
+        transparent 78%
       );
-      background-size: 220% 220%;
-      animation: foilSweep 5s ease-in-out infinite;
+      background-size: 240% 240%;
+      animation: foilSweep 3.5s ease-in-out infinite;
       mix-blend-mode: soft-light;
     }
     @keyframes foilSweep {
@@ -1106,7 +1196,8 @@
       <p>
         Front-view still on a theme. Name, number, stats, and logo are
         <strong style="color:var(--ink)">printed into the card</strong> — not stickers.
-        Rare is holographic foil, not a label. Flip for secret abilities.
+        <strong style="color:#ff8c40">Very Rare</strong> = hologram border +
+        <strong style="color:#ff6a00">flames that pop</strong> off the card around your face.
       </p>
       <p class="credit-line" id="creditLine">
         {% if logged_in %}
@@ -1123,7 +1214,21 @@
 
     <div class="stage-wrap" id="main-stage">
       <div class="stage">
-        <div class="card holo" id="card" role="img" aria-label="Trading card">
+        <div class="card holo is-fire" id="card" role="img" aria-label="Trading card">
+          <!-- FIRE pops OUT past the card edge (user's face stays on card) -->
+          <div class="card-fire" id="cardFire" aria-hidden="true">
+            <span class="flame f1"></span>
+            <span class="flame f2"></span>
+            <span class="flame f3"></span>
+            <span class="flame f4"></span>
+            <span class="flame f5"></span>
+            <span class="ember e1"></span>
+            <span class="ember e2"></span>
+            <span class="ember e3"></span>
+            <span class="ember e4"></span>
+            <span class="ember e5"></span>
+            <span class="ember e6"></span>
+          </div>
           <!-- FRONT -->
           <div class="face face-front">
             <div class="card-art" id="art">
@@ -1232,12 +1337,13 @@
           <p class="serial-hint" style="margin:0">Front · 4 stats + art · Back · 4 secret abilities (+ room for a 5th)</p>
         </div>
         <div class="studio-row">
-          <span class="studio-lab">Finish · foil (never prints the word on card)</span>
+          <span class="studio-lab">Finish · hologram + fire (never prints “Rare” on face)</span>
           <div class="chip-row" id="rarityChips">
-            {% for r in card_rarities|default([{'key':'common','label':'Matte'},{'key':'rare','label':'Holo'},{'key':'ultimate','label':'Ultra holo'},{'key':'mythic','label':'Mythic foil'}]) %}
-            <button type="button" data-rarity="{{ r.key }}" class="{% if r.key == 'rare' %}active{% endif %}">{{ r.label }}</button>
+            {% for r in card_rarities|default([{'key':'common','label':'Matte'},{'key':'rare','label':'Holo'},{'key':'ultimate','label':'Very Rare · Fire'},{'key':'mythic','label':'Mythic · Inferno'}]) %}
+            <button type="button" data-rarity="{{ r.key }}" class="{% if r.key == 'ultimate' %}active{% endif %}">{{ r.label }}</button>
             {% endfor %}
           </div>
+          <p class="serial-hint" style="margin:.35rem 0 0">Very Rare / Mythic = rainbow holo border + flames that pop around your face.</p>
         </div>
         <div class="studio-row stats-edit" id="statsEdit"></div>
         <div class="export-row">
@@ -1333,7 +1439,7 @@
     let keyRaf = 0;
     let autoCardSpin = true; // whole-card idle spin, not AI 360 gen
     let selectedFrame = "princess";
-    let selectedRarity = "rare";
+    let selectedRarity = "ultimate"; // Very Rare · hologram + fire
     let statsPlace = "front"; // always front — 4 stats; back is secret abilities only
     const COST_STATIC = {{ card_static_credits|default(2)|int }};
     const COST_SPIN = {{ card_spin_credits|default(5)|int }};
@@ -1629,10 +1735,18 @@
     });
 
     function applyCardChrome() {
-      // Rare+ = holographic foil only — never paint the word "Rare" on the face
+      // Rare+ = hologram; Very Rare / Mythic = hologram + FIRE popping off card
+      // Never paint the word "Rare" on the face
       card.className = "card frame-" + selectedFrame + " rarity-" + selectedRarity;
       if (selectedRarity !== "common") {
         card.classList.add("holo");
+      }
+      if (selectedRarity === "ultimate" || selectedRarity === "mythic" || selectedRarity === "rare") {
+        card.classList.add("is-fire");
+      }
+      // Mythic = bigger fire (CSS class)
+      if (selectedRarity === "mythic") {
+        card.classList.add("is-inferno");
       }
       const rt = document.getElementById("rarityTag");
       if (rt) {
@@ -1706,9 +1820,9 @@
       // Studio labels only — never drawn on card face
       const labels = {
         common: "Matte",
-        rare: "Holo",
-        ultimate: "Ultra holo",
-        mythic: "Mythic foil",
+        rare: "Holo + fire",
+        ultimate: "Very Rare · Fire",
+        mythic: "Mythic · Inferno",
       };
       return labels[r] || r;
     }
