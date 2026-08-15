@@ -26,6 +26,7 @@
 | Backend | [06](06_BACKEND.md) · [FE](06_BACKEND_FRONTEND.md) · [BE](06_BACKEND_BACKEND.md) | `percfect-backend`, GO scale |
 | Support | [07](07_SUPPORT_AGENCY.md) · [FE](07_SUPPORT_FRONTEND.md) · [BE](07_SUPPORT_BACKEND.md) | `percfect-vanessa-support` |
 | Homepage | [08](08_HOMEPAGE.md) · [FE](08_HOMEPAGE_FRONTEND.md) · [BE](08_HOMEPAGE_BACKEND.md) | `percfect-site-integrate` |
+| **Cards templates** (visual Grok) | **[13_CARDS_TEMPLATES.md](13_CARDS_TEMPLATES.md)** | themes, frames, `trading_cards.html` polish — coding Grok keeps APIs/levels |
 
 **Archive:** [changes/HISTORY_*.md](changes/README.md) (every git commit) · **Sessions:** [changes/sessions/](changes/sessions/INDEX.md) (one page per agent)
 
