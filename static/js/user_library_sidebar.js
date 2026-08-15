@@ -283,6 +283,65 @@
     document.body.appendChild(overlay);
   }
 
+  /**
+   * On Photos/Videos pages: one tap puts a still into the next empty ref box.
+   * Returns true if it dropped. Full blow-up is the ⛶ zoom button.
+   */
+  async function tryDropStillIntoPageRefs(el) {
+    if (!el || pickMode) return false;
+    const p = payloadFromEl(el);
+    const kind = p.kind || '';
+    // Only stills for ref boxes (not videos / 3d)
+    if (kind === 'video' || kind === '3d') return false;
+    if (!(kind === 'photo' || kind === 'image' || kind === 'character' || kind === 'background' || !kind)) {
+      // empty kind with url still ok
+      if (!p.url && !p.thumb && !p.primary_image_url) return false;
+    }
+    const url = p.url || p.thumb || p.primary_image_url || '';
+    if (!url) return false;
+
+    // Videos page — 4 ref slots
+    if (document.getElementById('vid-ref-slots') && typeof global.vidAddUrl === 'function') {
+      if (typeof global.videoRefCount === 'function' && typeof global.VIDEO_MAX_REFS === 'number'
+          && global.videoRefCount() >= global.VIDEO_MAX_REFS) {
+        toast('All 4 video refs are full');
+        return true;
+      }
+      // VIDEO_MAX_REFS may not be global — check via first empty helper
+      if (typeof global.vidFirstEmpty === 'function' && global.vidFirstEmpty() < 0) {
+        toast('All 4 video refs are full');
+        return true;
+      }
+      global.vidAddUrl(url, null);
+      if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
+      if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
+      toast('Dropped into video reference');
+      return true;
+    }
+    if (document.getElementById('vid-ref-slots') && typeof global.applyLibraryVideoImage === 'function') {
+      await global.applyLibraryVideoImage(p);
+      toast('Dropped into video reference');
+      return true;
+    }
+
+    // Photos page — 3 ref slots
+    if (document.getElementById('img-ref-slots') && typeof global.photoAddUrl === 'function') {
+      if (typeof global.photoFirstEmpty === 'function' && global.photoFirstEmpty() < 0) {
+        toast('All photo refs are full');
+        return true;
+      }
+      global.photoAddUrl(url, null);
+      toast('Dropped into photo reference');
+      return true;
+    }
+    if (document.getElementById('img-ref-slots') && typeof global.applyLibraryImage === 'function') {
+      await global.applyLibraryImage(p);
+      toast('Dropped into photo reference');
+      return true;
+    }
+    return false;
+  }
+
   function openItemPreview(el) {
     if (!el) return;
     const p = payloadFromEl(el);
@@ -861,10 +920,14 @@
           togglePickItem(el.dataset.id, el.dataset.name);
         });
       } else if (!pickMode) {
-        el.addEventListener('click', (e) => {
+        el.addEventListener('click', async (e) => {
           if (e.target.closest('[data-lib-zoom]')) return;
           e.preventDefault();
           e.stopPropagation();
+          // On Videos/Photos: one tap → fill next ref box. ⛶ = blow-up with actions.
+          try {
+            if (await tryDropStillIntoPageRefs(el)) return;
+          } catch (_e) { /* fall through to preview */ }
           openItemPreview(el);
         });
         el.addEventListener('dblclick', () => {
@@ -890,7 +953,7 @@
     });
 
     body.querySelectorAll('.lib-item[data-kind="photo"], .lib-item[data-kind="image"]').forEach(el => {
-      el.addEventListener('click', (e) => {
+      el.addEventListener('click', async (e) => {
         if (e.target.closest('[data-lib-zoom]')) return;
         e.preventDefault();
         e.stopPropagation();
@@ -899,6 +962,9 @@
           return;
         }
         if (pickMode) return;
+        try {
+          if (await tryDropStillIntoPageRefs(el)) return;
+        } catch (_e) { /* fall through */ }
         openItemPreview(el);
       });
     });
@@ -913,12 +979,13 @@
           return;
         }
         if (pickMode) return;
+        // Videos: blow-up → Extend / Save / Close
         openItemPreview(el);
       });
     });
 
     body.querySelectorAll('.lib-item[data-kind="background"]').forEach(el => {
-      el.addEventListener('click', (e) => {
+      el.addEventListener('click', async (e) => {
         if (e.target.closest('[data-lib-zoom]')) return;
         e.preventDefault();
         e.stopPropagation();
@@ -927,6 +994,9 @@
           return;
         }
         if (pickMode) return;
+        try {
+          if (await tryDropStillIntoPageRefs(el)) return;
+        } catch (_e) { /* fall through */ }
         openItemPreview(el);
       });
     });
