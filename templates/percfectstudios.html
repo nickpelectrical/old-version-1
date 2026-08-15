@@ -3212,6 +3212,7 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
     if (url) {
       showVidResult(url);
       setExtendInput({ url });
+      if (typeof rememberSessionVideo === 'function') rememberSessionVideo(url);
     }
     loadGallery();
   },
