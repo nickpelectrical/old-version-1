@@ -11,9 +11,22 @@
     filter: drop-shadow(0 6px 16px rgba(0,0,0,.55));
     display: flex; align-items: center; justify-content: center;
     transition: transform .15s, box-shadow .15s;
+    padding: 0;
+    overflow: hidden;
   }
   .user-lib-fab:hover { transform: scale(1.06); }
   .user-lib-fab.open { opacity: 0.85; }
+  /* Same logo look, not fixed — e.g. next to “References” — still opens this same panel */
+  .user-lib-fab.user-lib-fab--inline {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    z-index: 1;
+    flex: 0 0 auto;
+  }
+  .user-lib-fab img {
+    width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit;
+  }
   .user-lib-scrim {
     position: fixed; inset: 0; z-index: 1205;
     background: rgba(0,0,0,.45); opacity: 0; pointer-events: none;
@@ -278,7 +291,7 @@
   }
 </style>
 
-<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library"><img src="/static/assets/brand/percfect_p_crown.jpg" alt="Library" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" /></button>
+<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library"><img src="/static/assets/brand/percfect_p_crown.jpg" alt="Library" /></button>
 <div class="user-lib-scrim" id="user-lib-scrim" aria-hidden="true"></div>
 <aside class="user-lib-panel" id="user-lib-panel" aria-label="Your media library">
   <div class="lib-head">
