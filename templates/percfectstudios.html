@@ -1212,7 +1212,7 @@ body.theme-videos .generate-btn-video {
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=vid-bar-mono-8min"></script>
+<script src="/static/js/studio_jobs.js?v=vid-status-honest-1"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -2486,15 +2486,21 @@ async function _generateBatch(batchN) {
   }
 }
 
-// xAI video often needs 2–6+ min. 120s was killing healthy gens + racing the bar.
+// Once rendering starts, xAI can take several minutes. Hard stop only after that.
 const VID_JOB_DEADLINE_MS = 480000;
+// If we never leave Starting/Queued → fail fast (don't make Nick wait 2+ min for a dead job)
+const VID_START_STUCK_MS = 45000;
 const VID_ERR_OUR_SIDE = '69069';
 let _vidJobStartedAt = 0;
-let _vidProgressTimer = null;
+let _vidStatusTimer = null; // seconds ticker only — NEVER moves the bar
 let _vidHardTimer = null;
-let _vidAbortAll = null; // cancel POST + timers (poll is not aborted)
+let _vidStartStuckTimer = null;
+let _vidAbortAll = null; // cancel timers (poll is not aborted)
 let _vidLastPct = 0;
 let _vidGenActive = false;
+let _vidReachedProcessing = false;
+let _vidStageProg = null;
+let _vidStatusLabel = 'Starting…';
 
 function showVidResult(url) {
   if (!url) return;
@@ -2539,9 +2545,12 @@ function formatVideoGenError(raw) {
     /no finish for ~?2 min|over 2 minutes with no finish|no finish after long wait|did not finish in time|stuck with no finish/i.test(msg);
 
   if (isOurHang) {
+    const neverStarted = /never started rendering|stuck before xAI|never accepted the job/i.test(msg);
     return {
       code: VID_ERR_OUR_SIDE,
-      text: 'Nothing finished after a long wait — that is on us. You were not charged if it never completed. Check Your last 6 videos — it may still land. Want to retry?',
+      text: neverStarted
+        ? 'Job never started rendering — that is on us (queue/workers), not xAI. You were not charged if it never completed. Want to retry?'
+        : 'Nothing finished after a long wait — that is on us. You were not charged if it never completed. Check Your last 6 videos — it may still land. Want to retry?',
       retry: true,
     };
   }
@@ -2609,36 +2618,51 @@ function retryVideoGenerate() {
 window.retryVideoGenerate = retryVideoGenerate;
 
 function paintVidPct(pct, label) {
-  // Monotone only — never go backwards (stops the bar wiggle)
+  // Monotone only — bar never goes backwards
   const p = Math.max(_vidLastPct, Math.min(100, Math.round(Number(pct) || 0)));
-  if (p === _vidLastPct && !label) {
-    // Still refresh subtimer text so seconds tick without touching width
-  } else {
-    _vidLastPct = p;
-  }
+  _vidLastPct = p;
+  if (label) _vidStatusLabel = label;
   const bar = document.getElementById('vid-progress-bar');
-  if (bar) bar.style.width = _vidLastPct + '%';
+  if (bar) bar.style.width = p + '%';
   const track = document.getElementById('vid-progress-track');
-  if (track) track.setAttribute('aria-valuenow', String(_vidLastPct));
+  if (track) track.setAttribute('aria-valuenow', String(p));
   const pctEl = document.getElementById('vid-progress-pct');
-  if (pctEl) pctEl.textContent = _vidLastPct + '%';
+  if (pctEl) pctEl.textContent = p + '%';
   if (label) {
     const lab = document.getElementById('vid-progress-label');
     if (lab) lab.textContent = label;
   }
+  refreshVidStatusSub();
+}
+
+function refreshVidStatusSub() {
   const sub = document.getElementById('vid-progress-sub');
-  if (sub && _vidJobStartedAt) {
-    const sec = Math.floor((Date.now() - _vidJobStartedAt) / 1000);
-    sub.textContent = _vidLastPct + '% · ' + sec + 's · video can take several minutes';
+  if (!sub || !_vidJobStartedAt) return;
+  const sec = Math.floor((Date.now() - _vidJobStartedAt) / 1000);
+  let hint = '';
+  if (_vidLastPct < 12) {
+    hint = 'Sending request…';
+  } else if (_vidLastPct < 55) {
+    hint = 'Accepted by us — waiting for render to start';
+  } else if (_vidLastPct < 90) {
+    hint = 'xAI is rendering (this is real — bar holds until done)';
+  } else if (_vidLastPct < 100) {
+    hint = 'Saving video…';
+  } else {
+    hint = 'Done';
   }
+  sub.textContent = _vidLastPct + '% · ' + sec + 's · ' + hint;
 }
 
 function startVidStageProgress() {
   _vidJobStartedAt = Date.now();
   _vidLastPct = 0;
   _vidGenActive = true;
-  if (_vidProgressTimer) { clearInterval(_vidProgressTimer); _vidProgressTimer = null; }
+  _vidReachedProcessing = false;
+  _vidStatusLabel = 'Starting…';
+  if (_vidStatusTimer) { clearInterval(_vidStatusTimer); _vidStatusTimer = null; }
   if (_vidHardTimer) { clearTimeout(_vidHardTimer); _vidHardTimer = null; }
+  if (_vidStartStuckTimer) { clearTimeout(_vidStartStuckTimer); _vidStartStuckTimer = null; }
   const wrap = document.getElementById('vid-progress-wrap');
   if (wrap) {
     wrap.style.display = 'block';
@@ -2652,20 +2676,35 @@ function startVidStageProgress() {
   }
   const ph = document.getElementById('vid-placeholder');
   if (ph) ph.style.display = 'none';
-  // Reset bar width hard so a previous run never leaves a higher width
   const bar = document.getElementById('vid-progress-bar');
   if (bar) bar.style.width = '0%';
   const pctEl = document.getElementById('vid-progress-pct');
   if (pctEl) pctEl.textContent = '0%';
-  paintVidPct(3, 'Starting…');
-  // ONE soft climb only — no makeStageProgress 12%/55% fighting the soft %.
-  // Cap at 92 until real done; climb stretched over full 8 min deadline.
-  _vidProgressTimer = setInterval(() => {
+
+  // HONEST stage bar only — no soft timer creep. % jumps on real status changes:
+  //   12% queued  ·  55% rendering (xAI accepted)  ·  90% saving  ·  100% done
+  _vidStageProg = (window.PercfectStudioJobs && PercfectStudioJobs.makeStageProgress)
+    ? PercfectStudioJobs.makeStageProgress({ bar: 'vid-progress-bar', label: 'vid-progress-label' })
+    : null;
+  if (_vidStageProg && _vidStageProg.reset) _vidStageProg.reset();
+  paintVidPct(5, 'Starting…');
+  if (_vidStageProg) _vidStageProg({ status: 'pending' }, 'Starting…');
+
+  // Seconds ticker only — proves the page is alive; does NOT move the bar
+  _vidStatusTimer = setInterval(() => {
     if (!_vidGenActive) return;
-    const elapsed = Date.now() - _vidJobStartedAt;
-    const soft = Math.min(92, 3 + (elapsed / VID_JOB_DEADLINE_MS) * 89);
-    paintVidPct(soft, null);
-  }, 400);
+    refreshVidStatusSub();
+  }, 1000);
+
+  // Fail FAST if never reaches rendering — Nick should not wait 2 min on a dead job
+  _vidStartStuckTimer = setTimeout(() => {
+    if (!_vidGenActive || _vidReachedProcessing) return;
+    if (_vidAbortAll) {
+      try { _vidAbortAll('never_started'); } catch (_e) {}
+    }
+  }, VID_START_STUCK_MS);
+
+  // Hard stop only for long renders (after processing). Reset when processing hits.
   _vidHardTimer = setTimeout(() => {
     if (_vidAbortAll) {
       try { _vidAbortAll('timeout'); } catch (_e) {}
@@ -2680,21 +2719,65 @@ function onVidJobProgress(data, label) {
     err.code = VID_ERR_OUR_SIDE;
     throw err;
   }
-  // Label only — NEVER set bar % from status buckets (that was the 12↔55 wiggle).
   const st = String((data && data.status) || '').toLowerCase();
+  if (st === 'processing' || st === 'running' || st === 'saving') {
+    if (!_vidReachedProcessing) {
+      _vidReachedProcessing = true;
+      // Cancel fail-fast; arm full render deadline from NOW
+      if (_vidStartStuckTimer) { clearTimeout(_vidStartStuckTimer); _vidStartStuckTimer = null; }
+      if (_vidHardTimer) { clearTimeout(_vidHardTimer); _vidHardTimer = null; }
+      _vidHardTimer = setTimeout(() => {
+        if (_vidAbortAll) {
+          try { _vidAbortAll('timeout'); } catch (_e) {}
+        }
+      }, VID_JOB_DEADLINE_MS);
+    }
+  }
+  // Drive bar from real job status only (no invented %)
+  if (_vidStageProg) {
+    _vidStageProg(data, label);
+    // Sync our monotone tracker with whatever stage painted
+    const bar = document.getElementById('vid-progress-bar');
+    const w = bar ? parseFloat(bar.style.width) || 0 : 0;
+    _vidLastPct = Math.max(_vidLastPct, Math.round(w));
+    if (label) _vidStatusLabel = label;
+    else if (st === 'queued' || st === 'pending') _vidStatusLabel = 'In queue…';
+    else if (st === 'processing' || st === 'running') _vidStatusLabel = 'Rendering video…';
+    else if (st === 'saving') _vidStatusLabel = 'Saving…';
+    const labEl = document.getElementById('vid-progress-label');
+    if (labEl && _vidStatusLabel) labEl.textContent = _vidStatusLabel;
+    const pctEl = document.getElementById('vid-progress-pct');
+    if (pctEl) pctEl.textContent = _vidLastPct + '%';
+    refreshVidStatusSub();
+    return;
+  }
+  // Fallback without studio_jobs helper
   let lab = label || null;
-  if (st === 'queued' || st === 'pending') lab = lab || 'In queue…';
-  else if (st === 'processing' || st === 'running') lab = lab || 'Rendering video…';
-  else if (st === 'saving') lab = lab || 'Saving…';
-  if (lab) paintVidPct(_vidLastPct, lab);
+  if (st === 'queued' || st === 'pending') {
+    lab = lab || 'In queue…';
+    paintVidPct(12, lab);
+  } else if (st === 'processing' || st === 'running') {
+    lab = lab || 'Rendering video…';
+    paintVidPct(55, lab);
+  } else if (st === 'saving') {
+    lab = lab || 'Saving…';
+    paintVidPct(90, lab);
+  } else if (lab) {
+    paintVidPct(_vidLastPct, lab);
+  }
 }
 
 function stopVidStageProgress(ok) {
   _vidGenActive = false;
-  if (_vidProgressTimer) { clearInterval(_vidProgressTimer); _vidProgressTimer = null; }
+  if (_vidStatusTimer) { clearInterval(_vidStatusTimer); _vidStatusTimer = null; }
   if (_vidHardTimer) { clearTimeout(_vidHardTimer); _vidHardTimer = null; }
+  if (_vidStartStuckTimer) { clearTimeout(_vidStartStuckTimer); _vidStartStuckTimer = null; }
   _vidAbortAll = null;
-  if (ok) paintVidPct(100, 'Done');
+  if (ok) {
+    if (_vidStageProg && _vidStageProg.done) _vidStageProg.done('Done');
+    paintVidPct(100, 'Done');
+  }
+  _vidStageProg = null;
   setTimeout(() => {
     const wrap = document.getElementById('vid-progress-wrap');
     if (wrap) {
@@ -2749,9 +2832,17 @@ async function _generateVideo() {
       if (ac) {
         try { ac.abort(); } catch (_e) {}
       }
-      const err = new Error(
-        'Error ' + VID_ERR_OUR_SIDE + ' — video did not finish in time (our side). You were not charged if it never completed. Check Your last 6 videos — it may still land.'
-      );
+      let msg;
+      if (reason === 'never_started') {
+        msg =
+          'Error ' + VID_ERR_OUR_SIDE + ' — job never started rendering (stuck before xAI). ' +
+          'Not charged if it never completed. Try again — if this keeps happening workers are down.';
+      } else {
+        msg =
+          'Error ' + VID_ERR_OUR_SIDE + ' — video did not finish in time (our side). ' +
+          'You were not charged if it never completed. Check Your last 6 videos — it may still land.';
+      }
+      const err = new Error(msg);
       err.code = VID_ERR_OUR_SIDE;
       err.reason = reason || 'timeout';
       reject(err);
@@ -2764,9 +2855,9 @@ async function _generateVideo() {
   try {
     const work = (async () => {
       // Only abort the initial POST if it hangs forever — do NOT abort after job_id is in
-      // (aborting mid-poll was killing a healthy gen from the user's POV).
       const postAc = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      const postTimer = postAc ? setTimeout(() => { try { postAc.abort(); } catch (_e) {} }, 60000) : null;
+      // 25s max for ack — fail fast if server never returns job_id
+      const postTimer = postAc ? setTimeout(() => { try { postAc.abort(); } catch (_e) {} }, 25000) : null;
       let res;
       try {
         res = await fetch('/percfectstudios/generate-video', {
@@ -2788,8 +2879,9 @@ async function _generateVideo() {
         try { errBody = await res.json(); } catch (_e) {}
         throw new Error(errBody.error || ('Generate failed (' + res.status + ').'));
       }
-      paintVidPct(Math.max(_vidLastPct, 10), 'Queued…');
-      // Poll without tying AbortController to hardStop — let job finish on server
+      // Job accepted by us → 12% stage (queued). NOT a timer.
+      paintVidPct(12, 'Queued…');
+      if (_vidStageProg) _vidStageProg({ status: 'queued' }, 'Queued…');
       return PercfectStudioJobs.resolveGenerationResponse(res, {
         kind: 'video',
         deadlineMs: VID_JOB_DEADLINE_MS,
@@ -2825,7 +2917,9 @@ async function _generateVideo() {
     if (e && e.reason === 'superseded') return;
     if (e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || '')))) {
       showVidError({
-        message: 'Error ' + VID_ERR_OUR_SIDE + ' — request aborted. Try again; check last 6 if it still lands.',
+        message:
+          'Error ' + VID_ERR_OUR_SIDE + ' — server never accepted the job in time (our side). ' +
+          'Try again; if every run does this, workers/queue are down.',
       });
       loadGallery();
       return;

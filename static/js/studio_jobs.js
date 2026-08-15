@@ -226,7 +226,7 @@
     // Deadline hit — surface as our hang (caller maps to error 69069 + retry).
     const waitedSec = Math.round((Date.now() - startMs) / 1000);
     const err = new Error(
-      'Error 69069 — no finish for ~2 minutes (our side). You were not charged if it never completed.'
+      'Error 69069 — no finish after long wait (our side). You were not charged if it never completed. Check last 6 — it may still land.'
     );
     err.code = '69069';
     err.reason = 'timeout';
