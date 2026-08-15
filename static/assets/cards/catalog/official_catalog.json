@@ -51,7 +51,9 @@
       "theme_scene": "/static/assets/cards/themes/snow_white/scene.jpg",
       "image_url": "/static/assets/cards/drafts/snow_white_draft.png",
       "number_label": "04",
-      "blurb": "Attack 50 · Defence 85 · official"
+      "blurb": "Attack 50 · Defence 85 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "cidy",
@@ -74,7 +76,9 @@
       "theme_scene": "/static/assets/cards/themes/vintage/scene.jpg",
       "image_url": "/static/assets/cards/drafts/cidy_draft.png",
       "number_label": "08",
-      "blurb": "Attack 25 · Defence 25 · official"
+      "blurb": "Attack 25 · Defence 25 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "princess_jasmine",
@@ -97,7 +101,9 @@
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
       "image_url": "/static/assets/cards/drafts/princess_jasmine_draft.png",
       "number_label": "01",
-      "blurb": "Attack 36 · Defence 25 · official"
+      "blurb": "Attack 36 · Defence 25 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "pocahontas",
@@ -119,7 +125,9 @@
       "theme_scene": "/static/assets/cards/themes/forest/scene.jpg",
       "image_url": "/static/assets/cards/drafts/pocahontas_draft.png",
       "number_label": "02",
-      "blurb": "Attack 40 · Defence 35 · official"
+      "blurb": "Attack 40 · Defence 35 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "elsa",
@@ -142,7 +150,9 @@
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
       "image_url": "/static/assets/cards/drafts/elsa_draft.png",
       "number_label": "03",
-      "blurb": "Attack 38 · Defence 25 · official"
+      "blurb": "Attack 38 · Defence 25 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "aurora",
@@ -165,7 +175,9 @@
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
       "image_url": "/static/assets/cards/drafts/aurora_draft.png",
       "number_label": "05",
-      "blurb": "Attack 25 · Defence 25 · official"
+      "blurb": "Attack 25 · Defence 25 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "cinderella",
@@ -188,7 +200,9 @@
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
       "image_url": "/static/assets/cards/drafts/cinderella_draft.png",
       "number_label": "06",
-      "blurb": "Attack 22 · Defence 25 · official"
+      "blurb": "Attack 22 · Defence 25 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "esmeralda",
@@ -211,7 +225,9 @@
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
       "image_url": "/static/assets/cards/drafts/esmeralda_draft.png",
       "number_label": "07",
-      "blurb": "Attack 50 · Defence 50 · official"
+      "blurb": "Attack 50 · Defence 50 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "jafar",
@@ -234,7 +250,9 @@
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
       "image_url": "/static/assets/cards/drafts/jafar_draft.png",
       "number_label": "09",
-      "blurb": "Attack 48 · Defence 32 · official"
+      "blurb": "Attack 48 · Defence 32 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "scar",
@@ -257,7 +275,9 @@
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
       "image_url": "/static/assets/cards/drafts/scar_draft.png",
       "number_label": "10",
-      "blurb": "Attack 46 · Defence 30 · official"
+      "blurb": "Attack 46 · Defence 30 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "lex_luthor",
@@ -280,7 +300,9 @@
       "theme_scene": "/static/assets/cards/themes/dc/scene.jpg",
       "image_url": "/static/assets/cards/drafts/lex_luthor_draft.png",
       "number_label": "11",
-      "blurb": "Attack 35 · Defence 38 · official"
+      "blurb": "Attack 35 · Defence 38 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "green_goblin",
@@ -303,7 +325,9 @@
       "theme_scene": "/static/assets/cards/themes/marvel/scene.jpg",
       "image_url": "/static/assets/cards/drafts/green_goblin_draft.png",
       "number_label": "12",
-      "blurb": "Attack 47 · Defence 29 · official"
+      "blurb": "Attack 47 · Defence 29 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "ariel",
@@ -325,7 +349,9 @@
       "theme_scene": "/static/assets/cards/themes/beach/scene.jpg",
       "image_url": "/static/assets/cards/drafts/ariel_draft.png",
       "number_label": "13",
-      "blurb": "Attack 28 · Defence 22 · official"
+      "blurb": "Attack 28 · Defence 22 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "belle",
@@ -347,7 +373,9 @@
       "theme_scene": "/static/assets/cards/themes/castle/scene.jpg",
       "image_url": "/static/assets/cards/drafts/belle_draft.png",
       "number_label": "14",
-      "blurb": "Attack 24 · Defence 30 · official"
+      "blurb": "Attack 24 · Defence 30 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "maleficent",
@@ -369,30 +397,34 @@
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
       "image_url": "/static/assets/cards/drafts/maleficent_draft.png",
       "number_label": "15",
-      "blurb": "Attack 48 · Defence 40 · official"
+      "blurb": "Attack 48 · Defence 40 · official",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "daenerys",
       "name": "DAENERYS TARGARYEN",
-      "number": 20,
+      "number": 10,
       "edition": 500,
       "gender": "female",
       "theme_key": "got",
       "theme": "Westeros · official hero art",
       "stats": {
-        "Attack": 42,
-        "Defence": 30,
-        "Beauty": 95,
-        "Seduction": 88
+        "Attack": 90,
+        "Defence": 75,
+        "Beauty": 90,
+        "Seduction": 75
       },
       "character_desc": "DAENERYS TARGARYEN, Game of Thrones hero card art",
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
       "image_url": "/static/assets/cards/drafts/daenerys_draft.png",
-      "number_label": "20",
+      "number_label": "10",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "jon_snow",
@@ -415,7 +447,9 @@
       "image_url": "/static/assets/cards/drafts/jon_snow_draft.png",
       "number_label": "21",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "tyrion",
@@ -438,7 +472,9 @@
       "image_url": "/static/assets/cards/drafts/tyrion_draft.png",
       "number_label": "22",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "brienne",
@@ -461,7 +497,9 @@
       "image_url": "/static/assets/cards/drafts/brienne_draft.png",
       "number_label": "23",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "cersei",
@@ -484,7 +522,9 @@
       "image_url": "/static/assets/cards/drafts/cersei_draft.png",
       "number_label": "24",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "arya",
@@ -507,7 +547,9 @@
       "image_url": "/static/assets/cards/drafts/arya_draft.png",
       "number_label": "25",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "jaime",
@@ -530,7 +572,9 @@
       "image_url": "/static/assets/cards/drafts/jaime_draft.png",
       "number_label": "26",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "sansa",
@@ -553,7 +597,9 @@
       "image_url": "/static/assets/cards/drafts/sansa_draft.png",
       "number_label": "27",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "sandor",
@@ -576,7 +622,9 @@
       "image_url": "/static/assets/cards/drafts/sandor_draft.png",
       "number_label": "28",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "oberyn",
@@ -599,7 +647,9 @@
       "image_url": "/static/assets/cards/drafts/oberyn_draft.png",
       "number_label": "29",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "bran",
@@ -622,7 +672,9 @@
       "image_url": "/static/assets/cards/drafts/bran_draft.png",
       "number_label": "30",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     },
     {
       "id": "ned",
@@ -645,7 +697,9 @@
       "image_url": "/static/assets/cards/drafts/ned_draft.png",
       "number_label": "31",
       "blurb": "Westeros series · official",
-      "series": "WESTEROS SERIES"
+      "series": "WESTEROS SERIES",
+      "finish": "very_rare_holo",
+      "layout": "fullbleed_holo"
     }
   ],
   "shop": {
@@ -665,8 +719,8 @@
     "quality_bar": "People should feel wild / time-in-service collector energy — not bat-cheap packs",
     "shop_count": 15
   },
-  "layout": "tcg_got_ref",
-  "layout_note": "Series banner · portrait window · gold name plate · 4 stat chips · logo footer (Nick GoT refs)",
+  "layout": "fullbleed_holo",
+  "layout_note": "Full-bleed art · hologram border · title top · N## · stacked metal stats BL · crowned-P BR · fire CSS on studio",
   "westeros": {
     "note": "GoT heroes from Nick refs — same art+bg, Percfect TCG chrome",
     "count": 12,

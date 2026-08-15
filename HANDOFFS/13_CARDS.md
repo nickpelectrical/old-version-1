@@ -224,3 +224,4 @@ See **[13_CARDS_TEMPLATES.md](13_CARDS_TEMPLATES.md)** — scenes, frames, mobil
 - Cards: ?char= messaging
 - **2026-08-15 (15 shop cards)** — Catalog expanded to 15. Full draft faces for princess line + free Cidy/Snow White. Villain men + Aurora use theme+chrome placeholders (HERO FACE SOON) until Nick art. Shop image_url points at drafts/{id}_draft.png.
 - **2026-08-15 (TCG layout)** — Nick locked GoT-style hero cards as visual target (refs in static/assets/cards/refs/). All 15 shop drafts rebuilt: series banner · portrait window · gold name plate · 4 stat chips · logo footer. Layout doc: static/assets/cards/templates/tcg_layout.md.
+- **2026-08-15 (holo+fire)** — Full-bleed shop faces: hologram border, title top, N##, stacked Attack/Defence bars, big P. Studio: flames pop off card for Very Rare. 27 catalog cards rebuilt.
