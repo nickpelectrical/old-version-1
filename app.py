@@ -3835,20 +3835,26 @@ def _load_official_card_catalog() -> dict:
 
 
 def _premium_card_art_url(card_id: str) -> str:
-    """Nick drop-in: static/assets/cards/premium/{id}.{png|jpg|webp} → shop face art.
+    """Shop face: full draft card first, then premium cutout, then mockups.
 
-    Fast assembly: you make the hero image; we stamp chrome/stats in CSS + compose.
-    Never spam-gen the official shop faces.
+    Prefer drafts/{id}_draft.png — those are composited on theme (looks like a real card).
+    Never spam-gen official shop faces.
     """
     cid = (card_id or "").strip().lower().replace(" ", "_")
     if not cid:
         return ""
+    # 1) Full composited draft (name + scene + stats) — what shop should show
+    for draft_name in (f"{cid}_draft.png", f"{cid}.png"):
+        draft = os.path.join(app.root_path, "static", "assets", "cards", "drafts", draft_name)
+        if os.path.isfile(draft):
+            return f"/static/assets/cards/drafts/{draft_name}"
+    # 2) Premium drop-in
     base = os.path.join(app.root_path, "static", "assets", "cards", "premium")
     for ext in (".png", ".jpg", ".jpeg", ".webp"):
         path = os.path.join(base, cid + ext)
         if os.path.isfile(path):
             return f"/static/assets/cards/premium/{cid}{ext}"
-    # Also accept mockups/{id}_*.png already used for Snow White
+    # 3) Mockups (Snow White full card, etc.)
     mock = os.path.join(app.root_path, "static", "assets", "cards", "mockups")
     if os.path.isdir(mock):
         try:

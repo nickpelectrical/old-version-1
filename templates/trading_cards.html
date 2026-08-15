@@ -2105,14 +2105,28 @@
 
       const still = (c.primary_image_url || (c.images && c.images[0]) || "").trim();
       if (still) {
+        // Always white-key still onto theme (raw img paints a white wall otherwise)
         stillImg.crossOrigin = "anonymous";
         stillImg.style.mixBlendMode = "normal";
-        stillImg.src = still;
-        stillImg.style.display = "block";
+        stillImg.style.display = "none";
         if (artPh) artPh.style.display = "none";
+        stillImg.onload = function () {
+          keyStillImage();
+          setStatus((c.name || "Character") + " on theme · white BG keyed", "ok");
+        };
+        stillImg.onerror = function () {
+          stillImg.style.display = "block";
+          stillImg.style.mixBlendMode = "multiply";
+          setStatus("Could not key still — multiply fallback", "err");
+        };
+        stillImg.src = still;
+        // Cached image may already be complete (onload won't fire)
+        if (stillImg.complete && stillImg.naturalWidth) {
+          keyStillImage();
+          setStatus((c.name || "Character") + " on theme · white BG keyed", "ok");
+        }
         document.getElementById("hint").textContent =
-          "Front-view on theme · card auto-spins · snap flip for secret abilities.";
-        setStatus((c.name || "Character") + " on card · front view", "ok");
+          "Front still on theme · white BG removed · flip for secrets.";
       } else {
         document.getElementById("hint").textContent =
           "This character has no front image yet — open Characters and generate one shot first.";
