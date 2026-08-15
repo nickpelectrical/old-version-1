@@ -1085,6 +1085,33 @@
         }
       },
     });
+    // Photos page: 3 ref slots — drag from corner library
+    const imgRefGrid = $('img-ref-slots');
+    if (imgRefGrid) {
+      const dropIntoPhotoRef = async (p, preferredSlot) => {
+        const url = p.url || p.thumb || p.primary_image_url || '';
+        if (!url) throw new Error('No image on that library item');
+        if (typeof global.photoAddUrl === 'function') {
+          global.photoAddUrl(url, preferredSlot != null ? preferredSlot : null);
+          return;
+        }
+        if (typeof global.applyLibraryImage === 'function') {
+          await global.applyLibraryImage(p);
+        }
+      };
+      registerDropZone(imgRefGrid, {
+        accept: ['image', 'photo', 'character', 'background'],
+        onDrop: async (p) => { await dropIntoPhotoRef(p, null); },
+      });
+      for (let si = 0; si < 3; si++) {
+        const cell = $('img-ref-' + si);
+        if (!cell) continue;
+        registerDropZone(cell, {
+          accept: ['image', 'photo', 'character', 'background'],
+          onDrop: async (p) => { await dropIntoPhotoRef(p, si); },
+        });
+      }
+    }
 
     // Studio video “animate an image” start frame
     registerDropZone($('drop-zone'), {
