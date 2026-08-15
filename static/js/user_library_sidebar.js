@@ -511,6 +511,10 @@
     tab = name;
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.classList.toggle('active', el.dataset.tab === name);
+      if (!pickMode) {
+        el.style.opacity = '';
+        el.style.pointerEvents = '';
+      }
     });
     render();
   }
@@ -808,7 +812,32 @@
       }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load library');
-            // 3D GLB roster
+      // Normalize stills so Photos tab never drops items with type/kind drift
+      const photos = (data.photos || []).map((p) => ({
+        ...p,
+        kind: p.kind || 'photo',
+        type: p.type || 'image',
+        url: p.url || p.primary_image_url || p.output_url || p.thumb || '',
+        thumb: p.thumb || p.url || p.primary_image_url || '',
+      })).filter((p) => p.url);
+      const characters = (data.characters || []).map((c) => ({
+        ...c,
+        kind: 'character',
+        url: c.url || c.primary_image_url || c.thumb || '',
+        thumb: c.thumb || c.url || c.primary_image_url || '',
+      }));
+      const videos = (data.videos || []).map((v) => ({
+        ...v,
+        kind: 'video',
+        url: v.url || v.output_url || '',
+      })).filter((v) => v.url);
+      const backgrounds = (data.backgrounds || []).map((b) => ({
+        ...b,
+        kind: 'background',
+        url: b.url || b.primary_image_url || b.thumb || '',
+        thumb: b.thumb || b.url || '',
+      })).filter((b) => b.url);
+      // 3D GLB roster
       let chars3d = [];
       try {
         const r3 = await fetch('/api/3d/characters', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -818,7 +847,14 @@
           chars3d = raw.map((c) => ({ kind: '3d', id: c.id, name: c.name || '3D body', url: c.glb_url || c.url || '', glb_url: c.glb_url || c.url || '', thumb: c.thumb || c.preview_url || '', type: '3d' }));
         }
       } catch (_e3) {}
-      cache = Object.assign({}, data, { characters3d: chars3d });
+      cache = {
+        characters,
+        photos,
+        videos,
+        backgrounds,
+        characters3d: chars3d,
+        counts: data.counts || {},
+      };
 
       render();
     } catch (e) {
@@ -947,6 +983,36 @@
     tools.hidden = !show;
     tools.style.display = show ? 'flex' : 'none';
   }
+  /** Stills for Photos tab / video refs: photos + character faces + backgrounds. */
+  function stillsForPhotosTab() {
+    const photos = cache && cache.photos ? cache.photos : [];
+    const chars = cache && cache.characters ? cache.characters : [];
+    const bgs = cache && cache.backgrounds ? cache.backgrounds : [];
+    // On Videos page always mix stills (refs need any image). Same in photo pick mode.
+    const onVideos = !!(document.getElementById('vid-ref-slots'));
+    const pickStills = !!(pickMode && (
+      pickMode.kind === 'photos' || pickMode.kind === 'photo'
+      || pickMode.kind === 'images' || pickMode.kind === 'image'
+    ));
+    if (onVideos || pickStills) {
+      const seen = new Set();
+      const out = [];
+      []
+        .concat(photos)
+        .concat(chars)
+        .concat(bgs)
+        .forEach((it) => {
+          if (!it) return;
+          const key = String(it.id != null ? it.id : (it.url || it.primary_image_url || ''));
+          if (!key || seen.has(key)) return;
+          seen.add(key);
+          out.push(it);
+        });
+      return out;
+    }
+    return photos;
+  }
+
   function render() {
     const body = $('lib-body');
     if (!body || !cache) return;
@@ -954,19 +1020,7 @@
 
     let items = [];
     if (tab === 'characters') items = cache.characters || [];
-    else if (tab === 'photos') {
-      // Photo-ref pickers (Videos/Photos): show photos + character stills + backgrounds
-      // so the panel is not empty when gens live under another tab.
-      if (pickMode && (pickMode.kind === 'photos' || pickMode.kind === 'photo'
-          || pickMode.kind === 'images' || pickMode.kind === 'image')) {
-        items = []
-          .concat(cache.photos || [])
-          .concat(cache.characters || [])
-          .concat(cache.backgrounds || []);
-      } else {
-        items = cache.photos || [];
-      }
-    }
+    else if (tab === 'photos') items = stillsForPhotosTab();
     else if (tab === 'videos') items = cache.videos || [];
     else if (tab === 'backgrounds') items = cache.backgrounds || [];
     else if (tab === '3d') items = cache.characters3d || [];
@@ -976,7 +1030,7 @@
         characters: pickMode
           ? 'No characters yet — build one from extract (50-credit pack) or Character studio, then come back.'
           : 'No characters yet — build some in Character studio.',
-        photos: pickMode
+        photos: pickMode || document.getElementById('vid-ref-slots')
           ? 'No stills yet — generate Photos, save Characters, or Motion backgrounds, then pick here.'
           : 'No photos yet — generate in Studio or save from Motion.',
         videos: 'No videos yet — generate in Studio, Arena, or Motion overlay.',
@@ -1461,15 +1515,20 @@
   /** Open library on a specific tab (e.g. 'photos' from Videos ref P-button). */
   function openOnTab(tabName) {
     const name = tabName || 'photos';
-    if (!pickMode) {
-      tab = name;
-      document.querySelectorAll('.lib-tab').forEach((el) => {
-        el.classList.toggle('active', el.dataset.tab === name);
-      });
+    // Always exit pick mode — stuck "extend" pick was blocking the Photos tab on Videos
+    if (pickMode) {
+      try { clearPickUi(true); } catch (_e) { pickMode = null; }
     }
+    tab = name;
+    document.querySelectorAll('.lib-tab').forEach((el) => {
+      el.classList.toggle('active', el.dataset.tab === name);
+      el.style.opacity = '';
+      el.style.pointerEvents = '';
+    });
     setOpen(true);
-    if (cache) render();
-    else loadLibrary();
+    // Fresh load so Videos page always sees current photos (not a stale empty cache)
+    cache = null;
+    loadLibrary();
   }
 
   global.PercfectLibrary = {
