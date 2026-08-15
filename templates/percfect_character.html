@@ -110,7 +110,8 @@
           <textarea class="form-control" id="review-prompt" rows="2" style="display:none" aria-hidden="true"></textarea>
         </div>
         <div class="review-row chars-make-row">
-          <button type="button" class="btn-accent chars-make-btn" id="make-char-btn" onclick="approveOne()">Make it a character? ({{ pack_cost|default(40) }})</button>
+          <button type="button" class="btn-accent chars-make-btn" id="make-char-btn" onclick="approveOne()">Make it a character? ({{ pack_cost|default(40) }}) · clean 4 + 360</button>
+          <button type="button" class="btn-outline-accent" id="not-char-btn" onclick="rejectFirstShot()">Not this character</button>
           <button type="button" class="btn-outline-accent" onclick="regenFront()">↻ Start building again</button>
         </div>
         <div id="review-err" class="gen-error" style="display:none"></div>
@@ -268,6 +269,47 @@
   font-family:var(--font-mono); font-size:.72rem; color:var(--text-muted); font-weight:700;
 }
 .chars-gen-slot.filled .slot-ph { display:none; }
+/* Preview only: transparent PERCFECT WM on first built photo until pack purchase (4+360 clean) */
+.chars-gen-slot.wm-preview::after,
+.chars-wide.wm-preview::after {
+  content: "PERCFECT";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono), system-ui, sans-serif;
+  font-weight: 900;
+  font-size: clamp(0.85rem, 4vw, 1.35rem);
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  background:
+    repeating-linear-gradient(
+      -28deg,
+      transparent 0,
+      transparent 48px,
+      rgba(255, 255, 255, 0.06) 48px,
+      rgba(255, 255, 255, 0.06) 50px
+    );
+  mix-blend-mode: soft-light;
+}
+.chars-wide.wm-preview::after {
+  font-size: clamp(1.4rem, 6vw, 2.6rem);
+  letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.38);
+  background:
+    repeating-linear-gradient(
+      -28deg,
+      transparent 0,
+      transparent 72px,
+      rgba(255, 255, 255, 0.07) 72px,
+      rgba(255, 255, 255, 0.07) 76px
+    );
+}
+.chars-gen-slot.wm-preview .slot-ph { z-index: 1; }
 
 .chars-main-ref {
   flex:1 1 auto; min-height:12rem; width:100%;
@@ -710,7 +752,7 @@ function updateGenCostUI(){
   const lab = document.getElementById('gen-btn-label');
   if(lab) lab.textContent = 'Start building';
   const make = document.getElementById('make-char-btn');
-  if(make) make.textContent = 'Make it a character? (' + PACK_COST + ')';
+  if(make) make.textContent = 'Make it a character? (' + PACK_COST + ') · clean 4 + 360';
 }
 function toggleCharTip(e, id){
   if(e){ e.preventDefault(); e.stopPropagation(); }
@@ -861,6 +903,27 @@ function setGender(g){
   document.getElementById('gender-other')?.classList.toggle('active', g==='other');
 }
 
+/** Preview = few credits first shot; pack purchase = clean 4 + 360 (no WM). */
+function ownsCharacterPack(){
+  return !!(state.savedId && state.shots && state.shots.length >= 4);
+}
+function syncPreviewWatermark(){
+  // WM only on first built preview — never after they buy the pack
+  const wm = !!(state.candidate && !ownsCharacterPack());
+  const slot0 = document.getElementById('gen-slot-0');
+  if (slot0) slot0.classList.toggle('wm-preview', wm && slot0.classList.contains('filled'));
+  for (let i = 1; i < 4; i++) {
+    const s = document.getElementById('gen-slot-' + i);
+    if (s) s.classList.remove('wm-preview');
+  }
+  const wide = document.getElementById('chars-wide');
+  if (wide) {
+    const still = document.getElementById('chars-wide-img');
+    const showingStill = still && still.style.display !== 'none' && still.src;
+    // Wide stage: WM on first-shot still only; spin video after pack = clean
+    wide.classList.toggle('wm-preview', wm && !!showingStill && !ownsCharacterPack());
+  }
+}
 function paintGenSlot(i, url){
   const slot = document.getElementById('gen-slot-' + i);
   const img = document.getElementById('gen-slot-img-' + i);
@@ -872,6 +935,7 @@ function paintGenSlot(i, url){
     img.removeAttribute('src');
     slot.classList.remove('filled');
   }
+  if (i === 0) syncPreviewWatermark();
 }
 function paintGenSlotsFromState(){
   const shots = state.shots || [];
@@ -883,6 +947,7 @@ function paintGenSlotsFromState(){
   } else {
     for(let i=0;i<4;i++) paintGenSlot(i, null);
   }
+  syncPreviewWatermark();
 }
 function charFocusGen(i){
   const shots = state.shots || [];
@@ -911,11 +976,12 @@ function setWideStill(url){
   document.getElementById('chars-wide-badge').style.display = 'none';
   if(!url){
     if(wideImg){ wideImg.style.display='none'; wideImg.removeAttribute('src'); }
-    if(wide) wide.classList.remove('has-media');
+    if(wide){ wide.classList.remove('has-media'); wide.classList.remove('wm-preview'); }
     return;
   }
   if(wideImg){ wideImg.src=url; wideImg.style.display='block'; }
   if(wide) wide.classList.add('has-media');
+  syncPreviewWatermark();
 }
 function setWideSpinVisible(){
   const wide = document.getElementById('chars-wide');
@@ -1421,23 +1487,38 @@ function escapeHtmlSa(s){
   return (s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-/* ── Step 2: approve → build the other 3 + 360 ── */
+/* ── Reject first preview: disappears, never saved (no pack charge) ── */
+function rejectFirstShot(){
+  state.candidate = null;
+  state.shots = null;
+  state.savedId = null;
+  paintGenSlotsFromState();
+  setWideStill(null);
+  hide('review-section');
+  hide('final-section');
+  hide('review-err');
+  syncPreviewWatermark();
+  document.getElementById('desc')?.focus();
+}
+
+/* ── Step 2: purchase pack → clean 4 angles + 360 (no WM) ── */
 function approveOne(){ requireAuth(_approveOne); }
-function setReviewDisabled(on){ document.querySelectorAll('#review-section .review-row button').forEach(b=>{ b.disabled=on; }); }
+function setReviewDisabled(on){ document.querySelectorAll('#review-section .review-row button, #review-section .chars-make-row button').forEach(b=>{ b.disabled=on; }); }
 function endApprove(){ state.busy=false; setReviewDisabled(false); stopFinProgress(); }
 async function _approveOne(){
   const epoch = builderEpoch;
   if(!state.candidate){ err('review-err','Generate a shot first.'); return; }
   if(state.busy){ return; }
+  // Pack = clean 4 + 360 (no watermark). Preview was already few credits.
   if(getImgCredits()<PACK_COST){
     openCreditPayModal({needed:PACK_COST,onPaid:()=>_approveOne()});
     return;
   }
   state.busy=true; setReviewDisabled(true);
   hide('review-err'); hide('fin-err');
-  startFinProgress('Building the other 3 shots…');
+  startFinProgress('Building clean pack (4 angles + 360)…');
 
-  // Phase 1 — build the other 3 shots + save the character
+  // Phase 1 — build the other 3 shots + save the character (masters, no WM)
   state.savedId=null;
   const fd=new FormData();
   fd.append('primary_image_url',state.candidate);
@@ -1476,8 +1557,12 @@ async function _approveOne(){
     document.getElementById('final-section').scrollIntoView({behavior:'smooth',block:'start'});
     state.savedId = data.character.id;
     state.shots = data.images || [];
+    // Pack owned → remove preview WM (clean masters)
+    syncPreviewWatermark();
+    paintGenSlotsFromState();
     loadRoster();
     await runCharacterSpin(true);
+    syncPreviewWatermark();
     if (epoch !== builderEpoch) return;
   }catch(e){
     if (epoch !== builderEpoch) return;
@@ -1623,9 +1708,19 @@ function openLightbox(src){
   if(!src) return;
   const o=document.createElement('div');
   o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+  const wrap=document.createElement('div');
+  wrap.style.cssText='position:relative;max-width:92vw;max-height:92vh;';
   const img=document.createElement('img'); img.src=src;
-  img.style.cssText='max-width:92vw;max-height:92vh;border-radius:10px;box-shadow:0 0 50px rgba(0,0,0,.7)';
-  o.appendChild(img); o.onclick=()=>o.remove();
+  img.style.cssText='max-width:92vw;max-height:92vh;border-radius:10px;box-shadow:0 0 50px rgba(0,0,0,.7);display:block';
+  wrap.appendChild(img);
+  // Preview first shot: transparent WM in lightbox too until pack is owned
+  if (!ownsCharacterPack() && state.candidate && (src === state.candidate || src === document.getElementById('gen-slot-img-0')?.src)) {
+    const wm=document.createElement('div');
+    wm.textContent='PERCFECT';
+    wm.style.cssText='position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-family:ui-monospace,monospace;font-weight:900;font-size:clamp(1.5rem,6vw,3rem);letter-spacing:.18em;color:rgba(255,255,255,.4);text-shadow:0 1px 3px rgba(0,0,0,.6);background:repeating-linear-gradient(-28deg,transparent 0,transparent 72px,rgba(255,255,255,.07) 72px,rgba(255,255,255,.07) 76px);border-radius:10px';
+    wrap.appendChild(wm);
+  }
+  o.appendChild(wrap); o.onclick=()=>o.remove();
   document.addEventListener('keydown',function esc(e){ if(e.key==='Escape'){ o.remove(); document.removeEventListener('keydown',esc); } });
   document.body.appendChild(o);
 }
