@@ -3,6 +3,8 @@
 **For:** A different Grok whose job is **templates only** — look, layout art, theme scenes, frames, chrome polish.  
 **Not for:** Backend, tickets, Supabase schema, battle economy, site deploys (that stays with the **coding Grok**).
 
+**Master product handoff (both lanes):** **[13_CARDS.md](13_CARDS.md)** — read that first for product + paths.
+
 **Date:** 2026-08-15  
 **Repo:** `percfectstudios` · branch `main`  
 **Live:** https://percfectai.com/studios/trading-cards · https://percfectai.com/studios/battle-cards  
