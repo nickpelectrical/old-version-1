@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Studios · PercfectAI</title>
+  <title>Home · Percfect Studios</title>
   <link rel="stylesheet" href="/static/css/photos_mock.css?v=studios-3" />
   <style>
     .studio-hero {
@@ -159,16 +159,17 @@
     .pill-arena { color: #fcd34d; border-color: rgba(251, 191, 36, 0.35); }
     .pill-motion { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.35); }
     .pill-shop { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
+    .pill-cards { color: #fcd34d; border-color: rgba(255, 193, 7, 0.4); }
   </style>
 </head>
 <body class="theme-chars">
   <header class="site-header">
     <div class="site-header-inner">
-      <a class="logo" href="/">Percfect<span>AI</span></a>
+      <a class="logo" href="/" aria-current="page">Percfect<span>AI</span></a>
       <nav class="header-links" aria-label="Primary">
-        <a href="/percfectstudios" aria-current="page">Studios</a>
-        <a href="/">Home</a>
+        <a href="/" aria-current="page">Homebase</a>
         <a href="/buy-credits">Credits</a>
+        <a href="/welcome">Welcome</a>
         {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
       </nav>
       <div class="header-actions">
@@ -184,10 +185,12 @@
 
   <nav class="studio-nav" aria-label="Studios">
     <div class="studio-nav-inner">
-      <a href="/percfectstudios" aria-current="page">Studios</a>
+      <a href="/" aria-current="page">Home</a>
       <a href="/percfectstudios/photos">Photos</a>
       <a href="/percfectstudios/videos">Videos</a>
       <a href="/studios/percfectcharacter">Characters</a>
+      <a href="/studios/trading-cards">Cards</a>
+      <a href="/studios/battle-cards">Battle</a>
       <a href="/studios/percfectcharacter/arena">Arena</a>
       <a href="/studios/percfectmotion">Motion</a>
       {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
@@ -196,8 +199,8 @@
 
   <main class="container-wide">
     <header class="studio-hero">
-      <h1>PERCFECT STUDIOS</h1>
-      <p>Pick a studio — Photos · Videos · Characters · Arena · Motion</p>
+      <h1>HOMEBASE</h1>
+      <p>Everything lives here — pick a studio, jump back home anytime</p>
     </header>
 
     <div class="bento">
@@ -223,6 +226,15 @@
         <span class="go">Open Photos →</span>
       </a>
 
+      {# Cards — trading + battle #}
+      <a class="studio-card span-3" href="/studios/trading-cards" role="button">
+        <span class="tile-bg" style="background-image:url('/static/assets/brand/percfect_logo_crowned_p.png');background-size:cover;background-position:center"></span>
+        <span class="pill pill-cards">Cards</span>
+        <h2>PERCFECT CARDS</h2>
+        <p>Front view · themes · 4 stats · secret abilities · battle tickets</p>
+        <span class="go">Open Cards →</span>
+      </a>
+
       {# Arena — arena crop #}
       <a class="studio-card span-3" href="/studios/percfectcharacter/arena" role="button">
         <span class="tile-bg" style="background-image:url('/static/assets/homepage/4.jpg');background-position:center 30%"></span>
@@ -239,6 +251,15 @@
         <h2>PERCFECT VIDEOS</h2>
         <p>Generate · extend · library</p>
         <span class="go">Open Videos →</span>
+      </a>
+
+      {# Battle Cards #}
+      <a class="studio-card span-3" href="/studios/battle-cards" role="button">
+        <span class="tile-bg" style="background-image:url('/static/assets/homepage/4.jpg');background-position:center 60%"></span>
+        <span class="pill pill-cards">Battle</span>
+        <h2>BATTLE CARDS</h2>
+        <p>Fight with tickets · vs AI or your cards · level up abilities</p>
+        <span class="go">Enter Battle →</span>
       </a>
 
       {# Character shop — gallery crop #}
@@ -263,10 +284,11 @@
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span>© 2026 PercfectAI</span>
+      <span>© 2026 PercfectAI · Homebase</span>
       <div class="row">
         <a href="/">Home</a>
         <a href="/buy-credits">Credits</a>
+        <a href="/welcome">Welcome</a>
         {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
       </div>
     </div>

@@ -3712,8 +3712,18 @@ if os.environ.get("ENABLE_KEEPALIVE", "1") == "1":
 # ── Main Pages ────────────────────────────────────────────
 @app.route("/")
 def index():
-    """Homepage — mock landing layout (new file). Old: index.html via /home-legacy."""
-    return render_template("landing_live.html", user=_studio_user_credits() if current_user.is_authenticated else None)
+    """Homepage = Studio Homebase (same as /percfectstudios). Marketing landing at /welcome."""
+    return render_template("hub_live.html", user=_studio_user_credits())
+
+
+@app.route("/welcome")
+@app.route("/marketing")
+def marketing_landing():
+    """Old long marketing landing (was /). Optional signup story page."""
+    return render_template(
+        "landing_live.html",
+        user=_studio_user_credits() if current_user.is_authenticated else None,
+    )
 
 
 @app.route("/home-legacy")
@@ -7715,17 +7725,16 @@ def _studio_user_credits():
 
 @app.route("/percfectstudios")
 def percfectstudios():
-    """Studios home: Photos · Videos · Characters · Arena · Motion · Shop."""
+    """Studio Homebase — same page as / (homepage). Photos · Videos · Characters · Cards · Arena · Motion · Shop."""
     return render_template("hub_live.html", user=_studio_user_credits())
 
 
 @app.route("/studios")
 @app.route("/studios/")
+@app.route("/home")
+@app.route("/homebase")
 def studios_hub_alias():
-    """Natural hub path — /studios was 404 while product aliases lived under /studios/*.
-
-    Same hub as /percfectstudios. Does not replace or redesign hub_live.html.
-    """
+    """Aliases for Studio Homebase (homepage)."""
     return render_template("hub_live.html", user=_studio_user_credits())
 
 
