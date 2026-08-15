@@ -171,13 +171,13 @@
         <div class="photos-col photos-col-refs" id="vid-refs-col">
           <div class="vid-refs-head">
             <span class="photos-adv-label" style="margin:0;">References</span>
-            <div class="vid-refs-actions">
-              {# Same crown as corner FAB — opens site library only #}
-              <button type="button" class="user-lib-fab user-lib-fab--inline" id="vid-lib-open-btn" onclick="openStudioVideoImagePicker()" title="Your Percfect library" aria-label="Open your library">
+            <div class="vid-refs-actions" title="P = your Percfect library · + = photo from your computer">
+              {# Same crown as corner FAB — smaller twin, same open action #}
+              <button type="button" class="user-lib-fab user-lib-fab--inline user-lib-fab--sm" id="vid-lib-open-btn" onclick="openStudioVideoImagePicker()" title="Your Percfect library (same as corner)" aria-label="Open your library">
                 <img src="/static/assets/brand/percfect_p_crown.jpg" alt="Library" />
               </button>
               {# Local computer file → next empty ref slot #}
-              <button type="button" class="vid-ref-plus" id="vid-ref-plus-btn" onclick="openLocalVideoRefFile()" title="Add photo from your computer" aria-label="Add photo from computer">+</button>
+              <button type="button" class="vid-ref-plus" id="vid-ref-plus-btn" onclick="openLocalVideoRefFile()" title="Photo from your computer" aria-label="Add photo from computer">+</button>
             </div>
           </div>
           <div class="vid-ref-grid" id="vid-ref-slots" data-lib-drop="image" aria-label="Video references">
@@ -187,7 +187,10 @@
             <div class="vid-ref-cell" data-slot="3" id="vid-ref-3" tabindex="0" role="button" aria-label="Ref 4" onclick="vidPickSlot(3)"></div>
           </div>
           <button type="button" class="vid-clear-btn vid-clear-refs" id="vid-clear-refs" onclick="clearVidRefs()" title="Clear all references">Clear refs</button>
-          <p class="form-hint" style="margin:.4rem 0 0;text-align:center;">P = your site library · <strong>+</strong> = file from computer · drag / paste / <strong>filled pic</strong> inserts 📸1–4</p>
+          <p class="form-hint" style="margin:.4rem 0 0;text-align:center;">
+            <strong>P</strong> = your library on Percfect · <strong>+</strong> = file from your computer<br />
+            Empty box: pick P or + · drag / paste · filled pic inserts 📸1–4
+          </p>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="vidHandleFile(this)" />
           {# legacy hooks for library/paste helpers #}
           <div id="drop-zone" style="display:none" aria-hidden="true"></div>
@@ -384,21 +387,27 @@ body.theme-videos .videos-board-gen .photos-col-refs { grid-area: refs; }
 .vid-refs-actions { display:flex; align-items:center; gap:0.4rem; }
 /* Inline library button reuses .user-lib-fab from user_library_sidebar partial */
 /* + from computer — matches round crown footprint */
+/* Small twins of the corner P (same look, smaller) + matching + */
+.user-lib-fab.user-lib-fab--inline.user-lib-fab--sm {
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(0 3px 10px rgba(0,0,0,.45));
+}
 .vid-ref-plus {
   flex: 0 0 auto;
-  width: 58px; height: 58px;
+  width: 36px; height: 36px;
   border-radius: 50%;
   border: 2px dashed var(--border-2);
   background: var(--bg-3);
   color: var(--text);
-  font-size: 1.75rem;
+  font-size: 1.35rem;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   padding: 0;
   transition: border-color .15s, color .15s, transform .15s, background .15s;
-  filter: drop-shadow(0 4px 12px rgba(0,0,0,.35));
+  filter: drop-shadow(0 3px 10px rgba(0,0,0,.35));
 }
 .vid-ref-plus:hover {
   border-color: var(--accent);
@@ -436,6 +445,25 @@ body.theme-videos .videos-board-gen .photos-col-refs { grid-area: refs; }
   display:none; align-items:center; justify-content:center; cursor:pointer; padding:0;
 }
 .vid-ref-cell.filled .vid-ref-x { display:flex; }
+/* Empty cell: choose library vs computer */
+.vid-ref-choose {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.45rem; padding: 0.4rem; width: 100%; height: 100%;
+  z-index: 2;
+}
+.vid-ref-choose-label {
+  font-size: 0.62rem; font-weight: 700; color: var(--text-muted);
+  text-align: center; line-height: 1.25; max-width: 90%;
+}
+.vid-ref-choose-row {
+  display: flex; align-items: center; justify-content: center; gap: 0.45rem;
+}
+.vid-ref-choose .user-lib-fab--sm { width: 40px; height: 40px; }
+.vid-ref-choose .vid-ref-plus { width: 40px; height: 40px; font-size: 1.4rem; }
+.vid-ref-choose-cap {
+  font-size: 0.55rem; font-weight: 700; color: var(--text-muted);
+  text-align: center; letter-spacing: 0.02em;
+}
 .vid-mid-frame {
   position: relative; flex: 1 1 auto; min-height: 16rem; width: 100%;
   border: 1px solid var(--border-2); border-radius: 14px; background: #0a0a12;
@@ -1192,8 +1220,22 @@ function vidPaintSlots() {
     const mark = VIDEO_MARKERS[i];
     if (!r) {
       cell.classList.remove('filled');
-      cell.title = 'Add reference ' + (i + 1) + ' (drop · files · library)';
-      cell.innerHTML = '<span class="vid-ref-mark">' + mark + '</span>';
+      cell.title = 'Add reference ' + (i + 1) + ' — library (P) or your computer (+)';
+      // Empty: show P + plus so they choose (not jump straight to computer)
+      cell.innerHTML =
+        '<div class="vid-ref-choose" onclick="event.stopPropagation()">' +
+          '<span class="vid-ref-mark" style="position:static;margin-bottom:0.15rem">' + mark + '</span>' +
+          '<span class="vid-ref-choose-label">Add a photo</span>' +
+          '<div class="vid-ref-choose-row">' +
+            '<button type="button" class="user-lib-fab user-lib-fab--inline user-lib-fab--sm" title="Your Percfect library" aria-label="Library" ' +
+              'onclick="event.stopPropagation();vidPickFromLibrary(' + i + ')">' +
+              '<img src="/static/assets/brand/percfect_p_crown.jpg" alt="Library" />' +
+            '</button>' +
+            '<button type="button" class="vid-ref-plus" title="From your computer" aria-label="From computer" ' +
+              'onclick="event.stopPropagation();vidPickFromComputer(' + i + ')">+</button>' +
+          '</div>' +
+          '<span class="vid-ref-choose-cap">P = library · + = computer</span>' +
+        '</div>';
     } else {
       cell.classList.add('filled');
       cell.title = 'Click to insert ' + mark + ' into your prompt at the cursor';
@@ -1229,6 +1271,22 @@ function vidPlaceRef(ref, preferred) {
   vidPaintSlots();
   return slot;
 }
+/** Empty slot: open site library (same corner panel) for this slot */
+function vidPickFromLibrary(i) {
+  vidPendingSlot = i;
+  if (typeof openStudioVideoImagePicker === 'function') openStudioVideoImagePicker();
+}
+/** Empty slot: local file for this slot only */
+function vidPickFromComputer(i) {
+  vidPendingSlot = i;
+  const inp = document.getElementById('vid-file-input');
+  if (!inp) return;
+  try { inp.removeAttribute('multiple'); } catch (_e) {}
+  inp.value = '';
+  inp.click();
+}
+window.vidPickFromLibrary = vidPickFromLibrary;
+window.vidPickFromComputer = vidPickFromComputer;
 function vidPickSlot(i) {
   const r = videoRefs[i];
   // Filled → insert 📸N into prompt at cursor (same as Photos)
@@ -1236,10 +1294,7 @@ function vidPickSlot(i) {
     vidInsertRefEmojisAtCursor(i);
     return;
   }
-  // Empty → pick a file for this slot
-  vidPendingSlot = i;
-  const inp = document.getElementById('vid-file-input');
-  if (inp) { inp.value = ''; inp.click(); }
+  // Empty: chooser is already painted (P + plus); click on cell does nothing extra
 }
 function vidHandleFile(input) {
   const files = input.files ? Array.from(input.files) : [];
