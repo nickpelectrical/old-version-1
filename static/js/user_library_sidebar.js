@@ -154,12 +154,43 @@
       window.location.href = '/studios/percfectcharacter/arena';
     }
 
+    /** Download / save a copy to the device (in case it was never saved locally) */
+    async function goSaveDownload() {
+      const safe = String(name || (isVideo ? 'percfect-video' : 'percfect-image'))
+        .replace(/[^\w\-]+/g, '_')
+        .slice(0, 48);
+      const ext = isVideo ? 'mp4' : 'jpg';
+      const filename = safe + '.' + ext;
+      try {
+        if (typeof global.downloadFile === 'function') {
+          await global.downloadFile(url, filename);
+          toast('Saving… check your downloads');
+          return;
+        }
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) throw new Error('download failed');
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        toast('Saved to downloads');
+      } catch (_e) {
+        // Cross-origin: open in new tab so user can save manually
+        window.open(url, '_blank', 'noopener');
+        toast('Opened media — use Save / Download in the browser');
+      }
+    }
+
     // —— Contextual CTAs (primary first) ——
     if (isVideo) {
       actions.appendChild(mkBtn('⤢ Extend', 'lib-lb-btn', goExtendVideo));
     } else if (o.kind === 'character') {
       actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
-      actions.appendChild(mkBtn('⚔ Arena', 'lib-lb-btn', goArena));
+      actions.appendChild(mkBtn('⚔ Take to Arena', 'lib-lb-btn', goArena));
       if (o.spin) {
         actions.appendChild(mkBtn('Play 360°', 'lib-lb-btn', () => {
           close();
@@ -227,15 +258,17 @@
       }
     }
 
+    // Always offer Save/download (forgot to keep a local copy)
+    actions.appendChild(mkBtn('↓ Save', 'lib-lb-btn', () => { goSaveDownload(); }));
     actions.appendChild(mkBtn('Close', 'lib-lb-btn lib-lb-btn-ghost', close));
 
     const hint = document.createElement('p');
     hint.className = 'lib-media-lightbox-hint';
     hint.textContent = isVideo
-      ? 'Extend continues this clip · Esc to close'
+      ? 'Extend continues this clip · Save downloads a copy · Esc to close'
       : (o.kind === 'character'
-        ? 'Animate = video from this still · Arena = fight stage · Esc to close'
-        : 'Animate = make a video from this photo · Esc to close');
+        ? 'Animate = video · Take to Arena · Save a copy · Esc to close'
+        : 'Animate = make a video · Save a copy · Esc to close');
 
     overlay.append(media, actions, hint);
     overlay.addEventListener('click', (e) => {

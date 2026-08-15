@@ -908,6 +908,30 @@ body.arena-proto-page footer { display: none !important; }
   applyBg('arena');
   updateCost();
   hint('Pick two players — library opens from the corner');
+
+  // Library "Take to Arena" handoff — pre-fill P1 from corner library character
+  try {
+    var handoffId = sessionStorage.getItem('percfect_arena_char_id');
+    var handoffUrl = sessionStorage.getItem('percfect_arena_char_url');
+    if (handoffId) {
+      sessionStorage.removeItem('percfect_arena_char_id');
+      sessionStorage.removeItem('percfect_arena_char_url');
+      var cid = handoffId;
+      try { cid = isNaN(Number(handoffId)) ? handoffId : Number(handoffId); } catch (_e) {}
+      if (handoffUrl) {
+        mergeChar({
+          id: cid,
+          url: handoffUrl,
+          primary_image_url: handoffUrl,
+          thumb: handoffUrl,
+          name: 'From library',
+        });
+      }
+      selected[0] = cid;
+      afterPlayersPicked();
+      hint('Player 1 set from library — pick Player 2, then Generate');
+    }
+  } catch (_h) { /* ignore */ }
 })();
 </script>
 {% endblock %}

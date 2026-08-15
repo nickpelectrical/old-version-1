@@ -3196,6 +3196,27 @@ loadGallery();
 })();
 
 
-document.addEventListener("DOMContentLoaded", () => { try { applyAnimateHandoff(); } catch(_e){} });
+function applyExtendHandoff() {
+  if (typeof STUDIO_MODE === 'undefined' || STUDIO_MODE !== 'videos') return;
+  let src = null;
+  try { src = sessionStorage.getItem('percfect_extend_url'); } catch (_e) {}
+  if (!src) return;
+  try { sessionStorage.removeItem('percfect_extend_url'); } catch (_e) {}
+  if (typeof setExtendInput === 'function') setExtendInput({ url: src });
+  const urlEl = document.getElementById('extend-video-url');
+  if (urlEl) urlEl.value = src;
+  const preview = document.getElementById('extend-drop-preview');
+  const zone = document.getElementById('extend-drop-zone');
+  const label = document.getElementById('extend-drop-label');
+  if (preview) { preview.src = src; preview.style.display = 'block'; }
+  if (zone) zone.classList.add('has-video');
+  if (label) label.style.display = 'none';
+  document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  try { applyAnimateHandoff(); } catch (_e) {}
+  try { applyExtendHandoff(); } catch (_e) {}
+});
 </script>
 {% endblock %}
