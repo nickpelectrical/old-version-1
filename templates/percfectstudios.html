@@ -171,7 +171,7 @@
         <div class="photos-col photos-col-refs" id="vid-refs-col">
           <div class="vid-refs-head">
             <span class="photos-adv-label" style="margin:0;">References</span>
-            <button type="button" class="btn-outline-accent btn-sm" style="padding:.25rem .5rem;font-size:.75rem;" onclick="openStudioVideoImagePicker()" title="Library">📚</button>
+            <button type="button" class="btn-outline-accent btn-sm" style="padding:.25rem .5rem;font-size:.75rem;" onclick="openStudioVideoImagePicker()" title="Your library (same as bottom corner)">📚 Your library</button>
           </div>
           <div class="vid-ref-grid" id="vid-ref-slots" data-lib-drop="image" aria-label="Video references">
             <div class="vid-ref-cell" data-slot="0" id="vid-ref-0" tabindex="0" role="button" aria-label="Ref 1" onclick="vidPickSlot(0)"></div>
@@ -2924,23 +2924,40 @@ window.applyLibraryImage = async function(p){
   loadImageAsReference(url);
 };
 
+/** Same bottom-corner library as FAB — not page gallery. */
 function openStudioPhotoPicker(){
-  if(typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openPhotoPicker !== 'function'){
-    if(typeof PercfectLibrary !== 'undefined' && PercfectLibrary.open) PercfectLibrary.open();
+  if (typeof PercfectLibrary === 'undefined') {
+    showError('img', 'Your library (bottom corner) is not loaded — hard-refresh.');
     return;
   }
   const room = Math.max(1, PHOTO_MAX_REFS - photoRefCount());
-  PercfectLibrary.openPhotoPicker({
-    title: 'Pick reference photos (max 3 · same as Characters)',
-    max: room,
-    open: true,
-    onDone: async (_ids, items) => {
-      for (const item of (items || [])) {
-        if (photoFirstEmpty() < 0) break;
-        await applyLibraryImage(item);
-      }
-    },
-  });
+  const onDone = async (_ids, items) => {
+    for (const item of (items || [])) {
+      if (photoFirstEmpty() < 0) break;
+      await applyLibraryImage(item);
+    }
+  };
+  if (typeof PercfectLibrary.openPicker === 'function') {
+    PercfectLibrary.openPicker({
+      tab: 'characters',
+      kind: 'photos',
+      max: room,
+      title: 'Your library — pick photo references',
+      open: true,
+      onDone,
+    });
+    return;
+  }
+  if (typeof PercfectLibrary.openPhotoPicker === 'function') {
+    PercfectLibrary.openPhotoPicker({
+      title: 'Your library — pick photo references',
+      max: room,
+      open: true,
+      onDone,
+    });
+    return;
+  }
+  if (typeof PercfectLibrary.open === 'function') PercfectLibrary.open();
 }
 
 /** Video “animate an image” start frame — character, photo, or background still */
@@ -2959,10 +2976,13 @@ window.applyLibraryVideoImage = async function(p){
   document.getElementById('vid-panel')?.scrollIntoView({ behavior:'smooth', block:'center' });
 };
 
-/** Library picker for video refs — current 📚 sidebar (/api/my-library), not old empty gallery */
+/**
+ * Same library as bottom-right crown FAB (PercfectLibrary → /api/my-library).
+ * Never the page bottom gallery (/percfectstudios/library) — that is not the ref picker.
+ */
 function openStudioVideoImagePicker(){
   if (typeof PercfectLibrary === 'undefined') {
-    showError('vid', 'Library not loaded — refresh the page.');
+    showError('vid', 'Your library (bottom corner) is not loaded — hard-refresh the page.');
     return;
   }
   const room = Math.max(1, VIDEO_MAX_REFS - (typeof videoRefCount === 'function' ? videoRefCount() : 0));
@@ -2973,28 +2993,32 @@ function openStudioVideoImagePicker(){
     }
     if (typeof updateVidCostUI === 'function') updateVidCostUI();
   };
-  // Prefer photo picker (still photos + characters + backgrounds when picking)
-  if (typeof PercfectLibrary.openPhotoPicker === 'function') {
-    PercfectLibrary.openPhotoPicker({
-      title: 'Pick reference (photos · characters · backgrounds)',
-      max: room,
-      open: true,
-      onDone,
-    });
-    return;
-  }
+  // Same sidebar as FAB. Start on Characters (where roster stills live); tabs Photos/BG still allowed.
   if (typeof PercfectLibrary.openPicker === 'function') {
     PercfectLibrary.openPicker({
-      tab: 'photos',
+      tab: 'characters',
       kind: 'photos',
       max: room,
-      title: 'Pick reference (photos · characters · backgrounds)',
+      title: 'Your library — pick a still for video refs',
       open: true,
       onDone,
     });
     return;
   }
-  if (typeof PercfectLibrary.open === 'function') PercfectLibrary.open();
+  if (typeof PercfectLibrary.openPhotoPicker === 'function') {
+    PercfectLibrary.openPhotoPicker({
+      title: 'Your library — pick a still for video refs',
+      max: room,
+      open: true,
+      onDone,
+    });
+    return;
+  }
+  if (typeof PercfectLibrary.open === 'function') {
+    PercfectLibrary.open();
+    return;
+  }
+  showError('vid', 'Your library (bottom corner) is not available.');
 }
 
 /** Library picker for extend source (videos · character 360°) */
