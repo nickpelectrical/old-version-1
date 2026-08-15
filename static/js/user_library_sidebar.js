@@ -102,17 +102,50 @@
       type: o.type || (isVideo ? 'video' : 'image'),
     };
 
-    /** Navigate to Videos with this still as ref + "animate this" */
+    /** Put still in a ref box if we're on Videos/Photos; else go to Videos with handoff */
     function goAnimateStill() {
+      const still = url;
+      if (!still) {
+        toast('No image URL');
+        return;
+      }
       try {
-        sessionStorage.setItem('percfect_animate_url', url);
+        sessionStorage.setItem('percfect_animate_url', still);
         sessionStorage.setItem('percfect_animate_prompt', 'animate this');
       } catch (_e) { /* ignore */ }
       close();
       setOpen(false);
+
+      // Already on Videos → drop into next empty ref + set prompt
+      if (document.getElementById('vid-ref-slots')) {
+        try {
+          if (typeof global.vidAddUrl === 'function') {
+            global.vidAddUrl(still, null);
+          } else if (typeof global.applyLibraryVideoImage === 'function') {
+            global.applyLibraryVideoImage({ kind: 'photo', url: still, primary_image_url: still });
+          }
+          const ta = document.getElementById('vid-prompt');
+          if (ta && !String(ta.value || '').trim()) ta.value = 'animate this';
+          if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
+          if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
+          document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          toast('Reference set — ready to generate');
+          return;
+        } catch (err) {
+          toast((err && err.message) || 'Could not set video ref');
+        }
+      }
+
+      // On Photos page → still can go to photo refs, then user can Animate; or jump to Videos
+      if (document.getElementById('img-ref-slots') && typeof global.photoAddUrl === 'function') {
+        try {
+          global.photoAddUrl(still, null);
+        } catch (_e) { /* ignore */ }
+      }
+
       if (typeof global.sendToVideo === 'function') {
         try {
-          global.sendToVideo(url);
+          global.sendToVideo(still);
           return;
         } catch (_e) { /* fall through */ }
       }
@@ -290,54 +323,54 @@
   async function tryDropStillIntoPageRefs(el) {
     if (!el || pickMode) return false;
     const p = payloadFromEl(el);
-    const kind = p.kind || '';
+    const kind = (p.kind || p.type || '').toLowerCase();
     // Only stills for ref boxes (not videos / 3d)
     if (kind === 'video' || kind === '3d') return false;
-    if (!(kind === 'photo' || kind === 'image' || kind === 'character' || kind === 'background' || !kind)) {
-      // empty kind with url still ok
-      if (!p.url && !p.thumb && !p.primary_image_url) return false;
-    }
-    const url = p.url || p.thumb || p.primary_image_url || '';
+    const url = (p.url || p.thumb || p.primary_image_url || '').trim();
     if (!url) return false;
 
-    // Videos page — 4 ref slots
-    if (document.getElementById('vid-ref-slots') && typeof global.vidAddUrl === 'function') {
-      if (typeof global.videoRefCount === 'function' && typeof global.VIDEO_MAX_REFS === 'number'
-          && global.videoRefCount() >= global.VIDEO_MAX_REFS) {
+    // Videos page — 4 ref slots (prefer explicit helpers on window)
+    const vidSlots = document.getElementById('vid-ref-slots');
+    if (vidSlots) {
+      const addVid = global.vidAddUrl || (typeof vidAddUrl === 'function' ? vidAddUrl : null);
+      const firstEmpty = global.vidFirstEmpty || (typeof vidFirstEmpty === 'function' ? vidFirstEmpty : null);
+      if (typeof firstEmpty === 'function' && firstEmpty() < 0) {
         toast('All 4 video refs are full');
         return true;
       }
-      // VIDEO_MAX_REFS may not be global — check via first empty helper
-      if (typeof global.vidFirstEmpty === 'function' && global.vidFirstEmpty() < 0) {
-        toast('All 4 video refs are full');
+      if (typeof addVid === 'function') {
+        addVid(url, null);
+        if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
+        if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
+        toast('Dropped into video reference');
         return true;
       }
-      global.vidAddUrl(url, null);
-      if (typeof global.ensureAnimatePrompt === 'function') global.ensureAnimatePrompt();
-      if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
-      toast('Dropped into video reference');
-      return true;
-    }
-    if (document.getElementById('vid-ref-slots') && typeof global.applyLibraryVideoImage === 'function') {
-      await global.applyLibraryVideoImage(p);
-      toast('Dropped into video reference');
-      return true;
+      if (typeof global.applyLibraryVideoImage === 'function') {
+        await global.applyLibraryVideoImage(p);
+        toast('Dropped into video reference');
+        return true;
+      }
     }
 
     // Photos page — 3 ref slots
-    if (document.getElementById('img-ref-slots') && typeof global.photoAddUrl === 'function') {
-      if (typeof global.photoFirstEmpty === 'function' && global.photoFirstEmpty() < 0) {
+    const imgSlots = document.getElementById('img-ref-slots');
+    if (imgSlots) {
+      const addPhoto = global.photoAddUrl || (typeof photoAddUrl === 'function' ? photoAddUrl : null);
+      const firstEmpty = global.photoFirstEmpty || (typeof photoFirstEmpty === 'function' ? photoFirstEmpty : null);
+      if (typeof firstEmpty === 'function' && firstEmpty() < 0) {
         toast('All photo refs are full');
         return true;
       }
-      global.photoAddUrl(url, null);
-      toast('Dropped into photo reference');
-      return true;
-    }
-    if (document.getElementById('img-ref-slots') && typeof global.applyLibraryImage === 'function') {
-      await global.applyLibraryImage(p);
-      toast('Dropped into photo reference');
-      return true;
+      if (typeof addPhoto === 'function') {
+        addPhoto(url, null);
+        toast('Dropped into photo reference');
+        return true;
+      }
+      if (typeof global.applyLibraryImage === 'function') {
+        await global.applyLibraryImage(p);
+        toast('Dropped into photo reference');
+        return true;
+      }
     }
     return false;
   }

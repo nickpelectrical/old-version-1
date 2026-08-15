@@ -3331,5 +3331,17 @@ document.addEventListener("DOMContentLoaded", () => {
   try { applyAnimateHandoff(); } catch (_e) {}
   try { applyExtendHandoff(); } catch (_e) {}
 });
+
+// Corner library must call these — attach after all defs exist
+window.vidAddUrl = vidAddUrl;
+window.vidPlaceRef = vidPlaceRef;
+window.vidFirstEmpty = vidFirstEmpty;
+window.videoRefCount = videoRefCount;
+window.vidRemoveRef = vidRemoveRef;
+window.photoAddUrl = typeof photoAddUrl === 'function' ? photoAddUrl : window.photoAddUrl;
+window.photoFirstEmpty = typeof photoFirstEmpty === 'function' ? photoFirstEmpty : window.photoFirstEmpty;
+window.ensureAnimatePrompt = ensureAnimatePrompt;
+window.updateVidCostUI = updateVidCostUI;
+window.sendToVideo = sendToVideo;
 </script>
 {% endblock %}
