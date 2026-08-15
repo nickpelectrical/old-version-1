@@ -279,9 +279,7 @@
     .gender-tag, .rarity-tag { z-index: 8 !important; }
     .stats-corner {
       z-index: 7 !important;
-    }
-    .stats-corner.is-hidden-front {
-      display: none !important;
+      display: flex !important; /* always on front — 4 stats */
     }
     .theme-chips button {
       min-width: 4.5rem;
@@ -664,65 +662,101 @@
       text-shadow: 0 0 8px rgba(255,193,7,0.55);
     }
 
-    /* Back */
+    /* Back = owner-only secret abilities (no princess scene / theme art) */
+    .face-back {
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(124,58,237,0.22), transparent 55%),
+        radial-gradient(ellipse 60% 40% at 100% 100%, rgba(255,193,7,0.08), transparent 50%),
+        linear-gradient(165deg, #120f1a 0%, #0a0810 45%, #050508 100%) !important;
+    }
+    .face-back .card-logo {
+      position: relative;
+      top: auto;
+      left: auto;
+      margin: 0.55rem auto 0;
+      width: 36px;
+      height: 36px;
+    }
     .back-body {
       flex: 1;
       display: flex;
       flex-direction: column;
-      padding: 0.85rem 0.8rem 0.75rem;
-      gap: 0.5rem;
-      background:
-        radial-gradient(ellipse at 50% 0%, rgba(255,193,7,0.1), transparent 55%),
-        #0a0a0a;
-      overflow: auto;
+      padding: 0.45rem 0.75rem 0.65rem;
+      gap: 0.35rem;
+      background: transparent;
+      overflow: hidden;
+      min-height: 0;
     }
     .back-title {
       font-family: var(--font-card);
-      font-size: 1.35rem;
+      font-size: 1.15rem;
       color: var(--gold);
       text-align: center;
       letter-spacing: 0.04em;
-      border-bottom: 1px solid rgba(255,193,7,0.25);
-      padding-bottom: 0.3rem;
+      border-bottom: 1px solid rgba(255,193,7,0.22);
+      padding-bottom: 0.2rem;
+      margin: 0;
     }
-    .back-desc {
-      font-size: 0.74rem;
-      line-height: 1.45;
-      color: var(--muted);
-      flex: 1;
-    }
-    .back-stats { display: flex; flex-direction: column; gap: 0.28rem; }
-    .back-stat-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0.32rem 0.45rem;
-      border: 1px solid rgba(255,193,7,0.2);
-      border-radius: 5px;
-      background: rgba(0,0,0,0.4);
-    }
-    .back-stat-row .k {
-      font-weight: 700;
-      letter-spacing: 0.06em;
+    .back-secret-tag {
+      text-align: center;
+      font-size: 0.55rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      color: var(--dim);
-      font-size: 0.62rem;
+      color: #c084fc;
+      margin: 0;
     }
-    .back-stat-row .v {
-      font-family: var(--font-card);
-      font-size: 1.15rem;
+    .back-level {
+      text-align: center;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 0;
+    }
+    .back-desc { display: none; } /* flip = abilities only, not lore dump */
+    .back-stats { display: none !important; } /* 4 stats live on FRONT only */
+    .abilities-head {
+      font-size: 0.58rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
       color: var(--gold);
+      margin: 0.15rem 0 0.1rem;
+      text-align: center;
     }
-    .abilities { display: flex; flex-direction: column; gap: 0.35rem; }
+    .abilities {
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
     .ability {
-      border: 1px solid rgba(192,132,252,0.3);
+      border: 1px solid rgba(192,132,252,0.35);
       border-radius: 8px;
-      padding: 0.4rem 0.55rem;
-      background: rgba(124,58,237,0.08);
+      padding: 0.32rem 0.5rem;
+      background: rgba(124,58,237,0.12);
+      flex-shrink: 0;
     }
-    .ability .ab-name { font-weight: 800; font-size: 0.78rem; color: var(--accent); }
-    .ability .ab-text { color: #a89bc4; font-size: 0.68rem; margin-top: 2px; }
-    .ability.locked { border-style: dashed; opacity: 0.75; }
+    .ability .ab-name { font-weight: 800; font-size: 0.74rem; color: var(--accent); }
+    .ability .ab-text { color: #a89bc4; font-size: 0.62rem; margin-top: 1px; line-height: 1.3; }
+    .ability.locked {
+      border-style: dashed;
+      opacity: 0.72;
+      background: rgba(0,0,0,0.35);
+    }
+    .ability.slot-empty {
+      border-style: dashed;
+      border-color: rgba(255,193,7,0.28);
+      background: rgba(255,193,7,0.04);
+      min-height: 2.4rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .ability.slot-empty .ab-name { color: var(--dim); }
+    .ability.slot-empty .ab-text { color: #6d5f8f; }
     .back-foot {
       margin-top: auto;
       text-align: center;
@@ -961,8 +995,8 @@
     <div class="hero">
       <h1>PERCFECT CARDS</h1>
       <p>
-        Pick a character → pick a theme (background + border). Her <strong style="color:var(--gold)">360°</strong>
-        spins <em>on</em> the scene and <em>under</em> the frame. Stats can sit on the back.
+        Pick a character → theme on the <strong style="color:var(--gold)">front</strong> (360 + 4 stats).
+        Snap flip → <strong style="color:var(--gold)">secret abilities</strong> only (owner side).
       </p>
       <p class="credit-line" id="creditLine">
         {% if logged_in %}
@@ -1003,20 +1037,21 @@
             <div class="card-level-badge" id="cardLevelBadge">Lv 1</div>
             <div class="stats-corner" id="statsCorner"></div>
           </div>
-          <!-- BACK -->
+          <!-- BACK — secret abilities only (no theme / princess scene) -->
           <div class="face face-back">
             <div class="card-logo">
               <img src="/static/assets/brand/percfect_p_crown.jpg" alt="" />
             </div>
             <div class="back-body">
               <div class="back-title" id="backName">—</div>
+              <p class="back-secret-tag">Owner only · secret abilities</p>
               <p class="back-serial" id="backSerial">Official card Nº — / 1000</p>
-              <p class="back-level" id="backLevel">Level 1 · 0 XP</p>
-              <p class="back-desc" id="desc">Pick a character below to put them on this card.</p>
-              <div class="back-stats" id="statsBack"></div>
-              <div class="abilities-head">Abilities</div>
+              <p class="back-level" id="backLevel">Level 1 · win battles to unlock</p>
+              <p class="back-desc" id="desc" hidden>Pick a character below.</p>
+              <div class="back-stats" id="statsBack" hidden></div>
+              <div class="abilities-head">Secret abilities</div>
               <div class="abilities" id="abilities"></div>
-              <div class="back-foot">PercfectAI · Official numbered card · 2026</div>
+              <div class="back-foot">PercfectAI · Flip secrets · 2026</div>
             </div>
           </div>
         </div>
@@ -1071,11 +1106,8 @@
           <input type="text" id="editTagline" class="studio-input" maxlength="40" placeholder="e.g. ARCTIC · WESTEROS" />
         </div>
         <div class="studio-row">
-          <span class="studio-lab">Stats placement</span>
-          <div class="chip-row" id="statsPlaceChips">
-            <button type="button" data-stats-place="back" class="active">Back of card</button>
-            <button type="button" data-stats-place="front">Front corner</button>
-          </div>
+          <span class="studio-lab">Layout</span>
+          <p class="serial-hint" style="margin:0">Front · 4 stats + art · Back · 4 secret abilities (+ room for a 5th)</p>
         </div>
         <div class="studio-row">
           <span class="studio-lab">Rarity</span>
@@ -1170,7 +1202,7 @@
     let keyRaf = 0;
     let selectedFrame = "princess";
     let selectedRarity = "rare";
-    let statsPlace = "back"; // front | back — your call later
+    let statsPlace = "front"; // always front — 4 stats; back is secret abilities only
     const COST_STATIC = {{ card_static_credits|default(2)|int }};
     const COST_SPIN = {{ card_spin_credits|default(5)|int }};
     const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
@@ -1447,10 +1479,10 @@
           "url('/static/assets/cards/themes/" + selectedFrame + "/frame.svg')";
       }
 
-      // Stats: front corner optional; default back
+      // Stats always on front (4 stats); back is abilities only
       const corner = document.getElementById("statsCorner");
       if (corner) {
-        corner.classList.toggle("is-hidden-front", statsPlace !== "front");
+        corner.classList.remove("is-hidden-front");
         if (layout === "legend") {
           corner.style.right = "auto";
           corner.style.left = "0.55rem";
@@ -1458,7 +1490,8 @@
           corner.style.left = "auto";
           corner.style.right = "0.45rem";
         }
-        corner.style.bottom = "0.55rem";
+        // Leave room above level badge (bottom-left)
+        corner.style.bottom = "2.35rem";
       }
       const nameBanner = document.querySelector(".name-banner");
       if (nameBanner) {
@@ -1491,17 +1524,7 @@
       selectedFrame = b.dataset.frame || "princess";
       applyCardChrome();
     });
-    const statsPlaceEl = document.getElementById("statsPlaceChips");
-    if (statsPlaceEl) {
-      statsPlaceEl.addEventListener("click", function (e) {
-        const b = e.target.closest("button[data-stats-place]");
-        if (!b) return;
-        statsPlaceEl.querySelectorAll("button").forEach(function (x) { x.classList.remove("active"); });
-        b.classList.add("active");
-        statsPlace = b.dataset.statsPlace || "back";
-        applyCardChrome();
-      });
-    }
+
     document.getElementById("rarityChips").addEventListener("click", function (e) {
       const b = e.target.closest("button[data-rarity]");
       if (!b) return;
@@ -1591,7 +1614,7 @@
             tagline: (document.getElementById("editTagline") && document.getElementById("editTagline").value) || "",
             serial_num: parseInt((document.getElementById("editSerial") || {}).value, 10) || undefined,
             edition: parseInt((document.getElementById("editEdition") || {}).value, 10) || 1000,
-            stats_on_front: statsPlace === "front" ? "1" : "0",
+            stats_on_front: "1",
           }),
         });
         const data = await res.json().catch(function () { return {}; });
@@ -1648,17 +1671,16 @@
     applyCardChrome();
 
     function renderStats(stats) {
-      const keys = Object.keys(stats || {});
+      // Front only — always the 4 gendered stats
+      const keys = Object.keys(stats || {}).slice(0, 4);
       document.getElementById("statsCorner").innerHTML = keys.map(function (k) {
         const v = stats[k];
-        const hot = v >= 90 ? " hot" : "";
+        const hot = v >= 90 || v >= 45 ? " hot" : "";
         return '<div class="stat"><span class="k">' + esc(k) +
           '</span><span class="v' + hot + '">' + v + "</span></div>";
       }).join("");
-      document.getElementById("statsBack").innerHTML = keys.map(function (k) {
-        return '<div class="back-stat-row"><span class="k">' + esc(k) +
-          '</span><span class="v">' + stats[k] + "</span></div>";
-      }).join("");
+      const backStats = document.getElementById("statsBack");
+      if (backStats) backStats.innerHTML = "";
     }
 
     /** Default catalog matches server (_card_abilities_catalog). Unlock at Lv 1–4. */
@@ -1736,15 +1758,27 @@
 
     function renderAbilities(list) {
       const el = document.getElementById("abilities");
-      el.innerHTML = (list || []).map(function (a) {
+      // 4 secret abilities + empty 5th slot (future unlock)
+      const rows = (list || []).slice(0, 4).map(function (a) {
         const locked = !!a.locked;
         const lv = a.level || "";
         return '<div class="ability' + (locked ? " locked" : "") + '">' +
           '<div class="ab-name">' + esc(a.name || "") +
           (lv ? '<span class="ab-lvl">Lv' + lv + (locked ? " · locked" : " · unlocked") + "</span>" : "") +
           "</div>" +
-          '<div class="ab-text">' + esc(a.text || "") + "</div></div>";
-      }).join("");
+          '<div class="ab-text">' +
+          (locked
+            ? "Locked — win battles to unlock. Owner-only secret."
+            : esc(a.text || "")) +
+          "</div></div>";
+      });
+      rows.push(
+        '<div class="ability slot-empty">' +
+          '<div class="ab-name">✦ Slot 5 <span class="ab-lvl">coming</span></div>' +
+          '<div class="ab-text">Reserved — legendary fifth ability (not yet in play).</div>' +
+        "</div>"
+      );
+      el.innerHTML = rows.join("");
     }
 
     function clearArt() {
