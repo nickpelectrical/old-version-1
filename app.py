@@ -1484,10 +1484,19 @@ def _sb_row(res) -> dict:
 
 
 def reset_daily_if_needed(user_id):
-    res = supabase.table("users").select(
-        "last_reset,images_today,videos_today,tickets,tickets_daily_at"
-    ).eq("id", user_id).single().execute()
-    data = res.data or {}
+    """Reset daily image/video counters. Tickets are optional (schema may lag deploy)."""
+    # CRITICAL: never select tickets here — missing columns 500 every logged-in page.
+    try:
+        res = supabase.table("users").select(
+            "last_reset,images_today,videos_today"
+        ).eq("id", user_id).single().execute()
+        data = res.data or {}
+    except Exception as e:
+        try:
+            app.logger.warning("reset_daily select failed: %s", e)
+        except Exception:
+            pass
+        data = {}
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
         last = datetime.datetime.fromisoformat(str(data["last_reset"])) if data.get("last_reset") else None
@@ -1496,13 +1505,19 @@ def reset_daily_if_needed(user_id):
     except Exception:
         last = None
     if last is None or (now - last).days >= 1:
-        supabase.table("users").update({
-            "images_today": 0,
-            "videos_today": 0,
-            "last_reset": now.isoformat()
-        }).eq("id", user_id).execute()
-    # Daily free battle tickets (2) once per calendar day on activity/sign-in
-    _grant_daily_free_tickets(user_id, data)
+        try:
+            supabase.table("users").update({
+                "images_today": 0,
+                "videos_today": 0,
+                "last_reset": now.isoformat()
+            }).eq("id", user_id).execute()
+        except Exception:
+            pass
+    # Daily free battle tickets (2) — no-ops if tickets columns not migrated yet
+    try:
+        _grant_daily_free_tickets(user_id, None)
+    except Exception:
+        pass
 
 
 def _user_tickets(row) -> int:
