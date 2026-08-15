@@ -6,15 +6,15 @@
 .profile-side { display:flex; flex-direction:column; gap:.45rem; padding:.85rem .55rem; background:var(--bg-3); border-right:1px solid var(--border); overflow-y:auto; }
 .profile-shots { display:flex; flex-direction:column; gap:.45rem; }
 .profile-shot { width:72px; height:72px; border-radius:10px; overflow:hidden; border:2px solid transparent; cursor:pointer; flex-shrink:0; transition:border-color .15s,transform .15s; background:var(--bg-2); padding:0; position:relative; }
-.profile-shot img { width:100%; height:100%; object-fit:cover; display:block; }
+.profile-shot img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
 .profile-shot.active { border-color:var(--accent); box-shadow:0 0 0 1px rgba(124,92,252,.35); }
 .profile-shot:hover { transform:scale(1.03); }
 .profile-shot-spin { display:flex; align-items:center; justify-content:center; background:var(--bg-2); color:var(--accent-3); font-family:var(--font-mono); font-size:.62rem; font-weight:700; letter-spacing:.04em; }
 .profile-shot-spin .spin-lbl { pointer-events:none; }
 .profile-main { display:grid; grid-template-rows:auto 1fr; min-width:0; }
 .profile-hero { background:var(--bg-3); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:center; min-height:300px; max-height:48vh; padding:1rem; position:relative; }
-.profile-hero img { max-width:100%; max-height:44vh; object-fit:contain; border-radius:12px; cursor:zoom-in; }
-.profile-hero video { width:100%; max-height:44vh; object-fit:contain; border-radius:12px; }
+.profile-hero img { max-width:100%; max-height:44vh; width:auto; object-fit:contain; object-position:center; border-radius:12px; cursor:zoom-in; }
+.profile-hero video { width:100%; max-height:44vh; object-fit:contain; object-position:center; border-radius:12px; background:#000; }
 .profile-hero video[draggable="true"] { cursor:grab; }
 .profile-hero video[draggable="true"]:active { cursor:grabbing; }
 .profile-shot-spin[draggable="true"] { cursor:grab; }

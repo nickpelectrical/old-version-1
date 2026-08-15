@@ -182,9 +182,12 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 # **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.**
 # Agents do not edit CHARACTER_* prompts or build_character_prompt. Nick only.
 # Prompt text only — square 1:1 is API aspect_ratio + letterbox in studio_task_handlers.
+# 2026-08-15 Nick: fill most of the frame (trading-card / select-screen size).
+# Still full body head-to-toe — but NOT a tiny figure with huge empty white margins.
 CHARACTER_TEXT_SUFFIX = (
-    ", full body shot from head to toe, entire body in frame including feet and shoes, "
-    "wide full-length camera framing with empty space above the head and below the feet, "
+    ", full body shot from head to toe including feet and shoes, "
+    "character fills most of the square frame like a video-game character select portrait, "
+    "tight full-length framing, small margin only, not a distant tiny figure, "
     "facing forward, casual standing pose, plain white background, "
     "high quality 3D animated Pixar-style character, smooth shading, "
     "professional 3D render, clean character design"
@@ -192,13 +195,13 @@ CHARACTER_TEXT_SUFFIX = (
 
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Full front view, facing forward. Full body shot from head "
-    "to toe — the entire body must be in frame, including legs, feet and shoes, with "
-    "empty space above the head and below the feet. Wide full-length camera framing, "
-    "never cropped at the waist or knees. Standing straight in casual pose. Keep the "
-    "exact face, hairstyle, clothing, colors, and proportions as the original "
-    "character. High detail, sharp lines, consistent lighting, no distortion. "
-    "Professional character design like a modern animated video game render."
+    "pure white background. Full front view, facing forward. Full body from head to toe "
+    "including legs, feet and shoes — never crop at the waist or knees. "
+    "The character must fill most of the square frame (video-game character select / "
+    "trading-card size): large and centered, only a small white margin, not a tiny "
+    "distant figure. Standing straight in a casual pose. Keep the exact face, hairstyle, "
+    "clothing, colors, and proportions as the original character. High detail, sharp "
+    "lines, consistent lighting, no distortion. Professional modern animated video-game render."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
@@ -250,20 +253,26 @@ CHARACTER_MULTI_REF_PROMPT = (
 CHARACTER_SUPER_ACCURACY_PROMPT = (
     "Using the reference photo as the single source of truth, redraw this exact person "
     "or character as a clean, high-quality 3D animated figure on a pure white background. "
-    "Full body, standing straight in a casual pose. Match the reference as closely as "
-    "possible: same face, same hairstyle, same skin tone, same body proportions, same "
-    "outfit and colors. Do not invent a different person or change the identity. "
-    "High detail, sharp lines, consistent lighting, professional video-game character "
-    "select render, no text, no watermark."
+    "Full body head to toe including feet, standing straight in a casual pose. "
+    "Character fills most of the square frame (character select / trading-card size), "
+    "large and centered with only a small white margin — not a tiny distant figure. "
+    "Match the reference as closely as possible: same face, same hairstyle, same skin "
+    "tone, same body proportions, same outfit and colors. Do not invent a different "
+    "person or change the identity. High detail, sharp lines, consistent lighting, "
+    "professional video-game character select render, no text, no watermark."
 )
 
 # Prompt for the 360° character-select spin video.
 # Keep PG / game-select framing — plain "rotation of the character" is often moderated.
+# 2026-08-15 Nick: in-place spin only — never walk toward camera; fill frame.
 CHARACTER_SPIN_PROMPT = (
     "Product turntable video of a stylized 3D video-game character figure on a clean white "
-    "studio background. Smooth slow 360-degree yaw rotation like a character select screen "
-    "preview, one full revolution. Keep the same face, outfit, colors, and proportions from "
-    "the reference image. No text, no watermark, no camera shake, family-friendly game art."
+    "studio background. The figure stands locked on a fixed turntable and rotates in place "
+    "only — smooth slow 360-degree yaw like a character select screen preview, one full "
+    "revolution. Fixed camera distance the whole time: character fills most of the frame "
+    "from head to toe. Do NOT walk, step, approach the camera, zoom in, or change scale. "
+    "Keep the same face, outfit, colors, and proportions from the reference image. "
+    "No text, no watermark, no camera shake, family-friendly game art."
 )
 
 # Motion extract → Arena / library background (image-edit, same photo system as Studio).
