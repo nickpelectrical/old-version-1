@@ -4559,6 +4559,21 @@ def battle_cards_generate():
     if mode == "ai":
         user_wins = winner.get("side") == 0
 
+    # XP for human-owned cards (winner + loser participation)
+    win_xp = int(CARD_BATTLE_XP_WIN.get(duration) or 15)
+    loss_xp = int(CARD_BATTLE_XP_LOSS.get(duration) or 5)
+    winner_char_id = None
+    loser_char_id = None
+    if mode == "human":
+        # both yours — award more XP to winner card
+        wside = int(winner.get("side") or 0)
+        winner_char_id = ordered_ids[wside] if wside < len(ordered_ids) else ordered_ids[0]
+        loser_char_id = ordered_ids[1 - wside] if len(ordered_ids) > 1 else None
+    else:
+        # AI mode — your card is side 0
+        winner_char_id = ordered_ids[0] if user_wins else None
+        loser_char_id = ordered_ids[0] if not user_wins else None
+
     payload = {
         "prompt": prompt,
         "composite": _persist_data_uri(composite),
@@ -4571,6 +4586,10 @@ def battle_cards_generate():
         "winner_name": winner.get("name"),
         "winner_side": winner.get("side"),
         "battle_mode": mode,
+        "winner_char_id": winner_char_id,
+        "loser_char_id": loser_char_id,
+        "card_xp_win": win_xp if winner_char_id else 0,
+        "card_xp_loss": loss_xp if loser_char_id and not user_wins else (loss_xp if loser_char_id and mode == "human" else 0),
     }
     job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
     resp = async_payload(job_id)
@@ -4582,13 +4601,24 @@ def battle_cards_generate():
     resp["winner"] = winner
     resp["user_wins"] = user_wins
     resp["fighters"] = [
-        {"name": m["name"], "is_ai": bool(m.get("is_ai")), "stats": m["stats"]}
+        {
+            "name": m["name"],
+            "is_ai": bool(m.get("is_ai")),
+            "stats": m["stats"],
+            "level": (rows.get(str(m["id"])) or {}).get("card_level") or 1,
+            "abilities": character_card_progress(
+                rows.get(str(m["id"])) or {},
+                gender=m.get("gender") or "",
+                name=m.get("name") or "",
+                char_id=m.get("id"),
+            ).get("abilities") if not m.get("is_ai") else _card_abilities_catalog(m.get("gender") or ""),
+        }
         for m in ordered_meta
     ]
     resp["stats"] = {str(m["id"]): m["stats"] for m in ordered_meta}
     resp["message"] = (
         f"Fight queued · −{tix_cost} tix"
-        + (f" · win +{tix_win} tix if {winner.get('name')} takes it" if user_wins else " · AI favored — no win payout")
+        + (f" · win +{tix_win} tix · +{win_xp} XP" if user_wins else f" · +{loss_xp} XP")
     )
     return jsonify(resp)
 
@@ -5194,6 +5224,135 @@ def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
 def character_card_stats(char_id, name: str, gender: str) -> dict:
     """Card stats for Trading Cards + Battle Cards (same seed)."""
     return _trading_card_stats_for_gender(gender, f"{char_id}|{name or ''}")
+
+
+# Card levels 1–4 · XP thresholds · abilities unlock per level
+CARD_LEVEL_XP = (0, 40, 120, 280)  # XP needed to *reach* level 1/2/3/4
+CARD_MAX_LEVEL = 4
+CARD_BATTLE_XP_WIN = {6: 15, 10: 25, 15: 40}
+CARD_BATTLE_XP_LOSS = {6: 5, 10: 8, 15: 12}
+
+
+def _card_level_from_xp(xp: int) -> int:
+    xp = max(0, int(xp or 0))
+    level = 1
+    for i, need in enumerate(CARD_LEVEL_XP):
+        if xp >= need:
+            level = i + 1
+    return min(CARD_MAX_LEVEL, level)
+
+
+def _card_abilities_catalog(gender: str = "") -> list:
+    """Four abilities; unlock at levels 1–4. Gender flavours the last slot."""
+    g = (gender or "").strip().lower()
+    is_f = g in ("female", "f", "woman", "girl", "she")
+    return [
+        {
+            "id": "first_strike",
+            "level": 1,
+            "name": "⚔️ First Strike",
+            "text": "Opens the fight aggressive — pressure from the first clash.",
+        },
+        {
+            "id": "iron_guard",
+            "level": 2,
+            "name": "🛡️ Iron Guard",
+            "text": "Soaks a heavy hit mid-fight and keeps standing.",
+        },
+        {
+            "id": "momentum",
+            "level": 3,
+            "name": "💨 Momentum Shift",
+            "text": "Turns the tide after a combo — sudden speed and flair.",
+        },
+        {
+            "id": "finisher",
+            "level": 4,
+            "name": "💋 Siren Finale" if is_f else "🔥 Overdrive Finale",
+            "text": (
+                "Ultimate presence — Beauty and Seduction dominate the closing beats."
+                if is_f
+                else "Ultimate push — Attack and Swag explode in the final exchange."
+            ),
+        },
+    ]
+
+
+def character_card_progress(char_row: dict = None, *, gender: str = "", name: str = "", char_id=None) -> dict:
+    """Level, XP, and unlocked abilities for a roster character."""
+    row = char_row or {}
+    try:
+        xp = max(0, int(row.get("card_xp") or 0))
+    except (TypeError, ValueError):
+        xp = 0
+    try:
+        level = int(row.get("card_level") or 0)
+    except (TypeError, ValueError):
+        level = 0
+    if level < 1:
+        level = _card_level_from_xp(xp)
+    level = max(1, min(CARD_MAX_LEVEL, level))
+    # Re-sync level from XP (XP is source of truth)
+    level = _card_level_from_xp(xp)
+    g = gender or row.get("gender") or ""
+    catalog = _card_abilities_catalog(g)
+    abilities = []
+    for ab in catalog:
+        unlocked = level >= int(ab["level"])
+        abilities.append({
+            **ab,
+            "unlocked": unlocked,
+            "locked": not unlocked,
+        })
+    next_need = None
+    if level < CARD_MAX_LEVEL:
+        next_need = CARD_LEVEL_XP[level]  # XP to reach level+1
+    return {
+        "level": level,
+        "xp": xp,
+        "xp_to_next": None if next_need is None else max(0, next_need - xp),
+        "xp_next_threshold": next_need,
+        "max_level": CARD_MAX_LEVEL,
+        "abilities": abilities,
+        "unlocked_count": sum(1 for a in abilities if a["unlocked"]),
+    }
+
+
+def _award_card_xp(user_id, char_id, amount: int) -> dict:
+    """Add XP to a character card; bump level. Returns progress dict."""
+    amount = max(0, int(amount or 0))
+    if not char_id or amount <= 0:
+        return {}
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("id,user_id,name,gender,card_level,card_xp")
+            .eq("id", char_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        row = (cres.data or [None])[0]
+        if not row:
+            return {}
+        xp = max(0, int(row.get("card_xp") or 0)) + amount
+        level = _card_level_from_xp(xp)
+        try:
+            supabase.table("characters").update({
+                "card_xp": xp,
+                "card_level": level,
+            }).eq("id", char_id).eq("user_id", user_id).execute()
+        except Exception:
+            # Columns may be missing until schema applied
+            pass
+        return character_card_progress(
+            {"card_xp": xp, "card_level": level, "gender": row.get("gender")},
+            gender=row.get("gender") or "",
+            name=row.get("name") or "",
+            char_id=char_id,
+        )
+    except Exception:
+        return {}
 
 
 def character_card_serial(char_id, name: str = "", edition: int = 1000) -> tuple:
@@ -9496,6 +9655,9 @@ def _serialize_character(c: dict) -> dict:
         active_imgs = [x for x in (c.get("images") or []) if isinstance(x, str) and x]
     raw_prompt = c.get("prompt") or ""
     display_prompt = user_facing_character_prompt(raw_prompt)
+    progress = character_card_progress(
+        c, gender=c.get("gender") or "", name=c.get("name") or "", char_id=c.get("id"),
+    )
     return {
         "id": c.get("id"),
         "name": c.get("name"),
@@ -9509,6 +9671,11 @@ def _serialize_character(c: dict) -> dict:
         "motion_profile": mp,
         # Never leak full engine / xAI templates to roster · profile · library
         "prompt": display_prompt,
+        # Card progression (levels 1–4 · abilities unlock)
+        "card_level": progress.get("level") or 1,
+        "card_xp": progress.get("xp") or 0,
+        "card_xp_to_next": progress.get("xp_to_next"),
+        "card_abilities": progress.get("abilities") or [],
     }
 
 

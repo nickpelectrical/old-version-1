@@ -436,15 +436,42 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         out["ticket_win"] = win
         out["winner_name"] = payload.get("winner_name")
         out["battle_mode"] = payload.get("battle_mode")
+        msgs = []
         if win > 0 and not is_admin:
             try:
                 new_tix = a._grant_tickets(user_id, win)
                 out["tickets"] = new_tix
-                out["message"] = f"Winner: {payload.get('winner_name') or 'card'} · +{win} tickets"
+                msgs.append(f"+{win} tickets")
             except Exception:
-                out["message"] = f"Winner: {payload.get('winner_name') or 'card'}"
-        elif win <= 0:
-            out["message"] = f"Winner: {payload.get('winner_name') or 'AI'} · no ticket payout"
+                pass
+        # Card XP / levels
+        progress_notes = []
+        try:
+            wcid = payload.get("winner_char_id")
+            lcid = payload.get("loser_char_id")
+            wxp = int(payload.get("card_xp_win") or 0)
+            lxp = int(payload.get("card_xp_loss") or 0)
+            if wcid and wxp:
+                prog = a._award_card_xp(user_id, wcid, wxp)
+                if prog:
+                    out["winner_progress"] = prog
+                    progress_notes.append(
+                        f"Lv{prog.get('level')} · +{wxp} XP"
+                        + (f" · {prog.get('unlocked_count')}/4 abilities" if prog.get("unlocked_count") else "")
+                    )
+            if lcid and lxp and str(lcid) != str(wcid):
+                prog = a._award_card_xp(user_id, lcid, lxp)
+                if prog:
+                    out["loser_progress"] = prog
+        except Exception:
+            pass
+        wname = payload.get("winner_name") or "card"
+        if msgs or progress_notes:
+            out["message"] = f"Winner: {wname}" + (
+                " · " + " · ".join(msgs + progress_notes) if (msgs or progress_notes) else ""
+            )
+        else:
+            out["message"] = f"Winner: {wname}"
     if payload.get("lewd_pick"):
         out["lewd_pick"] = payload["lewd_pick"]
     return out

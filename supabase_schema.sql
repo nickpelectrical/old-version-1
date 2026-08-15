@@ -35,6 +35,10 @@ alter table users add column if not exists social_youtube text;
 alter table users add column if not exists social_website text;
 alter table users add column if not exists tickets int default 0;
 alter table users add column if not exists tickets_daily_at date;
+
+-- Trading / Battle card progression (level 1–4 · unlock abilities)
+alter table characters add column if not exists card_level int default 1;
+alter table characters add column if not exists card_xp int default 0;
 update users set is_adult = true where birthday is not null and birthday <> '' and birthday::date <= (current_date - interval '18 years');
 
 -- Allow guest princess generations in history (optional)

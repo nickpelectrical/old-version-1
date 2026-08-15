@@ -316,7 +316,45 @@
       font-size: 0.72rem;
       color: var(--gold);
       letter-spacing: 0.08em;
-      margin: 0 0 0.5rem;
+      margin: 0 0 0.35rem;
+    }
+    .card-level-badge {
+      position: absolute;
+      left: 0.5rem;
+      bottom: 0.55rem;
+      z-index: 8;
+      font-family: var(--font-card);
+      font-size: 0.85rem;
+      letter-spacing: 0.06em;
+      color: #111;
+      background: linear-gradient(135deg, #ffc107, #f59e0b);
+      border: 1.5px solid #111;
+      border-radius: 8px;
+      padding: 0.2rem 0.45rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    }
+    .back-level {
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 0 0 0.45rem;
+    }
+    .abilities-head {
+      font-size: 0.58rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin: 0.35rem 0 0.25rem;
+    }
+    .ability.locked .ab-name { opacity: 0.65; }
+    .ability .ab-lvl {
+      font-size: 0.55rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      margin-left: 0.35rem;
     }
 
     /* Name overlay ON TOP of the 360 */
@@ -945,6 +983,7 @@
             <span class="gender-tag" id="genderTag">—</span>
             <span class="rarity-tag" id="rarityTag">Rare</span>
             <div class="card-serial" id="cardSerial">Nº — / 1000</div>
+            <div class="card-level-badge" id="cardLevelBadge">Lv 1</div>
             <div class="stats-corner" id="statsCorner"></div>
           </div>
           <!-- BACK -->
@@ -955,8 +994,10 @@
             <div class="back-body">
               <div class="back-title" id="backName">—</div>
               <p class="back-serial" id="backSerial">Official card Nº — / 1000</p>
+              <p class="back-level" id="backLevel">Level 1 · 0 XP</p>
               <p class="back-desc" id="desc">Pick a character below to put them on this card.</p>
               <div class="back-stats" id="statsBack"></div>
+              <div class="abilities-head">Abilities</div>
               <div class="abilities" id="abilities"></div>
               <div class="back-foot">PercfectAI · Official numbered card · 2026</div>
             </div>
@@ -1569,7 +1610,8 @@
       }
       renderStats(c.stats);
       paintStatEditors(c.stats);
-      renderAbilities(abilitiesFor(c, c.stats));
+      renderAbilities(abilitiesFor(c));
+      paintLevel(c);
       // Official numbered card — deterministic per character (editable)
       const edEl = document.getElementById("editEdition");
       const snEl = document.getElementById("editSerial");

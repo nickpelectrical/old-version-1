@@ -300,9 +300,10 @@
       let media = '<div class="ph">' + esc((c.name || '?').slice(0, 2).toUpperCase()) + '</div>';
       if (spin) media = '<video src="' + esc(spin) + '" muted loop autoplay playsinline></video>';
       else if (still) media = '<img src="' + esc(still) + '" alt="" />';
+      const lv = c.card_level || 1;
       art.innerHTML =
         media +
-        '<div class="slot-name">' + esc((c.name || 'Unnamed').toUpperCase()) + '</div>' +
+        '<div class="slot-name">' + esc((c.name || 'Unnamed').toUpperCase()) + ' · Lv' + lv + '</div>' +
         '<div class="slot-stats">' + statHtml + '</div>';
       const v = art.querySelector('video');
       if (v) v.play().catch(function () {});
