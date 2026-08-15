@@ -106,6 +106,21 @@
     .buy:disabled { opacity: .45; cursor: not-allowed; }
     .buy.owned { background: transparent; color: #86efac !important; border-color: rgba(134,239,172,.4); }
     .empty { text-align: center; color: var(--muted); padding: 2rem; }
+    .song-bar {
+      position: fixed; bottom: .85rem; left: 50%; transform: translateX(-50%);
+      z-index: 40; display: flex; align-items: center; gap: .55rem;
+      padding: .45rem .75rem; border-radius: 999px;
+      background: rgba(10,12,18,.92); border: 1px solid rgba(255,193,7,.22);
+      backdrop-filter: blur(10px); box-shadow: 0 8px 28px rgba(0,0,0,.45);
+      max-width: min(92vw, 420px);
+    }
+    .song-bar button {
+      width: 2rem; height: 2rem; border-radius: 50%;
+      background: rgba(255,193,7,.15); border: 1px solid rgba(255,193,7,.35);
+      color: var(--gold); font-size: .75rem; display: grid; place-items: center;
+    }
+    .song-meta .song-title { font-size: .68rem; font-weight: 700; color: var(--ink); }
+    .song-meta .song-sub { font-size: .55rem; color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
   </style>
 </head>
 <body>
@@ -178,10 +193,34 @@
     </div>
   </div>
 
+  <div class="song-bar" id="songBar">
+    <audio id="heroSong" src="/static/assets/audio/perfect_ai_hero_cards.mp3" preload="metadata" loop></audio>
+    <button type="button" id="songToggle" aria-label="Play Perfect AI song">▶</button>
+    <div class="song-meta">
+      <div class="song-title">Perfect AI · Hero Cards</div>
+      <div class="song-sub">Ad track · play it</div>
+    </div>
+  </div>
+
   <script>
   (function () {
     const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
     const status = document.getElementById('status');
+    const audio = document.getElementById('heroSong');
+    const songBtn = document.getElementById('songToggle');
+    if (audio && songBtn) {
+      function syncSong() {
+        songBtn.textContent = audio.paused ? '▶' : '❚❚';
+      }
+      songBtn.addEventListener('click', function () {
+        if (audio.paused) audio.play().catch(function () {});
+        else audio.pause();
+        syncSong();
+      });
+      audio.addEventListener('play', syncSong);
+      audio.addEventListener('pause', syncSong);
+      syncSong();
+    }
     function setStatus(m, cls) {
       status.textContent = m || '';
       status.className = 'status' + (cls ? ' ' + cls : '');

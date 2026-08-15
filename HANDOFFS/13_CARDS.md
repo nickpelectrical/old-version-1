@@ -42,6 +42,18 @@ Official catalog  →  Card Shop (free starters + paid premium)  →  own / flex
 
 **Pipeline:** Nick makes the image → drop `static/assets/cards/premium/{id}.png` → site stamps name / `03` serial / 4 bars / logo. Stats live in `official_catalog.json` (can exceed 0–50 when Nick locked high Beauty etc.).
 
+### Face chrome (locked 2026-08-15)
+
+| Do | Don't |
+|----|--------|
+| Printed name strip + bottom stats plate (part of card) | Floating yellow stickers / protruding badges |
+| Short serial `03` | "Nº 0003 / 500" on face |
+| Holographic foil for rare+ | The word **Rare** on the card |
+| Crowned-P logo stamp | Level / "Lv 1" on face |
+| Front still on theme | 360 spin as card art |
+
+**Ad track:** `static/assets/audio/perfect_ai_hero_cards.mp3` — *Perfect AI · Hero Cards* — play bar on Card Studio + Card Shop (tap to play; browsers block autoplay).
+
 ---
 
 ## Locked UI / art decisions
@@ -205,6 +217,7 @@ See **[13_CARDS_TEMPLATES.md](13_CARDS_TEMPLATES.md)** — scenes, frames, mobil
 - **2026-08-15** — Coding Grok: master Cards handoff written; templates lane split; crowned-P logo installed; front still + auto spin; site tickets select fix.
 - **2026-08-15 (later)** — Card Shop live at `/studios/card-shop` (free Cidy + Snow White; paid official catalog). Chat2 premium scenes + frames. Official catalog JSON. Nick art is premium (not spam gens); pipeline stamps chrome/stats. Elsa/Jasmine/etc. locked in `cards_official_catalog.json`. Pride: Chat2 backgrounds are excellent.
 - **2026-08-15 (premium pipeline)** — Drop-in art path `static/assets/cards/premium/{id}.png` auto-wires shop faces. Short serial `03` on face. Stat bars + catalog stats in Card Studio. Hub Card Shop tile. Quality bar: fast assemble, never cheap pack energy.
+- **2026-08-15 (print chrome + anthem)** — No Lv / no “Rare” text / no 360 on face; rare = holo foil. Name+stats printed into card (silver ink, not carnival yellow). Ad song *Perfect AI · Hero Cards* at `/static/assets/audio/perfect_ai_hero_cards.mp3` with play bar on studio + shop.
 
 ## 2026-08-15 — Phase 1 hero card entry
 - Characters: Build your hero card CTA after pack save

@@ -4370,8 +4370,9 @@ def _compose_trading_card_image(
             radius=10, fill=(0, 0, 0, 210), outline=outer, width=2,
         )
         draw.text((28, 28), name_txt[:22], fill=name_col, font=font_name)
-        sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme.get('label') or 'Percfect'}"
-        draw.text((28, 72), sub[:32], fill=(200, 190, 170, 220), font=font_sm)
+        # Never print "Rare" on the face — series/theme only
+        sub = str(theme.get("label") or "Percfect")[:32]
+        draw.text((28, 72), sub, fill=(200, 200, 210, 220), font=font_sm)
         _paste_logo(
             (W - 78, H - 78), 64,
             path=TRADING_CARD_LOGO_PATH,
@@ -5633,11 +5634,12 @@ CARD_THEMES = (
 CARD_THEMES_BY_KEY = {t["key"]: t for t in CARD_THEMES}
 # Back-compat alias used by older template/API field name "frame"
 CARD_FRAMES = tuple({"key": t["key"], "label": t["label"]} for t in CARD_THEMES)
+# Studio finish labels only — never printed as text on the card face (rare = holo foil)
 CARD_RARITIES = (
-    {"key": "common", "label": "Common"},
-    {"key": "rare", "label": "Rare"},
-    {"key": "ultimate", "label": "Ultimate Rare"},
-    {"key": "mythic", "label": "Mythic"},
+    {"key": "common", "label": "Matte"},
+    {"key": "rare", "label": "Holo"},
+    {"key": "ultimate", "label": "Ultra holo"},
+    {"key": "mythic", "label": "Mythic foil"},
 )
 
 

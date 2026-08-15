@@ -8,19 +8,26 @@
   <link rel="apple-touch-icon" href="/static/assets/brand/logo-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #050608;
-      --ink: #f5f0e6;
-      --muted: rgba(245, 240, 230, 0.72);
-      --dim: rgba(245, 240, 230, 0.42);
-      --gold: #ffc107;
-      --accent: #c084fc;
-      --line: rgba(255, 193, 7, 0.22);
-      --font-card: "Bebas Neue", Impact, sans-serif;
-      --font-body: "DM Sans", system-ui, sans-serif;
-      --font-mono: "Share Tech Mono", ui-monospace, monospace;
+      /* Cool printed-card studio — not carnival yellow */
+      --bg: #07080c;
+      --ink: #e8eaef;
+      --muted: rgba(232, 234, 239, 0.68);
+      --dim: rgba(232, 234, 239, 0.38);
+      --gold: #c8cdd8;           /* silver ink (kept token name for JS) */
+      --gold-hot: #f0f2f6;
+      --accent: #9b8cff;
+      --line: rgba(200, 205, 216, 0.16);
+      --card-ink: #f4f5f8;
+      --card-plate: rgba(8, 10, 16, 0.92);
+      --card-edge: rgba(232, 234, 239, 0.55);
+      --stat-fill: #a8b0c0;
+      --stat-hot: #e8ecf4;
+      --font-card: "Cinzel", "Times New Roman", serif;
+      --font-body: "Inter", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -37,8 +44,8 @@
     .page {
       min-height: 100vh;
       background:
-        radial-gradient(ellipse 70% 45% at 50% -5%, rgba(255, 193, 7, 0.12), transparent 50%),
-        radial-gradient(ellipse 40% 35% at 100% 100%, rgba(120, 20, 40, 0.16), transparent 50%),
+        radial-gradient(ellipse 55% 40% at 50% 0%, rgba(120, 130, 160, 0.09), transparent 55%),
+        radial-gradient(ellipse 40% 30% at 100% 100%, rgba(90, 70, 140, 0.08), transparent 50%),
         var(--bg);
       display: flex;
       flex-direction: column;
@@ -50,74 +57,80 @@
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      padding: 1rem clamp(1.2rem, 4vw, 2.5rem);
+      padding: 0.9rem clamp(1.2rem, 4vw, 2.5rem);
       border-bottom: 1px solid var(--line);
+      background: rgba(0,0,0,0.25);
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.55rem;
       font-family: var(--font-card);
-      font-size: 1.55rem;
-      letter-spacing: 0.06em;
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink);
     }
-    .brand span { color: var(--gold); }
+    .brand span { color: var(--muted); font-weight: 500; }
     .p-crown {
-      width: 42px; height: 42px;
-      border-radius: 9px;
+      width: 36px; height: 36px;
+      border-radius: 8px;
       overflow: hidden;
-      border: 2px solid var(--gold);
-      box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 4px 12px rgba(255,193,7,0.3);
-      background: #f5c400;
+      border: 1px solid var(--card-edge);
+      box-shadow: none;
+      background: #0a0a0c;
       flex-shrink: 0;
     }
     .p-crown img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .top-meta {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.45rem;
       flex-wrap: wrap;
     }
     .pill {
-      font-size: 0.6rem;
-      font-weight: 700;
-      letter-spacing: 0.14em;
+      font-size: 0.58rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
-      padding: 0.3rem 0.6rem;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 193, 7, 0.45);
-      color: var(--gold);
-      background: rgba(255, 193, 7, 0.1);
+      padding: 0.28rem 0.55rem;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      background: rgba(255,255,255,0.03);
     }
     .top-meta a {
-      font-size: 0.78rem;
+      font-size: 0.75rem;
       color: var(--muted);
       border: 1px solid var(--line);
-      padding: 0.42rem 0.85rem;
-      border-radius: 999px;
-      font-weight: 600;
+      padding: 0.38rem 0.75rem;
+      border-radius: 6px;
+      font-weight: 500;
     }
-    .top-meta a:hover { color: var(--ink); border-color: rgba(255,193,7,0.5); }
+    .top-meta a:hover { color: var(--ink); border-color: rgba(200,205,216,0.35); }
 
     .hero {
       text-align: center;
-      padding: 1.15rem 1.2rem 0.35rem;
-      max-width: 36rem;
+      padding: 1rem 1.2rem 0.25rem;
+      max-width: 34rem;
       margin: 0 auto;
     }
     .hero h1 {
       font-family: var(--font-card);
-      font-size: clamp(2rem, 5.5vw, 3rem);
-      letter-spacing: 0.05em;
-      line-height: 0.95;
-      color: var(--gold);
-      text-shadow: 0 2px 0 #000, 0 0 20px rgba(255,193,7,0.25);
-      margin-bottom: 0.4rem;
+      font-size: clamp(1.55rem, 4vw, 2.1rem);
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      line-height: 1.15;
+      color: var(--ink);
+      text-shadow: none;
+      margin-bottom: 0.35rem;
     }
     .hero p {
       color: var(--muted);
-      font-size: 0.88rem;
-      line-height: 1.45;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      font-weight: 400;
     }
 
     .status-bar {
@@ -319,61 +332,56 @@
       color: #ffc107 !important;
     }
 
-    /* Front logo stamp — bottom-right (not top-left) */
+    /* Logo stamp — flush printed corner (keep art, kill yellow float) */
     .face-front .card-logo {
       position: absolute;
       top: auto;
       left: auto;
-      right: 0.45rem;
-      bottom: 0.45rem;
+      right: 0.38rem;
+      bottom: 0.38rem;
       z-index: 9;
-      width: 48px;
-      height: 48px;
+      width: 42px;
+      height: 42px;
       border-radius: 50%;
       overflow: hidden;
-      background: #f5c400;
-      border: 2.5px solid #111;
-      box-shadow:
-        0 3px 12px rgba(0,0,0,0.65),
-        0 0 0 2px rgba(255,193,7,0.45);
+      background: #0a0a0c;
+      border: 1.5px solid rgba(232,234,239,0.45);
+      box-shadow: none;
     }
     .face-front .card-logo img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
-      /* slightly different crop so it reads as corner mark, not nameplate badge */
       object-position: center 35%;
-      transform: scale(1.08);
+      transform: none;
     }
     .card-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    /* Card number — top-right corner only ("03") */
+    /* Serial printed into corner — not a floating pill */
     .card-serial {
       position: absolute;
-      top: 0.5rem;
-      right: 0.45rem;
+      top: 0.42rem;
+      right: 0.42rem;
       z-index: 8;
-      font-family: var(--font-card);
-      font-size: 1.15rem;
-      font-weight: 900;
-      letter-spacing: 0.04em;
-      color: #fff;
-      background: rgba(0,0,0,0.72);
-      border: 1.5px solid rgba(255,255,255,0.35);
-      border-radius: 8px;
-      padding: 0.2rem 0.45rem;
-      min-width: 2rem;
-      text-align: center;
-      text-shadow: 0 1px 4px #000;
-      line-height: 1.1;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--card-ink);
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      min-width: 0;
+      text-align: right;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.85), 0 0 8px rgba(0,0,0,0.5);
+      line-height: 1;
     }
-    .face-front .rarity-tag {
-      top: 2.15rem;
-      right: 0.5rem;
-    }
-    .face-front .gender-tag {
-      top: 3.55rem;
-      right: 0.5rem;
+    /* Never print "Rare" / level / gender as floating labels on face */
+    .face-front .rarity-tag,
+    .face-front .gender-tag,
+    .face-front .card-level-badge {
+      display: none !important;
     }
     .back-serial {
       text-align: center;
@@ -383,30 +391,12 @@
       letter-spacing: 0.08em;
       margin: 0 0 0.35rem;
     }
-    /* Level sits just above stats (bottom-left stack) */
-    .card-level-badge {
-      position: absolute;
-      left: 0.45rem;
-      bottom: auto;
-      top: auto;
-      /* JS pins above stats; fallback */
-      bottom: 7.2rem;
-      z-index: 8;
-      font-family: var(--font-card);
-      font-size: 0.8rem;
-      letter-spacing: 0.06em;
-      color: #111;
-      background: linear-gradient(135deg, #ffc107, #f59e0b);
-      border: 1.5px solid #111;
-      border-radius: 8px;
-      padding: 0.18rem 0.4rem;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
-    }
+    .card-level-badge { display: none !important; }
     .back-level {
       text-align: center;
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--dim);
       margin: 0 0 0.45rem;
     }
     .abilities-head {
@@ -426,88 +416,55 @@
       margin-left: 0.35rem;
     }
 
-    /* Name — top-left (front chrome) */
+    /* Name — printed top strip of the card (part of the surface, not a sticker) */
     .name-banner {
       position: absolute;
-      top: 0.45rem;
-      left: 0.45rem;
-      right: auto;
-      max-width: 58%;
+      top: 0;
+      left: 0;
+      right: 0;
+      max-width: none;
       z-index: 8;
-      padding: 0.35rem 0.55rem 0.4rem;
+      padding: 0.55rem 2.4rem 0.5rem 0.55rem;
       text-align: left;
-      background: linear-gradient(135deg, rgba(0,0,0,0.88), rgba(0,0,0,0.55));
-      border: 1px solid rgba(255,193,7,0.35);
-      border-radius: 10px;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+      background: linear-gradient(180deg, rgba(6,8,12,0.82) 0%, rgba(6,8,12,0.35) 70%, transparent 100%);
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
       pointer-events: none;
     }
     .name-banner .name {
       font-family: var(--font-card);
-      font-size: 1.35rem;
-      letter-spacing: 0.04em;
-      color: var(--gold);
-      text-shadow: 0 2px 0 #111, 0 0 14px rgba(0,0,0,0.9);
-      line-height: 1.05;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--card-ink);
+      text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+      line-height: 1.1;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .name-banner .sub {
       font-size: 0.48rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
+      font-weight: 600;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      color: rgba(245,240,230,0.55);
-      margin-top: 0.1rem;
+      color: rgba(232,234,239,0.55);
+      margin-top: 0.12rem;
     }
 
-    .gender-tag {
-      position: absolute;
-      top: 0.55rem;
-      right: 0.5rem;
-      z-index: 8;
-      font-size: 0.52rem;
-      font-weight: 800;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      padding: 0.18rem 0.38rem;
-      border-radius: 3px;
-      background: rgba(0,0,0,0.75);
-      border: 1px solid rgba(255,193,7,0.5);
-      color: var(--gold);
-    }
-    .rarity-tag {
-      position: absolute;
-      top: 2.1rem;
-      right: 0.5rem;
-      z-index: 8;
-      font-size: 0.48rem;
-      font-weight: 800;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      padding: 0.16rem 0.35rem;
-      border-radius: 3px;
-      background: rgba(124,58,237,0.85);
-      border: 1px solid rgba(192,132,252,0.6);
-      color: #fff;
-      max-width: 42%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+    .gender-tag, .rarity-tag { display: none !important; }
     .card.frame-pokemon .face { border-color: #ffcb05; }
     .card.frame-baseball .face { border-color: #e8e8ec; }
-    .card.frame-custom .face { border-color: #c084fc; }
+    .card.frame-custom .face { border-color: #9b8cff; }
     .card.rarity-common .face { border-color: #6b6578; }
-    .card.rarity-rare .rarity-tag { background: rgba(124,58,237,0.9); }
-    .card.rarity-ultimate .rarity-tag,
-    .card.rarity-mythic .rarity-tag {
-      background: linear-gradient(90deg, #b45309, #f59e0b);
-      border-color: #fbbf24;
+    /* Rare+ = holographic foil only — never print the word Rare */
+    .card.rarity-rare.holo .face,
+    .card.rarity-ultimate.holo .face,
+    .card.rarity-mythic.holo .face {
+      border-color: rgba(232,234,239,0.35);
     }
-    .card.rarity-ultimate .face,
-    .card.rarity-mythic .face { border-color: #ffc107; }
+    .card.rarity-common .face { border-color: #5a5e68; }
 
     .credit-line {
       margin-top: 0.55rem;
@@ -680,72 +637,137 @@
       font-weight: 700;
     }
 
-    /* Stats — bottom-left: 4 compact bars + small numbers · logo BR · name TL */
+    /* Stats — printed bottom plate (ink on card, not a floating widget) */
     .stats-corner {
       position: absolute !important;
-      left: 0.4rem !important;
-      right: auto !important;
-      bottom: 0.4rem !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
       z-index: 8;
-      display: flex !important;
-      flex-direction: column;
-      gap: 0.28rem;
-      width: min(9.2rem, 48%);
-      padding: 0.4rem 0.45rem 0.42rem;
-      border-radius: 10px;
-      background: rgba(0,0,0,0.82);
-      border: 1.5px solid rgba(255,193,7,0.4);
-      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+      display: grid !important;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.28rem 0.65rem;
+      width: auto;
+      max-width: none;
+      padding: 0.55rem 3.2rem 0.5rem 0.55rem;
+      border-radius: 0;
+      background: linear-gradient(0deg, rgba(6,8,12,0.94) 0%, rgba(6,8,12,0.78) 75%, transparent 100%);
+      border: 0;
+      border-top: 1px solid rgba(232,234,239,0.12);
+      box-shadow: none;
       pointer-events: none;
     }
     .stats-corner .stat {
       display: grid;
-      grid-template-columns: 2.6rem 1fr 1.35rem;
+      grid-template-columns: 2.2rem 1fr 1.2rem;
       align-items: center;
-      gap: 0.28rem;
+      gap: 0.22rem;
     }
     .stats-corner .k {
-      font-size: 0.42rem;
-      font-weight: 800;
-      letter-spacing: 0.06em;
+      font-size: 0.48rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--dim);
+      color: rgba(232,234,239,0.55);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .stats-corner .bar-track {
-      height: 5px;
-      border-radius: 99px;
-      background: rgba(255,255,255,0.12);
+      height: 3px;
+      border-radius: 1px;
+      background: rgba(255,255,255,0.1);
       overflow: hidden;
     }
     .stats-corner .bar-fill {
       height: 100%;
-      border-radius: 99px;
-      background: linear-gradient(90deg, #f59e0b, #ffc107);
+      border-radius: 1px;
+      background: linear-gradient(90deg, #6b7280, #c8cdd8);
       min-width: 2px;
     }
     .stats-corner .bar-fill.hot {
-      background: linear-gradient(90deg, #fbbf24, #fff7d6);
-      box-shadow: 0 0 6px rgba(255,193,7,0.55);
+      background: linear-gradient(90deg, #a78bfa, #e8ecf4);
+      box-shadow: none;
     }
     .stats-corner .v {
-      font-family: var(--font-card);
-      font-size: 0.72rem;
-      color: var(--gold);
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 600;
+      color: var(--card-ink);
       line-height: 1;
       text-align: right;
     }
     .stats-corner .v.hot { color: #fff; }
     .face-front .card-logo {
-      /* Always official crowned-P asset */
-      background: #0a0a0a !important;
+      background: #0a0a0c !important;
+      border-color: rgba(232,234,239,0.45) !important;
+      box-shadow: none !important;
     }
     .face-front .card-logo img {
       object-fit: cover !important;
-      object-position: center center !important;
+      object-position: center 35% !important;
       transform: none !important;
+    }
+    /* Foil shimmer for rare+ — visual rarity, no text */
+    .card.holo .face-front::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(
+        115deg,
+        transparent 20%,
+        rgba(255,255,255,0.07) 35%,
+        rgba(168,139,250,0.12) 45%,
+        rgba(255,255,255,0.08) 55%,
+        transparent 70%
+      );
+      background-size: 220% 220%;
+      animation: foilSweep 5s ease-in-out infinite;
+      mix-blend-mode: soft-light;
+    }
+    @keyframes foilSweep {
+      0%, 100% { background-position: 0% 40%; }
+      50% { background-position: 100% 60%; }
+    }
+    /* Ad track */
+    .song-bar {
+      position: fixed;
+      bottom: 0.85rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(10,12,18,0.92);
+      border: 1px solid rgba(200,205,216,0.18);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+      max-width: min(92vw, 420px);
+    }
+    .song-bar button#songToggle {
+      width: 2rem; height: 2rem;
+      border-radius: 50%;
+      background: rgba(232,234,239,0.12);
+      border: 1px solid rgba(232,234,239,0.25);
+      color: var(--ink);
+      font-size: 0.75rem;
+      display: grid; place-items: center;
+      flex-shrink: 0;
+    }
+    .song-bar button#songToggle:hover { background: rgba(232,234,239,0.2); }
+    .song-meta { min-width: 0; flex: 1; }
+    .song-meta .song-title {
+      font-size: 0.68rem; font-weight: 600; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .song-meta .song-sub {
+      font-size: 0.55rem; color: var(--dim); letter-spacing: 0.06em; text-transform: uppercase;
     }
 
     /* Back = owner-only secret abilities (no princess scene / theme art) */
@@ -1071,9 +1093,10 @@
         PERCFECT <span>CARDS</span>
       </div>
       <div class="top-meta">
-        <span class="pill">Your roster · 360 on card</span>
+        <span class="pill">Hero cards · printed chrome</span>
+        <a href="/studios/card-shop">Shop</a>
         <a href="/studios/percfectcharacter">Characters</a>
-        <a href="/studios/battle-cards">Battle Cards</a>
+        <a href="/studios/battle-cards">Battle</a>
         <a href="/">Home</a>
       </div>
     </header>
@@ -1081,16 +1104,17 @@
     <div class="hero">
       <h1>PERCFECT CARDS</h1>
       <p>
-        Front · <strong style="color:var(--gold)">one front-view shot</strong> on the theme · name top-left · 4 stats bottom-left · logo bottom-right.
-        Card <strong style="color:var(--gold)">auto-spins</strong> (no 360 gen). Flip · secret abilities only.
+        Front-view still on a theme. Name, number, stats, and logo are
+        <strong style="color:var(--ink)">printed into the card</strong> — not stickers.
+        Rare is holographic foil, not a label. Flip for secret abilities.
       </p>
       <p class="credit-line" id="creditLine">
         {% if logged_in %}
         <span class="pill"><span id="card-credits">{{ balance|default(0) }}</span> credits</span>
         · Save card <strong>{{ card_static_credits|default(2) }}</strong> cr
-        · <a href="/buy-credits" style="color:var(--gold);font-weight:700">Buy credits</a>
+        · <a href="/buy-credits" style="color:var(--ink);font-weight:600">Buy credits</a>
         {% else %}
-        <a href="/login?next=/studios/trading-cards" style="color:var(--gold);font-weight:700">Log in</a> to save cards
+        <a href="/login?next=/studios/trading-cards" style="color:var(--ink);font-weight:600">Log in</a> to save cards
         {% endif %}
       </p>
     </div>
@@ -1118,10 +1142,10 @@
               <div class="name" id="name">—</div>
               <div class="sub" id="sub">Percfect · Character Series</div>
             </div>
-            <span class="gender-tag" id="genderTag">—</span>
-            <span class="rarity-tag" id="rarityTag">Rare</span>
+            <span class="gender-tag" id="genderTag" hidden aria-hidden="true">—</span>
+            <span class="rarity-tag" id="rarityTag" hidden aria-hidden="true"></span>
             <div class="card-serial" id="cardSerial" title="Card number">03</div>
-            <div class="card-level-badge" id="cardLevelBadge">Lv 1</div>
+            <div class="card-level-badge" id="cardLevelBadge" hidden aria-hidden="true"></div>
             <div class="stats-corner" id="statsCorner"></div>
           </div>
           <!-- BACK — secret abilities only (no theme / princess scene) -->
@@ -1133,7 +1157,7 @@
               <div class="back-title" id="backName">—</div>
               <p class="back-secret-tag">Owner only · secret abilities</p>
               <p class="back-serial" id="backSerial">Card 03</p>
-              <p class="back-level" id="backLevel">Level 1 · win battles to unlock</p>
+              <p class="back-level" id="backLevel">Win battles to unlock abilities</p>
               <p class="back-desc" id="desc" hidden>Pick a character below.</p>
               <div class="back-stats" id="statsBack" hidden></div>
               <div class="abilities-head">Secret abilities</div>
@@ -1208,9 +1232,9 @@
           <p class="serial-hint" style="margin:0">Front · 4 stats + art · Back · 4 secret abilities (+ room for a 5th)</p>
         </div>
         <div class="studio-row">
-          <span class="studio-lab">Rarity</span>
+          <span class="studio-lab">Finish · foil (never prints the word on card)</span>
           <div class="chip-row" id="rarityChips">
-            {% for r in card_rarities|default([{'key':'common','label':'Common'},{'key':'rare','label':'Rare'},{'key':'ultimate','label':'Ultimate Rare'},{'key':'mythic','label':'Mythic'}]) %}
+            {% for r in card_rarities|default([{'key':'common','label':'Matte'},{'key':'rare','label':'Holo'},{'key':'ultimate','label':'Ultra holo'},{'key':'mythic','label':'Mythic foil'}]) %}
             <button type="button" data-rarity="{{ r.key }}" class="{% if r.key == 'rare' %}active{% endif %}">{{ r.label }}</button>
             {% endfor %}
           </div>
@@ -1227,8 +1251,17 @@
       </div>
 
       <p class="hint" id="hint">
-        Choose a character — 360 fills the card. Edit name / rarity / frame, then save static or spin.
+        Pick a character · put them on a theme · chrome stamps printed · save still card.
       </p>
+
+    <div class="song-bar" id="songBar">
+      <audio id="heroSong" src="/static/assets/audio/perfect_ai_hero_cards.mp3" preload="metadata" loop></audio>
+      <button type="button" id="songToggle" aria-label="Play Perfect AI song">▶</button>
+      <div class="song-meta">
+        <div class="song-title">Perfect AI · Hero Cards</div>
+        <div class="song-sub">Ad track · designed by you</div>
+      </div>
+    </div>
 
       <div class="pick-label">YOUR CHARACTERS</div>
       <div class="roster" id="roster" aria-label="Character list"></div>
@@ -1572,25 +1605,22 @@
     });
 
     function applyCardChrome() {
+      // Rare+ = holographic foil only — never paint the word "Rare" on the face
       card.className = "card frame-" + selectedFrame + " rarity-" + selectedRarity;
-      if (selectedFrame === "princess" || selectedRarity === "ultimate" || selectedRarity === "mythic") {
+      if (selectedRarity !== "common") {
         card.classList.add("holo");
       }
       const rt = document.getElementById("rarityTag");
       if (rt) {
-        const labels = {
-          common: "Common",
-          rare: "Rare",
-          ultimate: "Ultimate Rare",
-          mythic: "Mythic",
-        };
-        rt.textContent = labels[selectedRarity] || selectedRarity;
+        rt.textContent = "";
+        rt.hidden = true;
       }
       const themeBtn = document.querySelector('#frameChips button[data-frame="' + selectedFrame + '"]')
         || document.querySelector("#frameChips button.active");
       const themeLabel = themeBtn ? themeBtn.textContent.trim() : "Princess";
       const layout = (themeBtn && themeBtn.dataset.layout) || "vintage";
-      const outer = (themeBtn && themeBtn.dataset.outer) || "#f0c14a";
+      // Cool silver edge default — theme can still set outer
+      const outer = (themeBtn && themeBtn.dataset.outer) || "#c8cdd8";
       const scene = (themeBtn && themeBtn.dataset.scene)
         || ("/static/assets/cards/themes/" + selectedFrame + "/scene.jpg");
       const series = (themeBtn && themeBtn.dataset.series) || themeLabel;
@@ -1612,34 +1642,31 @@
           "url('/static/assets/cards/themes/" + selectedFrame + "/frame.svg')";
       }
 
-      // Front chrome lock: name top-left · stats bottom-left · logo bottom-right
+      // Printed chrome: name top strip · stats bottom plate · logo BR · no float badges
       const corner = document.getElementById("statsCorner");
       if (corner) {
         corner.classList.remove("is-hidden-front");
-        corner.style.left = "0.45rem";
-        corner.style.right = "auto";
-        corner.style.bottom = "0.45rem";
+        corner.style.left = "0";
+        corner.style.right = "0";
+        corner.style.bottom = "0";
       }
       const lvBadge = document.getElementById("cardLevelBadge");
       if (lvBadge) {
-        // stack above stats (4 rows ≈ 6.5rem)
-        lvBadge.style.left = "0.45rem";
-        lvBadge.style.bottom = "7.1rem";
-        lvBadge.style.right = "auto";
-        lvBadge.style.top = "auto";
+        lvBadge.hidden = true;
+        lvBadge.textContent = "";
       }
       const nameBanner = document.querySelector(".face-front .name-banner");
       if (nameBanner) {
         nameBanner.style.textAlign = "left";
-        nameBanner.style.left = "0.45rem";
-        nameBanner.style.right = "auto";
-        nameBanner.style.top = "0.45rem";
-        nameBanner.style.maxWidth = "58%";
+        nameBanner.style.left = "0";
+        nameBanner.style.right = "0";
+        nameBanner.style.top = "0";
+        nameBanner.style.maxWidth = "none";
       }
       const frontLogo = document.getElementById("frontLogo");
       if (frontLogo) {
-        frontLogo.style.right = "0.45rem";
-        frontLogo.style.bottom = "0.45rem";
+        frontLogo.style.right = "0.38rem";
+        frontLogo.style.bottom = "0.38rem";
         frontLogo.style.left = "auto";
         frontLogo.style.top = "auto";
       }
@@ -1652,11 +1679,12 @@
       applyTransform();
     }
     function labelsSafe(r) {
+      // Studio labels only — never drawn on card face
       const labels = {
-        common: "Common",
-        rare: "Rare",
-        ultimate: "Ultimate Rare",
-        mythic: "Mythic",
+        common: "Matte",
+        rare: "Holo",
+        ultimate: "Ultra holo",
+        mythic: "Mythic foil",
       };
       return labels[r] || r;
     }
@@ -1816,6 +1844,29 @@
     applyCardChrome();
     setAutoSpinUI();
 
+    // Perfect AI hero-cards ad track (user gesture — browsers block autoplay audio)
+    (function setupHeroSong() {
+      const audio = document.getElementById("heroSong");
+      const btn = document.getElementById("songToggle");
+      if (!audio || !btn) return;
+      function sync() {
+        btn.textContent = audio.paused ? "▶" : "❚❚";
+        btn.setAttribute("aria-label", audio.paused ? "Play Perfect AI song" : "Pause song");
+      }
+      btn.addEventListener("click", function () {
+        if (audio.paused) {
+          audio.play().catch(function () {});
+        } else {
+          audio.pause();
+        }
+        sync();
+      });
+      audio.addEventListener("play", sync);
+      audio.addEventListener("pause", sync);
+      audio.addEventListener("ended", sync);
+      sync();
+    })();
+
     function renderStats(stats) {
       // Front only — 4 bars + small numbers (0–50 scale; also works if higher)
       const keys = Object.keys(stats || {}).slice(0, 4);
@@ -1920,19 +1971,23 @@
     }
 
     function paintLevel(c) {
+      // Progress lives on the back as copy only — never "Lv 1" on the face
       const level = Math.max(1, Math.min(4, parseInt(c && c.card_level, 10) || 1));
       const xp = Math.max(0, parseInt(c && c.card_xp, 10) || 0);
       const toNext = (c && c.card_xp_to_next != null) ? parseInt(c.card_xp_to_next, 10) : null;
       const badge = document.getElementById("cardLevelBadge");
       const back = document.getElementById("backLevel");
-      if (badge) badge.textContent = "Lv " + level;
+      if (badge) {
+        badge.hidden = true;
+        badge.textContent = "";
+      }
       if (back) {
         if (level >= 4) {
-          back.textContent = "Level " + level + " MAX · " + xp + " XP · all abilities unlocked";
+          back.textContent = "All secret abilities unlocked · " + xp + " XP";
         } else if (toNext != null && !isNaN(toNext)) {
-          back.textContent = "Level " + level + " · " + xp + " XP · " + toNext + " XP to Lv " + (level + 1);
+          back.textContent = "Win battles to unlock · " + toNext + " XP to next ability";
         } else {
-          back.textContent = "Level " + level + " · " + xp + " XP · win battles to level up";
+          back.textContent = "Win battles to unlock secret abilities";
         }
       }
     }
@@ -1945,7 +2000,7 @@
         const lv = a.level || "";
         return '<div class="ability' + (locked ? " locked" : "") + '">' +
           '<div class="ab-name">' + esc(a.name || "") +
-          (lv ? '<span class="ab-lvl">Lv' + lv + (locked ? " · locked" : " · unlocked") + "</span>" : "") +
+          (lv ? '<span class="ab-lvl">' + (locked ? "locked" : "unlocked") + "</span>" : "") +
           "</div>" +
           '<div class="ab-text">' +
           (locked
