@@ -183,22 +183,18 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 # Agents do not edit CHARACTER_* prompts or build_character_prompt. Nick only.
 # Prompt text only — square 1:1 is API aspect_ratio + letterbox in studio_task_handlers.
 CHARACTER_TEXT_SUFFIX = (
-    ", full body shot from head to toe, entire body in frame including feet and shoes, "
-    "wide full-length camera framing with empty space above the head and below the feet, "
-    "facing forward, casual standing pose, plain white background, "
-    "high quality 3D animated Pixar-style character, smooth shading, "
+    ", full body view, facing forward, casual standing pose, plain white background, "
+    "high quality 3D animated Pixar-style character, "
     "professional 3D render, clean character design"
 )
 
 CHARACTER_IMAGE_PROMPT = (
     "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Full front view, facing forward. Full body shot from head "
-    "to toe — the entire body must be in frame, including legs, feet and shoes, with "
-    "empty space above the head and below the feet. Wide full-length camera framing, "
-    "never cropped at the waist or knees. Standing straight in casual pose. Keep the "
-    "exact face, hairstyle, clothing, colors, and proportions as the original "
-    "character. High detail, sharp lines, consistent lighting, no distortion. "
-    "Professional character design like a modern animated video game render."
+    "pure white background. Full front view, facing forward. Show full body, standing "
+    "straight in casual pose. Keep the exact face, hairstyle, clothing, colors, and "
+    "proportions as the original character. High detail, sharp lines, consistent "
+    "lighting, no distortion. Full body, professional character design like a modern "
+    "animated video game render."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
