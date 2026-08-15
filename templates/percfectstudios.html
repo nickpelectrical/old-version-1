@@ -171,6 +171,10 @@
         <div class="photos-col photos-col-refs" id="vid-refs-col">
           <div class="vid-refs-head">
             <span class="photos-adv-label" style="margin:0;">References</span>
+            {# Same P crown as bottom-right FAB — only opens that panel, not a second library #}
+            <button type="button" class="lib-corner-btn" id="vid-lib-open-btn" onclick="openStudioVideoImagePicker()" title="Open your library" aria-label="Open your library">
+              <img src="/static/assets/brand/percfect_p_crown.jpg" alt="" width="28" height="28" />
+            </button>
           </div>
           <div class="vid-ref-grid" id="vid-ref-slots" data-lib-drop="image" aria-label="Video references">
             <div class="vid-ref-cell" data-slot="0" id="vid-ref-0" tabindex="0" role="button" aria-label="Ref 1" onclick="vidPickSlot(0)"></div>
@@ -179,7 +183,7 @@
             <div class="vid-ref-cell" data-slot="3" id="vid-ref-3" tabindex="0" role="button" aria-label="Ref 4" onclick="vidPickSlot(3)"></div>
           </div>
           <button type="button" class="vid-clear-btn vid-clear-refs" id="vid-clear-refs" onclick="clearVidRefs()" title="Clear all references">Clear refs</button>
-          <p class="form-hint" style="margin:.4rem 0 0;text-align:center;">Corner crown library · drag onto boxes · paste · click box for file · <strong>filled pic</strong> inserts 📸1–4</p>
+          <p class="form-hint" style="margin:.4rem 0 0;text-align:center;">P logo opens corner library · drag onto boxes · paste · <strong>filled pic</strong> inserts 📸1–4</p>
           <input type="file" id="vid-file-input" accept="image/*" style="display:none" onchange="vidHandleFile(this)" />
           {# legacy hooks for library/paste helpers #}
           <div id="drop-zone" style="display:none" aria-hidden="true"></div>
