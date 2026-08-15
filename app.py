@@ -3743,28 +3743,34 @@ def _compose_trading_card_image(
         inset_l = inset_t = inset_r = inset_b = 28
 
     # LAYER 2: character on scene (contain, bottom-weighted — scene shows around her)
+    # Full white-key so princess 360 / white-card spins don't paint a white wall over the theme.
     art_x, art_y = inset_l, inset_t
     art_w, art_h = W - inset_l - inset_r, H - inset_t - inset_b
-    cw, ch = char.size
-    scale = min(art_w / float(cw), art_h / float(ch)) * 0.98
-    nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
-    char = char.resize((nw, nh), _lanczos)
-    # Soft white-key so pure white spin BG drops out a bit
+    try:
+        char = _key_out_white(char, thresh=42)
+    except Exception:
+        pass
+    # Soft mop for leftover near-white (gradients / compression) not corner-connected
     try:
         px = char.load()
-        for yy in range(nh):
-            for xx in range(nw):
+        cw0, ch0 = char.size
+        for yy in range(ch0):
+            for xx in range(cw0):
                 r, g, b, a = px[xx, yy]
                 if a < 8:
                     continue
                 lum = (r + g + b) / 3.0
                 spread = max(r, g, b) - min(r, g, b)
-                if lum > 232 and spread < 22:
+                if lum > 245 and spread < 18:
                     px[xx, yy] = (r, g, b, 0)
-                elif lum > 210 and spread < 22:
-                    px[xx, yy] = (r, g, b, max(0, int(a * (232 - lum) / 22)))
+                elif lum > 228 and spread < 16:
+                    px[xx, yy] = (r, g, b, max(0, int(a * (245 - lum) / 28)))
     except Exception:
         pass
+    cw, ch = char.size
+    scale = min(art_w / float(cw), art_h / float(ch)) * 0.98
+    nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
+    char = char.resize((nw, nh), _lanczos)
     ox = art_x + (art_w - nw) // 2
     oy = art_y + art_h - nh  # stand on bottom of art window
     card.paste(char, (ox, oy), char)

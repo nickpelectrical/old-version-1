@@ -218,9 +218,11 @@
       background-position: center;
       background-repeat: no-repeat;
     }
-    /* Character sits ON the scene, UNDER frame/stats chrome */
+    /* Character sits ON the scene, UNDER frame/stats chrome.
+       White-key: canvas (#spinKey) shows keyed frames; raw video stays hidden. */
     .card-art video,
-    .card-art img.still {
+    .card-art img.still,
+    .card-art canvas.spin-key {
       position: absolute;
       left: 50%;
       bottom: 8%;
@@ -233,8 +235,22 @@
       background: transparent;
       z-index: 2;
       pointer-events: none;
-      /* White-ish key soft edge so white spin BG drops out a bit */
-      mix-blend-mode: normal;
+    }
+    .card-art video.key-source {
+      /* Offscreen source for canvas white-key — never paint white wall over theme */
+      position: absolute !important;
+      width: 2px !important;
+      height: 2px !important;
+      opacity: 0 !important;
+      left: -9999px !important;
+      bottom: auto !important;
+      transform: none !important;
+      pointer-events: none !important;
+      z-index: 0 !important;
+    }
+    .card-art canvas.spin-key {
+      object-fit: unset;
+      image-rendering: auto;
     }
     .card-art .placeholder {
       position: absolute;
@@ -968,8 +984,9 @@
           <div class="face face-front">
             <div class="card-art" id="art">
               <div class="theme-bg" id="themeBg"></div>
-              <video id="spinVid" muted playsinline loop preload="auto" style="display:none"></video>
-              <img class="still" id="stillImg" alt="" style="display:none" />
+              <video id="spinVid" class="key-source" muted playsinline loop preload="auto" style="display:none" crossorigin="anonymous"></video>
+              <canvas class="spin-key" id="spinKey" style="display:none" aria-hidden="true"></canvas>
+              <img class="still" id="stillImg" alt="" style="display:none" crossorigin="anonymous" />
               <div class="placeholder" id="artPh">?</div>
               <div class="theme-frame" id="themeFrame" aria-hidden="true"></div>
             </div>
@@ -1141,6 +1158,8 @@
     const video = document.getElementById("spinVid");
     const stillImg = document.getElementById("stillImg");
     const artPh = document.getElementById("artPh");
+    const spinKey = document.getElementById("spinKey");
+    const keyCtx = spinKey ? spinKey.getContext("2d", { willReadFrequently: true }) : null;
 
     let rotY = 0, rotX = 0;
     let dragging = false;
@@ -1148,12 +1167,104 @@
     let characters = [];
     let current = null;
     let hasSpin = false;
+    let keyRaf = 0;
     let selectedFrame = "princess";
     let selectedRarity = "rare";
     let statsPlace = "back"; // front | back — your call later
     const COST_STATIC = {{ card_static_credits|default(2)|int }};
     const COST_SPIN = {{ card_spin_credits|default(5)|int }};
     const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
+
+    /** Key pure / near-white background to transparent (princess 360 white wall fix). */
+    function keyWhitePixels(ctx, w, h) {
+      if (!ctx || !w || !h) return;
+      let img;
+      try {
+        img = ctx.getImageData(0, 0, w, h);
+      } catch (_e) {
+        // CORS-tainted canvas — fall back to multiply blend on canvas only
+        if (spinKey) spinKey.style.mixBlendMode = "multiply";
+        return;
+      }
+      if (spinKey) spinKey.style.mixBlendMode = "normal";
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const lum = (r + g + b) / 3;
+        const spread = Math.max(r, g, b) - Math.min(r, g, b);
+        // Aggressive white key — full-frame white BG must vanish
+        if (lum >= 248 && spread < 20) {
+          d[i + 3] = 0;
+        } else if (lum >= 235 && spread < 18) {
+          d[i + 3] = Math.min(d[i + 3], Math.floor(((250 - lum) / 15) * 255));
+        } else if (lum >= 220 && spread < 14) {
+          d[i + 3] = Math.min(d[i + 3], Math.floor(((235 - lum) / 20) * 200));
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function stopKeyLoop() {
+      if (keyRaf) {
+        cancelAnimationFrame(keyRaf);
+        keyRaf = 0;
+      }
+    }
+
+    function paintKeyFrame() {
+      if (!hasSpin || !video || !spinKey || !keyCtx) return;
+      const vw = video.videoWidth || 0;
+      const vh = video.videoHeight || 0;
+      if (!vw || !vh) return;
+      // Cap work size for smooth scrubbing
+      const maxW = 480;
+      const scale = Math.min(1, maxW / vw);
+      const w = Math.max(1, Math.round(vw * scale));
+      const h = Math.max(1, Math.round(vh * scale));
+      if (spinKey.width !== w || spinKey.height !== h) {
+        spinKey.width = w;
+        spinKey.height = h;
+      }
+      keyCtx.clearRect(0, 0, w, h);
+      keyCtx.drawImage(video, 0, 0, w, h);
+      keyWhitePixels(keyCtx, w, h);
+    }
+
+    function keyLoop() {
+      paintKeyFrame();
+      if (hasSpin) keyRaf = requestAnimationFrame(keyLoop);
+    }
+
+    function startKeyLoop() {
+      stopKeyLoop();
+      if (!spinKey) return;
+      spinKey.style.display = "block";
+      keyRaf = requestAnimationFrame(keyLoop);
+    }
+
+    function keyStillImage() {
+      if (!stillImg || !stillImg.complete || !stillImg.naturalWidth || !spinKey || !keyCtx) return;
+      const iw = stillImg.naturalWidth;
+      const ih = stillImg.naturalHeight;
+      const maxW = 480;
+      const scale = Math.min(1, maxW / iw);
+      const w = Math.max(1, Math.round(iw * scale));
+      const h = Math.max(1, Math.round(ih * scale));
+      spinKey.width = w;
+      spinKey.height = h;
+      keyCtx.clearRect(0, 0, w, h);
+      try {
+        keyCtx.drawImage(stillImg, 0, 0, w, h);
+        keyWhitePixels(keyCtx, w, h);
+        spinKey.style.display = "block";
+        stillImg.style.display = "none";
+      } catch (_e) {
+        // CORS — show still with multiply fallback
+        stillImg.style.mixBlendMode = "multiply";
+        stillImg.style.display = "block";
+        spinKey.style.display = "none";
+      }
+    }
 
     function esc(s) {
       return String(s || "")
@@ -1256,6 +1367,7 @@
         let t = (video.currentTime || 0) + (dx / 240) * video.duration;
         t = ((t % video.duration) + video.duration) % video.duration;
         video.currentTime = t;
+        paintKeyFrame();
         startX = e.clientX;
         // light tilt only while scrubbing spin
         rotX = Math.max(-10, Math.min(10, baseX - dy * 0.1));
@@ -1507,11 +1619,14 @@
           dl.href = data.url;
         }
         msg.textContent = data.charged != null ? ("−" + data.charged + " credits") : "";
-        // If static, show the composed card as still on front
+        // If static, show the composed card as still on front (already keyed server-side)
         if (mode === "static" && data.url) {
           hasSpin = false;
+          stopKeyLoop();
           try { video.pause(); video.removeAttribute("src"); video.load(); } catch (_) {}
           video.style.display = "none";
+          if (spinKey) spinKey.style.display = "none";
+          stillImg.style.mixBlendMode = "normal";
           stillImg.src = data.url;
           stillImg.style.display = "block";
           if (artPh) artPh.style.display = "none";
@@ -1634,13 +1749,20 @@
 
     function clearArt() {
       hasSpin = false;
+      stopKeyLoop();
       try {
         video.pause();
         video.removeAttribute("src");
         video.load();
       } catch (_) {}
       video.style.display = "none";
+      if (spinKey) {
+        spinKey.style.display = "none";
+        spinKey.style.mixBlendMode = "normal";
+        try { keyCtx && keyCtx.clearRect(0, 0, spinKey.width, spinKey.height); } catch (_) {}
+      }
       stillImg.style.display = "none";
+      stillImg.style.mixBlendMode = "normal";
       stillImg.removeAttribute("src");
       if (artPh) artPh.style.display = "grid";
     }
@@ -1685,22 +1807,41 @@
 
       if (spin) {
         hasSpin = true;
+        // Hidden source video; canvas paints white-keyed character over theme
+        video.classList.add("key-source");
+        video.crossOrigin = "anonymous";
         video.src = spin;
-        video.style.display = "block";
+        video.style.display = "block"; // tiny offscreen source
+        if (spinKey) spinKey.style.display = "block";
         if (artPh) artPh.style.display = "none";
-        // Auto-loop: she spins on the scene under the border
         video.loop = true;
         video.muted = true;
+        const onMeta = function () {
+          paintKeyFrame();
+          startKeyLoop();
+        };
+        video.addEventListener("loadeddata", onMeta, { once: true });
         video.play().catch(function () {});
+        startKeyLoop();
         document.getElementById("hint").textContent =
-          "Layers: scene → 360 spin → border/name. Drag to scrub · flip for stats on back.";
-        setStatus((c.name || "Character") + " spinning on card", "ok");
+          "White BG keyed out · scene shows through · drag to scrub · flip for stats.";
+        setStatus((c.name || "Character") + " keyed onto card", "ok");
       } else if (still) {
+        stillImg.crossOrigin = "anonymous";
         stillImg.src = still;
-        stillImg.style.display = "block";
+        stillImg.style.display = "none"; // prefer keyed canvas
         if (artPh) artPh.style.display = "none";
+        if (stillImg.complete) keyStillImage();
+        else stillImg.onload = function () { keyStillImage(); };
+        // Fallback visible still until key runs
+        setTimeout(function () {
+          if (spinKey && spinKey.style.display === "none") {
+            stillImg.style.display = "block";
+            stillImg.style.mixBlendMode = "multiply";
+          }
+        }, 400);
         document.getElementById("hint").textContent =
-          "Portrait on theme (no 360). Finish a 360 on Characters, then she spins on the card.";
+          "Portrait keyed onto theme (no 360). Finish a 360 on Characters for spin.";
         setStatus((c.name || "Character") + " on card · need 360 for spin", "ok");
       } else {
         document.getElementById("hint").textContent =
