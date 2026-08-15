@@ -9,7 +9,9 @@
   const POLL_MS = POLL_MS_IMAGE;
   // 3 min allows ref rehost + edit path under load after batch runs
   const DEADLINE_IMAGE_MS = 180000;
-  const DEADLINE_VIDEO_MS = 600000;
+  // Nick: studio video / extend must hard-stop by ~2 min (never hang 10 min)
+  const DEADLINE_VIDEO_MS = 120000;
+  const DEADLINE_MOTION_MS = 600000;
 
   function deadlineForKind(kind) {
     // Character restyle rebuilds 4 angles — needs video-length budget
@@ -31,13 +33,24 @@
       }
       return DEADLINE_IMAGE_MS;
     }
+    // Studio video / arena / extend — 2 min max
+    if (
+      kind === 'video' ||
+      kind === 'extend' ||
+      kind === 'spin' ||
+      kind === 'arena' ||
+      kind === 'fight' ||
+      kind === 'api_video'
+    ) {
+      return DEADLINE_VIDEO_MS;
+    }
     // Motion extract / retarget can be long (local MediaPipe + optional gen)
     if (
       kind === 'motion_retarget' ||
       kind === 'motion_build_character' ||
       kind === 'motion_build_character_preview'
     ) {
-      return DEADLINE_VIDEO_MS;
+      return DEADLINE_MOTION_MS;
     }
     return DEADLINE_VIDEO_MS;
   }
@@ -106,10 +119,15 @@
       let res;
       let data = {};
       try {
+        // Never hang forever on a single poll — 15s fetch cap
+        const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const fetchTimer = ac ? setTimeout(() => { try { ac.abort(); } catch (_e) {} }, 15000) : null;
         res = await fetch(pollUrls[urlIdx], {
           credentials: 'same-origin',
           headers: { Accept: 'application/json' },
+          signal: ac ? ac.signal : undefined,
         });
+        if (fetchTimer) clearTimeout(fetchTimer);
         try {
           data = await res.json();
         } catch (_e) {
