@@ -1,0 +1,17 @@
+{
+  "key": "marvel",
+  "label": "Marvel",
+  "layout": "vintage",
+  "series": "MARVEL SERIES",
+  "outer": "#0a0a0a",
+  "mid": "#7f1d1d",
+  "inner": "#f5f0e6",
+  "bg1": "#450a0a",
+  "bg2": "#1a0505",
+  "accent": "#ef4444",
+  "name_color": "#ffffff",
+  "stat_border": "#7f1d1d",
+  "scene_url": "/static/assets/cards/themes/marvel/scene.jpg",
+  "bg_url": "/static/assets/cards/themes/marvel/scene.jpg",
+  "frame_url": "/static/assets/cards/themes/marvel/frame.svg"
+}

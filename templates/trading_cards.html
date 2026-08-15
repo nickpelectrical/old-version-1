@@ -197,6 +197,12 @@
     @keyframes spinang { to { --ang: 360deg; } }
 
     /* Full-bleed art: 360 / portrait fills the whole front */
+    /* PIPELINE LAYERS (bottom → top):
+       1. theme-bg     = scene background
+       2. spin/still   = character 360 on top of scene
+       3. theme-frame  = border template
+       4. name/logo    = chrome over everything
+       Stats can sit front or back (toggle). */
     .card-art {
       position: absolute;
       inset: 0;
@@ -206,45 +212,60 @@
     .card-art .theme-bg {
       position: absolute;
       inset: 0;
-      z-index: 0;
-      background:
-        radial-gradient(ellipse 70% 50% at 50% 20%, rgba(255,193,7,0.12), transparent 55%),
-        linear-gradient(180deg, #1a1208 0%, #0a0a0c 100%);
+      z-index: 1;
+      background-color: #0a0a0a;
       background-size: cover;
       background-position: center;
+      background-repeat: no-repeat;
     }
+    /* Character sits ON the scene, UNDER frame/stats chrome */
+    .card-art video,
+    .card-art img.still {
+      position: absolute;
+      left: 50%;
+      bottom: 8%;
+      transform: translateX(-50%);
+      width: 92%;
+      height: 78%;
+      object-fit: contain;
+      object-position: center bottom;
+      display: block;
+      background: transparent;
+      z-index: 2;
+      pointer-events: none;
+      /* White-ish key soft edge so white spin BG drops out a bit */
+      mix-blend-mode: normal;
+    }
+    .card-art .placeholder {
+      position: absolute;
+      inset: 18% 8% 12% 8%;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-card);
+      font-size: 2.4rem;
+      color: rgba(255,193,7,0.2);
+      background: transparent;
+      z-index: 2;
+    }
+    /* Border / frame on top of character */
     .card-art .theme-frame {
       position: absolute;
       inset: 0;
-      z-index: 6;
+      z-index: 4;
       pointer-events: none;
       background-size: 100% 100%;
       background-repeat: no-repeat;
       background-position: center;
     }
-    .card-art video,
-    .card-art img.still {
-      position: absolute;
-      inset: 6%;
-      width: 88%;
-      height: 88%;
-      object-fit: cover;
-      object-position: center top;
-      display: block;
-      background: transparent;
-      z-index: 1;
-      border-radius: 6px;
+    /* Name + logo + optional front stats ABOVE frame */
+    .card-logo { z-index: 8 !important; }
+    .name-banner { z-index: 7 !important; }
+    .gender-tag, .rarity-tag { z-index: 8 !important; }
+    .stats-corner {
+      z-index: 7 !important;
     }
-    .card-art .placeholder {
-      position: absolute;
-      inset: 6%;
-      display: grid;
-      place-items: center;
-      font-family: var(--font-card);
-      font-size: 3rem;
-      color: rgba(255,193,7,0.18);
-      background: transparent;
-      z-index: 1;
+    .stats-corner.is-hidden-front {
+      display: none !important;
     }
     .theme-chips button {
       min-width: 4.5rem;
@@ -830,8 +851,8 @@
     <div class="hero">
       <h1>PERCFECT CARDS</h1>
       <p>
-        Pick a character from your roster. Their <strong style="color:var(--gold)">360°</strong> fills the card —
-        name on top, stats on the card. Save a static image or spinning card with credits.
+        Pick a character → pick a theme (background + border). Her <strong style="color:var(--gold)">360°</strong>
+        spins <em>on</em> the scene and <em>under</em> the frame. Stats can sit on the back.
       </p>
       <p class="credit-line" id="creditLine">
         {% if logged_in %}
@@ -896,11 +917,38 @@
           <input type="text" id="editName" class="studio-input" maxlength="40" placeholder="Name on card" />
         </div>
         <div class="studio-row">
-          <span class="studio-lab">Theme · border &amp; background</span>
+          <span class="studio-lab">Theme · scene background + border</span>
           <div class="chip-row theme-chips" id="frameChips">
-            {% for f in card_themes|default(card_frames)|default([{'key':'hero','label':'Hero'},{'key':'collector','label':'Collector'},{'key':'classic','label':'Classic'},{'key':'royal','label':'Royal'},{'key':'enchantress','label':'Enchantress'},{'key':'temptress','label':'Temptress'},{'key':'mythic','label':'Mythic'},{'key':'neon','label':'Neon'},{'key':'dark','label':'Dark'},{'key':'arena','label':'Arena'}]) %}
-            <button type="button" data-frame="{{ f.key }}" data-bg="{{ f.bg1|default('#0a0a0c') }}" data-bg2="{{ f.bg2|default('#050508') }}" data-outer="{{ f.outer|default('#ffc107') }}" class="{% if f.key == 'hero' %}active{% endif %}" title="{{ f.label }}">{{ f.label }}</button>
+            {% set default_themes = [
+              {'key':'princess','label':'Princess','layout':'tcg','scene':'/static/assets/cards/themes/princess/scene.jpg','outer':'#f0c14a'},
+              {'key':'dc','label':'DC','layout':'vintage','scene':'/static/assets/cards/themes/dc/scene.jpg','outer':'#0a0a0a'},
+              {'key':'marvel','label':'Marvel','layout':'vintage','scene':'/static/assets/cards/themes/marvel/scene.jpg','outer':'#0a0a0a'},
+              {'key':'villain','label':'Villain','layout':'vintage','scene':'/static/assets/cards/themes/villain/scene.jpg','outer':'#0a0a0a'},
+              {'key':'nintendo','label':'Nintendo','layout':'vintage','scene':'/static/assets/cards/themes/nintendo/scene.jpg','outer':'#0a0a0a'},
+              {'key':'got','label':'Game of Thrones','layout':'legend','scene':'/static/assets/cards/themes/got/scene.jpg','outer':'#c9a227'},
+              {'key':'vintage','label':'Vintage Series','layout':'vintage','scene':'/static/assets/cards/themes/vintage/scene.jpg','outer':'#0a0a0a'}
+            ] %}
+            {% for f in card_themes|default(default_themes) %}
+            <button type="button"
+              data-frame="{{ f.key }}"
+              data-layout="{{ f.layout|default('vintage') }}"
+              data-scene="{{ f.scene|default('/static/assets/cards/themes/' ~ f.key ~ '/scene.jpg') }}"
+              data-outer="{{ f.outer|default('#0a0a0a') }}"
+              data-series="{{ f.series|default(f.label) }}"
+              class="{% if f.key == 'princess' %}active{% endif %}"
+              title="{{ f.label }}">{{ f.label }}</button>
             {% endfor %}
+          </div>
+        </div>
+        <div class="studio-row">
+          <label class="studio-lab">Location / tagline</label>
+          <input type="text" id="editTagline" class="studio-input" maxlength="40" placeholder="e.g. ARCTIC · WESTEROS" />
+        </div>
+        <div class="studio-row">
+          <span class="studio-lab">Stats placement</span>
+          <div class="chip-row" id="statsPlaceChips">
+            <button type="button" data-stats-place="back" class="active">Back of card</button>
+            <button type="button" data-stats-place="front">Front corner</button>
           </div>
         </div>
         <div class="studio-row">
@@ -991,8 +1039,9 @@
     let characters = [];
     let current = null;
     let hasSpin = false;
-    let selectedFrame = "hero";
+    let selectedFrame = "princess";
     let selectedRarity = "rare";
+    let statsPlace = "back"; // front | back — your call later
     const COST_STATIC = {{ card_static_credits|default(2)|int }};
     const COST_SPIN = {{ card_spin_credits|default(5)|int }};
     const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
@@ -1109,7 +1158,7 @@
 
     function applyCardChrome() {
       card.className = "card frame-" + selectedFrame + " rarity-" + selectedRarity;
-      if (selectedRarity === "ultimate" || selectedRarity === "mythic" || selectedFrame === "mythic") {
+      if (selectedFrame === "princess" || selectedRarity === "ultimate" || selectedRarity === "mythic") {
         card.classList.add("holo");
       }
       const rt = document.getElementById("rarityTag");
@@ -1122,27 +1171,55 @@
         };
         rt.textContent = labels[selectedRarity] || selectedRarity;
       }
-      const themeBtn = document.querySelector('#frameChips button[data-frame="' + selectedFrame + '"]');
-      const themeLabel = themeBtn ? themeBtn.textContent.trim() : "Hero";
-      const outer = (themeBtn && themeBtn.dataset.outer) || "#ffc107";
-      const bg1 = (themeBtn && themeBtn.dataset.bg) || "#1a1208";
-      const bg2 = (themeBtn && themeBtn.dataset.bg2) || "#0a0a0c";
+      const themeBtn = document.querySelector('#frameChips button[data-frame="' + selectedFrame + '"]')
+        || document.querySelector("#frameChips button.active");
+      const themeLabel = themeBtn ? themeBtn.textContent.trim() : "Princess";
+      const layout = (themeBtn && themeBtn.dataset.layout) || "vintage";
+      const outer = (themeBtn && themeBtn.dataset.outer) || "#f0c14a";
+      const scene = (themeBtn && themeBtn.dataset.scene)
+        || ("/static/assets/cards/themes/" + selectedFrame + "/scene.jpg");
+      const series = (themeBtn && themeBtn.dataset.series) || themeLabel;
       const faces = card.querySelectorAll(".face");
       faces.forEach(function (f) { f.style.setProperty("--theme-border", outer); });
+      card.dataset.layout = layout;
+
+      // LAYER 1 — real scene background
       const themeBg = document.getElementById("themeBg");
       if (themeBg) {
-        themeBg.style.backgroundImage =
-          "url('/static/assets/cards/themes/" + selectedFrame + "/bg.svg'), " +
-          "linear-gradient(180deg, " + bg1 + " 0%, " + bg2 + " 100%)";
+        themeBg.style.backgroundImage = "url('" + scene + "')";
+        themeBg.style.backgroundSize = "cover";
+        themeBg.style.backgroundPosition = "center";
       }
+      // LAYER 3 — border frame over character
       const themeFrame = document.getElementById("themeFrame");
       if (themeFrame) {
         themeFrame.style.backgroundImage =
           "url('/static/assets/cards/themes/" + selectedFrame + "/frame.svg')";
       }
+
+      // Stats: front corner optional; default back
+      const corner = document.getElementById("statsCorner");
+      if (corner) {
+        corner.classList.toggle("is-hidden-front", statsPlace !== "front");
+        if (layout === "legend") {
+          corner.style.right = "auto";
+          corner.style.left = "0.55rem";
+        } else {
+          corner.style.left = "auto";
+          corner.style.right = "0.45rem";
+        }
+        corner.style.bottom = "0.55rem";
+      }
+      const nameBanner = document.querySelector(".name-banner");
+      if (nameBanner) {
+        nameBanner.style.textAlign = "left";
+        nameBanner.style.paddingLeft = "0.75rem";
+      }
+      const tagEl = document.getElementById("editTagline");
+      const tag = tagEl ? (tagEl.value || "").trim() : "";
       const sub = document.getElementById("sub");
       if (sub) {
-        sub.textContent = (labelsSafe(selectedRarity) || "Rare") + " · " + themeLabel;
+        sub.textContent = tag ? tag.toUpperCase() : String(series).toUpperCase();
       }
       applyTransform();
     }
@@ -1161,9 +1238,20 @@
       if (!b) return;
       document.querySelectorAll("#frameChips button").forEach(function (x) { x.classList.remove("active"); });
       b.classList.add("active");
-      selectedFrame = b.dataset.frame || "hero";
+      selectedFrame = b.dataset.frame || "princess";
       applyCardChrome();
     });
+    const statsPlaceEl = document.getElementById("statsPlaceChips");
+    if (statsPlaceEl) {
+      statsPlaceEl.addEventListener("click", function (e) {
+        const b = e.target.closest("button[data-stats-place]");
+        if (!b) return;
+        statsPlaceEl.querySelectorAll("button").forEach(function (x) { x.classList.remove("active"); });
+        b.classList.add("active");
+        statsPlace = b.dataset.statsPlace || "back";
+        applyCardChrome();
+      });
+    }
     document.getElementById("rarityChips").addEventListener("click", function (e) {
       const b = e.target.closest("button[data-rarity]");
       if (!b) return;
@@ -1178,6 +1266,10 @@
       document.getElementById("name").textContent = v;
       document.getElementById("backName").textContent = v;
     });
+    const tagInput = document.getElementById("editTagline");
+    if (tagInput) {
+      tagInput.addEventListener("input", function () { applyCardChrome(); });
+    }
 
     function readStatsFromInputs() {
       const out = {};
@@ -1242,6 +1334,7 @@
             rarity: selectedRarity,
             frame: selectedFrame,
             stats: stats,
+            tagline: (document.getElementById("editTagline") && document.getElementById("editTagline").value) || "",
           }),
         });
         const data = await res.json().catch(function () { return {}; });
@@ -1388,19 +1481,20 @@
         video.src = spin;
         video.style.display = "block";
         if (artPh) artPh.style.display = "none";
-        video.play().then(function () {
-          // Keep looping so the card feels alive; drag still scrubs
-        }).catch(function () {});
+        // Auto-loop: she spins on the scene under the border
+        video.loop = true;
+        video.muted = true;
+        video.play().catch(function () {});
         document.getElementById("hint").textContent =
-          "Drag to spin " + (c.name || "them") + " 360° · name on top · stats bottom-right · flip for full sheet";
-        setStatus((c.name || "Character") + " on card · 360 ready", "ok");
+          "Layers: scene → 360 spin → border/name. Drag to scrub · flip for stats on back.";
+        setStatus((c.name || "Character") + " spinning on card", "ok");
       } else if (still) {
         stillImg.src = still;
         stillImg.style.display = "block";
         if (artPh) artPh.style.display = "none";
         document.getElementById("hint").textContent =
-          "Portrait on card (no 360 yet). Finish a 360 on Characters for a full turntable card.";
-        setStatus((c.name || "Character") + " on card · portrait only", "ok");
+          "Portrait on theme (no 360). Finish a 360 on Characters, then she spins on the card.";
+        setStatus((c.name || "Character") + " on card · need 360 for spin", "ok");
       } else {
         document.getElementById("hint").textContent =
           "This character has no image yet — open Characters and build them first.";

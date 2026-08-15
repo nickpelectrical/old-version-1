@@ -3558,14 +3558,20 @@ def _compose_trading_card_image(
     *,
     name: str,
     rarity: str = "rare",
-    frame: str = "hero",
+    frame: str = "legend",
     stats: dict = None,
     gender: str = "",
+    tagline: str = "",
 ) -> bytes:
-    """Rasterize a shareable static card PNG: portrait fills art, name top, stats corner, frame."""
+    """Rasterize static card PNG: theme background + border + name + stats.
+
+    Layouts (theme['layout']):
+      legend  — cracked mat, gold window, name plate top, stats bottom-left (Ned ref)
+      loading — thick black frame, big name top-left, brick bars bottom-right (Robin ref)
+      default — gold rings, centered name banner, stats corner
+    """
     from PIL import ImageDraw, ImageFont
 
-    # Fetch source
     if (src_url or "").startswith("data:"):
         header, b64 = src_url.split(",", 1)
         raw = base64.b64decode(b64)
@@ -3575,65 +3581,80 @@ def _compose_trading_card_image(
         raw = r.content
 
     char = Image.open(BytesIO(raw)).convert("RGBA")
-    # Card canvas 2.5 : 3.5
     W, H = 750, 1050
     rarity = (rarity or "rare").lower()
-    theme = _card_theme(frame or "hero")
+    theme = _card_theme(frame or "princess")
+    layout = (theme.get("layout") or "vintage").lower()
     bg1 = _hex_rgba(theme.get("bg1") or "#0a0a0c")
     bg2 = _hex_rgba(theme.get("bg2") or "#050508")
-    # Gradient background under character
-    card = Image.new("RGBA", (W, H), bg2)
-    for y in range(H):
-        t = y / max(1, H - 1)
-        r = int(bg1[0] * (1 - t) + bg2[0] * t)
-        g = int(bg1[1] * (1 - t) + bg2[1] * t)
-        b = int(bg1[2] * (1 - t) + bg2[2] * t)
-        ImageDraw.Draw(card).line([(0, y), (W, y)], fill=(r, g, b, 255))
+    outer = _hex_rgba(theme.get("outer") or "#ffc107")
+    mid = _hex_rgba(theme.get("mid") or "#1a1a1a")
+    inner = _hex_rgba(theme.get("inner") or "#ffffff", 220)
+    name_col = _hex_rgba(theme.get("name_color") or "#ffc107")
+    accent = _hex_rgba(theme.get("accent") or theme.get("outer") or "#ffc107")
+    stat_border = _hex_rgba(theme.get("stat_border") or "#ffc107", 220)
 
-    # Character fills art (cover, top-weighted) — inset so frame shows
-    inset = 28
-    art_w, art_h = W - inset * 2, H - inset * 2
-    cw, ch = char.size
-    scale = max(art_w / float(cw), art_h / float(ch))
-    nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
     _res = getattr(Image, "Resampling", Image)
     _lanczos = getattr(_res, "LANCZOS", Image.LANCZOS)
-    char = char.resize((nw, nh), _lanczos)
-    left = max(0, (nw - art_w) // 2)
-    top = 0
-    cropped = char.crop((left, top, left + art_w, min(nh, top + art_h)))
-    if cropped.size != (art_w, art_h):
-        pad = Image.new("RGBA", (art_w, art_h), (0, 0, 0, 0))
-        pad.paste(cropped, (0, 0), cropped)
-        cropped = pad
-    card.paste(cropped, (inset, inset), cropped)
 
+    # --- LAYER 1: scene background (real theme art) ---
+    card = Image.new("RGBA", (W, H), bg2)
+    scene_path = theme.get("scene") or ""
+    if scene_path.startswith("/static/"):
+        scene_path = os.path.join(app.root_path, scene_path.lstrip("/"))
+    if scene_path and os.path.isfile(scene_path):
+        try:
+            scene = Image.open(scene_path).convert("RGBA")
+            sw, sh = scene.size
+            sc = max(W / float(sw), H / float(sh))
+            scene = scene.resize((max(1, int(sw * sc)), max(1, int(sh * sc))), _lanczos)
+            sx = (scene.size[0] - W) // 2
+            sy = (scene.size[1] - H) // 2
+            card.paste(scene.crop((sx, sy, sx + W, sy + H)), (0, 0))
+        except Exception:
+            pass
     draw = ImageDraw.Draw(card)
 
-    # Theme border rings (+ rarity boost for ultimate/mythic)
-    outer = _hex_rgba(theme.get("outer") or "#ffc107")
-    mid = _hex_rgba(theme.get("mid") or theme.get("outer") or "#f0c14a")
-    inner = _hex_rgba(theme.get("inner") or "#ffffff", 200)
-    name_col = _hex_rgba(theme.get("name_color") or "#ffc107")
-    stat_border = _hex_rgba(theme.get("stat_border") or theme.get("outer") or "#ffc107", 200)
-    if rarity in ("mythic", "ultimate", "ultimate rare"):
-        outer = _hex_rgba("#ffc107")
-        mid = _hex_rgba(theme.get("outer") or "#ffc107")
+    # Portrait window
+    if layout == "legend":
+        inset_l, inset_t, inset_r, inset_b = 55, 100, 55, 55
+    elif layout == "loading":
+        inset_l, inset_t, inset_r, inset_b = 22, 22, 22, 22
+    else:
+        inset_l = inset_t = inset_r = inset_b = 28
 
-    for t in range(0, 12):
-        draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
-    draw.rectangle([14, 14, W - 15, H - 15], outline=mid)
-    draw.rectangle([20, 20, W - 21, H - 21], outline=inner)
-    # Corner ticks
-    for cx, cy, dx, dy in ((24, 24, 28, 0), (24, 24, 0, 28), (W - 24, 24, -28, 0), (W - 24, 24, 0, 28),
-                           (24, H - 24, 28, 0), (24, H - 24, 0, -28), (W - 24, H - 24, -28, 0), (W - 24, H - 24, 0, -28)):
-        draw.line([(cx, cy), (cx + dx, cy + dy)], fill=outer, width=3)
+    # LAYER 2: character on scene (contain, bottom-weighted — scene shows around her)
+    art_x, art_y = inset_l, inset_t
+    art_w, art_h = W - inset_l - inset_r, H - inset_t - inset_b
+    cw, ch = char.size
+    scale = min(art_w / float(cw), art_h / float(ch)) * 0.98
+    nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
+    char = char.resize((nw, nh), _lanczos)
+    # Soft white-key so pure white spin BG drops out a bit
+    try:
+        px = char.load()
+        for yy in range(nh):
+            for xx in range(nw):
+                r, g, b, a = px[xx, yy]
+                if a < 8:
+                    continue
+                lum = (r + g + b) / 3.0
+                spread = max(r, g, b) - min(r, g, b)
+                if lum > 232 and spread < 22:
+                    px[xx, yy] = (r, g, b, 0)
+                elif lum > 210 and spread < 22:
+                    px[xx, yy] = (r, g, b, max(0, int(a * (232 - lum) / 22)))
+    except Exception:
+        pass
+    ox = art_x + (art_w - nw) // 2
+    oy = art_y + art_h - nh  # stand on bottom of art window
+    card.paste(char, (ox, oy), char)
 
-    # Top name banner
-    draw.rectangle([0, 0, W, 110], fill=(0, 0, 0, 200))
+    draw = ImageDraw.Draw(card)
     name_txt = (name or "UNKNOWN").strip().upper()[:28]
-    font_name = None
-    font_sm = None
+    tag = (tagline or theme.get("label") or "").strip().upper()[:18]
+
+    font_name = font_sm = font_stat = None
     for path in (
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
@@ -3641,56 +3662,167 @@ def _compose_trading_card_image(
         "/Library/Fonts/Arial Bold.ttf",
     ):
         try:
-            font_name = ImageFont.truetype(path, 52)
-            font_sm = ImageFont.truetype(path, 20)
+            font_name = ImageFont.truetype(path, 48 if layout == "legend" else 52)
+            font_sm = ImageFont.truetype(path, 18)
+            font_stat = ImageFont.truetype(path, 22)
             break
         except Exception:
             pass
     if font_name is None:
         font_name = ImageFont.load_default()
-        font_sm = font_name
+        font_sm = font_stat = font_name
 
-    bbox = draw.textbbox((0, 0), name_txt, font=font_name)
-    tw = bbox[2] - bbox[0]
-    draw.text(((W - tw) // 2, 28), name_txt, fill=name_col, font=font_name)
-    theme_label = theme.get("label") or "Hero"
-    sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme_label}"
-    bbox2 = draw.textbbox((0, 0), sub, font=font_sm)
-    tw2 = bbox2[2] - bbox2[0]
-    draw.text(((W - tw2) // 2, 82), sub, fill=(200, 190, 170, 220), font=font_sm)
-
-    # Stats box bottom-right
     stats = stats or {}
     if not stats:
         stats = character_card_stats(0, name_txt, gender)
     lines = list(stats.items())[:3]
-    box_w, line_h = 200, 36
-    box_h = 16 + line_h * max(1, len(lines))
-    bx, by = W - box_w - 28, H - box_h - 28
-    draw.rounded_rectangle(
-        [bx, by, bx + box_w, by + box_h],
-        radius=12,
-        fill=(0, 0, 0, 200),
-        outline=stat_border,
-    )
-    yy = by + 10
-    for k, v in lines:
-        label = f"{str(k)[:12].upper()}"
-        val = str(int(v)) if str(v).isdigit() or isinstance(v, (int, float)) else str(v)[:4]
-        draw.text((bx + 12, yy), label, fill=(160, 155, 150, 255), font=font_sm)
-        vb = draw.textbbox((0, 0), val, font=font_name)
-        draw.text((bx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=name_col, font=font_sm)
-        yy += line_h
 
-    # Logo badge top-left
-    try:
-        logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
-        if os.path.isfile(logo_path):
-            logo = Image.open(logo_path).convert("RGBA")
-            logo = logo.resize((64, 64), Image.Resampling.LANCZOS)
-            card.paste(logo, (24, 22), logo)
-    except Exception:
-        pass
+    # --- BORDER ---
+    if layout == "legend":
+        # Gold double window around art
+        for t, col in ((0, outer), (6, mid), (10, inner)):
+            draw.rectangle(
+                [art_x - 12 + t, art_y - 12 + t, art_x + art_w + 11 - t, art_y + art_h + 11 - t],
+                outline=col,
+            )
+        # Top name plate
+        plate_y = 28
+        plate_h = 56
+        draw.rounded_rectangle(
+            [100, plate_y, W - 40, plate_y + plate_h],
+            radius=6, fill=(10, 10, 12, 255), outline=outer, width=4,
+        )
+        # Circular badge (Percfect mark zone)
+        bx, by, br = 70, plate_y + plate_h // 2, 34
+        draw.ellipse([bx - br, by - br, bx + br, by + br], fill=outer, outline=mid, width=3)
+        draw.ellipse([bx - br + 8, by - br + 8, bx + br - 8, by + br - 8], outline=accent, width=2)
+        try:
+            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
+            if os.path.isfile(logo_path):
+                logo = Image.open(logo_path).convert("RGBA").resize((40, 40), _lanczos)
+                card.paste(logo, (bx - 20, by - 20), logo)
+                draw = ImageDraw.Draw(card)
+        except Exception:
+            draw.text((bx - 10, by - 14), "P", fill=(10, 10, 12, 255), font=font_stat)
+
+        bbox = draw.textbbox((0, 0), name_txt, font=font_name)
+        tw = bbox[2] - bbox[0]
+        draw.text((100 + (W - 140 - tw) // 2, plate_y + 8), name_txt, fill=name_col, font=font_name)
+
+        # Stats bottom-left (STR / DEF style)
+        box_w, line_h = 150, 28
+        box_h = 12 + line_h * max(1, len(lines))
+        sx, sy = art_x + 8, art_y + art_h - box_h - 12
+        draw.rectangle([sx, sy, sx + box_w, sy + box_h], fill=(0, 0, 0, 230), outline=outer, width=2)
+        yy = sy + 6
+        for k, v in lines:
+            lab = str(k)[:8].upper()
+            # shorten Power/Swag etc. for compact box
+            short = {"POWER": "STR", "SWAG": "CHA", "SPEED": "SPD", "STYLE": "STY",
+                     "SEDUCTION": "SED"}.get(lab, lab[:6])
+            val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else v
+            draw.text((sx + 10, yy), f"{short}", fill=(200, 200, 200, 255), font=font_sm)
+            draw.text((sx + box_w - 48, yy - 2), str(val), fill=accent, font=font_stat)
+            yy += line_h
+
+        # Location / tagline bottom-right
+        if tag:
+            tb = draw.textbbox((0, 0), tag, font=font_stat)
+            tw, th = tb[2] - tb[0], tb[3] - tb[1]
+            tx = art_x + art_w - tw - 16
+            ty = art_y + art_h - th - 18
+            draw.rectangle([tx - 8, ty - 4, tx + tw + 8, ty + th + 6], fill=(0, 0, 0, 200))
+            draw.text((tx, ty), tag, fill=accent, font=font_stat)
+
+    elif layout == "loading":
+        # Thick black outer border
+        for t in range(0, 16):
+            draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
+        draw.rectangle([18, 18, W - 19, H - 19], outline=inner)
+        # Big name top-left
+        try:
+            font_big = ImageFont.truetype(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64
+            )
+        except Exception:
+            try:
+                font_big = ImageFont.truetype(
+                    "/System/Library/Fonts/Supplemental/Arial Bold.ttf", 64
+                )
+            except Exception:
+                font_big = font_name
+        # Name with shadow outline
+        for ox, oy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):
+            draw.text((28 + ox, 24 + oy), name_txt, fill=(0, 0, 0, 255), font=font_big)
+        draw.text((28, 24), name_txt, fill=name_col, font=font_big)
+        # Percfect badge top-right
+        try:
+            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
+            if os.path.isfile(logo_path):
+                logo = Image.open(logo_path).convert("RGBA").resize((72, 72), _lanczos)
+                card.paste(logo, (W - 96, 24), logo)
+                draw = ImageDraw.Draw(card)
+        except Exception:
+            pass
+        # Bottom panel
+        panel_h = 160
+        draw.rectangle([16, H - panel_h - 16, W - 16, H - 16], fill=(0, 0, 0, 230))
+        sub = tag or f"{(rarity or 'rare').replace('_', ' ').title()}"
+        draw.text((32, H - panel_h), sub, fill=accent, font=font_stat)
+        # Brick stat bars bottom-right
+        bar_x, bar_y = W - 280, H - panel_h + 36
+        for k, v in lines:
+            val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else 70
+            filled = max(1, min(10, int(round(val / 10))))
+            lab = str(k)[:10].upper()
+            draw.text((bar_x - 100, bar_y), lab, fill=(200, 200, 200, 255), font=font_sm)
+            for i in range(10):
+                col = accent if i < filled else (60, 60, 65, 255)
+                if i < filled and i >= 7:
+                    col = (200, 40, 40, 255)  # hot end like brick reds
+                elif i < filled:
+                    col = (180, 50, 40, 255) if layout == "loading" else accent
+                draw.rectangle(
+                    [bar_x + i * 18, bar_y, bar_x + i * 18 + 14, bar_y + 14],
+                    fill=col,
+                )
+            bar_y += 28
+
+    else:
+        # Default rings + centered name + stats corner
+        for t in range(0, 12):
+            draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
+        draw.rectangle([14, 14, W - 15, H - 15], outline=mid)
+        draw.rectangle([20, 20, W - 21, H - 21], outline=inner)
+        draw.rectangle([0, 0, W, 110], fill=(0, 0, 0, 200))
+        bbox = draw.textbbox((0, 0), name_txt, font=font_name)
+        tw = bbox[2] - bbox[0]
+        draw.text(((W - tw) // 2, 28), name_txt, fill=name_col, font=font_name)
+        sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme.get('label') or 'Hero'}"
+        bbox2 = draw.textbbox((0, 0), sub, font=font_sm)
+        tw2 = bbox2[2] - bbox2[0]
+        draw.text(((W - tw2) // 2, 82), sub, fill=(200, 190, 170, 220), font=font_sm)
+        box_w, line_h = 200, 36
+        box_h = 16 + line_h * max(1, len(lines))
+        sx, sy = W - box_w - 28, H - box_h - 28
+        draw.rounded_rectangle(
+            [sx, sy, sx + box_w, sy + box_h],
+            radius=12, fill=(0, 0, 0, 200), outline=stat_border,
+        )
+        yy = sy + 10
+        for k, v in lines:
+            draw.text((sx + 12, yy), str(k)[:12].upper(), fill=(160, 155, 150, 255), font=font_sm)
+            val = str(int(v)) if isinstance(v, (int, float)) or str(v).isdigit() else str(v)[:4]
+            vb = draw.textbbox((0, 0), val, font=font_name)
+            draw.text((sx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=name_col, font=font_sm)
+            yy += line_h
+        try:
+            logo_path = os.path.join(app.root_path, TRADING_CARD_LOGO_PATH)
+            if os.path.isfile(logo_path):
+                logo = Image.open(logo_path).convert("RGBA").resize((64, 64), _lanczos)
+                card.paste(logo, (24, 22), logo)
+        except Exception:
+            pass
 
     out = BytesIO()
     card.convert("RGB").save(out, format="PNG", optimize=True)
@@ -3730,7 +3862,8 @@ def trading_cards_export_static():
     char_id = body.get("character_id") or request.form.get("character_id")
     name = (body.get("name") or request.form.get("name") or "").strip()
     rarity = (body.get("rarity") or request.form.get("rarity") or "rare").strip().lower()
-    frame = (body.get("frame") or request.form.get("frame") or "hero").strip().lower()
+    frame = (body.get("frame") or request.form.get("frame") or "legend").strip().lower()
+    tagline = (body.get("tagline") or request.form.get("tagline") or "").strip()[:40]
     stats = body.get("stats") if isinstance(body.get("stats"), dict) else {}
     if not stats:
         raw = request.form.get("stats") or ""
@@ -3779,6 +3912,7 @@ def trading_cards_export_static():
     try:
         png = _compose_trading_card_image(
             src, name=name, rarity=rarity, frame=frame, stats=stats, gender=gender,
+            tagline=tagline,
         )
         url = _persist_image_bytes(png, ext="png", content_type="image/png")
     except Exception as e:
@@ -4557,28 +4691,45 @@ TRADING_CARD_BUY_CREDITS = 30
 # Percfect Cards product (wired into /studios/trading-cards)
 CARD_STATIC_CREDITS = 2   # save static card image
 CARD_SPIN_CREDITS = 5     # save spinning card (uses character 360)
-# Card border/background themes (SVG assets under static/assets/cards/themes/)
+# Card themes = real scene background + frame layout (not just color swatches).
+# scene.jpg under static/assets/cards/themes/<key>/
+# layout: vintage (thick black frame, stats grid) | tcg (gold TCG bars) | legend (GoT window)
 CARD_THEMES = (
-    {"key": "hero", "label": "Hero", "outer": "#ffc107", "mid": "#f0c14a", "inner": "#8b6914",
-     "bg1": "#1a1208", "bg2": "#0a0a0c", "accent": "#ffc107", "name_color": "#ffc107", "stat_border": "#ffc107"},
-    {"key": "collector", "label": "Collector", "outer": "#ffcb05", "mid": "#3b4cca", "inner": "#ffcb05",
-     "bg1": "#1a2040", "bg2": "#0c1020", "accent": "#ffcb05", "name_color": "#ffcb05", "stat_border": "#3b4cca"},
-    {"key": "classic", "label": "Classic", "outer": "#f5f5f7", "mid": "#c41e3a", "inner": "#1a1a1a",
-     "bg1": "#f8f6f0", "bg2": "#e8e4d8", "accent": "#c41e3a", "name_color": "#1a1a1a", "stat_border": "#c41e3a"},
-    {"key": "royal", "label": "Royal", "outer": "#c9a227", "mid": "#6b21a8", "inner": "#e9d5ff",
-     "bg1": "#2e1065", "bg2": "#0f0720", "accent": "#c9a227", "name_color": "#fde68a", "stat_border": "#a855f7"},
-    {"key": "enchantress", "label": "Enchantress", "outer": "#f0c14a", "mid": "#166534", "inner": "#86efac",
-     "bg1": "#052e16", "bg2": "#0a1f12", "accent": "#f0c14a", "name_color": "#f0c14a", "stat_border": "#22c55e"},
-    {"key": "temptress", "label": "Temptress", "outer": "#f0c14a", "mid": "#9f1239", "inner": "#fda4af",
-     "bg1": "#4c0519", "bg2": "#1c0a0e", "accent": "#f0c14a", "name_color": "#f0c14a", "stat_border": "#f43f5e"},
-    {"key": "mythic", "label": "Mythic", "outer": "#ff5ec4", "mid": "#5ec4ff", "inner": "#ffd75e",
-     "bg1": "#1a1030", "bg2": "#0a0618", "accent": "#ff5ec4", "name_color": "#ffffff", "stat_border": "#b45eff"},
-    {"key": "neon", "label": "Neon", "outer": "#22d3ee", "mid": "#e879f9", "inner": "#22d3ee",
-     "bg1": "#083344", "bg2": "#0c0a14", "accent": "#22d3ee", "name_color": "#a5f3fc", "stat_border": "#e879f9"},
-    {"key": "dark", "label": "Dark", "outer": "#9ca3af", "mid": "#4b5563", "inner": "#d1d5db",
-     "bg1": "#111827", "bg2": "#030712", "accent": "#9ca3af", "name_color": "#e5e7eb", "stat_border": "#6b7280"},
-    {"key": "arena", "label": "Arena", "outer": "#d4a574", "mid": "#8b4513", "inner": "#f5deb3",
-     "bg1": "#3d2914", "bg2": "#1a120a", "accent": "#d4a574", "name_color": "#f5deb3", "stat_border": "#cd853f"},
+    {"key": "dc", "label": "DC", "layout": "vintage", "series": "DC SERIES",
+     "outer": "#0a0a0a", "mid": "#1e3a5f", "inner": "#f5f0e6",
+     "bg1": "#0c1445", "bg2": "#050810", "accent": "#3b82f6",
+     "name_color": "#ffffff", "stat_border": "#1e3a5f",
+     "scene": "/static/assets/cards/themes/dc/scene.jpg"},
+    {"key": "marvel", "label": "Marvel", "layout": "vintage", "series": "MARVEL SERIES",
+     "outer": "#0a0a0a", "mid": "#7f1d1d", "inner": "#f5f0e6",
+     "bg1": "#450a0a", "bg2": "#1a0505", "accent": "#ef4444",
+     "name_color": "#ffffff", "stat_border": "#7f1d1d",
+     "scene": "/static/assets/cards/themes/marvel/scene.jpg"},
+    {"key": "villain", "label": "Villain", "layout": "vintage", "series": "VILLAIN SERIES",
+     "outer": "#0a0a0a", "mid": "#4c1d95", "inner": "#86efac",
+     "bg1": "#2e1065", "bg2": "#0a0514", "accent": "#a3e635",
+     "name_color": "#f5f0e6", "stat_border": "#4c1d95",
+     "scene": "/static/assets/cards/themes/villain/scene.jpg"},
+    {"key": "princess", "label": "Princess", "layout": "tcg", "series": "PRINCESS SERIES",
+     "outer": "#f0c14a", "mid": "#b8860b", "inner": "#ffe566",
+     "bg1": "#831843", "bg2": "#1a0510", "accent": "#f9a8d4",
+     "name_color": "#1a1a1a", "stat_border": "#c9a227",
+     "scene": "/static/assets/cards/themes/princess/scene.jpg"},
+    {"key": "nintendo", "label": "Nintendo", "layout": "vintage", "series": "NINTENDO SERIES",
+     "outer": "#0a0a0a", "mid": "#dc2626", "inner": "#fef08a",
+     "bg1": "#14532d", "bg2": "#0a1f14", "accent": "#facc15",
+     "name_color": "#ffffff", "stat_border": "#dc2626",
+     "scene": "/static/assets/cards/themes/nintendo/scene.jpg"},
+    {"key": "got", "label": "Game of Thrones", "layout": "legend", "series": "WESTEROS SERIES",
+     "outer": "#c9a227", "mid": "#1a1a1a", "inner": "#e8c547",
+     "bg1": "#6a6a70", "bg2": "#3a3a42", "accent": "#c9a227",
+     "name_color": "#ffffff", "stat_border": "#c9a227",
+     "scene": "/static/assets/cards/themes/got/scene.jpg"},
+    {"key": "vintage", "label": "Vintage Series", "layout": "vintage", "series": "VINTAGE SERIES",
+     "outer": "#0a0a0a", "mid": "#2a2a2a", "inner": "#f5f0e6",
+     "bg1": "#e76f51", "bg2": "#1a1a1e", "accent": "#f0c14a",
+     "name_color": "#ffffff", "stat_border": "#1a1a1a",
+     "scene": "/static/assets/cards/themes/vintage/scene.jpg"},
 )
 CARD_THEMES_BY_KEY = {t["key"]: t for t in CARD_THEMES}
 # Back-compat alias used by older template/API field name "frame"
@@ -4592,13 +4743,17 @@ CARD_RARITIES = (
 
 
 def _card_theme(key: str) -> dict:
-    k = (key or "hero").strip().lower()
-    # legacy keys
-    if k in ("pokemon", "custom"):
-        k = "collector" if k == "pokemon" else "royal"
-    if k == "baseball":
-        k = "classic"
-    return CARD_THEMES_BY_KEY.get(k) or CARD_THEMES_BY_KEY["hero"]
+    k = (key or "princess").strip().lower()
+    # legacy color-only keys → nearest franchise pack
+    legacy = {
+        "pokemon": "nintendo", "custom": "vintage", "baseball": "vintage",
+        "hero": "vintage", "collector": "marvel", "classic": "vintage",
+        "royal": "got", "enchantress": "princess", "temptress": "villain",
+        "mythic": "marvel", "neon": "dc", "dark": "villain", "arena": "got",
+        "legend": "got", "loading": "vintage",
+    }
+    k = legacy.get(k, k)
+    return CARD_THEMES_BY_KEY.get(k) or CARD_THEMES_BY_KEY.get("princess") or CARD_THEMES[0]
 
 
 def _hex_rgba(hex_color: str, alpha: int = 255):

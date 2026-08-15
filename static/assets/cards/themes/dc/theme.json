@@ -1,0 +1,17 @@
+{
+  "key": "dc",
+  "label": "DC",
+  "layout": "vintage",
+  "series": "DC SERIES",
+  "outer": "#0a0a0a",
+  "mid": "#1e3a5f",
+  "inner": "#f5f0e6",
+  "bg1": "#0c1445",
+  "bg2": "#050810",
+  "accent": "#3b82f6",
+  "name_color": "#ffffff",
+  "stat_border": "#1e3a5f",
+  "scene_url": "/static/assets/cards/themes/dc/scene.jpg",
+  "bg_url": "/static/assets/cards/themes/dc/scene.jpg",
+  "frame_url": "/static/assets/cards/themes/dc/frame.svg"
+}

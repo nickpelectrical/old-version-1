@@ -1,0 +1,17 @@
+{
+  "key": "villain",
+  "label": "Villain",
+  "layout": "vintage",
+  "series": "VILLAIN SERIES",
+  "outer": "#0a0a0a",
+  "mid": "#4c1d95",
+  "inner": "#86efac",
+  "bg1": "#2e1065",
+  "bg2": "#0a0514",
+  "accent": "#a3e635",
+  "name_color": "#f5f0e6",
+  "stat_border": "#4c1d95",
+  "scene_url": "/static/assets/cards/themes/villain/scene.jpg",
+  "bg_url": "/static/assets/cards/themes/villain/scene.jpg",
+  "frame_url": "/static/assets/cards/themes/villain/frame.svg"
+}

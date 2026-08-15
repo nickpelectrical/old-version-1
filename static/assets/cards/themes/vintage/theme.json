@@ -1,0 +1,17 @@
+{
+  "key": "vintage",
+  "label": "Vintage Series",
+  "layout": "vintage",
+  "series": "VINTAGE SERIES",
+  "outer": "#0a0a0a",
+  "mid": "#2a2a2a",
+  "inner": "#f5f0e6",
+  "bg1": "#e76f51",
+  "bg2": "#1a1a1e",
+  "accent": "#f0c14a",
+  "name_color": "#ffffff",
+  "stat_border": "#1a1a1a",
+  "scene_url": "/static/assets/cards/themes/vintage/scene.jpg",
+  "bg_url": "/static/assets/cards/themes/vintage/scene.jpg",
+  "frame_url": "/static/assets/cards/themes/vintage/frame.svg"
+}
