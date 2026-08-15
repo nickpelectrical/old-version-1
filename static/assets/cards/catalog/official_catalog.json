@@ -370,6 +370,282 @@
       "image_url": "/static/assets/cards/drafts/maleficent_draft.png",
       "number_label": "15",
       "blurb": "Attack 48 · Defence 40 · official"
+    },
+    {
+      "id": "daenerys",
+      "name": "DAENERYS TARGARYEN",
+      "number": 20,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 42,
+        "Defence": 30,
+        "Beauty": 95,
+        "Seduction": 88
+      },
+      "character_desc": "DAENERYS TARGARYEN, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/daenerys_draft.png",
+      "number_label": "20",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "jon_snow",
+      "name": "JON SNOW",
+      "number": 21,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 45,
+        "Defence": 40,
+        "Speed": 38,
+        "Swag": 42
+      },
+      "character_desc": "JON SNOW, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/jon_snow_draft.png",
+      "number_label": "21",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "tyrion",
+      "name": "TYRION LANNISTER",
+      "number": 22,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 28,
+        "Defence": 32,
+        "Speed": 30,
+        "Swag": 48
+      },
+      "character_desc": "TYRION LANNISTER, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/tyrion_draft.png",
+      "number_label": "22",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "brienne",
+      "name": "BRIENNE OF TARTH",
+      "number": 23,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 48,
+        "Defence": 46,
+        "Beauty": 72,
+        "Seduction": 40
+      },
+      "character_desc": "BRIENNE OF TARTH, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/brienne_draft.png",
+      "number_label": "23",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "cersei",
+      "name": "CERSEI LANNISTER",
+      "number": 24,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 35,
+        "Defence": 34,
+        "Beauty": 90,
+        "Seduction": 92
+      },
+      "character_desc": "CERSEI LANNISTER, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/cersei_draft.png",
+      "number_label": "24",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "arya",
+      "name": "ARYA STARK",
+      "number": 25,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 46,
+        "Defence": 36,
+        "Beauty": 78,
+        "Seduction": 55
+      },
+      "character_desc": "ARYA STARK, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/arya_draft.png",
+      "number_label": "25",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "jaime",
+      "name": "JAIME LANNISTER",
+      "number": 26,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 47,
+        "Defence": 40,
+        "Speed": 42,
+        "Swag": 45
+      },
+      "character_desc": "JAIME LANNISTER, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/jaime_draft.png",
+      "number_label": "26",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "sansa",
+      "name": "SANSA STARK",
+      "number": 27,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 30,
+        "Defence": 38,
+        "Beauty": 92,
+        "Seduction": 70
+      },
+      "character_desc": "SANSA STARK, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/sansa_draft.png",
+      "number_label": "27",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "sandor",
+      "name": "SANDOR CLEGANE",
+      "number": 28,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 49,
+        "Defence": 44,
+        "Speed": 36,
+        "Swag": 40
+      },
+      "character_desc": "SANDOR CLEGANE, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/sandor_draft.png",
+      "number_label": "28",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "oberyn",
+      "name": "OBERYN MARTELL",
+      "number": 29,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 46,
+        "Defence": 34,
+        "Speed": 48,
+        "Swag": 47
+      },
+      "character_desc": "OBERYN MARTELL, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/oberyn_draft.png",
+      "number_label": "29",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "bran",
+      "name": "BRAN STARK",
+      "number": 30,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 22,
+        "Defence": 28,
+        "Speed": 20,
+        "Swag": 35
+      },
+      "character_desc": "BRAN STARK, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/bran_draft.png",
+      "number_label": "30",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
+    },
+    {
+      "id": "ned",
+      "name": "NED STARK",
+      "number": 31,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "got",
+      "theme": "Westeros · official hero art",
+      "stats": {
+        "Attack": 44,
+        "Defence": 42,
+        "Speed": 32,
+        "Swag": 40
+      },
+      "character_desc": "Ned Stark, Game of Thrones hero card art",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/got/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/ned_draft.png",
+      "number_label": "31",
+      "blurb": "Westeros series · official",
+      "series": "WESTEROS SERIES"
     }
   ],
   "shop": {
@@ -390,5 +666,23 @@
     "shop_count": 15
   },
   "layout": "tcg_got_ref",
-  "layout_note": "Series banner · portrait window · gold name plate · 4 stat chips · logo footer (Nick GoT refs)"
+  "layout_note": "Series banner · portrait window · gold name plate · 4 stat chips · logo footer (Nick GoT refs)",
+  "westeros": {
+    "note": "GoT heroes from Nick refs — same art+bg, Percfect TCG chrome",
+    "count": 12,
+    "ids": [
+      "daenerys",
+      "jon_snow",
+      "tyrion",
+      "brienne",
+      "cersei",
+      "arya",
+      "jaime",
+      "sansa",
+      "sandor",
+      "oberyn",
+      "bran",
+      "ned"
+    ]
+  }
 }
