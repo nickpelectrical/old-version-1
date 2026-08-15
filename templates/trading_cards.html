@@ -1158,7 +1158,7 @@
         </div>
         <div class="studio-row stats-edit" id="statsEdit"></div>
         <div class="export-row">
-          <button type="button" class="cta-static" id="btnStatic">Save static · {{ card_static_credits|default(2) }} cr</button>
+          <button type="button" class="cta-static" id="btnStatic">Save card · {{ card_static_credits|default(2) }} cr</button>
           <button type="button" class="cta-spin" id="btnSpin" hidden disabled title="Disabled — cards use front-view still + auto card spin, no 360 gen">360 spin · off</button>
         </div>
         <div class="export-result" id="exportResult" hidden>
@@ -1751,7 +1751,7 @@
           btn.disabled = false;
           btn.textContent = mode === "spin"
             ? ("Save spin · " + COST_SPIN + " cr")
-            : ("Save static · " + COST_STATIC + " cr");
+            : ("Save card · " + COST_STATIC + " cr");
         }
       }
     }
