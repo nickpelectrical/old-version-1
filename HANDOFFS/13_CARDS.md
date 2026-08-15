@@ -222,3 +222,4 @@ See **[13_CARDS_TEMPLATES.md](13_CARDS_TEMPLATES.md)** — scenes, frames, mobil
 ## 2026-08-15 — Phase 1 hero card entry
 - Characters: Build your hero card CTA after pack save
 - Cards: ?char= messaging
+- **2026-08-15 (15 shop cards)** — Catalog expanded to 15. Full draft faces for princess line + free Cidy/Snow White. Villain men + Aurora use theme+chrome placeholders (HERO FACE SOON) until Nick art. Shop image_url points at drafts/{id}_draft.png.

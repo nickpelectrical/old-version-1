@@ -30,6 +30,53 @@
   "source": "Chat1 prompts + Nick locks · Chat2 backgrounds · Nick premium faces",
   "characters": [
     {
+      "id": "snow_white",
+      "name": "SNOW WHITE",
+      "number": 4,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "snow_white",
+      "theme": "enchanted forest clearing, soft sunlight, 7 dwarfs standing behind her",
+      "stats": {
+        "Attack": 50,
+        "Defence": 85,
+        "Beauty": 65,
+        "Seduction": 65
+      },
+      "note": "Defence 85 exceeds 0-50 lock from earlier product notes — kept as Nick locked in Chat1",
+      "character_desc": "Snow White, short black hair with red bow, classic blue and yellow dress, front 3/4 pose, 7 dwarfs behind her",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: enchanted forest clearing, soft sunlight, 7 dwarfs standing behind her. Character: Snow White, short black hair with red bow, classic blue and yellow dress, front 3/4 pose. Chrome: top-left \"SNOW WHITE\", top-right \"Nº 0004 / 500\", bottom-left Attack 50 Defence 85 Beauty 65 Seduction 65, bottom-right crowned-P logo. No abilities on front.",
+      "price_credits": 0,
+      "free": true,
+      "theme_scene": "/static/assets/cards/themes/snow_white/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/snow_white_draft.png",
+      "number_label": "04",
+      "blurb": "Attack 50 · Defence 85 · official"
+    },
+    {
+      "id": "cidy",
+      "name": "CIDY",
+      "number": 8,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "vintage",
+      "theme": "soft pastel bedroom, morning light",
+      "stats": {
+        "Attack": 25,
+        "Defence": 25,
+        "Beauty": 65,
+        "Seduction": 65
+      },
+      "character_desc": "Cidy, long light brown hair, cute casual look, front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: soft pastel bedroom, morning light. Character: Cidy, long light brown hair, cute casual look, front 3/4 pose. Chrome: top-left \"CIDY\", top-right \"Nº 0008 / 500\", bottom-left Attack 25 Defence 25 Beauty 65 Seduction 65, bottom-right crowned-P logo. No abilities on front.",
+      "price_credits": 0,
+      "free": true,
+      "theme_scene": "/static/assets/cards/themes/vintage/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/cidy_draft.png",
+      "number_label": "08",
+      "blurb": "Attack 25 · Defence 25 · official"
+    },
+    {
       "id": "princess_jasmine",
       "name": "PRINCESS JASMINE",
       "number": 1,
@@ -48,9 +95,31 @@
       "price_credits": 25,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/princess_jasmine_draft.png",
       "number_label": "01",
       "blurb": "Attack 36 · Defence 25 · official"
+    },
+    {
+      "id": "pocahontas",
+      "name": "POCAHONTAS",
+      "number": 2,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "forest",
+      "theme": "sunlit forest river, autumn leaves, warm golden light",
+      "stats": {
+        "Attack": 40,
+        "Defence": 35,
+        "Beauty": 90,
+        "Seduction": 75
+      },
+      "character_desc": "Pocahontas, long black hair, earth-tone dress, front 3/4 pose",
+      "price_credits": 25,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/forest/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/pocahontas_draft.png",
+      "number_label": "02",
+      "blurb": "Attack 40 · Defence 35 · official"
     },
     {
       "id": "elsa",
@@ -71,33 +140,9 @@
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/elsa_draft.png",
       "number_label": "03",
       "blurb": "Attack 38 · Defence 25 · official"
-    },
-    {
-      "id": "snow_white",
-      "name": "SNOW WHITE",
-      "number": 4,
-      "edition": 500,
-      "gender": "female",
-      "theme_key": "snow_white",
-      "theme": "enchanted forest clearing, soft sunlight, 7 dwarfs standing behind her",
-      "stats": {
-        "Attack": 50,
-        "Defence": 85,
-        "Beauty": 65,
-        "Seduction": 65
-      },
-      "note": "Defence 85 exceeds 0-50 lock from earlier product notes — kept as Nick locked in Chat1",
-      "character_desc": "Snow White, short black hair with red bow, classic blue and yellow dress, front 3/4 pose, 7 dwarfs behind her",
-      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: enchanted forest clearing, soft sunlight, 7 dwarfs standing behind her. Character: Snow White, short black hair with red bow, classic blue and yellow dress, front 3/4 pose. Chrome: top-left \"SNOW WHITE\", top-right \"Nº 0004 / 500\", bottom-left Attack 50 Defence 85 Beauty 65 Seduction 65, bottom-right crowned-P logo. No abilities on front.",
-      "price_credits": 0,
-      "free": true,
-      "theme_scene": "/static/assets/cards/themes/snow_white/scene.jpg",
-      "image_url": "/static/assets/cards/mockups/snow_white_0004.png",
-      "number_label": "04",
-      "blurb": "Attack 50 · Defence 85 · official"
     },
     {
       "id": "aurora",
@@ -118,7 +163,7 @@
       "price_credits": 25,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/aurora_draft.png",
       "number_label": "05",
       "blurb": "Attack 25 · Defence 25 · official"
     },
@@ -141,7 +186,7 @@
       "price_credits": 25,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/cinderella_draft.png",
       "number_label": "06",
       "blurb": "Attack 22 · Defence 25 · official"
     },
@@ -164,32 +209,9 @@
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/princess/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/esmeralda_draft.png",
       "number_label": "07",
       "blurb": "Attack 50 · Defence 50 · official"
-    },
-    {
-      "id": "cidy",
-      "name": "CIDY",
-      "number": 8,
-      "edition": 500,
-      "gender": "female",
-      "theme_key": "vintage",
-      "theme": "soft pastel bedroom, morning light",
-      "stats": {
-        "Attack": 25,
-        "Defence": 25,
-        "Beauty": 65,
-        "Seduction": 65
-      },
-      "character_desc": "Cidy, long light brown hair, cute casual look, front 3/4 pose",
-      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: soft pastel bedroom, morning light. Character: Cidy, long light brown hair, cute casual look, front 3/4 pose. Chrome: top-left \"CIDY\", top-right \"Nº 0008 / 500\", bottom-left Attack 25 Defence 25 Beauty 65 Seduction 65, bottom-right crowned-P logo. No abilities on front.",
-      "price_credits": 0,
-      "free": true,
-      "theme_scene": "/static/assets/cards/themes/vintage/scene.jpg",
-      "image_url": null,
-      "number_label": "08",
-      "blurb": "Attack 25 · Defence 25 · official"
     },
     {
       "id": "jafar",
@@ -210,7 +232,7 @@
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/jafar_draft.png",
       "number_label": "09",
       "blurb": "Attack 48 · Defence 32 · official"
     },
@@ -233,7 +255,7 @@
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/scar_draft.png",
       "number_label": "10",
       "blurb": "Attack 46 · Defence 30 · official"
     },
@@ -256,7 +278,7 @@
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/dc/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/lex_luthor_draft.png",
       "number_label": "11",
       "blurb": "Attack 35 · Defence 38 · official"
     },
@@ -279,9 +301,75 @@
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/marvel/scene.jpg",
-      "image_url": null,
+      "image_url": "/static/assets/cards/drafts/green_goblin_draft.png",
       "number_label": "12",
       "blurb": "Attack 47 · Defence 29 · official"
+    },
+    {
+      "id": "ariel",
+      "name": "ARIEL",
+      "number": 13,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "beach",
+      "theme": "ocean cove at sunset, turquoise water, sea foam",
+      "stats": {
+        "Attack": 28,
+        "Defence": 22,
+        "Beauty": 94,
+        "Seduction": 78
+      },
+      "character_desc": "Ariel, long red hair, seashell top, confident front 3/4 pose",
+      "price_credits": 25,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/beach/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/ariel_draft.png",
+      "number_label": "13",
+      "blurb": "Attack 28 · Defence 22 · official"
+    },
+    {
+      "id": "belle",
+      "name": "BELLE",
+      "number": 14,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "castle",
+      "theme": "grand library castle hall, warm candlelight, gold and rose",
+      "stats": {
+        "Attack": 24,
+        "Defence": 30,
+        "Beauty": 96,
+        "Seduction": 72
+      },
+      "character_desc": "Belle, brown hair, yellow gown, elegant front 3/4 pose",
+      "price_credits": 25,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/castle/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/belle_draft.png",
+      "number_label": "14",
+      "blurb": "Attack 24 · Defence 30 · official"
+    },
+    {
+      "id": "maleficent",
+      "name": "MALEFICENT",
+      "number": 15,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "villain",
+      "theme": "dark thorn fortress night, green sorcerer fire, horns silhouette",
+      "stats": {
+        "Attack": 48,
+        "Defence": 40,
+        "Beauty": 88,
+        "Seduction": 80
+      },
+      "character_desc": "Maleficent, black horns, purple and black robes, commanding front 3/4 pose",
+      "price_credits": 30,
+      "free": false,
+      "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
+      "image_url": "/static/assets/cards/drafts/maleficent_draft.png",
+      "number_label": "15",
+      "blurb": "Attack 48 · Defence 40 · official"
     }
   ],
   "shop": {
@@ -289,14 +377,16 @@
       "snow_white",
       "cidy"
     ],
-    "note": "Nick-made premium art; free starters for advertising; rest paid",
-    "art_drop": "static/assets/cards/premium/{id}.png|jpg|webp"
+    "note": "15 official cards for ad launch · drafts composited · Nick upgrades faces over time",
+    "art_drop": "static/assets/cards/premium/{id}.png|jpg|webp",
+    "target": 15
   },
   "pipeline": {
     "art": "Nick makes premium faces (drop into static/assets/cards/premium/{id}.png)",
     "chrome": "Code stamps name / serial / 4 bars / crowned-P — fast, consistent, not cheap",
     "stats": "Locked in official_catalog.json (Chat1); studio can still roll for user cards",
     "shop": "Free starters advertise; paid keeps set special",
-    "quality_bar": "People should feel wild / time-in-service collector energy — not bat-cheap packs"
+    "quality_bar": "People should feel wild / time-in-service collector energy — not bat-cheap packs",
+    "shop_count": 15
   }
 }
