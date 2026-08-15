@@ -4015,8 +4015,8 @@ def _compose_trading_card_image(
 
         # Corner stamp bottom-right (room for Nick's new logo asset later)
         _paste_logo(
-            (W - 72, H - 72), 56,
-            path="static/assets/brand/logo-cut.png",
+            (W - 78, H - 78), 64,
+            path=TRADING_CARD_LOGO_PATH,
             circle=True,
         )
         draw = ImageDraw.Draw(card)
@@ -4071,8 +4071,8 @@ def _compose_trading_card_image(
         draw.text((28, 24), name_txt, fill=name_col if name_col[0] > 40 else (245, 240, 230, 255), font=font_big)
         # Name top-left already drawn; logo bottom-right; serial top-right
         _paste_logo(
-            (W - 72, H - 72), 56,
-            path="static/assets/brand/logo-cut.png",
+            (W - 78, H - 78), 64,
+            path=TRADING_CARD_LOGO_PATH,
             circle=True,
         )
         draw = ImageDraw.Draw(card)
@@ -4117,8 +4117,8 @@ def _compose_trading_card_image(
         sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme.get('label') or 'Percfect'}"
         draw.text((28, 72), sub[:32], fill=(200, 190, 170, 220), font=font_sm)
         _paste_logo(
-            (W - 72, H - 72), 56,
-            path="static/assets/brand/logo-cut.png",
+            (W - 78, H - 78), 64,
+            path=TRADING_CARD_LOGO_PATH,
             circle=True,
         )
         draw = ImageDraw.Draw(card)
@@ -5280,7 +5280,8 @@ TRADING_CARD_LOGO_RULE = (
     "reference image exactly: 3D white capital P with a gold crown on a yellow graffiti square. "
     "That image is the logo. Do NOT use Rockstar Games or the Rockstar R mark."
 )
-TRADING_CARD_LOGO_PATH = "static/assets/brand/percfect_p_crown.jpg"
+# Official crowned-P mark (Nick art · bottom-right card stamp + Imagine ref)
+TRADING_CARD_LOGO_PATH = "static/assets/brand/percfect_logo_crowned_p.png"
 TRADING_CARD_COST = 2  # legacy Imagine path if used (not on product cards page)
 # Buy premade character → roster / trading card deck (wallet credits, not Stripe)
 TRADING_CARD_BUY_CREDITS = 30
@@ -5366,7 +5367,7 @@ def _hex_rgba(hex_color: str, alpha: int = 255):
 def _trading_card_logo_url() -> str:
     """Public HTTPS URL for Percfect P👑 logo (UI + Imagine multi-ref)."""
     site = (_site_base_url() or "https://percfectai.com").rstrip("/")
-    return f"{site}/static/assets/brand/percfect_p_crown.jpg"
+    return f"{site}/static/assets/brand/percfect_logo_crowned_p.png"
 
 
 def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
