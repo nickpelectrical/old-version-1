@@ -1107,19 +1107,27 @@ def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
 def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
     """Search the web; rehost first usable stills in search order.
 
-    Working product query (restored): \"picture of {name}\" then fallbacks.
+    Nick product query (Precision magic): primary = \"portrait of {name}\"
+    e.g. user types bowser → Google Images \"portrait of bowser\".
     First downloadable image in engine rank order = seed (no host re-ranking).
     """
     text = (user_prompt or "").strip()
     if not text:
         raise ValueError("Percfect Precision needs a text prompt to search for a picture.")
     text = text[:200]
-    # Original working queries (f55be60 / before portrait-only experiment)
+    # Strip if they already typed the query form
+    low = text.lower()
+    for prefix in ("portrait of ", "a portrait of ", "picture of ", "a picture of "):
+        if low.startswith(prefix):
+            text = text[len(prefix):].strip()
+            break
+    text = text[:200]
+    # Primary: exactly Nick's product string — portrait of {character}
     queries = [
-        f"picture of {text}",
-        f"{text} photo",
+        f"portrait of {text}",
+        f"a portrait of {text}",
+        f"{text} character",
         text,
-        f"a portrait of {text}",  # keep as later fallback
     ]
     url_query = []  # list of (query, url) — first seen stays first
     seen = set()
@@ -9006,10 +9014,10 @@ def character_generate_one():
 @app.route("/studios/percfectcharacter/precision-seed", methods=["POST"])
 @login_required
 def character_precision_seed():
-    """Percfect Precision step 1: search \"picture of {name}\" → first usable seed URL.
+    """Percfect Precision step 1: search \"portrait of {name}\" → first usable seed URL.
 
-    No charge. Client puts seed in the visible reference box, then auto-calls
-    generate-one with super_accuracy=1 (5 credits).
+    No charge. Client keeps seed in memory (magic), then auto-calls generate-one
+    with super_accuracy=1 (5 credits).
     """
     description = request.form.get("description", "").strip()
     if not description:

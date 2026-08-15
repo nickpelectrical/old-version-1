@@ -1215,7 +1215,7 @@ function regenFront(){
 }
 /**
  * Percfect Precision — MAGIC product (Nick):
- *  Internally: search picture of {name} → first still = secret seed → generate.
+ *  Internally: search "portrait of {name}" (e.g. portrait of bowser) → seed → generate.
  *  User sees: type name → Percfect Precision → first shot appears. NO Google ref
  *  in the box, NO search UI, NO sauce. Never show seed_image_url to the page.
  *  NEVER edit CHARACTER_* / SUPER_ACCURACY strings — Nick only.
@@ -1286,7 +1286,7 @@ async function _superAccuracyRegen(){
       superAccuracy: true,
       description: d,
       seedImageUrl: seedUrl,
-      searchQuery: seedData.search_query || ('picture of ' + d),
+      searchQuery: seedData.search_query || ('portrait of ' + d),
       sourcePageImage: seedData.source_page_image || '',
       skipPrecisionSeed: true,
     });

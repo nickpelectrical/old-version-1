@@ -1438,7 +1438,7 @@ def handle_character_precision_seed(user_id: int, payload: dict) -> dict:
         "seed_image_url": seed.get("url"),
         "reference_image_url": seed.get("url"),
         "source_page_image": seed.get("source_url"),
-        "search_query": seed.get("search_query") or f"picture of {description}",
+        "search_query": seed.get("search_query") or f"portrait of {description}",
         "type": "precision_seed",
         "charged": 0,
     }
@@ -1507,7 +1507,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                 "url": preseed,
                 "source_url": (payload.get("source_page_image") or "").strip() or preseed,
                 "search_query": (payload.get("search_query") or "").strip()
-                    or (f"a portrait of {search_text}" if search_text else "a portrait of"),
+                    or (f"portrait of {search_text}" if search_text else "portrait of"),
             }]
         else:
             if not search_text:
