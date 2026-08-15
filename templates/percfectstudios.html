@@ -2993,13 +2993,13 @@ function openStudioVideoImagePicker(){
     }
     if (typeof updateVidCostUI === 'function') updateVidCostUI();
   };
-  // Same sidebar as FAB. Start on Characters (where roster stills live); tabs Photos/BG still allowed.
+  // Same sidebar as FAB. Characters + Photos + Backgrounds all pickable stills for animate/refs.
   if (typeof PercfectLibrary.openPicker === 'function') {
     PercfectLibrary.openPicker({
       tab: 'characters',
       kind: 'photos',
       max: room,
-      title: 'Your library — pick a still for video refs',
+      title: 'Your library — character, photo, or background still',
       open: true,
       onDone,
     });

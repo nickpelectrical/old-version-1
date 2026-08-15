@@ -328,10 +328,15 @@
     const done = $('lib-pick-done');
     const kind = pickMode.kind || pickMode.tab || 'characters';
     const isBg = kind === 'backgrounds' || kind === 'background';
+    const isStillPick = kind === 'photos' || kind === 'photo' || kind === 'images' || kind === 'image';
     if (ban) {
       let need;
       if (isBg) {
         need = 'Tap a background to use it.';
+      } else if (isStillPick) {
+        need = max === 1
+          ? 'Tap a <strong>character</strong>, photo, or background still.'
+          : `Tap up to <strong>${max}</strong> stills (characters · photos · backgrounds).`;
       } else if (max === 1) {
         need = 'Tap a character to select it.';
       } else if (min < max) {
@@ -339,7 +344,7 @@
       } else {
         need = `Tap <strong>${max}</strong> characters (order = #1, #2${max > 2 ? ', …' : ''}).`;
       }
-      const title = pickMode.title || (isBg ? 'Pick background' : 'Pick character');
+      const title = pickMode.title || (isBg ? 'Pick background' : (isStillPick ? 'Pick still' : 'Pick character'));
       const picked = n
         ? ` · <strong>${n}/${max}</strong> selected`
         : (min < max
@@ -353,6 +358,10 @@
       done.disabled = n < min;
       if (isBg) {
         done.textContent = n >= min ? '✓ Use this background' : 'Select a background';
+      } else if (isStillPick) {
+        done.textContent = n >= min
+          ? (max === 1 ? '✓ Use this still' : `✓ Use these ${n} stills`)
+          : 'Select a still';
       } else if (max === 1) {
         done.textContent = n >= min ? '✓ Use this character' : 'Select a character';
       } else if (n < min) {
@@ -368,11 +377,24 @@
     const foot = $('lib-foot');
     if (foot) foot.style.display = 'none';
     document.body.classList.add('lib-pick-mode');
-    // Lock non-target tabs visually
+    // Lock non-target tabs visually (still-pick allows characters + photos + backgrounds)
     document.querySelectorAll('.lib-tab').forEach(el => {
-      const allowed = pickMode.tab || 'characters';
-      el.style.opacity = el.dataset.tab === allowed ? '1' : '0.35';
-      el.style.pointerEvents = el.dataset.tab === allowed ? '' : 'none';
+      const t = el.dataset.tab;
+      const kind = pickMode.kind || pickMode.tab || 'characters';
+      let ok = false;
+      if (kind === 'extend' || kind === 'videos_or_spins') {
+        ok = (t === 'videos' || t === 'characters');
+      } else if (kind === 'photos' || kind === 'photo' || kind === 'images' || kind === 'image') {
+        // Animate / video refs / photo refs — any still source
+        ok = (t === 'photos' || t === 'characters' || t === 'backgrounds');
+      } else if (kind === 'backgrounds' || kind === 'background') {
+        ok = (t === 'backgrounds');
+      } else {
+        const allowed = pickMode.tab || 'characters';
+        ok = (t === allowed);
+      }
+      el.style.opacity = ok ? '1' : '0.35';
+      el.style.pointerEvents = ok ? '' : 'none';
     });
   }
 
