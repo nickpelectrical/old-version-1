@@ -85,126 +85,157 @@
       return b;
     };
 
-    actions.appendChild(mkBtn('Close', 'lib-lb-btn lib-lb-btn-ghost', close));
+    // Primary actions by kind — not just Close
+    // Photo / still → Animate (make a video) + optional Use as reference
+    // Video → Extend
+    // Character still → Animate + Arena (+ profile / 360 if available)
 
-    if (!isVideo && typeof global.applyLibraryImage === 'function') {
-      actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', async () => {
+    const payload = {
+      kind: o.kind || (isVideo ? 'video' : 'photo'),
+      url,
+      id: o.id || '',
+      name,
+      thumb: o.thumb || url,
+      primary_image_url: url,
+      spin: o.spin || o.spin_video_url || '',
+      spin_video_url: o.spin || o.spin_video_url || '',
+      type: o.type || (isVideo ? 'video' : 'image'),
+    };
+
+    /** Navigate to Videos with this still as ref + "animate this" */
+    function goAnimateStill() {
+      try {
+        sessionStorage.setItem('percfect_animate_url', url);
+        sessionStorage.setItem('percfect_animate_prompt', 'animate this');
+      } catch (_e) { /* ignore */ }
+      close();
+      setOpen(false);
+      if (typeof global.sendToVideo === 'function') {
         try {
-          await global.applyLibraryImage({
-            kind: o.kind || 'photo',
-            url,
-            id: o.id || '',
-            name,
-            thumb: o.thumb || url,
-            primary_image_url: url,
-          });
-          toast('Set as photo reference');
-          close();
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply');
-        }
-      }));
+          global.sendToVideo(url);
+          return;
+        } catch (_e) { /* fall through */ }
+      }
+      window.location.href = '/percfectstudios/videos?animate=1';
     }
-    if (o.kind === 'character' && o.spin && !isVideo) {
-      actions.appendChild(mkBtn('Play 360°', 'lib-lb-btn', () => {
-        close();
-        openMediaLightbox({
-          url: o.spin,
-          kind: 'character',
-          type: 'video',
-          id: o.id,
-          name: (name || 'Character') + ' · 360°',
-          thumb: o.thumb || url,
-          spin: o.spin,
-          isVideo: true,
+
+    /** Extend this clip on Videos page */
+    function goExtendVideo() {
+      try {
+        sessionStorage.setItem('percfect_extend_url', url);
+      } catch (_e) { /* ignore */ }
+      close();
+      setOpen(false);
+      if (typeof global.applyLibraryExtend === 'function') {
+        global.applyLibraryExtend(payload).catch(() => {
+          window.location.href = '/percfectstudios/videos';
         });
-      }));
+        return;
+      }
+      if (typeof global.applyLibraryVideo === 'function') {
+        global.applyLibraryVideo(payload).catch(() => {
+          window.location.href = '/percfectstudios/videos';
+        });
+        return;
+      }
+      window.location.href = '/percfectstudios/videos';
     }
-    if (o.kind === 'character' && o.id && global.CharProfile && typeof CharProfile.open === 'function') {
-      actions.appendChild(mkBtn('Open profile', 'lib-lb-btn', () => {
-        close();
+
+    /** Open Arena with this character pre-seeded when possible */
+    function goArena() {
+      if (o.id) {
         try {
-          if (cache && cache.characters) {
-            CharProfile.setChars(cache.characters.map(c => ({
-              id: c.id,
-              name: c.name,
-              primary_image_url: c.url || c.primary_image_url,
-              images: c.images || [],
-              spin_video_url: c.spin_video_url,
-              gender: c.gender,
-              prompt: c.prompt,
-            })), true);
-          }
-          CharProfile.open(Number(o.id) || o.id);
-        } catch (_e) {
-          toast('Could not open profile');
-        }
-      }));
+          sessionStorage.setItem('percfect_arena_char_id', String(o.id));
+          sessionStorage.setItem('percfect_arena_char_url', url);
+        } catch (_e) { /* ignore */ }
+      }
+      close();
+      setOpen(false);
+      window.location.href = '/studios/percfectcharacter/arena';
     }
-    if (o.kind === 'character' && typeof global.applyLibraryCharacter === 'function') {
-      actions.appendChild(mkBtn('Use character', 'lib-lb-btn', () => {
-        try {
-          global.applyLibraryCharacter({
+
+    // —— Contextual CTAs (primary first) ——
+    if (isVideo) {
+      actions.appendChild(mkBtn('⤢ Extend', 'lib-lb-btn', goExtendVideo));
+    } else if (o.kind === 'character') {
+      actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
+      actions.appendChild(mkBtn('⚔ Arena', 'lib-lb-btn', goArena));
+      if (o.spin) {
+        actions.appendChild(mkBtn('Play 360°', 'lib-lb-btn', () => {
+          close();
+          openMediaLightbox({
+            url: o.spin,
             kind: 'character',
-            url,
-            id: o.id || '',
-            name,
-            thumb: o.thumb || url,
-            spin_video_url: o.spin || '',
-            primary_image_url: url,
-          });
-          toast('Character selected');
-          close();
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply character');
-        }
-      }));
-    }
-    if (o.kind === 'background' && typeof global.applyLibraryBackground === 'function') {
-      actions.appendChild(mkBtn('Use background', 'lib-lb-btn', async () => {
-        try {
-          await global.applyLibraryBackground({
-            kind: 'background',
-            url,
-            id: o.id || '',
-            name,
-            thumb: o.thumb || url,
-            primary_image_url: url,
-          });
-          toast('Background applied');
-          close();
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply background');
-        }
-      }));
-    }
-    if (isVideo && (typeof global.applyLibraryExtend === 'function' || typeof global.applyLibraryVideo === 'function')) {
-      actions.appendChild(mkBtn('Use / extend', 'lib-lb-btn', async () => {
-        const fn = global.applyLibraryExtend || global.applyLibraryVideo;
-        try {
-          await fn({
-            kind: 'video',
-            url,
-            id: o.id || '',
-            name,
-            thumb: o.thumb || url,
             type: 'video',
+            id: o.id,
+            name: (name || 'Character') + ' · 360°',
+            thumb: o.thumb || url,
+            spin: o.spin,
+            isVideo: true,
           });
-          toast('Video ready');
+        }));
+      }
+      if (o.id && global.CharProfile && typeof CharProfile.open === 'function') {
+        actions.appendChild(mkBtn('Open profile', 'lib-lb-btn', () => {
           close();
-          setOpen(false);
-        } catch (err) {
-          toast(err.message || 'Could not apply video');
-        }
-      }));
+          try {
+            if (cache && cache.characters) {
+              CharProfile.setChars(cache.characters.map(c => ({
+                id: c.id,
+                name: c.name,
+                primary_image_url: c.url || c.primary_image_url,
+                images: c.images || [],
+                spin_video_url: c.spin_video_url,
+                gender: c.gender,
+                prompt: c.prompt,
+              })), true);
+            }
+            CharProfile.open(Number(o.id) || o.id);
+          } catch (_e) {
+            toast('Could not open profile');
+          }
+        }));
+      }
+    } else {
+      // Photos, backgrounds, generic stills — make a video from this image
+      actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
+      if (typeof global.applyLibraryImage === 'function'
+          || typeof global.applyLibraryVideoImage === 'function'
+          || typeof global.vidAddUrl === 'function'
+          || typeof global.photoAddUrl === 'function') {
+        actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', async () => {
+          try {
+            if (typeof global.applyLibraryVideoImage === 'function' && document.getElementById('vid-ref-slots')) {
+              await global.applyLibraryVideoImage(payload);
+              toast('Set as video reference');
+            } else if (typeof global.applyLibraryImage === 'function') {
+              await global.applyLibraryImage(payload);
+              toast('Set as photo reference');
+            } else if (typeof global.vidAddUrl === 'function' && document.getElementById('vid-ref-slots')) {
+              global.vidAddUrl(url, null);
+              toast('Set as video reference');
+            } else if (typeof global.photoAddUrl === 'function') {
+              global.photoAddUrl(url, null);
+              toast('Set as photo reference');
+            }
+            close();
+            setOpen(false);
+          } catch (err) {
+            toast(err.message || 'Could not apply');
+          }
+        }));
+      }
     }
+
+    actions.appendChild(mkBtn('Close', 'lib-lb-btn lib-lb-btn-ghost', close));
 
     const hint = document.createElement('p');
     hint.className = 'lib-media-lightbox-hint';
-    hint.textContent = 'Click outside or press Esc to close';
+    hint.textContent = isVideo
+      ? 'Extend continues this clip · Esc to close'
+      : (o.kind === 'character'
+        ? 'Animate = video from this still · Arena = fight stage · Esc to close'
+        : 'Animate = make a video from this photo · Esc to close');
 
     overlay.append(media, actions, hint);
     overlay.addEventListener('click', (e) => {
