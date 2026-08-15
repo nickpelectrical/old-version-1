@@ -83,3 +83,7 @@ fd.append('name', document.getElementById('char-name').value.trim());
 **2026-07-15 · Grok agent · Fix Create-another-character resetBuilder: clear refs+renderRefThumbs, 4 gen slots, wide/spin/output, detach in-flight jobs via builderEpoch, refresh credits · task `93296c80` ·** `templates/percfect_character.html`
 
 **2026-08-12 · Grok agent · Trading Cards product page (`/studios/trading-cards`): 360 spin on bg, stats, flip, roster, Arena deep-link; Characters + base nav links; no customer GTA copy ·** `templates/trading_cards.html`, `percfect_character.html`, `base.html`
+
+**2026-08-14 · Grok · Percfect Cards studio wired into trading-cards: frames/rarity/name/stats edit, save static 2cr + spin 5cr ·** `templates/trading_cards.html` `app.py` `124e7aa`
+
+**2026-08-15 · Coding Grok:** Phase 1 hero card CTA after character pack — `setHeroCardCta` + deep-link `/studios/trading-cards?char=` · Cards status when arriving from builder.

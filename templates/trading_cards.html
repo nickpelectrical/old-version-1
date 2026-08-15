@@ -2037,15 +2037,31 @@
       const params = new URLSearchParams(location.search);
       const want = params.get("char") || params.get("p1");
       let pick = characters[0];
+      let fromBuilder = false;
       if (want) {
         const found = characters.find(function (c) { return String(c.id) === String(want); });
-        if (found) pick = found;
+        if (found) {
+          pick = found;
+          fromBuilder = true;
+        }
       }
       await loadChar(pick);
-      setStatus(
-        characters.length + " character(s) · tap one to put them on the card",
-        "ok"
-      );
+      if (fromBuilder) {
+        setStatus(
+          "Hero card for " + (pick.name || "your character") + " · pick a theme · save card",
+          "ok"
+        );
+        const hint = document.getElementById("hint");
+        if (hint) {
+          hint.textContent =
+            "From Characters · front still on theme · auto card spin · flip for secret abilities · pay to mint.";
+        }
+      } else {
+        setStatus(
+          characters.length + " character(s) · tap one to put them on the card",
+          "ok"
+        );
+      }
     }
 
     const BUY_CREDITS = 30;

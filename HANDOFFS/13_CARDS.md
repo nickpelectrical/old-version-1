@@ -183,3 +183,7 @@ See **[13_CARDS_TEMPLATES.md](13_CARDS_TEMPLATES.md)** — scenes, frames, mobil
 ## Change log (append when you ship)
 
 - **2026-08-15** — Coding Grok: master Cards handoff written; templates lane split; crowned-P logo installed; front still + auto spin; site tickets select fix.
+
+## 2026-08-15 — Phase 1 hero card entry
+- Characters: Build your hero card CTA after pack save
+- Cards: ?char= messaging

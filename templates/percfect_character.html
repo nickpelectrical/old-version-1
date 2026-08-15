@@ -114,6 +114,9 @@
           <button type="button" class="btn-outline-accent" id="not-char-btn" onclick="rejectFirstShot()">Not this character</button>
           <button type="button" class="btn-outline-accent" onclick="regenFront()">↻ Start building again</button>
         </div>
+        <p class="hero-card-hint" id="hero-card-hint-review">
+          After the pack: <strong>Build your hero card</strong> — pick theme, 4 stats, secret abilities.
+        </p>
         <div id="review-err" class="gen-error" style="display:none"></div>
       </div>
 
@@ -148,9 +151,24 @@
           </div>
           <div id="refine-err" class="gen-error" style="display:none"></div>
         </div>
+
+        {# Hero card — only after pack saves character id #}
+        <div class="hero-card-cta" id="hero-card-cta" style="display:none" aria-label="Build hero card">
+          <div class="hero-card-cta-label">Hero card</div>
+          <p class="hero-card-cta-copy">
+            Put <strong id="hero-card-name">this character</strong> on a Percfect Card —
+            front still · theme · 4 stats · flip for secret abilities. Pay to mint on Cards.
+          </p>
+          <a id="hero-card-btn"
+             href="/studios/trading-cards"
+             class="btn-accent hero-card-btn w-100 d-block"
+             style="text-align:center">
+            🃏 Build your hero card →
+          </a>
+        </div>
+
         <button type="button" class="btn-outline-accent w-100 mt-3" onclick="resetBuilder()">＋ Create another character</button>
-        <a href="/studios/trading-cards" class="btn-outline-accent w-100 mt-2 d-block" style="text-align:center">🃏 Percfect Cards →</a>
-        <a href="/studios/percfectcharacter/arena" class="btn-accent w-100 mt-2 d-block" style="text-align:center">⚔ Enter PERCFECT ARENA →</a>
+        <a href="/studios/percfectcharacter/arena" class="btn-outline-accent w-100 mt-2 d-block" style="text-align:center">⚔ Enter PERCFECT ARENA →</a>
       </div>
       <div id="fin-err" class="gen-error" style="display:none"></div>
     </div>
@@ -165,7 +183,7 @@
       <p class="library-hint" style="margin:.35rem 0 0;font-size:.8rem;color:var(--text-muted)">Scroll to see your full roster · tap a card for profile · select &amp; manage</p>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
-      <a href="/studios/trading-cards" class="btn-outline-accent arena-btn" style="text-decoration:none">🃏 Percfect Cards</a>
+      <a href="/studios/trading-cards" class="btn-outline-accent arena-btn" style="text-decoration:none" title="Pick a roster character for a hero card">🃏 Hero cards</a>
       <a href="/studios/percfectcharacter/arena" class="btn-accent arena-btn">⚔ Enter PERCFECT ARENA →</a>
     </div>
   </div>
@@ -568,6 +586,49 @@
 .review-row { display:flex; gap:.6rem; margin-top:.9rem; }
 .approved-pill { display:inline-flex; align-items:center; gap:.4rem; color:var(--success); background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.25); border-radius:99px; padding:.3rem .9rem; font-size:.78rem; font-weight:600; margin-bottom:.9rem; }
 .gen-error { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.2); color:var(--danger); border-radius:10px; padding:.75rem 1rem; font-size:.85rem; margin-top:.5rem; }
+
+/* Build your hero card — post-pack CTA (Characters → Cards) */
+.hero-card-hint {
+  margin: 0.75rem 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.hero-card-hint strong { color: var(--accent-2); font-weight: 700; }
+.hero-card-cta {
+  margin: 1.1rem 0 0.35rem;
+  padding: 1rem 1.1rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 193, 7, 0.4);
+  background:
+    radial-gradient(ellipse 80% 80% at 100% 0%, rgba(255, 193, 7, 0.12), transparent 55%),
+    rgba(124, 58, 237, 0.1);
+  text-align: center;
+}
+.hero-card-cta-label {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fcd34d;
+  margin-bottom: 0.35rem;
+}
+.hero-card-cta-copy {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.hero-card-cta-copy strong { color: var(--text); }
+.hero-card-btn {
+  font-weight: 800 !important;
+  font-size: 1rem !important;
+  padding: 0.75rem 1.25rem !important;
+  border-radius: 12px !important;
+  box-shadow: 0 6px 24px rgba(255, 193, 7, 0.22);
+}
 
 .progress-wrap { margin:1rem 0; padding:1rem 1.25rem; background:var(--bg-3); border:1px solid var(--border); border-radius:14px; }
 .progress-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:.6rem; font-size:.85rem; font-weight:600; }
@@ -1561,6 +1622,7 @@ async function _approveOne(){
     hide('char-pack-actions'); hide('refine-section'); hide('editprompt-section');
     state.savedId = data.character.id;
     state.shots = images.length ? images : [state.candidate];
+    setHeroCardCta(data.character);
     // Show 360 first when ready
     if (spinUrl) {
       const v = document.getElementById('final-spin');
@@ -1604,6 +1666,32 @@ function showCharacterPack(downloadUrl){
   setWideSpinVisible();
   const spin = document.getElementById('final-spin');
   if(spin && spin.src) spin.style.display = 'block';
+  if (state.savedId) {
+    setHeroCardCta({ id: state.savedId, name: document.getElementById('char-name')?.value || '' });
+  }
+}
+
+/**
+ * After pack save: "Build your hero card" → Trading Cards with this character selected.
+ * Cards page already honors ?char= / ?p1=
+ */
+function setHeroCardCta(character) {
+  const wrap = document.getElementById('hero-card-cta');
+  const btn = document.getElementById('hero-card-btn');
+  const nameEl = document.getElementById('hero-card-name');
+  if (!wrap || !btn) return;
+  const id = character && (character.id != null ? character.id : null);
+  if (id == null || id === '') {
+    wrap.style.display = 'none';
+    return;
+  }
+  const nm = (character && character.name)
+    || document.getElementById('char-name')?.value?.trim()
+    || 'this character';
+  if (nameEl) nameEl.textContent = nm;
+  btn.href = '/studios/trading-cards?char=' + encodeURIComponent(String(id));
+  btn.setAttribute('aria-label', 'Build hero card for ' + nm);
+  wrap.style.display = 'block';
 }
 
 /* ── 4 ortho angles + 360° spin (one character pack) ── */
@@ -1943,6 +2031,13 @@ function resetBuilder(){
   hide('fin-err');
   hide('editprompt-err');
   hide('refine-err');
+  const heroCta = document.getElementById('hero-card-cta');
+  if (heroCta) heroCta.style.display = 'none';
+  const heroBtn = document.getElementById('hero-card-btn');
+  if (heroBtn) {
+    heroBtn.href = '/studios/trading-cards';
+    heroBtn.removeAttribute('aria-label');
+  }
 
   // Buttons back to idle
   setBtn('gen-btn', false);
