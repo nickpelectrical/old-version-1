@@ -319,8 +319,9 @@
       if (st === 'queued' || st === 'pending' || !st) {
         paint(12, label || queueLabel(data || {}));
       } else if (st === 'processing' || st === 'running') {
-        // Fixed mid-point. Does NOT creep with time or polls.
-        paint(55, label || 'Rendering…');
+        // Floor only — live server progress (data.progress) wins above.
+        // Never park forever at 55 if progress never arrives; floor is 20.
+        paint(Math.max(pct, 20), label || 'Rendering…');
       } else if (st === 'saving') {
         paint(90, 'Saving…');
       } else if (st === 'done' || st === 'completed' || st === 'success') {

@@ -94,11 +94,29 @@ class StudioJobRunner:
         return f"{PREFIX}/{job_id}.json"
 
     def _upload(self, path: str, data: dict) -> None:
-        self.supabase.storage.from_("originals").upload(
-            path,
-            json.dumps(data).encode("utf-8"),
-            file_options={"content-type": "application/json"},
-        )
+        """Write job marker JSON. Must UPSERT — re-upload of processing.json is how live progress updates.
+        Plain upload fails when the file already exists → bar stuck at 55% forever."""
+        raw = json.dumps(data).encode("utf-8")
+        bucket = self.supabase.storage.from_("originals")
+        opts = {"content-type": "application/json", "upsert": "true"}
+        try:
+            bucket.upload(path, raw, file_options=opts)
+            return
+        except Exception:
+            pass
+        # Older clients / API quirks: remove then write
+        try:
+            bucket.remove([path])
+        except Exception:
+            pass
+        try:
+            bucket.upload(
+                path,
+                raw,
+                file_options={"content-type": "application/json", "upsert": "true"},
+            )
+        except Exception:
+            bucket.upload(path, raw, file_options={"content-type": "application/json"})
 
     def _download_json(self, path: str) -> Optional[dict]:
         try:
@@ -140,7 +158,17 @@ class StudioJobRunner:
             done = self._download_json(self._path(job_id, "done")) or {}
             return {**base, "status": "done", **done}
         if self._download_json(self._path(job_id, "processing")):
-            return {**base, "status": "processing"}
+            processing = self._download_json(self._path(job_id, "processing")) or {}
+            out = {**base, "status": "processing"}
+            # Live xAI progress written by poll (honest bar — not a timer)
+            if processing.get("progress") is not None:
+                try:
+                    out["progress"] = int(processing.get("progress"))
+                except (TypeError, ValueError):
+                    pass
+            if processing.get("message"):
+                out["message"] = processing.get("message")
+            return out
         if self._download_json(self._path(job_id, "queued")):
             queued = self._download_json(self._path(job_id, "queued")) or {}
             return {**base, "status": "queued", "queue_ahead": queued.get("queue_ahead", 0)}
@@ -255,7 +283,22 @@ class StudioJobRunner:
                 except Exception:
                     pass
                 return {**base, "status": "failed", "error": msg}
-            return {**base, "status": "processing"}
+            out = {**base, "status": "processing"}
+            # Live progress parked on result while still processing (see inline worker)
+            result = job.get("result") or {}
+            if isinstance(result, str):
+                try:
+                    result = json.loads(result)
+                except Exception:
+                    result = {}
+            if isinstance(result, dict) and result.get("progress") is not None:
+                try:
+                    out["progress"] = int(result.get("progress"))
+                except (TypeError, ValueError):
+                    pass
+                if result.get("phase"):
+                    out["message"] = result.get("phase")
+            return out
         if status == "pending":
             ahead = self._queue_ahead_postgres(job_id)
             st = "queued" if ahead > 0 else "pending"
@@ -354,17 +397,60 @@ class StudioJobRunner:
                         self.mark(job_id, "processing", {
                             "started_at": datetime.datetime.utcnow().isoformat(),
                         })
-                    result = worker()
+                    # Live xAI progress → job status so the Videos bar can move for real
+                    progress_token = None
+                    try:
+                        import app as app_module
+                        started_at = datetime.datetime.utcnow().isoformat()
+
+                        def _on_video_progress(pct, status_label=""):
+                            p = max(0, min(100, int(pct or 0)))
+                            # Map xAI 0–100 into processing band 15–92 so stages stay honest
+                            mapped = 15 if p < 1 else min(92, 15 + int(p * 0.77))
+                            if use_pg:
+                                try:
+                                    self.supabase.table("generation_jobs").update({
+                                        "result": {
+                                            "progress": mapped,
+                                            "xai_progress": p,
+                                            "phase": status_label or "processing",
+                                        },
+                                    }).eq("id", job_id).eq("status", "processing").execute()
+                                except Exception:
+                                    pass
+                            else:
+                                self.mark(job_id, "processing", {
+                                    "started_at": started_at,
+                                    "progress": mapped,
+                                    "xai_progress": p,
+                                    "message": status_label or "Rendering…",
+                                })
+
+                        if getattr(app_module, "_video_job_progress_cb", None) is not None:
+                            progress_token = app_module._video_job_progress_cb.set(_on_video_progress)
+                    except Exception:
+                        progress_token = None
+                    try:
+                        result = worker()
+                    finally:
+                        try:
+                            import app as app_module
+                            if progress_token is not None and getattr(app_module, "_video_job_progress_cb", None) is not None:
+                                app_module._video_job_progress_cb.reset(progress_token)
+                        except Exception:
+                            pass
                     if use_pg:
                         self._finish_postgres(job_id, result=result if isinstance(result, dict) else {"result": result})
                     else:
                         self.mark(job_id, "done", result if isinstance(result, dict) else {"result": result})
                 except Exception as exc:
                     app.logger.exception("studio job %s failed", job_id)
+                    # Prefer the real exception text (moderation / poll 400 body) — never hide it
+                    err_txt = str(exc)[:500] if str(exc) else "Generation failed."
                     if use_pg:
-                        self._finish_postgres(job_id, error=str(exc)[:500])
+                        self._finish_postgres(job_id, error=err_txt)
                     else:
-                        self.mark(job_id, "failed", {"error": str(exc)[:500]})
+                        self.mark(job_id, "failed", {"error": err_txt})
                 finally:
                     if key_token is not None:
                         reset_key(key_token)

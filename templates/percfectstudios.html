@@ -1212,7 +1212,7 @@ body.theme-videos .generate-btn-video {
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=vid-status-honest-1"></script>
+<script src="/static/js/studio_jobs.js?v=vid-progress-live-2"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -2554,11 +2554,11 @@ function formatVideoGenError(raw) {
       retry: true,
     };
   }
-  // xAI / provider content filter — real response from them
-  if (/(moderat|content.?polic|safety|rejected|blocked|violat|nsfw|disallowed)/i.test(low)) {
+  // Real generation failures from the job (poll 400 body, xAI error, etc.) — show ASAP, no 69069
+  if (/generation failed|poll HTTP|timed out after|xAI |moderat|rejected|blocked|disallowed|safety|policy/i.test(msg)) {
     return {
       code: null,
-      text: 'xAI blocked this prompt (content moderation). Try changing the prompt slightly, then Generate again.',
+      text: msg.replace(/^Error\s*\d+\s*—\s*/i, '').trim() || msg,
       retry: true,
     };
   }
@@ -2642,12 +2642,10 @@ function refreshVidStatusSub() {
   let hint = '';
   if (_vidLastPct < 12) {
     hint = 'Sending request…';
-  } else if (_vidLastPct < 55) {
+  } else if (_vidLastPct < 20) {
     hint = 'Accepted by us — waiting for render to start';
-  } else if (_vidLastPct < 90) {
-    hint = 'xAI is rendering (this is real — bar holds until done)';
   } else if (_vidLastPct < 100) {
-    hint = 'Saving video…';
+    hint = 'Rendering — % moves with xAI progress (not a timer)';
   } else {
     hint = 'Done';
   }
@@ -2733,17 +2731,29 @@ function onVidJobProgress(data, label) {
       }, VID_JOB_DEADLINE_MS);
     }
   }
-  // Drive bar from real job status only (no invented %)
+  // Prefer live server progress (xAI via job marker). Fall back to stages only if missing.
+  const serverPct = (data && (data.progress != null || data.percent != null || data.pct != null))
+    ? Number(data.progress != null ? data.progress : (data.percent != null ? data.percent : data.pct))
+    : null;
+  let lab = label || (data && data.message) || null;
+  if (!lab) {
+    if (st === 'queued' || st === 'pending') lab = 'In queue…';
+    else if (st === 'processing' || st === 'running') lab = 'Rendering video…';
+    else if (st === 'saving') lab = 'Saving…';
+  }
+  if (serverPct != null && isFinite(serverPct)) {
+    let p = serverPct;
+    if (p > 0 && p <= 1) p = p * 100;
+    if (lab && p < 100) lab = 'Rendering video… ' + Math.round(p) + '%';
+    paintVidPct(p, lab);
+    return;
+  }
   if (_vidStageProg) {
-    _vidStageProg(data, label);
-    // Sync our monotone tracker with whatever stage painted
+    _vidStageProg(data, lab);
     const bar = document.getElementById('vid-progress-bar');
     const w = bar ? parseFloat(bar.style.width) || 0 : 0;
     _vidLastPct = Math.max(_vidLastPct, Math.round(w));
-    if (label) _vidStatusLabel = label;
-    else if (st === 'queued' || st === 'pending') _vidStatusLabel = 'In queue…';
-    else if (st === 'processing' || st === 'running') _vidStatusLabel = 'Rendering video…';
-    else if (st === 'saving') _vidStatusLabel = 'Saving…';
+    if (lab) _vidStatusLabel = lab;
     const labEl = document.getElementById('vid-progress-label');
     if (labEl && _vidStatusLabel) labEl.textContent = _vidStatusLabel;
     const pctEl = document.getElementById('vid-progress-pct');
@@ -2751,20 +2761,10 @@ function onVidJobProgress(data, label) {
     refreshVidStatusSub();
     return;
   }
-  // Fallback without studio_jobs helper
-  let lab = label || null;
-  if (st === 'queued' || st === 'pending') {
-    lab = lab || 'In queue…';
-    paintVidPct(12, lab);
-  } else if (st === 'processing' || st === 'running') {
-    lab = lab || 'Rendering video…';
-    paintVidPct(55, lab);
-  } else if (st === 'saving') {
-    lab = lab || 'Saving…';
-    paintVidPct(90, lab);
-  } else if (lab) {
-    paintVidPct(_vidLastPct, lab);
-  }
+  if (st === 'queued' || st === 'pending') paintVidPct(12, lab || 'In queue…');
+  else if (st === 'processing' || st === 'running') paintVidPct(Math.max(_vidLastPct, 20), lab || 'Rendering video…');
+  else if (st === 'saving') paintVidPct(90, lab || 'Saving…');
+  else if (lab) paintVidPct(_vidLastPct, lab);
 }
 
 function stopVidStageProgress(ok) {

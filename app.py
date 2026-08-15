@@ -2878,6 +2878,14 @@ class XaiVideoPending(Exception):
         self.key = key
 
 
+# Inline studio workers set this so xAI poll can write live progress onto the job.
+try:
+    from contextvars import ContextVar
+    _video_job_progress_cb: "ContextVar" = ContextVar("video_job_progress_cb", default=None)
+except Exception:  # pragma: no cover
+    _video_job_progress_cb = None  # type: ignore
+
+
 def _extract_video_url(result: dict) -> str:
     """xAI video responses have shipped 3 shapes — check them all."""
     return (
@@ -2983,24 +2991,58 @@ def _reclaim_pending_videos(user_id: int) -> int:
     return recovered
 
 
+def _xai_poll_error_text(poll) -> str:
+    """Best-effort extract of xAI poll error body for the user-facing message."""
+    body = (getattr(poll, "text", None) or "").strip()
+    try:
+        data = poll.json() if getattr(poll, "content", None) else {}
+    except Exception:
+        data = {}
+    if isinstance(data, dict):
+        err_raw = (
+            data.get("error")
+            or data.get("message")
+            or data.get("detail")
+            or data.get("code")
+        )
+        if isinstance(err_raw, dict):
+            err_txt = str(
+                err_raw.get("message")
+                or err_raw.get("error")
+                or err_raw.get("code")
+                or err_raw
+            ).strip()
+        else:
+            err_txt = str(err_raw or "").strip()
+        if err_txt:
+            return err_txt
+    return body[:400] if body else f"HTTP {getattr(poll, 'status_code', '?')}"
+
+
 def _poll_xai_video_job(
     job_id: str,
     headers: dict,
     *,
     max_wait_sec: float = 480.0,
     label: str = "video",
+    on_progress=None,
 ) -> dict:
     """Adaptive poll for xAI video jobs (GO-3).
 
-    Old path slept 5s every loop → up to 5s late noticing "done" and wasted wait
-    at the start. Now: 1s for first 20s, 2s until 90s, then 3s. Same key headers
-    for submit + poll (no extra next_key).
+    Fail FAST on terminal poll errors (HTTP 4xx/5xx with body, moderation,
+    failed status) — never burn 8 minutes repeating a dead poll. That was
+    Nick waiting ~2–8 min per try with no real reason on screen.
+
+    Progress: when xAI returns progress 0–100, optional on_progress(pct, status)
+    so the studio job can surface a live bar (not a fake timer).
     """
     import time
 
     t0 = time.time()
     last_err = ""
     first = True
+    hard_fail_streak = 0
+    last_progress = -1
     # Immediate first poll, then adaptive delay (never fixed 5s forever)
     while True:
         elapsed = time.time() - t0
@@ -3017,44 +3059,113 @@ def _poll_xai_video_job(
             time.sleep(delay)
         first = False
         try:
+            # GET only needs auth — avoid Content-Type on poll (submit headers reused)
+            poll_headers = {
+                "Authorization": headers.get("Authorization") or headers.get("authorization") or "",
+                "Accept": "application/json",
+            }
             poll = requests.get(
                 f"{XAI_BASE_URL}/videos/{job_id}",
-                headers=headers,
+                headers=poll_headers,
                 timeout=12,
             )
         except requests.RequestException as e:
             last_err = f"poll network: {e}"
+            hard_fail_streak = 0
             continue
-        if not poll.ok:
-            last_err = f"poll HTTP {poll.status_code}"
-            continue
-        result = poll.json() if poll.content else {}
-        status = (result.get("status") or result.get("state") or "").lower()
-        err_raw = result.get("error") or result.get("message") or result.get("detail")
-        if isinstance(err_raw, dict):
-            err_txt = str(err_raw.get("message") or err_raw.get("code") or err_raw)
-        else:
-            err_txt = str(err_raw or "").strip()
 
-        if status in ("done", "succeeded", "completed", "complete"):
+        # 202 Accepted / 200 OK both carry status JSON — treat as success body
+        if poll.status_code in (200, 202) or (poll.ok and poll.content):
+            hard_fail_streak = 0
+            result = poll.json() if poll.content else {}
+            status = (result.get("status") or result.get("state") or "").lower()
+            err_raw = result.get("error") or result.get("message") or result.get("detail")
+            if isinstance(err_raw, dict):
+                err_txt = str(err_raw.get("message") or err_raw.get("code") or err_raw)
+            else:
+                err_txt = str(err_raw or "").strip()
+
+            # Live progress from xAI (0–100) — never invent from elapsed time
             try:
-                app.logger.info(
-                    "xAI %s done in %.1fs job=%s",
-                    label, time.time() - t0, str(job_id)[:16],
-                )
+                prog = result.get("progress")
+                if prog is not None:
+                    p = float(prog)
+                    if 0 < p <= 1:
+                        p = p * 100.0
+                    p = int(max(0, min(100, round(p))))
+                    if p != last_progress and callable(on_progress):
+                        last_progress = p
+                        try:
+                            on_progress(p, status or "pending")
+                        except Exception:
+                            pass
             except Exception:
                 pass
-            return result
-        if status in ("failed", "cancelled", "canceled", "error"):
-            raise Exception(f"{label} generation {status}: {err_txt or result}")
-        if err_txt and status in ("", "none") and "pending" not in err_txt.lower():
-            raise Exception(f"{label} generation failed: {err_txt}")
-        if err_txt and any(
-            k in err_txt.lower()
-            for k in ("moderation", "rejected", "safety", "policy", "blocked")
-        ):
-            raise Exception(f"{label} generation failed: {err_txt}")
-        # pending / processing / queued — keep waiting
+
+            if status in ("done", "succeeded", "completed", "complete"):
+                try:
+                    app.logger.info(
+                        "xAI %s done in %.1fs job=%s",
+                        label, time.time() - t0, str(job_id)[:16],
+                    )
+                except Exception:
+                    pass
+                if callable(on_progress):
+                    try:
+                        on_progress(100, "done")
+                    except Exception:
+                        pass
+                return result
+            if status in ("failed", "cancelled", "canceled", "error"):
+                raise Exception(f"{label} generation {status}: {err_txt or result}")
+            if err_txt and status in ("", "none") and "pending" not in err_txt.lower():
+                raise Exception(f"{label} generation failed: {err_txt}")
+            if err_txt and any(
+                k in err_txt.lower()
+                for k in (
+                    "moderation",
+                    "moderated",
+                    "rejected",
+                    "safety",
+                    "policy",
+                    "blocked",
+                    "disallowed",
+                    "content",
+                )
+            ):
+                # STOP immediately — show the reason; do not keep polling
+                raise Exception(f"{label} generation failed: {err_txt}")
+            # pending / processing / queued — keep waiting
+            continue
+
+        # Non-OK poll: extract body and fail fast (this was "poll HTTP 400" for 480s)
+        err_body = _xai_poll_error_text(poll)
+        last_err = f"poll HTTP {poll.status_code}: {err_body}"
+        sc = int(poll.status_code or 0)
+        low = (err_body or "").lower()
+        terminal = sc in (400, 401, 403, 404, 422) or any(
+            k in low
+            for k in (
+                "moderat",
+                "rejected",
+                "safety",
+                "policy",
+                "blocked",
+                "disallowed",
+                "not found",
+                "invalid",
+                "unauthorized",
+                "forbidden",
+                "content",
+            )
+        )
+        if terminal:
+            raise Exception(f"{label} generation failed: {err_body}")
+        # Transient 5xx / odd codes — a few retries then fail with the body
+        hard_fail_streak += 1
+        if hard_fail_streak >= 3:
+            raise Exception(f"{label} generation failed: {err_body}")
+        continue
 
     # The xAI job is still rendering — it will very likely finish AFTER we stop
     # waiting. Raise a typed error carrying the job id + key so the worker can
@@ -3207,7 +3318,19 @@ def generate_video_xai(
         )
     except Exception:
         pass
-    return _poll_xai_video_job(job_id, headers, max_wait_sec=480.0, label="video")
+    progress_cb = None
+    try:
+        if _video_job_progress_cb is not None:
+            progress_cb = _video_job_progress_cb.get()
+    except Exception:
+        progress_cb = None
+    return _poll_xai_video_job(
+        job_id,
+        headers,
+        max_wait_sec=480.0,
+        label="video",
+        on_progress=progress_cb,
+    )
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
@@ -3268,7 +3391,19 @@ def extend_video_xai(
     if not job_id:
         return job  # already-complete synchronous response
 
-    return _poll_xai_video_job(job_id, headers, max_wait_sec=300.0, label="extend")
+    progress_cb = None
+    try:
+        if _video_job_progress_cb is not None:
+            progress_cb = _video_job_progress_cb.get()
+    except Exception:
+        progress_cb = None
+    return _poll_xai_video_job(
+        job_id,
+        headers,
+        max_wait_sec=300.0,
+        label="extend",
+        on_progress=progress_cb,
+    )
 
 
 # ── Auth Routes ───────────────────────────────────────────
