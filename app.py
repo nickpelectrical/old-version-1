@@ -3547,6 +3547,7 @@ def proto_trading_cards():
         card_static_credits=CARD_STATIC_CREDITS,
         card_spin_credits=CARD_SPIN_CREDITS,
         card_frames=CARD_FRAMES,
+        card_themes=CARD_THEMES,
         card_rarities=CARD_RARITIES,
         buy_credits=TRADING_CARD_BUY_CREDITS,
     )
@@ -3576,57 +3577,57 @@ def _compose_trading_card_image(
     char = Image.open(BytesIO(raw)).convert("RGBA")
     # Card canvas 2.5 : 3.5
     W, H = 750, 1050
-    card = Image.new("RGBA", (W, H), (10, 10, 14, 255))
+    rarity = (rarity or "rare").lower()
+    theme = _card_theme(frame or "hero")
+    bg1 = _hex_rgba(theme.get("bg1") or "#0a0a0c")
+    bg2 = _hex_rgba(theme.get("bg2") or "#050508")
+    # Gradient background under character
+    card = Image.new("RGBA", (W, H), bg2)
+    for y in range(H):
+        t = y / max(1, H - 1)
+        r = int(bg1[0] * (1 - t) + bg2[0] * t)
+        g = int(bg1[1] * (1 - t) + bg2[1] * t)
+        b = int(bg1[2] * (1 - t) + bg2[2] * t)
+        ImageDraw.Draw(card).line([(0, y), (W, y)], fill=(r, g, b, 255))
 
-    # Character fills full art (cover, top-weighted)
+    # Character fills art (cover, top-weighted) — inset so frame shows
+    inset = 28
+    art_w, art_h = W - inset * 2, H - inset * 2
     cw, ch = char.size
-    scale = max(W / float(cw), H / float(ch))
+    scale = max(art_w / float(cw), art_h / float(ch))
     nw, nh = max(1, int(cw * scale)), max(1, int(ch * scale))
     _res = getattr(Image, "Resampling", Image)
     _lanczos = getattr(_res, "LANCZOS", Image.LANCZOS)
     char = char.resize((nw, nh), _lanczos)
-    ox = (W - nw) // 2
-    oy = 0  # top-align for headroom
-    # Crop to canvas
-    left = max(0, -ox)
-    top = max(0, -oy)
-    right = left + W
-    bottom = top + H
-    if right > nw:
-        right = nw
-        left = max(0, nw - W)
-    if bottom > nh:
-        bottom = nh
-        top = max(0, nh - H)
-    cropped = char.crop((left, top, min(nw, left + W), min(nh, top + H)))
-    if cropped.size != (W, H):
-        cropped = cropped.resize((W, H), _lanczos)
-    card.paste(cropped, (0, 0), cropped)
+    left = max(0, (nw - art_w) // 2)
+    top = 0
+    cropped = char.crop((left, top, left + art_w, min(nh, top + art_h)))
+    if cropped.size != (art_w, art_h):
+        pad = Image.new("RGBA", (art_w, art_h), (0, 0, 0, 0))
+        pad.paste(cropped, (0, 0), cropped)
+        cropped = pad
+    card.paste(cropped, (inset, inset), cropped)
 
     draw = ImageDraw.Draw(card)
 
-    # Frame colors by rarity / style
-    rarity = (rarity or "rare").lower()
-    frame = (frame or "hero").lower()
+    # Theme border rings (+ rarity boost for ultimate/mythic)
+    outer = _hex_rgba(theme.get("outer") or "#ffc107")
+    mid = _hex_rgba(theme.get("mid") or theme.get("outer") or "#f0c14a")
+    inner = _hex_rgba(theme.get("inner") or "#ffffff", 200)
+    name_col = _hex_rgba(theme.get("name_color") or "#ffc107")
+    stat_border = _hex_rgba(theme.get("stat_border") or theme.get("outer") or "#ffc107", 200)
     if rarity in ("mythic", "ultimate", "ultimate rare"):
-        border = (255, 193, 7, 255)
-        accent = (255, 215, 80, 255)
-    elif rarity == "rare":
-        border = (168, 85, 247, 255)
-        accent = (192, 132, 252, 255)
-    else:
-        border = (120, 115, 140, 255)
-        accent = (200, 195, 210, 255)
-    if frame == "pokemon":
-        border = (255, 203, 5, 255) if rarity != "common" else border
-    elif frame == "baseball":
-        border = (240, 240, 245, 255) if rarity == "common" else border
+        outer = _hex_rgba("#ffc107")
+        mid = _hex_rgba(theme.get("outer") or "#ffc107")
 
-    # Outer frame
-    for t in range(0, 14):
-        draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=border)
-    # Inner gold line
-    draw.rectangle([18, 18, W - 19, H - 19], outline=accent)
+    for t in range(0, 12):
+        draw.rectangle([t, t, W - 1 - t, H - 1 - t], outline=outer)
+    draw.rectangle([14, 14, W - 15, H - 15], outline=mid)
+    draw.rectangle([20, 20, W - 21, H - 21], outline=inner)
+    # Corner ticks
+    for cx, cy, dx, dy in ((24, 24, 28, 0), (24, 24, 0, 28), (W - 24, 24, -28, 0), (W - 24, 24, 0, 28),
+                           (24, H - 24, 28, 0), (24, H - 24, 0, -28), (W - 24, H - 24, -28, 0), (W - 24, H - 24, 0, -28)):
+        draw.line([(cx, cy), (cx + dx, cy + dy)], fill=outer, width=3)
 
     # Top name banner
     draw.rectangle([0, 0, W, 110], fill=(0, 0, 0, 200))
@@ -3651,8 +3652,9 @@ def _compose_trading_card_image(
 
     bbox = draw.textbbox((0, 0), name_txt, font=font_name)
     tw = bbox[2] - bbox[0]
-    draw.text(((W - tw) // 2, 28), name_txt, fill=(255, 193, 7, 255), font=font_name)
-    sub = f"{(rarity or 'rare').replace('_', ' ').title()} · Percfect"
+    draw.text(((W - tw) // 2, 28), name_txt, fill=name_col, font=font_name)
+    theme_label = theme.get("label") or "Hero"
+    sub = f"{(rarity or 'rare').replace('_', ' ').title()} · {theme_label}"
     bbox2 = draw.textbbox((0, 0), sub, font=font_sm)
     tw2 = bbox2[2] - bbox2[0]
     draw.text(((W - tw2) // 2, 82), sub, fill=(200, 190, 170, 220), font=font_sm)
@@ -3669,7 +3671,7 @@ def _compose_trading_card_image(
         [bx, by, bx + box_w, by + box_h],
         radius=12,
         fill=(0, 0, 0, 200),
-        outline=(255, 193, 7, 180),
+        outline=stat_border,
     )
     yy = by + 10
     for k, v in lines:
@@ -3677,7 +3679,7 @@ def _compose_trading_card_image(
         val = str(int(v)) if str(v).isdigit() or isinstance(v, (int, float)) else str(v)[:4]
         draw.text((bx + 12, yy), label, fill=(160, 155, 150, 255), font=font_sm)
         vb = draw.textbbox((0, 0), val, font=font_name)
-        draw.text((bx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=(255, 193, 7, 255), font=font_sm)
+        draw.text((bx + box_w - 16 - (vb[2] - vb[0]) // 2, yy - 8), val, fill=name_col, font=font_sm)
         yy += line_h
 
     # Logo badge top-left
@@ -4555,18 +4557,59 @@ TRADING_CARD_BUY_CREDITS = 30
 # Percfect Cards product (wired into /studios/trading-cards)
 CARD_STATIC_CREDITS = 2   # save static card image
 CARD_SPIN_CREDITS = 5     # save spinning card (uses character 360)
-CARD_FRAMES = (
-    {"key": "hero", "label": "Hero"},
-    {"key": "pokemon", "label": "Collector"},
-    {"key": "baseball", "label": "Classic"},
-    {"key": "custom", "label": "Custom"},
+# Card border/background themes (SVG assets under static/assets/cards/themes/)
+CARD_THEMES = (
+    {"key": "hero", "label": "Hero", "outer": "#ffc107", "mid": "#f0c14a", "inner": "#8b6914",
+     "bg1": "#1a1208", "bg2": "#0a0a0c", "accent": "#ffc107", "name_color": "#ffc107", "stat_border": "#ffc107"},
+    {"key": "collector", "label": "Collector", "outer": "#ffcb05", "mid": "#3b4cca", "inner": "#ffcb05",
+     "bg1": "#1a2040", "bg2": "#0c1020", "accent": "#ffcb05", "name_color": "#ffcb05", "stat_border": "#3b4cca"},
+    {"key": "classic", "label": "Classic", "outer": "#f5f5f7", "mid": "#c41e3a", "inner": "#1a1a1a",
+     "bg1": "#f8f6f0", "bg2": "#e8e4d8", "accent": "#c41e3a", "name_color": "#1a1a1a", "stat_border": "#c41e3a"},
+    {"key": "royal", "label": "Royal", "outer": "#c9a227", "mid": "#6b21a8", "inner": "#e9d5ff",
+     "bg1": "#2e1065", "bg2": "#0f0720", "accent": "#c9a227", "name_color": "#fde68a", "stat_border": "#a855f7"},
+    {"key": "enchantress", "label": "Enchantress", "outer": "#f0c14a", "mid": "#166534", "inner": "#86efac",
+     "bg1": "#052e16", "bg2": "#0a1f12", "accent": "#f0c14a", "name_color": "#f0c14a", "stat_border": "#22c55e"},
+    {"key": "temptress", "label": "Temptress", "outer": "#f0c14a", "mid": "#9f1239", "inner": "#fda4af",
+     "bg1": "#4c0519", "bg2": "#1c0a0e", "accent": "#f0c14a", "name_color": "#f0c14a", "stat_border": "#f43f5e"},
+    {"key": "mythic", "label": "Mythic", "outer": "#ff5ec4", "mid": "#5ec4ff", "inner": "#ffd75e",
+     "bg1": "#1a1030", "bg2": "#0a0618", "accent": "#ff5ec4", "name_color": "#ffffff", "stat_border": "#b45eff"},
+    {"key": "neon", "label": "Neon", "outer": "#22d3ee", "mid": "#e879f9", "inner": "#22d3ee",
+     "bg1": "#083344", "bg2": "#0c0a14", "accent": "#22d3ee", "name_color": "#a5f3fc", "stat_border": "#e879f9"},
+    {"key": "dark", "label": "Dark", "outer": "#9ca3af", "mid": "#4b5563", "inner": "#d1d5db",
+     "bg1": "#111827", "bg2": "#030712", "accent": "#9ca3af", "name_color": "#e5e7eb", "stat_border": "#6b7280"},
+    {"key": "arena", "label": "Arena", "outer": "#d4a574", "mid": "#8b4513", "inner": "#f5deb3",
+     "bg1": "#3d2914", "bg2": "#1a120a", "accent": "#d4a574", "name_color": "#f5deb3", "stat_border": "#cd853f"},
 )
+CARD_THEMES_BY_KEY = {t["key"]: t for t in CARD_THEMES}
+# Back-compat alias used by older template/API field name "frame"
+CARD_FRAMES = tuple({"key": t["key"], "label": t["label"]} for t in CARD_THEMES)
 CARD_RARITIES = (
     {"key": "common", "label": "Common"},
     {"key": "rare", "label": "Rare"},
     {"key": "ultimate", "label": "Ultimate Rare"},
     {"key": "mythic", "label": "Mythic"},
 )
+
+
+def _card_theme(key: str) -> dict:
+    k = (key or "hero").strip().lower()
+    # legacy keys
+    if k in ("pokemon", "custom"):
+        k = "collector" if k == "pokemon" else "royal"
+    if k == "baseball":
+        k = "classic"
+    return CARD_THEMES_BY_KEY.get(k) or CARD_THEMES_BY_KEY["hero"]
+
+
+def _hex_rgba(hex_color: str, alpha: int = 255):
+    h = (hex_color or "#ffffff").lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except Exception:
+        r, g, b = 255, 193, 7
+    return (r, g, b, max(0, min(255, int(alpha))))
 
 
 def _trading_card_logo_url() -> str:

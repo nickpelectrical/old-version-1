@@ -162,6 +162,7 @@
     }
 
     .face {
+      --theme-border: #ffc107;
       position: absolute;
       inset: 0;
       border-radius: 14px;
@@ -171,7 +172,7 @@
       display: flex;
       flex-direction: column;
       background: #0b0b0b;
-      border: 3px solid var(--gold);
+      border: 3px solid var(--theme-border, var(--gold));
       box-shadow:
         0 20px 40px rgba(0,0,0,0.65),
         inset 0 0 0 1px rgba(255,255,255,0.06);
@@ -202,26 +203,51 @@
       background: #0a0a0a;
       overflow: hidden;
     }
+    .card-art .theme-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 70% 50% at 50% 20%, rgba(255,193,7,0.12), transparent 55%),
+        linear-gradient(180deg, #1a1208 0%, #0a0a0c 100%);
+      background-size: cover;
+      background-position: center;
+    }
+    .card-art .theme-frame {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      background-position: center;
+    }
     .card-art video,
     .card-art img.still {
       position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
+      inset: 6%;
+      width: 88%;
+      height: 88%;
       object-fit: cover;
       object-position: center top;
       display: block;
-      background: #0a0a0a;
+      background: transparent;
+      z-index: 1;
+      border-radius: 6px;
     }
     .card-art .placeholder {
       position: absolute;
-      inset: 0;
+      inset: 6%;
       display: grid;
       place-items: center;
       font-family: var(--font-card);
       font-size: 3rem;
       color: rgba(255,193,7,0.18);
-      background: linear-gradient(160deg, #1a1520, #0a0a0a);
+      background: transparent;
+      z-index: 1;
+    }
+    .theme-chips button {
+      min-width: 4.5rem;
     }
 
     .card-logo {
@@ -826,9 +852,11 @@
           <!-- FRONT -->
           <div class="face face-front">
             <div class="card-art" id="art">
+              <div class="theme-bg" id="themeBg"></div>
               <video id="spinVid" muted playsinline loop preload="auto" style="display:none"></video>
               <img class="still" id="stillImg" alt="" style="display:none" />
               <div class="placeholder" id="artPh">?</div>
+              <div class="theme-frame" id="themeFrame" aria-hidden="true"></div>
             </div>
             <div class="card-logo">
               <img src="/static/assets/brand/percfect_p_crown.jpg" alt="" />
@@ -868,10 +896,10 @@
           <input type="text" id="editName" class="studio-input" maxlength="40" placeholder="Name on card" />
         </div>
         <div class="studio-row">
-          <span class="studio-lab">Frame</span>
-          <div class="chip-row" id="frameChips">
-            {% for f in card_frames|default([{'key':'hero','label':'Hero'},{'key':'pokemon','label':'Collector'},{'key':'baseball','label':'Classic'},{'key':'custom','label':'Custom'}]) %}
-            <button type="button" data-frame="{{ f.key }}" class="{% if f.key == 'hero' %}active{% endif %}">{{ f.label }}</button>
+          <span class="studio-lab">Theme · border &amp; background</span>
+          <div class="chip-row theme-chips" id="frameChips">
+            {% for f in card_themes|default(card_frames)|default([{'key':'hero','label':'Hero'},{'key':'collector','label':'Collector'},{'key':'classic','label':'Classic'},{'key':'royal','label':'Royal'},{'key':'enchantress','label':'Enchantress'},{'key':'temptress','label':'Temptress'},{'key':'mythic','label':'Mythic'},{'key':'neon','label':'Neon'},{'key':'dark','label':'Dark'},{'key':'arena','label':'Arena'}]) %}
+            <button type="button" data-frame="{{ f.key }}" data-bg="{{ f.bg1|default('#0a0a0c') }}" data-bg2="{{ f.bg2|default('#050508') }}" data-outer="{{ f.outer|default('#ffc107') }}" class="{% if f.key == 'hero' %}active{% endif %}" title="{{ f.label }}">{{ f.label }}</button>
             {% endfor %}
           </div>
         </div>
@@ -1081,7 +1109,7 @@
 
     function applyCardChrome() {
       card.className = "card frame-" + selectedFrame + " rarity-" + selectedRarity;
-      if (selectedRarity === "ultimate" || selectedRarity === "mythic") {
+      if (selectedRarity === "ultimate" || selectedRarity === "mythic" || selectedFrame === "mythic") {
         card.classList.add("holo");
       }
       const rt = document.getElementById("rarityTag");
@@ -1094,9 +1122,27 @@
         };
         rt.textContent = labels[selectedRarity] || selectedRarity;
       }
+      const themeBtn = document.querySelector('#frameChips button[data-frame="' + selectedFrame + '"]');
+      const themeLabel = themeBtn ? themeBtn.textContent.trim() : "Hero";
+      const outer = (themeBtn && themeBtn.dataset.outer) || "#ffc107";
+      const bg1 = (themeBtn && themeBtn.dataset.bg) || "#1a1208";
+      const bg2 = (themeBtn && themeBtn.dataset.bg2) || "#0a0a0c";
+      const faces = card.querySelectorAll(".face");
+      faces.forEach(function (f) { f.style.setProperty("--theme-border", outer); });
+      const themeBg = document.getElementById("themeBg");
+      if (themeBg) {
+        themeBg.style.backgroundImage =
+          "url('/static/assets/cards/themes/" + selectedFrame + "/bg.svg'), " +
+          "linear-gradient(180deg, " + bg1 + " 0%, " + bg2 + " 100%)";
+      }
+      const themeFrame = document.getElementById("themeFrame");
+      if (themeFrame) {
+        themeFrame.style.backgroundImage =
+          "url('/static/assets/cards/themes/" + selectedFrame + "/frame.svg')";
+      }
       const sub = document.getElementById("sub");
       if (sub) {
-        sub.textContent = (labelsSafe(selectedRarity) || "Rare") + " · Percfect";
+        sub.textContent = (labelsSafe(selectedRarity) || "Rare") + " · " + themeLabel;
       }
       applyTransform();
     }
