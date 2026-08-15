@@ -91,3 +91,19 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 **2026-08-14 · Grok · export-static / export-spin endpoints + card composite · CARD_STATIC=2 CARD_SPIN=5 ·** `app.py` `124e7aa`
 
 **2026-08-15 · grok · Nick: fill-frame stills + in-place 360 (no walk-up)** · `app.py` CHARACTER_* + spin soft-retry · `percfect_character.html` cover tiles
+
+---
+
+## PERCFECT PRECISION — PRODUCT CONTRACT (do not "improve")
+
+**As of:** 2026-08-15 · **good ship:** `f55be60` (2026-07-12 20:56) · **break:** `ba18452` (same night 21:09, hid seed) · **restored UI:** `0784f9f`
+
+1. User types **character name** only → hits **Percfect Precision**.
+2. Server searches **picture of {name}** (first usable download = seed).
+3. Client **must show seed in the visible reference box** (`loadImageUrl(..., {force:true})`).
+4. Auto-generate with that seed (5 credits). Typed name is for Google only — not rewritten by agents.
+5. **FORBIDDEN:** hiding seed "in memory only" (ba18452). **FORBIDDEN:** editing `CHARACTER_*` / `CHARACTER_SUPER_ACCURACY_PROMPT` / Precision tip sauce — **Nick only**.
+6. Agents who "fix" Precision by changing prompt constants or hiding the Google still will be treated as product vandalism.
+
+**CHANGE LOG**
+**2026-08-15 · grok · Precision UI restored (seed → ref box); no CHARACTER_* text edited. Contract documented after agent hide + Jul-13 feet prompt vandalism.**

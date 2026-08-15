@@ -16,6 +16,11 @@ Updated: 2026-07-14 by Claude.
    CHARACTER_* / build_character_prompt, and any other prompt constant.
    Agents and the VP apply Nick's wording verbatim when he supplies it —
    never author, "improve", or moderate-proof a prompt yourselves.
+   **History:** 2026-07-12 21:09 `ba18452` hid Precision Google seed from the
+   ref box (~13 min after product worked). 2026-07-13 07:26 `5b94739` (Claude
+   Fable) rewrote CHARACTER_* with feet/shoes ~2h after prompt guards. Both are
+   vandalism. Precision product: search → **visible** ref → generate. Never hide
+   seed; never edit CHARACTER_* without Nick pasting the exact text.
 5. **TEST YOUR WORK — no evidence, no merge.** Every PR must contain a "TESTED" section:
    what you ran (curl commands, pages loaded, params tried), expected vs actual. "It should
    work" is not testing. The VP re-verifies on the live site after merge (curl status codes,

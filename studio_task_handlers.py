@@ -1857,8 +1857,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
         f"Show the EXACT same character — identical face, body shape, and proportions — "
         f"wearing this new outfit only: {change}. "
         f"Full front view, facing forward, character facing straightforward at the camera, "
-        f"full body shot from head to toe, entire body in frame including feet and shoes, "
-        f"never cropped at the waist or knees, standing in a casual pose, plain white background, clean high-quality "
+        f"full body, standing in a casual pose, plain white background, clean high-quality "
         f"3D animated style, consistent lighting, no distortion. Keep identity locked; "
         f"only the outfit / clothing / look described changes — nothing else."
     )

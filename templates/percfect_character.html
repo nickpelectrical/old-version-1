@@ -1215,11 +1215,12 @@ function regenFront(){
   generateOne();
 }
 /**
- * Percfect Precision (5 credits on generate):
- *  1) Search web for "picture of {name}" — first usable result = seed
- *  2) Put that photo in the visible reference box (product contract)
- *  3) Auto-generate with seed (name stays for Google only — not xAI sauce)
- *  Restored: agents had hidden the seed from the UI ref slot (f55be60 product).
+ * Percfect Precision — PRODUCT CONTRACT (f55be60). DO NOT "improve".
+ *  1) Search: picture of {name} → first usable still
+ *  2) MUST paint that still into the visible ref box (loadImageUrl force)
+ *  3) Auto-generate with seed (5 credits). Typed name = Google only.
+ * NEVER hide the seed (ba18452 broke the product — forbidden).
+ * NEVER edit CHARACTER_* / SUPER_ACCURACY prompt strings — Nick only.
  */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
