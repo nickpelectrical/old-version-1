@@ -1226,6 +1226,10 @@ const VIDEO_RATE = {{ video_rate|default(3)|int }};
 const VIDEO_REF_RATE = {{ video_ref_rate|default(6)|int }};
 const VIDEO_EXTEND_RATE = {{ video_extend_rate|default(6)|int }};
 const VIDEO_DURATIONS = [6, 10, 15];
+// MUST be before vidPaintSlots / initVidRefs — those call updateVidCostUI on load.
+// TDZ on `let _duration` was killing the whole script so Generate did nothing.
+let _duration = 6;
+let _extendSec = 6;
 function videoCreditCost(secs) {
   const s = VIDEO_DURATIONS.includes(parseInt(secs, 10)) ? parseInt(secs, 10) : 6;
   const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
@@ -1825,7 +1829,21 @@ document.addEventListener('keydown', e => {
 
 /* ── Generate image ────────────────────────────── */
 function generateImage() { requireAuth(_generateImage); }
-function generateVideo() { requireAuth(_generateVideo); }
+function generateVideo() {
+  try {
+    requireAuth(_generateVideo);
+  } catch (e) {
+    console.error('generateVideo', e);
+    const el = document.getElementById('vid-error');
+    if (el) {
+      el.style.display = 'block';
+      el.textContent = (e && e.message) || 'Generate failed to start — hard refresh and try again.';
+    } else {
+      alert((e && e.message) || 'Generate failed to start — hard refresh.');
+    }
+  }
+}
+window.generateVideo = generateVideo;
 function generateBatch() { requireAuth(() => _generateBatch(10)); }
 function runPhotoBatch(n) {
   // Coerce string "5" from data-batch attrs; only 5 or 10 are valid
@@ -2692,10 +2710,15 @@ function stopVidStageProgress(ok) {
 }
 
 async function _generateVideo() {
-  let prompt = document.getElementById('vid-prompt').value.trim();
+  if (typeof PercfectStudioJobs === 'undefined' || !PercfectStudioJobs.resolveGenerationResponse) {
+    showError('vid', 'Page scripts not loaded — hard refresh (Cmd+Shift+R) and try again.');
+    return;
+  }
+  let prompt = (document.getElementById('vid-prompt') && document.getElementById('vid-prompt').value || '').trim();
   if (!prompt && hasVideoReference()) {
     prompt = ANIMATE_DEFAULT_PROMPT;
-    document.getElementById('vid-prompt').value = prompt;
+    const ta = document.getElementById('vid-prompt');
+    if (ta) ta.value = prompt;
   }
   if (!prompt) { showError('vid','Please describe what you want to generate.'); return; }
   // Kill any prior run
@@ -2803,6 +2826,7 @@ async function _generateVideo() {
     _vidAbortAll = null;
   }
 }
+window._generateVideo = _generateVideo;
 
 function redoVideo() {
   document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2874,7 +2898,7 @@ function showError(panel, msg) {
 }
 
 /* ── Duration (6 / 10 / 15 only · never 5) ──────── */
-let _duration = 6;
+// _duration declared near VIDEO_RATE (must be before initVidRefs)
 function setDuration(chip, secs) {
   secs = parseInt(secs, 10);
   if (!VIDEO_DURATIONS.includes(secs)) secs = 6;
@@ -2974,7 +2998,7 @@ function hideExtendError() {
 }
 
 const EXTEND_DURATIONS = [6, 8, 10];
-let _extendSec = 6;
+// _extendSec declared near VIDEO_RATE (must be before initVidRefs)
 /** QT-style keep range: inSec / outSec. Trim button saves NEW source. Extend never auto-trims. */
 let _clipHl = { inSec: 0, outSec: 0, sourceDur: 0, playhead: 0 };
 
