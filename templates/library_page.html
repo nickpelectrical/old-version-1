@@ -69,8 +69,29 @@
 
   <script>
     let data = { characters: [], photos: [], videos: [], backgrounds: [] };
-    let tab = 'characters';
+    const ALLOWED = ['characters', 'photos', 'videos', 'backgrounds'];
+    function tabFromUrl() {
+      try {
+        const q = new URLSearchParams(location.search).get('tab') || '';
+        const h = (location.hash || '').replace(/^#/, '');
+        const raw = (q || h || 'characters').toLowerCase();
+        if (raw === 'video') return 'videos';
+        if (raw === 'photo' || raw === 'images' || raw === 'image') return 'photos';
+        if (raw === 'character' || raw === 'chars') return 'characters';
+        if (raw === 'background' || raw === 'bgs') return 'backgrounds';
+        return ALLOWED.indexOf(raw) >= 0 ? raw : 'characters';
+      } catch (_e) {
+        return 'characters';
+      }
+    }
+    let tab = tabFromUrl();
     const grid = document.getElementById('grid');
+
+    function setActiveTab(name) {
+      tab = name;
+      document.querySelectorAll('.lib-tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+    }
+    setActiveTab(tab);
 
     function render() {
       const items = data[tab] || [];
@@ -106,8 +127,12 @@
 
     document.querySelector('.lib-tabs').addEventListener('click', e => {
       const b = e.target.closest('.lib-tab'); if (!b) return;
-      document.querySelectorAll('.lib-tab').forEach(x => x.classList.toggle('active', x === b));
-      tab = b.dataset.tab;
+      setActiveTab(b.dataset.tab);
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set('tab', tab);
+        history.replaceState(null, '', u.pathname + u.search);
+      } catch (_e) { /* ignore */ }
       render();
     });
 
