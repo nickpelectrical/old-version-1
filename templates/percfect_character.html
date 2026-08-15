@@ -73,9 +73,8 @@
         <button type="button" class="chars-precision-q" id="precision-q" title="About Percfect Precision" aria-label="About Percfect Precision" onclick="toggleCharTip(event,'precision')">?</button>
         <div class="char-tip chars-precision-tip" id="tip-precision">
           Having trouble finding your character? AI doesn’t like re-creating specific characters.
-          We try to help recreate you a more accurate match with a <strong>95% proven accuracy</strong>.
-          Type <strong>only the character’s name</strong> in the prompt box. We do the rest 😉 ·
-          <strong>5 credits</strong>
+          Type <strong>only the character’s name</strong> — we handle the rest 😉 ·
+          <strong>5 credits</strong> · 95% proven accuracy
         </div>
       </div>
       {# Second hook for review path #}
@@ -1215,12 +1214,11 @@ function regenFront(){
   generateOne();
 }
 /**
- * Percfect Precision — PRODUCT CONTRACT (f55be60). DO NOT "improve".
- *  1) Search: picture of {name} → first usable still
- *  2) MUST paint that still into the visible ref box (loadImageUrl force)
- *  3) Auto-generate with seed (5 credits). Typed name = Google only.
- * NEVER hide the seed (ba18452 broke the product — forbidden).
- * NEVER edit CHARACTER_* / SUPER_ACCURACY prompt strings — Nick only.
+ * Percfect Precision — MAGIC product (Nick):
+ *  Internally: search picture of {name} → first still = secret seed → generate.
+ *  User sees: type name → Percfect Precision → first shot appears. NO Google ref
+ *  in the box, NO search UI, NO sauce. Never show seed_image_url to the page.
+ *  NEVER edit CHARACTER_* / SUPER_ACCURACY strings — Nick only.
  */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
@@ -1231,12 +1229,11 @@ async function _superAccuracyRegen(){
     ? 'review-err' : 'gen-err';
   if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
   if(!d){
-    loudErr(errId,'Type the character name first — Percfect Precision searches for a picture of that.');
+    loudErr(errId,'Type the character name first.');
     document.getElementById('desc')?.focus();
     return;
   }
   document.getElementById('desc').value = d;
-  // Pay 5 credits first (covers search + generate)
   if(getImgCredits() < SUPER_ACCURACY_COST){
     openCreditPayModal({ needed: SUPER_ACCURACY_COST, onPaid: () => _superAccuracyRegen() });
     return;
@@ -1246,19 +1243,21 @@ async function _superAccuracyRegen(){
     return;
   }
   hide('gen-err'); hide('review-err');
+  // Magic: clear visible ref so they never see Google still (seed is memory-only)
+  try { clearPhoto(); } catch (_e) {}
   const saBtns = [
     document.getElementById('super-accuracy-btn'),
     document.getElementById('super-accuracy-main-btn'),
   ].filter(Boolean);
-  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Finding picture…'; });
+  saBtns.forEach(b => { b.disabled = true; b.textContent = 'Working…'; });
   setBtn('gen-btn', true);
   show('review-section');
   const loadEl = document.getElementById('one-loading');
   if(loadEl) loadEl.classList.add('show');
-  startFinProgress('Searching picture of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
-  document.getElementById('ref-slots')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+  // Generic status only — never "Searching Google" / "picture of…"
+  startFinProgress('Percfect Precision…');
+  document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
   try{
-    // Step 1 — fetch web seed (no charge). First usable search result.
     const seedFd = new FormData();
     seedFd.append('description', d);
     const seedData = await PercfectStudioJobs.postQueued(
@@ -1270,21 +1269,19 @@ async function _superAccuracyRegen(){
         onProgress: (_x, label) => {
           if (epoch !== builderEpoch) return;
           finProgress(_x);
-          setFinLabel(label || 'Searching picture of…');
+          // Keep labels magical — map technical poll text away from "search"
+          setFinLabel('Percfect Precision…');
         },
       }
     );
     if (epoch !== builderEpoch) return;
     const seedUrl = seedData.seed_image_url || seedData.reference_image_url || seedData.url;
     if(!seedUrl){
-      throw new Error(seedData.error || 'Could not find a picture of that on the web.');
+      throw new Error(seedData.error || 'Could not build that character — try a clearer name.');
     }
-    // Step 2 — SHOW seed in the reference box (user must see the Google still)
-    loadImageUrl(seedUrl, { force: true, preferredSlot: 0 });
-    setFinLabel('Reference found — generating…');
-    saBtns.forEach(b => { b.textContent = 'Generating…'; });
-    document.getElementById('ref-slots')?.scrollIntoView({behavior:'smooth',block:'nearest'});
-    // Step 3 — auto generate with that seed (charges 5)
+    // Seed stays in memory only — NEVER loadImageUrl / never paint ref box
+    setFinLabel('Creating your character…');
+    saBtns.forEach(b => { b.textContent = 'Creating…'; });
     await _generateOne({
       superAccuracy: true,
       description: d,
@@ -1295,7 +1292,13 @@ async function _superAccuracyRegen(){
     });
   }catch(e){
     if (epoch !== builderEpoch) return;
-    loudErr(errId, e.message || 'Percfect Precision failed — try again.');
+    // Soften search errors so Google is never named in the UI
+    let msg = e.message || 'Percfect Precision failed — try again.';
+    msg = String(msg)
+      .replace(/google|bing|serp|web search|picture of|portrait of/gi, 'lookup')
+      .replace(/Could not find a picture of/gi, 'Could not build')
+      .replace(/searching/gi, 'working');
+    loudErr(errId, msg);
     if(!state.candidate) hide('review-section');
     stopFinProgress();
     setBtn('gen-btn', false);
@@ -1394,7 +1397,7 @@ async function _generateOne(opts){
     if(img){ img.src=data.url; img.style.display='block'; }
     paintGenSlotsFromState();
     setWideStill(data.url);
-    // Precision seed was already painted into the ref slot after search
+    // Precision seed stays secret (memory only) — never paint Google into ref UI
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');
     if(rp && d) rp.value = d;

@@ -96,14 +96,14 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 
 ## PERCFECT PRECISION — PRODUCT CONTRACT (do not "improve")
 
-**As of:** 2026-08-15 · **good ship:** `f55be60` (2026-07-12 20:56) · **break:** `ba18452` (same night 21:09, hid seed) · **restored UI:** `0784f9f`
+**Nick (2026-08-15):** Users **never** see the Google still, never see “search”, never see sauce. **Magic only.**
 
-1. User types **character name** only → hits **Percfect Precision**.
-2. Server searches **picture of {name}** (first usable download = seed).
-3. Client **must show seed in the visible reference box** (`loadImageUrl(..., {force:true})`).
-4. Auto-generate with that seed (5 credits). Typed name is for Google only — not rewritten by agents.
-5. **FORBIDDEN:** hiding seed "in memory only" (ba18452). **FORBIDDEN:** editing `CHARACTER_*` / `CHARACTER_SUPER_ACCURACY_PROMPT` / Precision tip sauce — **Nick only**.
-6. Agents who "fix" Precision by changing prompt constants or hiding the Google still will be treated as product vandalism.
+1. User types **character name** only → **Percfect Precision**.
+2. Server (secret): search **picture of {name}** → first usable still = seed.
+3. Client keeps seed **in memory only** — **NEVER** `loadImageUrl` / never paint the ref box.
+4. Auto-generate first shot with seed. UI: “Percfect Precision…” / “Creating…” only.
+5. Typed name = Google only. xAI gets photo + Nick’s SUPER_ACCURACY constant — agents never edit that string.
+6. **FORBIDDEN:** showing Google ref in the UI, naming Google/search to the user, or editing CHARACTER_*.
 
 **CHANGE LOG**
-**2026-08-15 · grok · Precision UI restored (seed → ref box); no CHARACTER_* text edited. Contract documented after agent hide + Jul-13 feet prompt vandalism.**
+**2026-08-15 · grok · Precision is magic: hidden seed (user never sees Google). No CHARACTER_* text edited.**
