@@ -3813,6 +3813,252 @@ def proto_trading_cards():
     )
 
 
+# ── Official Card Shop (premium Nick art · free starters · paid unlocks) ──
+
+_CARD_CATALOG_PATHS = (
+    os.path.join(os.path.dirname(__file__), "static", "assets", "cards", "catalog", "official_catalog.json"),
+    os.path.join(os.path.dirname(__file__), "HANDOFFS", "cards_official_catalog.json"),
+)
+
+
+def _load_official_card_catalog() -> dict:
+    for path in _CARD_CATALOG_PATHS:
+        try:
+            if os.path.isfile(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict) and data.get("characters"):
+                    return data
+        except Exception:
+            continue
+    return {"version": 0, "characters": [], "chrome": {}}
+
+
+def _premium_card_art_url(card_id: str) -> str:
+    """Nick drop-in: static/assets/cards/premium/{id}.{png|jpg|webp} → shop face art.
+
+    Fast assembly: you make the hero image; we stamp chrome/stats in CSS + compose.
+    Never spam-gen the official shop faces.
+    """
+    cid = (card_id or "").strip().lower().replace(" ", "_")
+    if not cid:
+        return ""
+    base = os.path.join(app.root_path, "static", "assets", "cards", "premium")
+    for ext in (".png", ".jpg", ".jpeg", ".webp"):
+        path = os.path.join(base, cid + ext)
+        if os.path.isfile(path):
+            return f"/static/assets/cards/premium/{cid}{ext}"
+    # Also accept mockups/{id}_*.png already used for Snow White
+    mock = os.path.join(app.root_path, "static", "assets", "cards", "mockups")
+    if os.path.isdir(mock):
+        try:
+            for name in sorted(os.listdir(mock)):
+                low = name.lower()
+                if low.startswith(cid + "_") or low.startswith(cid + ".") or low == cid + ".png":
+                    if low.endswith((".png", ".jpg", ".jpeg", ".webp")):
+                        return f"/static/assets/cards/mockups/{name}"
+        except OSError:
+            pass
+    return ""
+
+
+def _card_shop_listings() -> list:
+    """Public shop rows: premium Nick art when present; theme scene as tasteful stand-in."""
+    cat = _load_official_card_catalog()
+    out = []
+    for c in cat.get("characters") or []:
+        if not isinstance(c, dict) or not c.get("id"):
+            continue
+        price = int(c.get("price_credits") if c.get("price_credits") is not None else 25)
+        num = int(c.get("number") or 1)
+        theme_key = (c.get("theme_key") or "princess").strip()
+        theme_scene = c.get("theme_scene") or f"/static/assets/cards/themes/{theme_key}/scene.jpg"
+        # Princess-line art can share snow forest / princess BG until Nick drops finals
+        if theme_key in ("princess", "snow_white") and not c.get("image_url"):
+            if c.get("id") == "snow_white":
+                theme_scene = "/static/assets/cards/themes/snow_white/scene.jpg"
+        image_url = (c.get("image_url") or "").strip()
+        if not image_url:
+            image_url = _premium_card_art_url(str(c["id"]))
+        out.append({
+            "id": str(c["id"]),
+            "name": c.get("name") or "Card",
+            "number": num,
+            "number_label": f"{num:02d}",
+            "edition": int(c.get("edition") or 500),
+            "gender": c.get("gender") or "female",
+            "stats": c.get("stats") or {},
+            "price_credits": price,
+            "free": price <= 0,
+            "theme_key": theme_key,
+            "theme_scene": theme_scene,
+            "image_url": image_url,
+            "premium_art": bool(image_url),
+            "blurb": c.get("blurb") or (c.get("theme") or "Official Percfect card")[:90],
+            "character_desc": c.get("character_desc") or "",
+        })
+    # Free first, then by number
+    out.sort(key=lambda x: (0 if x["free"] else 1, x["number"]))
+    return out
+
+
+def _user_card_deck(user_id) -> list:
+    try:
+        res = (
+            supabase.table("users")
+            .select("card_deck")
+            .eq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+        row = (res.data or [None])[0] or {}
+        raw = row.get("card_deck")
+        if raw is None:
+            return []
+        if isinstance(raw, list):
+            return [str(x) for x in raw]
+        if isinstance(raw, str) and raw.strip():
+            try:
+                data = json.loads(raw)
+                if isinstance(data, list):
+                    return [str(x) for x in data]
+            except Exception:
+                return [x.strip() for x in raw.split(",") if x.strip()]
+    except Exception:
+        pass
+    return []
+
+
+def _save_user_card_deck(user_id, deck: list) -> bool:
+    deck = [str(x) for x in deck]
+    try:
+        supabase.table("users").update({"card_deck": deck}).eq("id", user_id).execute()
+        return True
+    except Exception:
+        try:
+            supabase.table("users").update({"card_deck": json.dumps(deck)}).eq("id", user_id).execute()
+            return True
+        except Exception:
+            try:
+                app.logger.warning(
+                    "card_deck save failed — add column: alter table users add column if not exists card_deck jsonb default '[]'"
+                )
+            except Exception:
+                pass
+    return False
+
+
+@app.route("/studios/card-shop")
+@app.route("/studios/cards-shop")
+@app.route("/shop/cards")
+def card_shop_page():
+    """Public Card Shop — free starters + paid official cards for advertising / sales."""
+    user_data = None
+    bal = 0
+    owned = []
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = supabase.table("users").select(
+                "picture_credits,video_credits,is_admin"
+            ).eq("id", current_user.id).single().execute()
+            user_data = res.data
+            bal = _user_credits(user_data)
+        except Exception:
+            user_data = None
+        owned = _user_card_deck(current_user.id)
+    listings = _card_shop_listings()
+    return render_template(
+        "card_shop.html",
+        user=user_data,
+        balance=bal,
+        logged_in=bool(current_user.is_authenticated),
+        listings=listings,
+        owned_ids=owned,
+    )
+
+
+@app.route("/api/card-shop")
+def card_shop_api():
+    listings = _card_shop_listings()
+    owned = _user_card_deck(current_user.id) if current_user.is_authenticated else []
+    return jsonify({"listings": listings, "owned": owned, "count": len(listings)})
+
+
+@app.route("/api/card-shop/claim", methods=["POST"])
+@login_required
+def card_shop_claim():
+    """Claim free official card or buy with credits (premium Nick art catalog)."""
+    reset_daily_if_needed(current_user.id)
+    body = request.get_json(silent=True) or {}
+    card_id = str(body.get("card_id") or request.form.get("card_id") or "").strip()
+    if not card_id:
+        return jsonify({"error": "Pick a card."}), 400
+
+    listings = {str(x["id"]): x for x in _card_shop_listings()}
+    item = listings.get(card_id)
+    if not item:
+        return jsonify({"error": "That card is not in the shop."}), 404
+
+    deck = _user_card_deck(current_user.id)
+    if card_id in deck:
+        return jsonify({
+            "ok": True,
+            "already": True,
+            "owned": deck,
+            "message": f"You already own {item['name']}.",
+        })
+
+    price = int(item.get("price_credits") or 0)
+    bal = 0
+    try:
+        res = supabase.table("users").select(
+            "picture_credits,video_credits"
+        ).eq("id", current_user.id).single().execute()
+        user_data = res.data or {}
+        bal = _user_credits(user_data)
+    except Exception:
+        user_data = {}
+        bal = 0
+
+    is_admin = bool(current_user.is_admin)
+    if price > 0 and not is_admin:
+        if bal < price:
+            return jsonify({
+                "error": f"{item['name']} needs {price} credits — you have {bal}.",
+                "needed": price,
+                "balance": bal,
+            }), 402
+        if not _apply_spend(current_user.id, user_data, price, {}):
+            return jsonify({"error": "Could not charge credits."}), 402
+        bal = max(0, bal - price)
+    elif is_admin:
+        bal = _user_credits(user_data)
+
+    deck.append(card_id)
+    saved = _save_user_card_deck(current_user.id, deck)
+    msg = (
+        f"Free card unlocked: {item['name']}"
+        if price <= 0
+        else f"Purchased {item['name']} · −{price} credits"
+    )
+    if is_admin and price > 0:
+        msg = f"Admin claimed {item['name']} (no charge)"
+    if not saved:
+        msg += " · ownership may not persist until card_deck column exists"
+
+    return jsonify({
+        "ok": True,
+        "card_id": card_id,
+        "name": item["name"],
+        "price": 0 if is_admin else price,
+        "balance": bal,
+        "owned": deck,
+        "persisted": saved,
+        "message": msg,
+    })
+
+
 def _compose_trading_card_image(
     src_url: str,
     *,
@@ -5582,22 +5828,23 @@ def _award_card_xp(user_id, char_id, amount: int) -> dict:
         return {}
 
 
-def character_card_serial(char_id, name: str = "", edition: int = 1000) -> tuple:
-    """Official numbered card serial (1..edition), deterministic per character.
+def character_card_serial(char_id, name: str = "", edition: int = 99) -> tuple:
+    """Card corner number 1–99, deterministic per character.
 
-    Returns (number, edition) for display like Nº 0042 / 1000.
+    Returns (number, edition). Display is just the number (e.g. "03"), not "out of 500".
     """
     import hashlib
 
-    edition = max(1, min(99999, int(edition or 1000)))
+    edition = max(1, min(99, int(edition or 99)))
     h = hashlib.sha256(f"percfect-card|{char_id}|{name or ''}".encode()).hexdigest()
     n = 1 + (int(h[:8], 16) % edition)
     return n, edition
 
 
-def _format_card_serial(number: int, edition: int) -> str:
-    digits = max(3, len(str(int(edition or 1000))))
-    return f"Nº {int(number):0{digits}d} / {int(edition)}"
+def _format_card_serial(number: int, edition: int = 99) -> str:
+    """Corner mark only — e.g. '03' (never 'Nº 003 / 500')."""
+    n = max(1, min(99, int(number or 1)))
+    return f"{n:02d}"
 
 
 def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:

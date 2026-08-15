@@ -347,22 +347,25 @@
       transform: scale(1.08);
     }
     .card-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    /* Official serial — top-right */
+    /* Card number — top-right corner only ("03") */
     .card-serial {
       position: absolute;
-      top: 0.55rem;
-      right: 0.5rem;
+      top: 0.5rem;
+      right: 0.45rem;
       z-index: 8;
-      font-family: var(--font-mono);
-      font-size: 0.58rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: var(--gold);
-      background: rgba(0,0,0,0.78);
-      border: 1px solid rgba(255,193,7,0.45);
-      border-radius: 6px;
-      padding: 0.22rem 0.4rem;
-      text-shadow: 0 1px 3px #000;
+      font-family: var(--font-card);
+      font-size: 1.15rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: #fff;
+      background: rgba(0,0,0,0.72);
+      border: 1.5px solid rgba(255,255,255,0.35);
+      border-radius: 8px;
+      padding: 0.2rem 0.45rem;
+      min-width: 2rem;
+      text-align: center;
+      text-shadow: 0 1px 4px #000;
+      line-height: 1.1;
     }
     .face-front .rarity-tag {
       top: 2.15rem;
@@ -677,46 +680,72 @@
       font-weight: 700;
     }
 
-    /* Stats — bottom-left · logo bottom-right · name top-left */
+    /* Stats — bottom-left: 4 compact bars + small numbers · logo BR · name TL */
     .stats-corner {
       position: absolute !important;
-      left: 0.45rem !important;
+      left: 0.4rem !important;
       right: auto !important;
-      bottom: 0.45rem !important;
+      bottom: 0.4rem !important;
       z-index: 8;
       display: flex !important;
       flex-direction: column;
-      gap: 0.18rem;
-      min-width: 4.8rem;
-      padding: 0.35rem 0.45rem;
-      border-radius: 8px;
-      background: rgba(0,0,0,0.78);
-      border: 1px solid rgba(255,193,7,0.4);
+      gap: 0.28rem;
+      width: min(9.2rem, 48%);
+      padding: 0.4rem 0.45rem 0.42rem;
+      border-radius: 10px;
+      background: rgba(0,0,0,0.82);
+      border: 1.5px solid rgba(255,193,7,0.4);
       box-shadow: 0 4px 14px rgba(0,0,0,0.5);
       pointer-events: none;
     }
     .stats-corner .stat {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 0.45rem;
+      display: grid;
+      grid-template-columns: 2.6rem 1fr 1.35rem;
+      align-items: center;
+      gap: 0.28rem;
     }
     .stats-corner .k {
-      font-size: 0.48rem;
+      font-size: 0.42rem;
       font-weight: 800;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
       color: var(--dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stats-corner .bar-track {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.12);
+      overflow: hidden;
+    }
+    .stats-corner .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #f59e0b, #ffc107);
+      min-width: 2px;
+    }
+    .stats-corner .bar-fill.hot {
+      background: linear-gradient(90deg, #fbbf24, #fff7d6);
+      box-shadow: 0 0 6px rgba(255,193,7,0.55);
     }
     .stats-corner .v {
       font-family: var(--font-card);
-      font-size: 1.05rem;
+      font-size: 0.72rem;
       color: var(--gold);
       line-height: 1;
+      text-align: right;
     }
-    .stats-corner .v.hot {
-      color: #fff;
-      text-shadow: 0 0 8px rgba(255,193,7,0.55);
+    .stats-corner .v.hot { color: #fff; }
+    .face-front .card-logo {
+      /* Always official crowned-P asset */
+      background: #0a0a0a !important;
+    }
+    .face-front .card-logo img {
+      object-fit: cover !important;
+      object-position: center center !important;
+      transform: none !important;
     }
 
     /* Back = owner-only secret abilities (no princess scene / theme art) */
@@ -1091,7 +1120,7 @@
             </div>
             <span class="gender-tag" id="genderTag">—</span>
             <span class="rarity-tag" id="rarityTag">Rare</span>
-            <div class="card-serial" id="cardSerial">Nº — / 1000</div>
+            <div class="card-serial" id="cardSerial" title="Card number">03</div>
             <div class="card-level-badge" id="cardLevelBadge">Lv 1</div>
             <div class="stats-corner" id="statsCorner"></div>
           </div>
@@ -1103,7 +1132,7 @@
             <div class="back-body">
               <div class="back-title" id="backName">—</div>
               <p class="back-secret-tag">Owner only · secret abilities</p>
-              <p class="back-serial" id="backSerial">Official card Nº — / 1000</p>
+              <p class="back-serial" id="backSerial">Card 03</p>
               <p class="back-level" id="backLevel">Level 1 · win battles to unlock</p>
               <p class="back-desc" id="desc" hidden>Pick a character below.</p>
               <div class="back-stats" id="statsBack" hidden></div>
@@ -1127,14 +1156,12 @@
           <input type="text" id="editName" class="studio-input" maxlength="40" placeholder="Name on card" />
         </div>
         <div class="studio-row serial-row">
-          <label class="studio-lab">Official card number</label>
+          <label class="studio-lab">Card number (corner)</label>
           <div class="serial-inputs">
-            <span class="serial-prefix">Nº</span>
-            <input type="number" id="editSerial" class="studio-input serial-num" min="1" max="99999" placeholder="42" />
-            <span class="serial-slash">/</span>
-            <input type="number" id="editEdition" class="studio-input serial-num" min="1" max="99999" value="1000" />
+            <input type="number" id="editSerial" class="studio-input serial-num" min="1" max="99" placeholder="3" value="3" />
+            <input type="hidden" id="editEdition" value="99" />
           </div>
-          <p class="serial-hint">Auto-assigned per character · edit to override · logo + number = official card</p>
+          <p class="serial-hint">Shows as <strong>03</strong> top-right — just the number, not “out of 500”</p>
         </div>
         <div class="studio-row">
           <span class="studio-lab">Theme · scene background + border</span>
@@ -1407,31 +1434,27 @@
       return out;
     }
 
+    /** Corner number only — e.g. "03" (collector edition optional later). */
     function formatSerial(num, edition) {
-      const ed = Math.max(1, parseInt(edition, 10) || 1000);
-      const n = Math.max(1, Math.min(ed, parseInt(num, 10) || 1));
-      const digits = Math.max(3, String(ed).length);
-      return "Nº " + String(n).padStart(digits, "0") + " / " + ed;
+      const n = Math.max(1, Math.min(99, parseInt(num, 10) || 1));
+      return String(n).padStart(2, "0");
     }
 
     async function defaultSerial(charId, name, edition) {
-      const ed = Math.max(1, parseInt(edition, 10) || 1000);
       const seed = "percfect-card|" + String(charId) + "|" + String(name || "");
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed));
       const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-      return 1 + (parseInt(hex.slice(0, 8), 16) % ed);
+      return 1 + (parseInt(hex.slice(0, 8), 16) % 99);
     }
 
     function paintSerial() {
       const numEl = document.getElementById("editSerial");
-      const edEl = document.getElementById("editEdition");
       const num = numEl && numEl.value ? numEl.value : 1;
-      const ed = edEl && edEl.value ? edEl.value : 1000;
-      const txt = formatSerial(num, ed);
+      const txt = formatSerial(num);
       const a = document.getElementById("cardSerial");
       const b = document.getElementById("backSerial");
       if (a) a.textContent = txt;
-      if (b) b.textContent = "Official card " + txt;
+      if (b) b.textContent = "Card " + txt;
     }
 
     function setStatus(msg, cls) {
@@ -1794,16 +1817,51 @@
     setAutoSpinUI();
 
     function renderStats(stats) {
-      // Front only — always the 4 gendered stats
+      // Front only — 4 bars + small numbers (0–50 scale; also works if higher)
       const keys = Object.keys(stats || {}).slice(0, 4);
+      const maxStat = 50;
       document.getElementById("statsCorner").innerHTML = keys.map(function (k) {
-        const v = stats[k];
-        const hot = v >= 90 || v >= 45 ? " hot" : "";
-        return '<div class="stat"><span class="k">' + esc(k) +
-          '</span><span class="v' + hot + '">' + v + "</span></div>";
+        let v = parseInt(stats[k], 10);
+        if (isNaN(v)) v = 0;
+        const pct = Math.max(2, Math.min(100, Math.round((v / maxStat) * 100)));
+        const hot = v >= 45 ? " hot" : "";
+        const short = {
+          Attack: "ATK", Defence: "DEF", Defense: "DEF", Speed: "SPD",
+          Swag: "SWG", Beauty: "BTY", Seduction: "SED",
+        }[k] || String(k).slice(0, 3).toUpperCase();
+        return '<div class="stat">' +
+          '<span class="k">' + esc(short) + '</span>' +
+          '<span class="bar-track"><span class="bar-fill' + hot + '" style="width:' + pct + '%"></span></span>' +
+          '<span class="v' + hot + '">' + v + '</span></div>';
       }).join("");
       const backStats = document.getElementById("statsBack");
       if (backStats) backStats.innerHTML = "";
+    }
+
+    /** Prefer official catalog stats when name matches (Chat1 locks). */
+    let OFFICIAL_CATALOG = null;
+    async function loadOfficialCatalog() {
+      if (OFFICIAL_CATALOG) return OFFICIAL_CATALOG;
+      try {
+        const res = await fetch("/static/assets/cards/catalog/official_catalog.json", {
+          credentials: "same-origin",
+        });
+        if (res.ok) OFFICIAL_CATALOG = await res.json();
+      } catch (_) {}
+      return OFFICIAL_CATALOG;
+    }
+    function catalogStatsForName(name, gender) {
+      const cat = OFFICIAL_CATALOG;
+      if (!cat || !Array.isArray(cat.characters)) return null;
+      const n = String(name || "").trim().toUpperCase().replace(/\s+/g, " ");
+      for (let i = 0; i < cat.characters.length; i++) {
+        const c = cat.characters[i];
+        const cn = String(c.name || "").trim().toUpperCase();
+        if (cn === n || cn.replace("PRINCESS ", "") === n || n.indexOf(cn) >= 0) {
+          return c.stats || null;
+        }
+      }
+      return null;
     }
 
     /** Default catalog matches server (_card_abilities_catalog). Unlock at Lv 1–4. */
@@ -1936,22 +1994,42 @@
         ((c.name || "This fighter") + " — built on Characters. Stats shape Battle Cards.");
       document.getElementById("desc").textContent = desc;
 
-      if (!c.stats) {
+      await loadOfficialCatalog();
+      const locked = catalogStatsForName(c.name, c.gender);
+      if (locked) c.stats = locked;
+      else if (!c.stats) {
         c.stats = await rollStats(c.gender, String(c.id) + "|" + (c.name || ""));
       }
       renderStats(c.stats);
       paintStatEditors(c.stats);
       renderAbilities(abilitiesFor(c));
       paintLevel(c);
-      // Official numbered card — deterministic per character (editable)
+      // Corner number only (01–99)
       const edEl = document.getElementById("editEdition");
       const snEl = document.getElementById("editSerial");
-      const ed = (edEl && parseInt(edEl.value, 10)) || 1000;
-      if (edEl && !edEl.value) edEl.value = "1000";
+      if (edEl) edEl.value = "99";
       if (snEl) {
-        snEl.value = String(await defaultSerial(c.id, c.name || "", ed));
+        // Prefer official catalog number when name matches
+        let n = null;
+        const cat = OFFICIAL_CATALOG;
+        if (cat && Array.isArray(cat.characters)) {
+          const want = String(c.name || "").toUpperCase();
+          for (let i = 0; i < cat.characters.length; i++) {
+            if (String(cat.characters[i].name || "").toUpperCase() === want) {
+              n = cat.characters[i].number;
+              break;
+            }
+          }
+        }
+        snEl.value = String(n != null ? n : await defaultSerial(c.id, c.name || "", 99));
       }
       paintSerial();
+      // Always official logo file
+      const logoImg = document.querySelector("#frontLogo img");
+      if (logoImg) {
+        logoImg.src = "/static/assets/brand/percfect_logo_crowned_p.png?v=crowned-p1";
+        logoImg.alt = "Percfect";
+      }
       applyCardChrome();
 
       clearArt();
@@ -2059,9 +2137,11 @@
         return;
       }
 
+      await loadOfficialCatalog();
       for (let i = 0; i < characters.length; i++) {
         const c = characters[i];
-        c.stats = await rollStats(c.gender, String(c.id) + "|" + (c.name || ""));
+        const locked = catalogStatsForName(c.name, c.gender);
+        c.stats = locked || await rollStats(c.gender, String(c.id) + "|" + (c.name || ""));
       }
 
       buildRosterStrip();

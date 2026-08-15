@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Percfect Card Shop · Official hero cards</title>
+  <link rel="icon" type="image/png" href="/static/assets/brand/favicon-64.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050608; --ink: #f5f0e6; --muted: rgba(245,240,230,.72); --dim: rgba(245,240,230,.45);
+      --gold: #ffc107; --line: rgba(255,193,7,.22); --accent: #c084fc;
+      --font-card: "Bebas Neue", Impact, sans-serif; --font-body: "DM Sans", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; color: var(--ink); font-family: var(--font-body);
+      background:
+        radial-gradient(ellipse 70% 40% at 50% -5%, rgba(255,193,7,.12), transparent 50%),
+        radial-gradient(ellipse 50% 30% at 100% 80%, rgba(124,58,237,.1), transparent 50%),
+        var(--bg);
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+    .top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+      padding: 1rem clamp(1.2rem,4vw,2.5rem); border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: .55rem; font-family: var(--font-card); font-size: 1.5rem; letter-spacing: .06em; }
+    .brand span { color: var(--gold); }
+    .p-crown { width: 40px; height: 40px; border-radius: 8px; overflow: hidden; border: 2px solid var(--gold); background: #111; }
+    .p-crown img { width: 100%; height: 100%; object-fit: cover; }
+    .top-meta { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .top a, .pill {
+      font-size: .78rem; color: var(--muted); border: 1px solid var(--line);
+      padding: .4rem .8rem; border-radius: 999px;
+    }
+    .pill.cr { color: var(--gold); border-color: rgba(255,193,7,.4); font-weight: 700; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3.5rem; }
+    h1 {
+      font-family: var(--font-card); font-size: clamp(2.2rem,6vw,3.2rem);
+      color: var(--gold); letter-spacing: .05em; text-align: center;
+    }
+    .sub {
+      text-align: center; color: var(--muted); font-size: .92rem; max-width: 36rem;
+      margin: .5rem auto 1.5rem; line-height: 1.5;
+    }
+    .sub strong { color: var(--gold); }
+    .pitch {
+      max-width: 520px; margin: 0 auto 1.75rem; padding: .85rem 1rem;
+      border: 1px solid var(--line); border-radius: 14px; background: rgba(12,12,18,.9);
+      font-size: .8rem; color: var(--dim); line-height: 1.5; text-align: center;
+    }
+    .pitch .free { color: #86efac; font-weight: 800; }
+    .status { text-align: center; font-size: .8rem; color: var(--dim); min-height: 1.2em; margin-bottom: .85rem; }
+    .status.ok { color: #86efac; } .status.err { color: #f87171; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+      background: #0c0c12; display: flex; flex-direction: column;
+      transition: border-color .15s, transform .15s;
+    }
+    .card:hover { border-color: rgba(255,193,7,.45); transform: translateY(-3px); }
+    .card-art {
+      position: relative; aspect-ratio: 2.5 / 3.5; background: #08080c;
+    }
+    .card-art img {
+      width: 100%; height: 100%; object-fit: cover; object-position: center top;
+      display: block;
+    }
+    .card-art .ph {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: rgba(255,193,7,.25); font-family: var(--font-card); font-size: 2rem;
+    }
+    .badge {
+      position: absolute; top: .45rem; left: .45rem; z-index: 2;
+      font-size: .58rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+      padding: .22rem .45rem; border-radius: 6px; border: 1px solid rgba(0,0,0,.4);
+    }
+    .badge.free { background: #86efac; color: #052e16; }
+    .badge.paid { background: var(--gold); color: #111; }
+    .num {
+      position: absolute; top: .45rem; right: .45rem; z-index: 2;
+      font-family: var(--font-card); font-size: .95rem; color: #fff;
+      background: rgba(0,0,0,.7); border: 1px solid rgba(255,255,255,.3);
+      border-radius: 6px; padding: .12rem .35rem; min-width: 1.6rem; text-align: center;
+    }
+    .body { padding: .75rem .8rem .9rem; flex: 1; display: flex; flex-direction: column; gap: .35rem; }
+    .name { font-family: var(--font-card); font-size: 1.25rem; color: var(--gold); letter-spacing: .04em; }
+    .blurb { font-size: .72rem; color: var(--dim); line-height: 1.35; flex: 1; }
+    .stats {
+      display: grid; grid-template-columns: 1fr 1fr; gap: .2rem .45rem;
+      font-size: .62rem; color: var(--muted); margin: .2rem 0 .4rem;
+    }
+    .stats b { color: var(--gold); font-family: var(--font-card); font-size: .85rem; font-weight: 400; }
+    .foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: auto; }
+    .price { font-size: .78rem; font-weight: 800; color: var(--muted); }
+    .price.free { color: #86efac; }
+    .buy {
+      background: var(--gold); color: #111 !important; font-weight: 900; font-size: .75rem;
+      padding: .4rem .75rem; border-radius: 999px; border: 1px solid var(--gold);
+    }
+    .buy:disabled { opacity: .45; cursor: not-allowed; }
+    .buy.owned { background: transparent; color: #86efac !important; border-color: rgba(134,239,172,.4); }
+    .empty { text-align: center; color: var(--muted); padding: 2rem; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">
+      <div class="p-crown"><img src="/static/assets/brand/percfect_logo_crowned_p.png?v=crowned-p1" alt="" /></div>
+      PERCFECT <span>SHOP</span>
+    </a>
+    <div class="top-meta">
+      {% if logged_in %}
+      <span class="pill cr"><span id="crBal">{{ balance|default(0) }}</span> credits</span>
+      {% endif %}
+      <a href="/studios/trading-cards">Cards studio</a>
+      <a href="/studios/battle-cards">Battle</a>
+      <a href="/">Homebase</a>
+      {% if not logged_in %}<a href="/login?next=/studios/card-shop">Log in</a>{% endif %}
+    </div>
+  </header>
+
+  <div class="wrap">
+    <h1>CARD SHOP</h1>
+    <p class="sub">
+      Official hero cards people <strong>want to own</strong> — handcrafted faces,
+      locked stats, collector numbers. Fast to assemble. Never cheap-looking.
+    </p>
+    <div class="pitch">
+      <span class="free">FREE starters</span> so friends can flex ·
+      Paid cards stay special · <strong>Nick-made art</strong> + stamped chrome
+      (name · # · bars · logo) — not spam gens
+    </div>
+    <div class="status" id="status"></div>
+    <div class="grid" id="grid">
+      {% for c in listings %}
+      <article class="card" data-id="{{ c.id }}">
+        <div class="card-art">
+          {% if c.image_url %}
+          <img src="{{ c.image_url }}" alt="{{ c.name }}" loading="lazy" />
+          {% else %}
+          <div class="ph">{{ c.name[:2] }}</div>
+          <img src="{{ c.theme_scene }}" alt="" style="opacity:.55;position:absolute;inset:0;width:100%;height:100%;object-fit:cover" loading="lazy" />
+          {% endif %}
+          {% if c.price_credits == 0 %}
+          <span class="badge free">Free</span>
+          {% else %}
+          <span class="badge paid">{{ c.price_credits }} cr</span>
+          {% endif %}
+          <span class="num">{{ c.number_label }}</span>
+        </div>
+        <div class="body">
+          <div class="name">{{ c.name }}</div>
+          <p class="blurb">{{ c.blurb }}</p>
+          <div class="stats">
+            {% for k, v in c.stats.items() %}
+            <span>{{ k }} <b>{{ v }}</b></span>
+            {% endfor %}
+          </div>
+          <div class="foot">
+            <span class="price {% if c.price_credits == 0 %}free{% endif %}">
+              {% if c.price_credits == 0 %}FREE{% else %}{{ c.price_credits }} credits{% endif %}
+            </span>
+            <button type="button" class="buy" data-id="{{ c.id }}" data-price="{{ c.price_credits }}" data-name="{{ c.name }}">
+              {% if c.price_credits == 0 %}Claim free{% else %}Buy{% endif %}
+            </button>
+          </div>
+        </div>
+      </article>
+      {% else %}
+      <div class="empty">Catalog loading…</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
+    const status = document.getElementById('status');
+    function setStatus(m, cls) {
+      status.textContent = m || '';
+      status.className = 'status' + (cls ? ' ' + cls : '');
+    }
+    function setCredits(n) {
+      const el = document.getElementById('crBal');
+      if (el && n != null) el.textContent = String(n);
+    }
+    // Mark owned from server bootstrap
+    const owned = new Set({{ owned_ids|default([])|tojson }});
+    document.querySelectorAll('.buy').forEach(function (btn) {
+      if (owned.has(btn.dataset.id)) {
+        btn.textContent = 'Owned';
+        btn.classList.add('owned');
+        btn.disabled = true;
+      }
+      btn.addEventListener('click', async function () {
+        if (!LOGGED_IN) {
+          location.href = '/login?next=/studios/card-shop';
+          return;
+        }
+        const id = btn.dataset.id;
+        const price = parseInt(btn.dataset.price, 10) || 0;
+        const name = btn.dataset.name || 'card';
+        btn.disabled = true;
+        setStatus(price === 0 ? ('Claiming ' + name + '…') : ('Buying ' + name + '…'));
+        try {
+          const res = await fetch('/api/card-shop/claim', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ card_id: id }),
+          });
+          const data = await res.json().catch(function () { return {}; });
+          if (res.status === 401) {
+            location.href = '/login?next=/studios/card-shop';
+            return;
+          }
+          if (!res.ok) {
+            setStatus(data.error || 'Could not claim', 'err');
+            btn.disabled = false;
+            if (res.status === 402) {
+              setTimeout(function () { location.href = '/buy-credits'; }, 1200);
+            }
+            return;
+          }
+          if (data.balance != null) setCredits(data.balance);
+          btn.textContent = 'Owned';
+          btn.classList.add('owned');
+          btn.disabled = true;
+          setStatus(data.message || (name + ' is yours'), 'ok');
+        } catch (e) {
+          setStatus((e && e.message) || 'Network error', 'err');
+          btn.disabled = false;
+        }
+      });
+    });
+  })();
+  </script>
+</body>
+</html>

@@ -24,12 +24,23 @@
 
 ```
 Characters roster  →  Trading Card (front still + theme)  →  Battle Cards (tickets, not credits)
+Official catalog  →  Card Shop (free starters + paid premium)  →  own / flex / battle
 ```
 
 - **Arena stays untouched** for the normal credits video path.  
 - Battle fights use **tickets**, not picture/video credits.  
 - No customer “GTA” branding.  
 - **Official logo** = crowned P (Nick art).
+
+### Quality bar (Nick lock)
+
+| Fast | Not cheap |
+|------|-----------|
+| Drop Nick face → chrome stamps in code | No spam-gen official shop faces |
+| Catalog stats + serial auto-apply | Art people would **spend money** to own |
+| Free Cidy + Snow White to advertise | Paid set stays special |
+
+**Pipeline:** Nick makes the image → drop `static/assets/cards/premium/{id}.png` → site stamps name / `03` serial / 4 bars / logo. Stats live in `official_catalog.json` (can exceed 0–50 when Nick locked high Beauty etc.).
 
 ---
 
@@ -90,6 +101,9 @@ open HANDOFFS/13_CARDS_TEMPLATES.md
 
 | Method | Path | Notes |
 |--------|------|--------|
+| GET | `/studios/card-shop` | Official shop (also `/studios/cards-shop`, `/shop/cards`) |
+| GET | `/api/card-shop` | Listings + owned |
+| POST | `/api/card-shop/claim` | Free claim or credits buy · needs `users.card_deck` |
 | GET | `/studios/trading-cards` | Studio page |
 | POST | `/studios/trading-cards/export-static` | Save still card · ~2 cr (0 admin) |
 | POST | `/studios/trading-cards/export-spin` | Legacy; UI path off — product is still + CSS spin |
@@ -125,6 +139,12 @@ alter table characters add column if not exists card_xp int default 0;
 ```
 
 Without these: tickets/XP may no-op or fail soft; site should still load after `df88d80`.
+
+```sql
+alter table users add column if not exists card_deck jsonb default '[]';
+```
+
+Shop ownership needs `card_deck`. Claim still returns ok if column missing (soft fail message).
 
 ---
 
@@ -183,6 +203,8 @@ See **[13_CARDS_TEMPLATES.md](13_CARDS_TEMPLATES.md)** — scenes, frames, mobil
 ## Change log (append when you ship)
 
 - **2026-08-15** — Coding Grok: master Cards handoff written; templates lane split; crowned-P logo installed; front still + auto spin; site tickets select fix.
+- **2026-08-15 (later)** — Card Shop live at `/studios/card-shop` (free Cidy + Snow White; paid official catalog). Chat2 premium scenes + frames. Official catalog JSON. Nick art is premium (not spam gens); pipeline stamps chrome/stats. Elsa/Jasmine/etc. locked in `cards_official_catalog.json`. Pride: Chat2 backgrounds are excellent.
+- **2026-08-15 (premium pipeline)** — Drop-in art path `static/assets/cards/premium/{id}.png` auto-wires shop faces. Short serial `03` on face. Stat bars + catalog stats in Card Studio. Hub Card Shop tile. Quality bar: fast assemble, never cheap pack energy.
 
 ## 2026-08-15 — Phase 1 hero card entry
 - Characters: Build your hero card CTA after pack save
