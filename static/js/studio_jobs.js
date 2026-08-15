@@ -39,7 +39,7 @@
       }
       return DEADLINE_IMAGE_MS;
     }
-    // Studio video / arena / extend — 2 min max
+    // Studio video / arena / extend — up to DEADLINE_VIDEO_MS (8 min)
     if (
       kind === 'video' ||
       kind === 'extend' ||

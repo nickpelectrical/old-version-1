@@ -142,7 +142,7 @@
               <span style="font-size:0.95rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent-2,#a78bfa);" id="vid-progress-pct">0%</span>
             </div>
             <div style="background:var(--bg-2);border-radius:99px;height:14px;overflow:hidden;" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="vid-progress-track">
-              <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 0.35s ease;"></div>
+              <div id="vid-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;transition:width 0.45s linear;"></div>
             </div>
             <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="vid-progress-sub">Working…</div>
           </div>
@@ -1212,7 +1212,7 @@ body.theme-videos .generate-btn-video {
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=vid-err-69069-3"></script>
+<script src="/static/js/studio_jobs.js?v=vid-bar-mono-8min"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
 
@@ -2486,16 +2486,14 @@ async function _generateBatch(batchN) {
   }
 }
 
-// Nick: never hang forever. If no finish in 2 min → error 69069 (our side) + Retry.
-const VID_JOB_DEADLINE_MS = 120000;
+// xAI video often needs 2–6+ min. 120s was killing healthy gens + racing the bar.
+const VID_JOB_DEADLINE_MS = 480000;
 const VID_ERR_OUR_SIDE = '69069';
-let _vidStageProg = null;
 let _vidJobStartedAt = 0;
 let _vidProgressTimer = null;
 let _vidHardTimer = null;
-let _vidAbortAll = null; // cancel POST + poll + timers
+let _vidAbortAll = null; // cancel POST + timers (poll is not aborted)
 let _vidLastPct = 0;
-let _vidLastPctAt = 0;
 let _vidGenActive = false;
 
 function showVidResult(url) {
@@ -2526,7 +2524,7 @@ function showVidResult(url) {
 }
 
 /**
- * Error 69069 = OUR hang only: nothing finished for 2 straight minutes.
+ * Error 69069 = OUR hang only: nothing finished after the long client wait.
  * Other failures (xAI moderation, credits, etc.) get plain messages — not 69069.
  */
 function formatVideoGenError(raw) {
@@ -2538,12 +2536,12 @@ function formatVideoGenError(raw) {
     code === VID_ERR_OUR_SIDE ||
     /error\s*69069|\b69069\b/.test(msg) ||
     (raw && raw.reason === 'timeout') ||
-    /no finish for ~?2 min|over 2 minutes with no finish|stuck with no finish/i.test(msg);
+    /no finish for ~?2 min|over 2 minutes with no finish|no finish after long wait|did not finish in time|stuck with no finish/i.test(msg);
 
   if (isOurHang) {
     return {
       code: VID_ERR_OUR_SIDE,
-      text: 'Nothing finished for 2 minutes — that is on us. You were not charged if it never completed. Want to retry?',
+      text: 'Nothing finished after a long wait — that is on us. You were not charged if it never completed. Check Your last 6 videos — it may still land. Want to retry?',
       retry: true,
     };
   }
@@ -2612,14 +2610,18 @@ window.retryVideoGenerate = retryVideoGenerate;
 
 function paintVidPct(pct, label) {
   // Monotone only — never go backwards (stops the bar wiggle)
-  const p = Math.max(_vidLastPct, Math.min(100, Math.round(pct)));
-  _vidLastPct = p;
+  const p = Math.max(_vidLastPct, Math.min(100, Math.round(Number(pct) || 0)));
+  if (p === _vidLastPct && !label) {
+    // Still refresh subtimer text so seconds tick without touching width
+  } else {
+    _vidLastPct = p;
+  }
   const bar = document.getElementById('vid-progress-bar');
-  if (bar) bar.style.width = p + '%';
+  if (bar) bar.style.width = _vidLastPct + '%';
   const track = document.getElementById('vid-progress-track');
-  if (track) track.setAttribute('aria-valuenow', String(p));
+  if (track) track.setAttribute('aria-valuenow', String(_vidLastPct));
   const pctEl = document.getElementById('vid-progress-pct');
-  if (pctEl) pctEl.textContent = p + '%';
+  if (pctEl) pctEl.textContent = _vidLastPct + '%';
   if (label) {
     const lab = document.getElementById('vid-progress-label');
     if (lab) lab.textContent = label;
@@ -2627,8 +2629,7 @@ function paintVidPct(pct, label) {
   const sub = document.getElementById('vid-progress-sub');
   if (sub && _vidJobStartedAt) {
     const sec = Math.floor((Date.now() - _vidJobStartedAt) / 1000);
-    const left = Math.max(0, Math.ceil((VID_JOB_DEADLINE_MS - (Date.now() - _vidJobStartedAt)) / 1000));
-    sub.textContent = p + '% · ' + sec + 's · video can take several minutes';
+    sub.textContent = _vidLastPct + '% · ' + sec + 's · video can take several minutes';
   }
 }
 
@@ -2651,15 +2652,20 @@ function startVidStageProgress() {
   }
   const ph = document.getElementById('vid-placeholder');
   if (ph) ph.style.display = 'none';
+  // Reset bar width hard so a previous run never leaves a higher width
+  const bar = document.getElementById('vid-progress-bar');
+  if (bar) bar.style.width = '0%';
+  const pctEl = document.getElementById('vid-progress-pct');
+  if (pctEl) pctEl.textContent = '0%';
   paintVidPct(3, 'Starting…');
-  // One smooth bar only — stage jumps (12%↔55%) were making it wiggle
+  // ONE soft climb only — no makeStageProgress 12%/55% fighting the soft %.
+  // Cap at 92 until real done; climb stretched over full 8 min deadline.
   _vidProgressTimer = setInterval(() => {
     if (!_vidGenActive) return;
     const elapsed = Date.now() - _vidJobStartedAt;
-    // Climb to 90% over deadline; finish snaps to 100%
-    const soft = Math.min(90, 3 + (elapsed / VID_JOB_DEADLINE_MS) * 87);
+    const soft = Math.min(92, 3 + (elapsed / VID_JOB_DEADLINE_MS) * 89);
     paintVidPct(soft, null);
-  }, 500);
+  }, 400);
   _vidHardTimer = setTimeout(() => {
     if (_vidAbortAll) {
       try { _vidAbortAll('timeout'); } catch (_e) {}
@@ -2674,19 +2680,13 @@ function onVidJobProgress(data, label) {
     err.code = VID_ERR_OUR_SIDE;
     throw err;
   }
-  // Status text only — do NOT rewrite bar width from stage buckets (causes wiggle)
+  // Label only — NEVER set bar % from status buckets (that was the 12↔55 wiggle).
   const st = String((data && data.status) || '').toLowerCase();
   let lab = label || null;
   if (st === 'queued' || st === 'pending') lab = lab || 'In queue…';
   else if (st === 'processing' || st === 'running') lab = lab || 'Rendering video…';
-  // Nudge bar forward slightly on real status changes (still monotone)
-  if (st === 'processing' || st === 'running') {
-    paintVidPct(Math.max(_vidLastPct, 25), lab);
-  } else if (st === 'queued' || st === 'pending') {
-    paintVidPct(Math.max(_vidLastPct, 8), lab);
-  } else if (lab) {
-    paintVidPct(_vidLastPct, lab);
-  }
+  else if (st === 'saving') lab = lab || 'Saving…';
+  if (lab) paintVidPct(_vidLastPct, lab);
 }
 
 function stopVidStageProgress(ok) {
@@ -3366,7 +3366,7 @@ async function extendVideo() {
               deadlineMs: VID_JOB_DEADLINE_MS,
               onProgress: (d, label) => {
                 if (Date.now() - t0 > VID_JOB_DEADLINE_MS) {
-                  throw new Error('Over 160s with no finish — extend may be stuck. Retry; not charged if it never completed.');
+                  throw new Error('Extend took too long with no finish. Retry; not charged if it never completed. Check last 6 — it may still land.');
                 }
                 if (stage) stage(d, label);
               },
