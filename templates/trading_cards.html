@@ -295,8 +295,28 @@
       z-index: 7 !important;
       display: flex !important; /* always on front — 4 stats */
     }
-    .theme-chips button {
-      min-width: 4.5rem;
+    .theme-chips {
+      gap: 0.45rem !important;
+    }
+    .theme-chips button.theme-chip {
+      min-width: 5.2rem;
+      min-height: 2.6rem;
+      border-radius: 10px !important;
+      padding: 0.45rem 0.55rem !important;
+      border: 2px solid rgba(255,255,255,0.12) !important;
+      color: #fff !important;
+      text-shadow: 0 1px 3px #000;
+      background-color: #1a1228;
+    }
+    .theme-chips button.theme-chip .theme-chip-lab {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .theme-chips button.theme-chip.active {
+      border-color: var(--gold) !important;
+      box-shadow: 0 0 0 1px rgba(255,193,7,0.45), 0 4px 14px rgba(0,0,0,0.45);
+      color: #ffc107 !important;
     }
 
     /* Front logo stamp — bottom-right (not top-left) */
@@ -1126,7 +1146,16 @@
               {'key':'villain','label':'Villain','layout':'vintage','scene':'/static/assets/cards/themes/villain/scene.jpg','outer':'#0a0a0a'},
               {'key':'nintendo','label':'Nintendo','layout':'vintage','scene':'/static/assets/cards/themes/nintendo/scene.jpg','outer':'#0a0a0a'},
               {'key':'got','label':'Game of Thrones','layout':'legend','scene':'/static/assets/cards/themes/got/scene.jpg','outer':'#c9a227'},
-              {'key':'vintage','label':'Vintage Series','layout':'vintage','scene':'/static/assets/cards/themes/vintage/scene.jpg','outer':'#0a0a0a'}
+              {'key':'vintage','label':'Vintage','layout':'vintage','scene':'/static/assets/cards/themes/vintage/scene.jpg','outer':'#0a0a0a'},
+              {'key':'throne','label':'Throne','layout':'legend','scene':'/static/assets/cards/themes/throne/scene.jpg','outer':'#c9a227'},
+              {'key':'colosseum','label':'Colosseum','layout':'legend','scene':'/static/assets/cards/themes/colosseum/scene.jpg','outer':'#c9a227'},
+              {'key':'castle','label':'Castle','layout':'tcg','scene':'/static/assets/cards/themes/castle/scene.jpg','outer':'#f0c14a'},
+              {'key':'forest','label':'Forest','layout':'tcg','scene':'/static/assets/cards/themes/forest/scene.jpg','outer':'#86efac'},
+              {'key':'beach','label':'Beach','layout':'vintage','scene':'/static/assets/cards/themes/beach/scene.jpg','outer':'#38bdf8'},
+              {'key':'neon_city','label':'Neon City','layout':'vintage','scene':'/static/assets/cards/themes/neon_city/scene.jpg','outer':'#e879f9'},
+              {'key':'space','label':'Space','layout':'vintage','scene':'/static/assets/cards/themes/space/scene.jpg','outer':'#a78bfa'},
+              {'key':'urban','label':'Urban','layout':'vintage','scene':'/static/assets/cards/themes/urban/scene.jpg','outer':'#94a3b8'},
+              {'key':'snow_white','label':'Snow Forest','layout':'tcg','scene':'/static/assets/cards/themes/snow_white/scene.jpg','outer':'#f0c14a'}
             ] %}
             {% for f in card_themes|default(default_themes) %}
             <button type="button"
@@ -1135,8 +1164,11 @@
               data-scene="{{ f.scene|default('/static/assets/cards/themes/' ~ f.key ~ '/scene.jpg') }}"
               data-outer="{{ f.outer|default('#0a0a0a') }}"
               data-series="{{ f.series|default(f.label) }}"
-              class="{% if f.key == 'princess' %}active{% endif %}"
-              title="{{ f.label }}">{{ f.label }}</button>
+              class="theme-chip {% if f.key == 'princess' %}active{% endif %}"
+              title="{{ f.label }}"
+              style="background-image:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.75)),url('{{ f.scene|default('/static/assets/cards/themes/' ~ f.key ~ '/scene.jpg') }}');background-size:cover;background-position:center;">
+              <span class="theme-chip-lab">{{ f.label }}</span>
+            </button>
             {% endfor %}
           </div>
         </div>
