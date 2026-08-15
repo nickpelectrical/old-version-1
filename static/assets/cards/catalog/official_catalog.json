@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "as_of": "2026-08-15",
+  "chrome": {
+    "top_left": "name",
+    "top_right": "serial_collector",
+    "bottom_left": "stats_4",
+    "bottom_right": "crowned_p_logo",
+    "serial_format": "Nº XXXX / 500",
+    "stat_range": [0, 50],
+    "women_stats": ["Attack", "Defence", "Beauty", "Seduction"],
+    "men_stats": ["Attack", "Defence", "Speed", "Swag"],
+    "no_abilities_on_front": true
+  },
+  "source": "Chat1 prompts + Nick locks · Chat2 backgrounds",
+  "characters": [
+    {
+      "id": "princess_jasmine",
+      "name": "PRINCESS JASMINE",
+      "number": 1,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "villain",
+      "theme": "dark neon villain rooftop night, crimson energy",
+      "stats": {"Attack": 36, "Defence": 25, "Beauty": 99, "Seduction": 90},
+      "character_desc": "Princess Jasmine, long black high ponytail, gold hoop earrings, shiny red latex high-cut bodysuit with keyhole, red stilettos, confident front 3/4 full body pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: dark neon villain rooftop night, crimson energy. Character: Princess Jasmine, long black high ponytail, gold hoop earrings, shiny red latex high-cut bodysuit with keyhole, red stilettos, confident front 3/4 full body pose. Chrome: top-left \"PRINCESS JASMINE\", top-right \"Nº 0001 / 500\", bottom-left Attack 36 Defence 25 Beauty 99 Seduction 90, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "elsa",
+      "name": "ELSA",
+      "number": 3,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "princess",
+      "theme": "icy palace throne room, blue crystalline light",
+      "stats": {"Attack": 38, "Defence": 25, "Beauty": 97, "Seduction": 85},
+      "character_desc": "Elsa, long platinum blonde braid, ice-blue gown with sheer cape, confident front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: icy palace throne room, blue crystalline light. Character: Elsa, long platinum blonde braid, ice-blue gown with sheer cape, confident front 3/4 pose. Chrome: top-left \"ELSA\", top-right \"Nº 0003 / 500\", bottom-left Attack 38 Defence 25 Beauty 97 Seduction 85, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "snow_white",
+      "name": "SNOW WHITE",
+      "number": 4,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "snow_white",
+      "theme": "enchanted forest clearing, soft sunlight, 7 dwarfs standing behind her",
+      "stats": {"Attack": 50, "Defence": 85, "Beauty": 65, "Seduction": 65},
+      "note": "Defence 85 exceeds 0-50 lock from earlier product notes — kept as Nick locked in Chat1",
+      "character_desc": "Snow White, short black hair with red bow, classic blue and yellow dress, front 3/4 pose, 7 dwarfs behind her",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: enchanted forest clearing, soft sunlight, 7 dwarfs standing behind her. Character: Snow White, short black hair with red bow, classic blue and yellow dress, front 3/4 pose. Chrome: top-left \"SNOW WHITE\", top-right \"Nº 0004 / 500\", bottom-left Attack 50 Defence 85 Beauty 65 Seduction 65, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "aurora",
+      "name": "AURORA",
+      "number": 5,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "princess",
+      "theme": "rose garden palace at dusk, soft pink and gold light",
+      "stats": {"Attack": 25, "Defence": 25, "Beauty": 98, "Seduction": 82},
+      "character_desc": "Aurora, long wavy golden hair, pink ballgown, elegant front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: rose garden palace at dusk, soft pink and gold light. Character: Aurora, long wavy golden hair, pink ballgown, elegant front 3/4 pose. Chrome: top-left \"AURORA\", top-right \"Nº 0005 / 500\", bottom-left Attack 25 Defence 25 Beauty 98 Seduction 82, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "cinderella",
+      "name": "CINDERELLA",
+      "number": 6,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "princess",
+      "theme": "grand ballroom at midnight, crystal chandeliers, blue moonlight",
+      "stats": {"Attack": 22, "Defence": 25, "Beauty": 95, "Seduction": 80},
+      "character_desc": "Cinderella, light blonde updo, silver-blue ballgown, glass slippers, front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: grand ballroom at midnight, crystal chandeliers, blue moonlight. Character: Cinderella, light blonde updo, silver-blue ballgown, glass slippers, front 3/4 pose. Chrome: top-left \"CINDERELLA\", top-right \"Nº 0006 / 500\", bottom-left Attack 22 Defence 25 Beauty 95 Seduction 80, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "esmeralda",
+      "name": "ESMERALDA",
+      "number": 7,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "princess",
+      "theme": "vibrant gypsy camp at night, colorful lanterns, firelight",
+      "stats": {"Attack": 50, "Defence": 50, "Beauty": 85, "Seduction": 85},
+      "character_desc": "Esmeralda, long curly black hair, gold hoop earrings, purple and red dress with midriff, confident front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: vibrant gypsy camp at night, colorful lanterns, firelight. Character: Esmeralda, long curly black hair, gold hoop earrings, purple and red dress with midriff, confident front 3/4 pose. Chrome: top-left \"ESMERALDA\", top-right \"Nº 0007 / 500\", bottom-left Attack 50 Defence 50 Beauty 85 Seduction 85, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "cidy",
+      "name": "CIDY",
+      "number": 8,
+      "edition": 500,
+      "gender": "female",
+      "theme_key": "vintage",
+      "theme": "soft pastel bedroom, morning light",
+      "stats": {"Attack": 25, "Defence": 25, "Beauty": 65, "Seduction": 65},
+      "character_desc": "Cidy, long light brown hair, cute casual look, front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: soft pastel bedroom, morning light. Character: Cidy, long light brown hair, cute casual look, front 3/4 pose. Chrome: top-left \"CIDY\", top-right \"Nº 0008 / 500\", bottom-left Attack 25 Defence 25 Beauty 65 Seduction 65, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "jafar",
+      "name": "JAFAR",
+      "number": 9,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "villain",
+      "theme": "dark desert palace throne, green sorcerer fire, cobra motif",
+      "stats": {"Attack": 48, "Defence": 32, "Speed": 40, "Swag": 46},
+      "character_desc": "Jafar, tall thin man, black goatee, red and black sorcerer robes, cobra staff, sinister front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: dark desert palace throne, green sorcerer fire. Character: Jafar, tall thin man, black goatee, red and black sorcerer robes, cobra staff, front 3/4. Chrome: top-left \"JAFAR\", top-right \"Nº 0009 / 500\", bottom-left Attack 48 Defence 32 Speed 40 Swag 46, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "scar",
+      "name": "SCAR",
+      "number": 10,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "villain",
+      "theme": "savanna night, dry bones, green moonlight, rocky cliff",
+      "stats": {"Attack": 46, "Defence": 30, "Speed": 44, "Swag": 48},
+      "character_desc": "Scar, lean dark-maned lion with scar over left eye, cunning stance, front 3/4",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: savanna night, dry bones, green moonlight. Character: Scar, lean dark-maned lion, scar over left eye, cunning front 3/4. Chrome: top-left \"SCAR\", top-right \"Nº 0010 / 500\", bottom-left Attack 46 Defence 30 Speed 44 Swag 48, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "lex_luthor",
+      "name": "LEX LUTHOR",
+      "number": 11,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "dc",
+      "theme": "LexCorp tower boardroom night, city lights, cold blue tech",
+      "stats": {"Attack": 35, "Defence": 38, "Speed": 28, "Swag": 49},
+      "character_desc": "Lex Luthor, bald man, expensive dark suit, cold confident front 3/4 pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: LexCorp tower boardroom night, city lights. Character: Lex Luthor, bald man, expensive dark suit, cold confident front 3/4. Chrome: top-left \"LEX LUTHOR\", top-right \"Nº 0011 / 500\", bottom-left Attack 35 Defence 38 Speed 28 Swag 49, bottom-right crowned-P logo. No abilities on front."
+    },
+    {
+      "id": "green_goblin",
+      "name": "GREEN GOBLIN",
+      "number": 12,
+      "edition": 500,
+      "gender": "male",
+      "theme_key": "marvel",
+      "theme": "New York night skyline, purple glider trail, chaotic energy",
+      "stats": {"Attack": 47, "Defence": 29, "Speed": 48, "Swag": 45},
+      "character_desc": "Green Goblin, purple hood and green armor, maniacal grin, glider, front 3/4 action pose",
+      "prompt": "Premium gold-border trading card, vertical, ultra sharp. Theme: New York night skyline, purple glider trail. Character: Green Goblin, purple hood green armor, maniacal grin, glider, front 3/4. Chrome: top-left \"GREEN GOBLIN\", top-right \"Nº 0012 / 500\", bottom-left Attack 47 Defence 29 Speed 48 Swag 45, bottom-right crowned-P logo. No abilities on front."
+    }
+  ]
+}
