@@ -420,7 +420,7 @@
     }
     .stats-edit {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 0.4rem;
     }
     .stats-edit label {
@@ -1060,9 +1060,11 @@
     }
 
     function statKeys(gender) {
+      // Men: Attack · Defence · Speed · Swag
+      // Women: Attack · Defence · Speed · Seduction
       return isFemale(gender)
-        ? ["Power", "Style", "Seduction"]
-        : ["Power", "Swag", "Speed"];
+        ? ["Attack", "Defence", "Speed", "Seduction"]
+        : ["Attack", "Defence", "Speed", "Swag"];
     }
 
     async function rollStats(gender, seed) {

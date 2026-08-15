@@ -3718,8 +3718,11 @@ def _compose_trading_card_image(
         for k, v in lines:
             lab = str(k)[:8].upper()
             # shorten Power/Swag etc. for compact box
-            short = {"POWER": "STR", "SWAG": "CHA", "SPEED": "SPD", "STYLE": "STY",
-                     "SEDUCTION": "SED"}.get(lab, lab[:6])
+            short = {
+                "ATTACK": "ATK", "DEFENCE": "DEF", "DEFENSE": "DEF",
+                "SPEED": "SPD", "SWAG": "SWG", "SEDUCTION": "SED",
+                "POWER": "ATK", "STYLE": "SWG",
+            }.get(lab, lab[:6])
             val = int(v) if isinstance(v, (int, float)) or str(v).isdigit() else v
             draw.text((sx + 10, yy), f"{short}", fill=(200, 200, 200, 255), font=font_sm)
             draw.text((sx + box_w - 48, yy - 2), str(val), fill=accent, font=font_stat)
@@ -4774,19 +4777,19 @@ def _trading_card_logo_url() -> str:
 
 
 def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
-    """Deterministic 60–99 stats from seed. Guys vs girls sheet.
+    """Deterministic 60–99 card stats from seed.
 
-    Shared by Trading Cards UI and Arena fight flavor. Customer-facing name:
-    character / card stats (never brand the style in UI copy).
+    Men: Attack · Defence · Speed · Swag
+    Women: Attack · Defence · Speed · Seduction
     """
     import hashlib
 
     g = (gender or "").strip().lower()
     is_f = g in ("female", "f", "woman", "girl", "she")
     keys = (
-        ["Power", "Style", "Seduction"]
+        ["Attack", "Defence", "Speed", "Seduction"]
         if is_f
-        else ["Power", "Swag", "Speed"]
+        else ["Attack", "Defence", "Speed", "Swag"]
     )
     out = {}
     for i, k in enumerate(keys):
@@ -4815,16 +4818,18 @@ def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
         name = (c.get("name") or "Fighter").strip() or "Fighter"
         gender = (c.get("gender") or "").strip()
         stats = character_card_stats(c.get("id") or cid, name, gender)
-        power = int(stats.get("Power") or 70)
-        # Guys: Swag/Speed · Girls: Style/Seduction — map to fight roles
-        speed = int(stats.get("Speed") or stats.get("Style") or 70)
+        # Men: Attack · Defence · Speed · Swag · Women: Attack · Defence · Speed · Seduction
+        atk = int(stats.get("Attack") or stats.get("Power") or 70)
+        defence = int(stats.get("Defence") or stats.get("Defense") or 70)
+        speed = int(stats.get("Speed") or 70)
         flair = int(stats.get("Swag") or stats.get("Seduction") or stats.get("Style") or 70)
-        total = power + speed + flair
-        top_name, top_val = max(stats.items(), key=lambda kv: kv[1]) if stats else ("Power", power)
+        total = atk + defence + speed + flair
+        top_name, top_val = max(stats.items(), key=lambda kv: kv[1]) if stats else ("Attack", atk)
         fighters.append({
             "name": name,
             "stats": stats,
-            "power": power,
+            "atk": atk,
+            "defence": defence,
             "speed": speed,
             "flair": flair,
             "total": total,
@@ -4839,7 +4844,8 @@ def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
     else:
         leader, trailing = b, a
     faster = a if a["speed"] >= b["speed"] else b
-    harder = a if a["power"] >= b["power"] else b
+    harder = a if a["atk"] >= b["atk"] else b
+    tougher = a if a["defence"] >= b["defence"] else b
 
     base = character_action_prompt("fight", bg, char_count=2)
     if not base:
@@ -4850,10 +4856,11 @@ def _battle_cards_fight_prompt(rows: dict, ids: list, scene: str = None) -> str:
 
     stat_block = (
         f" Card matchup (do NOT show numbers, stat bars, or text on screen — only body language and choreography): "
-        f"{a['name']} Power {a['power']}, initiative {a['speed']}, presence {a['flair']}; "
-        f"{b['name']} Power {b['power']}, initiative {b['speed']}, presence {b['flair']}. "
+        f"{a['name']} Attack {a['atk']}, Defence {a['defence']}, Speed {a['speed']}, presence {a['flair']}; "
+        f"{b['name']} Attack {b['atk']}, Defence {b['defence']}, Speed {b['speed']}, presence {b['flair']}. "
         f"{faster['name']} is faster — strikes and dodges first. "
-        f"{harder['name']} hits harder — heavier impacts when they land. "
+        f"{harder['name']} hits harder — heavier attacks. "
+        f"{tougher['name']} soaks more hits — tougher defence. "
         f"{leader['name']} has the overall edge (strongest trait: {leader['top']}) and should look more dominant "
         f"by the end, while {trailing['name']} still fights hard and lands some hits. "
         f"Cinematic martial-arts battle, clear winner energy for the stronger card without gore."

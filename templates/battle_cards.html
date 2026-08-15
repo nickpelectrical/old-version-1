@@ -191,7 +191,9 @@
       return g === 'female' || g === 'f' || g === 'woman' || g === 'girl' || g === 'she';
     }
     function statKeys(g) {
-      return isF(g) ? ['Power','Style','Seduction'] : ['Power','Swag','Speed'];
+      return isF(g)
+        ? ['Attack','Defence','Speed','Seduction']
+        : ['Attack','Defence','Speed','Swag'];
     }
     async function rollStats(gender, seed) {
       const keys = statKeys(gender);
