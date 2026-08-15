@@ -407,6 +407,8 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     duration = int(payload.get("duration") or 6)
     cost = int(payload.get("cost") or a.video_cost(duration))
     is_admin = bool(payload.get("is_admin"))
+    # Battle Cards: tickets charged at enqueue; cost is 0 credits
+    is_battle = (payload.get("source") or "") == "battle_cards"
 
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
@@ -417,7 +419,7 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         or (result.get("data") or [{}])[0].get("url")
     video_url = a._persist_video(video_url)
 
-    if not is_admin:
+    if not is_admin and cost > 0:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception(f"This needs {cost} credits — you don't have enough.")
 
@@ -427,7 +429,22 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    out = {"url": video_url, "charged": cost}
+    out = {"url": video_url, "charged": cost if not is_battle else 0}
+    if is_battle:
+        out["ticket_cost"] = int(payload.get("ticket_cost") or 0)
+        win = int(payload.get("ticket_win") or 0)
+        out["ticket_win"] = win
+        out["winner_name"] = payload.get("winner_name")
+        out["battle_mode"] = payload.get("battle_mode")
+        if win > 0 and not is_admin:
+            try:
+                new_tix = a._grant_tickets(user_id, win)
+                out["tickets"] = new_tix
+                out["message"] = f"Winner: {payload.get('winner_name') or 'card'} · +{win} tickets"
+            except Exception:
+                out["message"] = f"Winner: {payload.get('winner_name') or 'card'}"
+        elif win <= 0:
+            out["message"] = f"Winner: {payload.get('winner_name') or 'AI'} · no ticket payout"
     if payload.get("lewd_pick"):
         out["lewd_pick"] = payload["lewd_pick"]
     return out

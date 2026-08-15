@@ -47,6 +47,8 @@ load_dotenv()
 
 from credit_wallet import (
     CREDIT_PACKAGES,
+    CREDITS_PER_TICKET,
+    DAILY_FREE_TICKETS,
     IMAGE_CREDIT_COST,
     MAX_REFERENCE_PHOTOS,
     SUBSCRIPTION_PLANS,
@@ -55,6 +57,8 @@ from credit_wallet import (
     VIDEO_REF_CREDITS_PER_SECOND,
     add_credits_update,
     attach_stripe_price_ids,
+    battle_ticket_cost,
+    battle_ticket_win,
     character_generate_cost,
     credit_balance,
     deduct_update,
@@ -1480,11 +1484,13 @@ def _sb_row(res) -> dict:
 
 
 def reset_daily_if_needed(user_id):
-    res = supabase.table("users").select("last_reset,images_today,videos_today").eq("id", user_id).single().execute()
-    data = res.data
+    res = supabase.table("users").select(
+        "last_reset,images_today,videos_today,tickets,tickets_daily_at"
+    ).eq("id", user_id).single().execute()
+    data = res.data or {}
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
-        last = datetime.datetime.fromisoformat(str(data["last_reset"])) if data["last_reset"] else None
+        last = datetime.datetime.fromisoformat(str(data["last_reset"])) if data.get("last_reset") else None
         if last and last.tzinfo is None:
             last = last.replace(tzinfo=datetime.timezone.utc)
     except Exception:
@@ -1495,6 +1501,78 @@ def reset_daily_if_needed(user_id):
             "videos_today": 0,
             "last_reset": now.isoformat()
         }).eq("id", user_id).execute()
+    # Daily free battle tickets (2) once per calendar day on activity/sign-in
+    _grant_daily_free_tickets(user_id, data)
+
+
+def _user_tickets(row) -> int:
+    try:
+        return max(0, int((row or {}).get("tickets") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _grant_daily_free_tickets(user_id, row=None) -> int:
+    """Give DAILY_FREE_TICKETS once per UTC day. Returns tickets after grant (or current)."""
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    if row is None:
+        try:
+            res = supabase.table("users").select("tickets,tickets_daily_at").eq("id", user_id).single().execute()
+            row = res.data or {}
+        except Exception:
+            return 0
+    last = str(row.get("tickets_daily_at") or "")[:10]
+    if last == today:
+        return _user_tickets(row)
+    try:
+        cur = _user_tickets(row)
+        new = cur + int(DAILY_FREE_TICKETS)
+        supabase.table("users").update({
+            "tickets": new,
+            "tickets_daily_at": today,
+        }).eq("id", user_id).execute()
+        return new
+    except Exception as e:
+        # Column may not exist until schema migration
+        try:
+            app.logger.warning("daily tickets grant failed (run schema tickets columns?): %s", e)
+        except Exception:
+            pass
+        return _user_tickets(row)
+
+
+def _spend_tickets(user_id, amount: int, row=None) -> bool:
+    amount = int(amount or 0)
+    if amount <= 0:
+        return True
+    if row is None:
+        try:
+            res = supabase.table("users").select("tickets").eq("id", user_id).single().execute()
+            row = res.data or {}
+        except Exception:
+            return False
+    bal = _user_tickets(row)
+    if bal < amount:
+        return False
+    try:
+        supabase.table("users").update({"tickets": bal - amount}).eq("id", user_id).execute()
+        return True
+    except Exception:
+        return False
+
+
+def _grant_tickets(user_id, amount: int) -> int:
+    amount = int(amount or 0)
+    if amount <= 0:
+        return _user_tickets({})
+    try:
+        res = supabase.table("users").select("tickets").eq("id", user_id).single().execute()
+        row = res.data or {}
+        new = _user_tickets(row) + amount
+        supabase.table("users").update({"tickets": new}).eq("id", user_id).execute()
+        return new
+    except Exception:
+        return 0
 
 
 
@@ -3364,9 +3442,20 @@ def auth_register_ajax():
     if err:
         return jsonify({"error": err}), 400
     login_user(user, remember=True)
+    try:
+        reset_daily_if_needed(user.id)
+    except Exception:
+        pass
+    tix = 0
+    try:
+        tr = supabase.table("users").select("tickets").eq("id", user.id).single().execute()
+        tix = _user_tickets(tr.data)
+    except Exception:
+        pass
     return jsonify({"ok": True, "username": user.username,
                     "picture_credits": user.picture_credits,
-                    "video_credits": user.video_credits})
+                    "video_credits": user.video_credits,
+                    "tickets": tix})
 
 
 @app.route("/auth/login", methods=["POST"])
@@ -3379,9 +3468,20 @@ def auth_login_ajax():
     if err:
         return jsonify({"error": err}), 401
     login_user(user, remember=True)
+    try:
+        reset_daily_if_needed(user.id)
+    except Exception:
+        pass
+    tix = 0
+    try:
+        tr = supabase.table("users").select("tickets").eq("id", user.id).single().execute()
+        tix = _user_tickets(tr.data)
+    except Exception:
+        pass
     return jsonify({"ok": True, "username": user.username,
                     "picture_credits": user.picture_credits,
-                    "video_credits": user.video_credits})
+                    "video_credits": user.video_credits,
+                    "tickets": tix})
 
 
 @app.route("/logout")
@@ -4143,51 +4243,189 @@ def trading_cards_export_spin():
 
 @app.route("/studios/battle-cards")
 def battle_cards_page():
-    """Battle Cards — two trading cards fight. Separate from Arena (fight-only + card stats)."""
+    """Battle Cards — fight with tickets. Human vs Human (2 cards) or vs AI."""
     user_data = None
     bal = 0
+    tickets = 0
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
         try:
             res = supabase.table("users").select(
-                "picture_credits,video_credits"
+                "picture_credits,video_credits,tickets,tickets_daily_at"
             ).eq("id", current_user.id).single().execute()
             user_data = res.data
             bal = _user_credits(user_data)
+            tickets = _user_tickets(user_data)
         except Exception:
-            user_data = None
+            try:
+                res = supabase.table("users").select(
+                    "picture_credits,video_credits"
+                ).eq("id", current_user.id).single().execute()
+                user_data = res.data
+                bal = _user_credits(user_data)
+            except Exception:
+                user_data = None
     backgrounds = []
     for b in ARENA_BACKGROUNDS:
-        row = {"key": b["key"], "label": b["label"]}
-        backgrounds.append(row)
+        backgrounds.append({"key": b["key"], "label": b["label"]})
     return render_template(
         "battle_cards.html",
         user=user_data,
         balance=bal,
+        tickets=tickets,
         backgrounds=backgrounds,
         video_rate=VIDEO_CREDITS_PER_SECOND,
         logged_in=bool(current_user.is_authenticated),
+        ticket_cost={6: battle_ticket_cost(6), 10: battle_ticket_cost(10), 15: battle_ticket_cost(15)},
+        ticket_win={6: battle_ticket_win(6), 10: battle_ticket_win(10), 15: battle_ticket_win(15)},
+        credits_per_ticket=CREDITS_PER_TICKET,
+        daily_free_tickets=DAILY_FREE_TICKETS,
     )
+
+
+@app.route("/studios/battle-cards/buy-tickets", methods=["POST"])
+@login_required
+def battle_cards_buy_tickets():
+    """Spend credits → tickets. Default 5 credits per ticket."""
+    reset_daily_if_needed(current_user.id)
+    body = request.get_json(silent=True) or {}
+    try:
+        n = int(body.get("amount") or request.form.get("amount") or 1)
+    except (TypeError, ValueError):
+        n = 1
+    n = max(1, min(100, n))
+    rate = int(CREDITS_PER_TICKET)
+    cost = n * rate
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,tickets"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    if not current_user.is_admin and _user_credits(user_data) < cost:
+        return jsonify({
+            "error": f"Need {cost} credits for {n} ticket(s) ({rate} cr each) — you have {_user_credits(user_data)}.",
+            "needed": cost,
+            "balance": _user_credits(user_data),
+        }), 402
+    if not current_user.is_admin:
+        if not _apply_spend(current_user.id, user_data, cost):
+            return jsonify({"error": "Could not charge credits."}), 402
+    new_tix = _grant_tickets(current_user.id, n)
+    return jsonify({
+        "ok": True,
+        "bought": n,
+        "credits_spent": 0 if current_user.is_admin else cost,
+        "tickets": new_tix,
+        "credits": max(0, _user_credits(user_data) - (0 if current_user.is_admin else cost)),
+        "message": f"+{n} ticket(s) · {cost} credits",
+    })
+
+
+def _battle_ai_opponent(exclude_id=None) -> dict:
+    """Pick an AI opponent: prefer shop listing, else stock fighter with theme art."""
+    # Try character shop catalog
+    try:
+        catalog = _shop_catalog()
+        listings = char_shop.active_listings(catalog) if catalog else []
+        import random
+        random.shuffle(listings)
+        for item in listings:
+            img = (
+                item.get("primary_image_url")
+                or (item.get("images") or [None])[0]
+                or item.get("preview_primary_url")
+            )
+            if not img:
+                continue
+            name = (item.get("name") or "AI Challenger").strip()
+            gender = (item.get("gender") or "").strip()
+            cid = f"ai-shop-{item.get('id') or name}"
+            return {
+                "id": cid,
+                "name": name + " (AI)",
+                "gender": gender,
+                "primary_image_url": img,
+                "images": [img],
+                "is_ai": True,
+                "stats": character_card_stats(cid, name, gender),
+            }
+    except Exception:
+        pass
+    # Fallback stock AI using theme scene as stand-in art
+    import random
+    roster = [
+        ("Iron Shade", "male", "/static/assets/cards/themes/dc/scene.jpg"),
+        ("Crimson Bolt", "male", "/static/assets/cards/themes/marvel/scene.jpg"),
+        ("Night Venom", "female", "/static/assets/cards/themes/villain/scene.jpg"),
+        ("Crown Frost", "female", "/static/assets/cards/themes/princess/scene.jpg"),
+        ("Pixel Knight", "male", "/static/assets/cards/themes/nintendo/scene.jpg"),
+        ("Winter Blade", "male", "/static/assets/cards/themes/got/scene.jpg"),
+    ]
+    name, gender, img = random.choice(roster)
+    cid = f"ai-stock-{name.replace(' ', '-').lower()}"
+    return {
+        "id": cid,
+        "name": name + " (AI)",
+        "gender": gender,
+        "primary_image_url": img,
+        "images": [img],
+        "is_ai": True,
+        "stats": character_card_stats(cid, name, gender),
+    }
+
+
+def _battle_winner_from_stats(stats_a: dict, stats_b: dict, name_a: str, name_b: str) -> dict:
+    """Pick winner by total stats (tie → slight edge to higher Attack)."""
+    def tot(s):
+        return sum(int(v) for v in (s or {}).values() if str(v).isdigit() or isinstance(v, (int, float)))
+    ta, tb = tot(stats_a), tot(stats_b)
+    if ta > tb:
+        return {"side": 0, "name": name_a, "total": ta}
+    if tb > ta:
+        return {"side": 1, "name": name_b, "total": tb}
+    aa = int((stats_a or {}).get("Attack") or 0)
+    ab = int((stats_b or {}).get("Attack") or 0)
+    if aa >= ab:
+        return {"side": 0, "name": name_a, "total": ta, "tiebreak": "attack"}
+    return {"side": 1, "name": name_b, "total": tb, "tiebreak": "attack"}
 
 
 @app.route("/studios/battle-cards/generate", methods=["POST"])
 @login_required
 def battle_cards_generate():
-    """Fight video from two card fighters. Fight-only; stats drive the prompt.
+    """Fight video. Costs tickets (not credits). Winner earns tickets.
 
-    Reuses arena job kind + composite helpers. Does NOT call or modify arena_generate().
+    mode=human → pick 2 of your cards
+    mode=ai    → pick 1 card, fight AI opponent
+    Entry: 6s=5tix · 10s=7tix · 15s=15tix
+    Win:   6s=7tix · 10s=10tix · 15s=15tix
     """
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select(
-        "picture_credits,video_credits,videos_today"
-    ).eq("id", current_user.id).single().execute()
+    try:
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,videos_today,tickets,tickets_daily_at"
+        ).eq("id", current_user.id).single().execute()
+    except Exception:
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,videos_today"
+        ).eq("id", current_user.id).single().execute()
     user_data = res.data or {}
 
+    mode = (request.form.get("mode") or "human").strip().lower()
+    if mode not in ("human", "ai"):
+        mode = "human"
+
     ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
-    if len(ids) != 2:
-        return jsonify({"error": "Pick exactly 2 cards to battle."}), 400
-    if ids[0] == ids[1]:
-        return jsonify({"error": "Pick two different cards."}), 400
+    ai_fighter = None
+    if mode == "ai":
+        if len(ids) < 1:
+            return jsonify({"error": "Pick your card to fight the AI."}), 400
+        ids = [ids[0]]
+        ai_fighter = _battle_ai_opponent(exclude_id=ids[0])
+    else:
+        if len(ids) != 2:
+            return jsonify({"error": "Pick exactly 2 cards (or switch to vs AI)."}), 400
+        if ids[0] == ids[1]:
+            return jsonify({"error": "Pick two different cards."}), 400
 
     bg_key = (request.form.get("bg_preset") or "arena").strip()
     preset = ARENA_BG_BY_KEY.get(bg_key) or ARENA_BG_BY_KEY.get("arena") or {}
@@ -4198,19 +4436,24 @@ def battle_cards_generate():
         duration = int(request.form.get("duration", 6))
     except (TypeError, ValueError):
         duration = 6
-    duration = max(5, min(15, duration))
-    cost = video_cost(duration)
-    bal = _user_credits(user_data)
-    if not current_user.is_admin and bal < cost:
+    if duration not in (6, 10, 15):
+        duration = 6 if duration < 10 else (10 if duration < 15 else 15)
+
+    tix_cost = battle_ticket_cost(duration)
+    tix_win = battle_ticket_win(duration)
+    tix_bal = _user_tickets(user_data)
+    if not current_user.is_admin and tix_bal < tix_cost:
         return jsonify({
             "error": (
-                f"Battle needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec) — "
-                f"you have {bal}."
+                f"Battle needs {tix_cost} tickets ({duration}s) — you have {tix_bal}. "
+                f"Daily free: {DAILY_FREE_TICKETS} · buy tickets with credits."
             ),
-            "needed": cost,
-            "balance": bal,
+            "needed_tickets": tix_cost,
+            "tickets": tix_bal,
+            "credits_per_ticket": CREDITS_PER_TICKET,
         }), 402
 
+    # Load human-owned characters
     cres = (
         supabase.table("characters")
         .select("*")
@@ -4219,22 +4462,75 @@ def battle_cards_generate():
         .execute()
     )
     rows = {str(c["id"]): c for c in (cres.data or [])}
-    if len(rows) < 2:
+    if mode == "human" and len(rows) < 2:
         return jsonify({"error": "One or both cards could not be loaded from your roster."}), 400
+    if mode == "ai" and len(rows) < 1:
+        return jsonify({"error": "Your card could not be loaded."}), 400
 
-    # Keep form order (Card 1 vs Card 2)
-    ordered_ids = [i for i in ids if str(i) in rows or i in rows]
-    if len(ordered_ids) < 2:
-        ordered_ids = list(rows.keys())[:2]
+    ordered_ids = []
+    ordered_meta = []  # for stats / winner
+    for i in ids:
+        if str(i) in rows:
+            ordered_ids.append(str(i))
+            c = rows[str(i)]
+            try:
+                ser = _serialize_character(c)
+            except Exception:
+                ser = c
+            ordered_meta.append({
+                "id": str(i),
+                "name": ser.get("name") or c.get("name") or "Fighter",
+                "gender": ser.get("gender") or c.get("gender") or "",
+                "is_ai": False,
+                "stats": character_card_stats(i, ser.get("name") or "", ser.get("gender") or ""),
+            })
 
-    prompt = _battle_cards_fight_prompt(rows, ordered_ids, scene)
+    if mode == "ai" and ai_fighter:
+        ordered_meta.append({
+            "id": str(ai_fighter["id"]),
+            "name": ai_fighter["name"],
+            "gender": ai_fighter.get("gender") or "",
+            "is_ai": True,
+            "stats": ai_fighter.get("stats") or {},
+            "primary_image_url": ai_fighter.get("primary_image_url"),
+        })
+
+    if len(ordered_meta) < 2:
+        return jsonify({"error": "Need two fighters."}), 400
+
+    # Build fake rows for AI for prompt helper
+    prompt_rows = {}
+    for m in ordered_meta:
+        if m.get("is_ai"):
+            prompt_rows[str(m["id"])] = {
+                "id": m["id"], "name": m["name"], "gender": m.get("gender") or "",
+            }
+        else:
+            prompt_rows[str(m["id"])] = rows.get(str(m["id"])) or rows.get(m["id"])
+
+    prompt_ids = [str(m["id"]) for m in ordered_meta]
+    prompt = _battle_cards_fight_prompt(prompt_rows, prompt_ids, scene)
+    if mode == "ai":
+        prompt = (
+            (prompt or "")
+            + " One fighter is a skilled AI challenger — keep both looking equally real and cinematic."
+        )
     if not prompt:
         return jsonify({"error": "Could not build fight prompt."}), 400
 
-    raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
-    primaries = _primaries_for_ids(rows, ordered_ids, raw_vids)
+    # Portraits for composite
+    primaries = []
+    for m in ordered_meta:
+        if m.get("is_ai"):
+            primaries.append(m.get("primary_image_url"))
+        else:
+            raw_vids = []
+            p = _primaries_for_ids(rows, [m["id"]], raw_vids)
+            if p:
+                primaries.append(p[0])
+    primaries = [p for p in primaries if p]
     if len(primaries) != 2:
-        return jsonify({"error": "Both cards need a portrait image."}), 400
+        return jsonify({"error": "Both fighters need a portrait image."}), 400
 
     try:
         composite = (
@@ -4245,26 +4541,55 @@ def battle_cards_generate():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+    # Charge tickets up front (video job cost = 0 credits)
+    if not current_user.is_admin:
+        if not _spend_tickets(current_user.id, tix_cost, user_data):
+            return jsonify({
+                "error": f"Could not spend {tix_cost} tickets.",
+                "tickets": _user_tickets(user_data),
+            }), 402
+
+    winner = _battle_winner_from_stats(
+        ordered_meta[0]["stats"], ordered_meta[1]["stats"],
+        ordered_meta[0]["name"], ordered_meta[1]["name"],
+    )
+    # You win tickets only if your human card wins (side 0 always human in AI mode;
+    # in human mode both sides are yours — award win to "your" pot as winner card)
+    user_wins = True  # both cards yours, or human beat AI
+    if mode == "ai":
+        user_wins = winner.get("side") == 0
+
     payload = {
         "prompt": prompt,
         "composite": _persist_data_uri(composite),
         "duration": duration,
-        "cost": cost,
+        "cost": 0,  # tickets already charged — do not burn credits
         "is_admin": current_user.is_admin,
         "source": "battle_cards",
+        "ticket_cost": tix_cost,
+        "ticket_win": tix_win if user_wins else 0,
+        "winner_name": winner.get("name"),
+        "winner_side": winner.get("side"),
+        "battle_mode": mode,
     }
     job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
     resp = async_payload(job_id)
     resp["mode"] = "battle_cards"
-    resp["stats"] = {
-        str(cid): character_card_stats(
-            rows[str(cid)].get("id") if str(cid) in rows else cid,
-            (rows.get(str(cid)) or {}).get("name") or "",
-            (rows.get(str(cid)) or {}).get("gender") or "",
-        )
-        for cid in ordered_ids
-        if str(cid) in rows
-    }
+    resp["battle_mode"] = mode
+    resp["ticket_cost"] = tix_cost
+    resp["ticket_win"] = tix_win if user_wins else 0
+    resp["tickets"] = max(0, tix_bal - (0 if current_user.is_admin else tix_cost))
+    resp["winner"] = winner
+    resp["user_wins"] = user_wins
+    resp["fighters"] = [
+        {"name": m["name"], "is_ai": bool(m.get("is_ai")), "stats": m["stats"]}
+        for m in ordered_meta
+    ]
+    resp["stats"] = {str(m["id"]): m["stats"] for m in ordered_meta}
+    resp["message"] = (
+        f"Fight queued · −{tix_cost} tix"
+        + (f" · win +{tix_win} tix if {winner.get('name')} takes it" if user_wins else " · AI favored — no win payout")
+    )
     return jsonify(resp)
 
 

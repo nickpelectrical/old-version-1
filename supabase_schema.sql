@@ -16,6 +16,8 @@ create table if not exists users (
   last_reset       timestamptz default now(),
   picture_credits  int default 0,
   video_credits    int default 0,
+  tickets          int default 0,
+  tickets_daily_at date,
   created_at       timestamptz default now()
 );
 
@@ -31,6 +33,8 @@ alter table users add column if not exists social_instagram text;
 alter table users add column if not exists social_tiktok text;
 alter table users add column if not exists social_youtube text;
 alter table users add column if not exists social_website text;
+alter table users add column if not exists tickets int default 0;
+alter table users add column if not exists tickets_daily_at date;
 update users set is_adult = true where birthday is not null and birthday <> '' and birthday::date <= (current_date - interval '18 years');
 
 -- Allow guest princess generations in history (optional)

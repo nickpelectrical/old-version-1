@@ -73,6 +73,30 @@ VIDEO_CREDITS_PER_SECOND = _video_rate()
 VIDEO_REF_CREDITS_PER_SECOND = _video_ref_rate()
 VIDEO_EXTEND_CREDITS_PER_SECOND = _video_extend_rate()
 
+# Battle Cards tickets (separate from credits)
+BATTLE_TICKET_COST = {6: 5, 10: 7, 15: 15}   # entry fee by duration
+BATTLE_TICKET_WIN = {6: 7, 10: 10, 15: 15}    # winner payout by duration
+DAILY_FREE_TICKETS = 2
+CREDITS_PER_TICKET = 5  # buy tickets with credits
+
+
+def battle_ticket_cost(duration: int) -> int:
+    d = int(duration or 6)
+    if d <= 6:
+        return BATTLE_TICKET_COST[6]
+    if d <= 10:
+        return BATTLE_TICKET_COST[10]
+    return BATTLE_TICKET_COST[15]
+
+
+def battle_ticket_win(duration: int) -> int:
+    d = int(duration or 6)
+    if d <= 6:
+        return BATTLE_TICKET_WIN[6]
+    if d <= 10:
+        return BATTLE_TICKET_WIN[10]
+    return BATTLE_TICKET_WIN[15]
+
 # Generate lengths only (never 5). Extend uses VIDEO_EXTEND_OPTIONS.
 VIDEO_DURATION_OPTIONS = (6, 10, 15)
 VIDEO_EXTEND_OPTIONS = (6, 8, 10)
