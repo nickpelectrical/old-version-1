@@ -9,8 +9,8 @@
   const POLL_MS = POLL_MS_IMAGE;
   // 3 min allows ref rehost + edit path under load after batch runs
   const DEADLINE_IMAGE_MS = 180000;
-  // Nick: studio video / extend must hard-stop by ~2 min (never hang 10 min)
-  const DEADLINE_VIDEO_MS = 120000;
+  // xAI video often 2–6+ min; 120s made the UI quit while the job still ran
+  const DEADLINE_VIDEO_MS = 480000;
   const DEADLINE_MOTION_MS = 600000;
 
   function deadlineForKind(kind) {
