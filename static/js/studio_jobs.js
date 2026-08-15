@@ -19,6 +19,7 @@
       kind === 'image' ||
       kind === 'batch' ||
       kind === 'character_one' ||
+      kind === 'character_precision_seed' ||
       kind === 'character_finalize' ||
       kind === 'character_refine' ||
       kind === 'api_image' ||

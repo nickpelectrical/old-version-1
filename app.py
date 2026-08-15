@@ -964,7 +964,8 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
                     "q": q,
                     "searchType": "image",
                     "num": min(10, limit),
-                    "safe": "active",
+                    # Nick: no moderation cleanups — get real first hits for Precision
+                    "safe": "off",
                 },
                 timeout=20,
             )
@@ -997,7 +998,7 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
                     "engine": "google_images",
                     "q": q,
                     "api_key": serp,
-                    "safe": "active",
+                    "safe": "off",
                     "num": limit,
                 },
                 timeout=25,
@@ -9007,8 +9008,8 @@ def character_generate_one():
 def character_precision_seed():
     """Percfect Precision step 1: search \"picture of {name}\" → first usable seed URL.
 
-    No charge. Client keeps seed in memory, then auto-calls generate-one with
-    super_accuracy=1 (5 credits).
+    No charge. Client puts seed in the visible reference box, then auto-calls
+    generate-one with super_accuracy=1 (5 credits).
     """
     description = request.form.get("description", "").strip()
     if not description:

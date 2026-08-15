@@ -662,7 +662,7 @@
 /* Keep three equal photo squares on all widths */
 </style>
 
-<script src="/static/js/studio_jobs.js?v=gen-opt-3"></script>
+<script src="/static/js/studio_jobs.js?v=precision-seed-ref-1"></script>
 <script>
 const LOGGED_IN = {{ 'true' if user else 'false' }};
 const INITIAL_CHARACTERS = {{ initial_characters|tojson }};
@@ -1215,10 +1215,11 @@ function regenFront(){
   generateOne();
 }
 /**
- * Percfect Precision (5 credits total on generate):
- *  1) Search: picture of {name} (first usable result = seed)
- *  2) Seed kept in memory only (not shown in UI ref box)
- *  3) Auto-generate with seed + SUPER_ACCURACY prompt (name never to xAI)
+ * Percfect Precision (5 credits on generate):
+ *  1) Search web for "picture of {name}" — first usable result = seed
+ *  2) Put that photo in the visible reference box (product contract)
+ *  3) Auto-generate with seed (name stays for Google only — not xAI sauce)
+ *  Restored: agents had hidden the seed from the UI ref slot (f55be60 product).
  */
 function superAccuracyRegen(){ requireAuth(_superAccuracyRegen); }
 async function _superAccuracyRegen(){
@@ -1254,16 +1255,17 @@ async function _superAccuracyRegen(){
   const loadEl = document.getElementById('one-loading');
   if(loadEl) loadEl.classList.add('show');
   startFinProgress('Searching picture of "' + d.slice(0, 40) + (d.length > 40 ? '…' : '') + '"…');
-  document.getElementById('gen-four')?.scrollIntoView({behavior:'smooth',block:'center'});
+  document.getElementById('ref-slots')?.scrollIntoView({behavior:'smooth',block:'nearest'});
   try{
-    // Step 1 — fetch web seed (no charge). First usable search result. Hidden from UI.
+    // Step 1 — fetch web seed (no charge). First usable search result.
     const seedFd = new FormData();
     seedFd.append('description', d);
     const seedData = await PercfectStudioJobs.postQueued(
       '/studios/percfectcharacter/precision-seed',
       seedFd,
       {
-        deadlineMs: 90000,
+        kind: 'character_precision_seed',
+        deadlineMs: 120000,
         onProgress: (_x, label) => {
           if (epoch !== builderEpoch) return;
           finProgress(_x);
@@ -1276,10 +1278,12 @@ async function _superAccuracyRegen(){
     if(!seedUrl){
       throw new Error(seedData.error || 'Could not find a picture of that on the web.');
     }
-    // Step 2 — keep seed in memory only (NOT loadImageUrl / NOT visible ref box)
+    // Step 2 — SHOW seed in the reference box (user must see the Google still)
+    loadImageUrl(seedUrl, { force: true, preferredSlot: 0 });
     setFinLabel('Reference found — generating…');
     saBtns.forEach(b => { b.textContent = 'Generating…'; });
-    // Step 3 — auto generate with hidden seed (charges 5)
+    document.getElementById('ref-slots')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+    // Step 3 — auto generate with that seed (charges 5)
     await _generateOne({
       superAccuracy: true,
       description: d,
@@ -1389,7 +1393,7 @@ async function _generateOne(opts){
     if(img){ img.src=data.url; img.style.display='block'; }
     paintGenSlotsFromState();
     setWideStill(data.url);
-    // Precision seed is imaginary/hidden — never paint Google ref into the UI ref box
+    // Precision seed was already painted into the ref slot after search
     const rpw=document.getElementById('review-prompt-wrap');
     const rp=document.getElementById('review-prompt');
     if(rp && d) rp.value = d;
