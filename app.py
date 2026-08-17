@@ -5643,7 +5643,7 @@ CARD_FRAMES = tuple({"key": t["key"], "label": t["label"]} for t in CARD_THEMES)
 # Studio finish only — never print “Rare” on the face (visual: holo + fire)
 CARD_RARITIES = (
     {"key": "common", "label": "Matte"},
-    {"key": "rare", "label": "Holo + fire"},
+    {"key": "rare", "label": "Holo"},
     {"key": "ultimate", "label": "Very Rare · Fire"},
     {"key": "mythic", "label": "Mythic · Inferno"},
 )
