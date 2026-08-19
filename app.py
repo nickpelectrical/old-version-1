@@ -5680,31 +5680,37 @@ def _trading_card_logo_url() -> str:
     return f"{site}/static/assets/brand/percfect_logo_crowned_p.png"
 
 
-def _trading_card_stats_for_gender(gender: str, seed: str) -> dict:
-    """Deterministic 60–99 card stats from seed.
+def _trading_card_stats_for_gender(gender: str, seed: str, theme_key: str = "") -> dict:
+    """Deterministic card stats 0–50 (handoff lock). Level is separate combat tier.
 
     Men: Attack · Defence · Speed · Swag
     Women: Attack · Defence · Beauty · Seduction
+    Villains: Attack · Defence · Deviousness · Swag (Swag last)
     """
     import hashlib
 
     g = (gender or "").strip().lower()
+    t = (theme_key or "").strip().lower()
     is_f = g in ("female", "f", "woman", "girl", "she")
-    keys = (
-        ["Attack", "Defence", "Beauty", "Seduction"]
-        if is_f
-        else ["Attack", "Defence", "Speed", "Swag"]
-    )
+    is_villain = t in ("villain", "dark", "temptress")
+    if is_villain:
+        keys = ["Attack", "Defence", "Deviousness", "Swag"]
+    elif is_f:
+        keys = ["Attack", "Defence", "Beauty", "Seduction"]
+    else:
+        keys = ["Attack", "Defence", "Speed", "Swag"]
     out = {}
     for i, k in enumerate(keys):
         h = hashlib.sha256(f"{seed}|{k}|{i}".encode()).hexdigest()
-        out[k] = 60 + (int(h[:8], 16) % 40)  # 60–99
+        out[k] = int(h[:8], 16) % 51  # 0–50
     return out
 
 
-def character_card_stats(char_id, name: str, gender: str) -> dict:
+def character_card_stats(char_id, name: str, gender: str, theme_key: str = "") -> dict:
     """Card stats for Trading Cards + Battle Cards (same seed)."""
-    return _trading_card_stats_for_gender(gender, f"{char_id}|{name or ''}")
+    return _trading_card_stats_for_gender(
+        gender, f"{char_id}|{name or ''}", theme_key=theme_key
+    )
 
 
 # Card levels 1–4 · XP thresholds · abilities unlock per level
