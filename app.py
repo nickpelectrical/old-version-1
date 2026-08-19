@@ -5713,9 +5713,9 @@ def character_card_stats(char_id, name: str, gender: str, theme_key: str = "") -
     )
 
 
-# Card levels 1–4 · XP thresholds · abilities unlock per level
-CARD_LEVEL_XP = (0, 40, 120, 280)  # XP needed to *reach* level 1/2/3/4
-CARD_MAX_LEVEL = 4
+# Card evolve tiers 1–3 · XP to *reach* each level · chrome R→S→G (same card number)
+CARD_LEVEL_XP = (0, 50, 150)  # Lv1 / Lv2 / Lv3
+CARD_MAX_LEVEL = 3
 CARD_BATTLE_XP_WIN = {6: 15, 10: 25, 15: 40}
 CARD_BATTLE_XP_LOSS = {6: 5, 10: 8, 15: 12}
 
@@ -5730,7 +5730,7 @@ def _card_level_from_xp(xp: int) -> int:
 
 
 def _card_abilities_catalog(gender: str = "") -> list:
-    """Four abilities; unlock at levels 1–4. Gender flavours the last slot."""
+    """Three abilities; unlock at levels 1–3. Lv3 is the finale (old Lv3+Lv4 merged)."""
     g = (gender or "").strip().lower()
     is_f = g in ("female", "f", "woman", "girl", "she")
     return [
@@ -5747,14 +5747,8 @@ def _card_abilities_catalog(gender: str = "") -> list:
             "text": "Soaks a heavy hit mid-fight and keeps standing.",
         },
         {
-            "id": "momentum",
+            "id": "finale",
             "level": 3,
-            "name": "💨 Momentum Shift",
-            "text": "Turns the tide after a combo — sudden speed and flair.",
-        },
-        {
-            "id": "finisher",
-            "level": 4,
             "name": "💋 Siren Finale" if is_f else "🔥 Overdrive Finale",
             "text": (
                 "Ultimate presence — Beauty and Seduction dominate the closing beats."

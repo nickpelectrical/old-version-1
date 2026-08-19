@@ -335,6 +335,39 @@
     .card .face { z-index: 2; position: absolute; }
     .card-fire { z-index: 1; }
 
+    /* Evolve chrome — same card number, cooler border each form */
+    .card.lv-1 .face {
+      border-color: #8a8f9a;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.55);
+    }
+    .card.lv-2 .face {
+      border-color: transparent;
+      box-shadow:
+        0 0 0 2px #c0c7d4,
+        0 0 18px rgba(180, 200, 230, 0.45),
+        0 16px 36px rgba(0,0,0,0.55);
+    }
+    .card.lv-2.holo::before {
+      background: conic-gradient(
+        from var(--ang, 0deg),
+        #e8eef8, #a8b4c8, #ffffff, #9aa8bc, #e8eef8
+      );
+      filter: saturate(0.85) brightness(1.15);
+    }
+    .card.lv-3 .face {
+      border-color: transparent;
+      box-shadow:
+        0 0 0 2px #e8c547,
+        0 0 22px rgba(255, 200, 80, 0.5),
+        0 16px 36px rgba(0,0,0,0.55);
+    }
+    .card.lv-3.holo::before {
+      background: conic-gradient(
+        from var(--ang, 0deg),
+        #ffd700, #ff8c00, #fff4a0, #c9a227, #ffd700
+      );
+    }
+
     /* Full-bleed art: 360 / portrait fills the whole front */
     /* PIPELINE LAYERS (bottom → top):
        1. theme-bg     = scene background
@@ -1639,8 +1672,24 @@
       return map[t] || "P";
     }
 
+    function cardLevelOf(c) {
+      const lv = Math.max(1, Math.min(3, parseInt(c && c.card_level, 10) || 1));
+      return lv;
+    }
+
+    function rarityLetterFromLevel(level) {
+      // Evolve chrome: Lv1 Regular · Lv2 Silver · Lv3 Gold (same card number)
+      const lv = Math.max(1, Math.min(3, parseInt(level, 10) || 1));
+      if (lv >= 3) return "G";
+      if (lv >= 2) return "S";
+      return "R";
+    }
+
     function rarityLetter() {
-      // R regular · S silver (holo) · G gold (very rare / mythic)
+      // Prefer live character level for serial; finish chips only if no character
+      if (current && current.card_level != null) {
+        return rarityLetterFromLevel(current.card_level);
+      }
       if (selectedRarity === "mythic" || selectedRarity === "ultimate") return "G";
       if (selectedRarity === "rare") return "S";
       return "R";
@@ -1820,18 +1869,22 @@
     });
 
     function applyCardChrome() {
-      // Matte = clean. Holo = rainbow border only. Very Rare / Mythic = holo + fire.
-      // Never paint the word "Rare" on the face. Never put fire on every card.
+      // Base theme frame. Evolve chrome (lv-1/2/3) wins for owned cards.
+      // Finish chips preview foil when no level yet. Never print "Rare" on face.
       card.className = "card frame-" + selectedFrame + " rarity-" + selectedRarity;
-      if (selectedRarity === "rare" || selectedRarity === "ultimate" || selectedRarity === "mythic") {
-        card.classList.add("holo");
-      }
-      // Fire ONLY on Very Rare (ultimate) and Mythic — not plain Holo
-      if (selectedRarity === "ultimate" || selectedRarity === "mythic") {
-        card.classList.add("is-fire");
-      }
-      if (selectedRarity === "mythic") {
-        card.classList.add("is-inferno");
+      const evolveLv = current ? cardLevelOf(current) : 0;
+      if (evolveLv >= 1) {
+        applyEvolveChrome(evolveLv);
+      } else {
+        if (selectedRarity === "rare" || selectedRarity === "ultimate" || selectedRarity === "mythic") {
+          card.classList.add("holo");
+        }
+        if (selectedRarity === "ultimate" || selectedRarity === "mythic") {
+          card.classList.add("is-fire");
+        }
+        if (selectedRarity === "mythic") {
+          card.classList.add("is-inferno");
+        }
       }
       const rt = document.getElementById("rarityTag");
       if (rt) {
@@ -2140,7 +2193,7 @@
       return null;
     }
 
-    /** Default catalog matches server (_card_abilities_catalog). Unlock at Lv 1–4. */
+    /** Matches server: 3 evolve tiers · unlock at Lv 1–3. */
     function defaultAbilityCatalog(gender) {
       const isF = isFemale(gender);
       return [
@@ -2157,14 +2210,8 @@
           text: "Soaks a heavy hit mid-fight and keeps standing."
         },
         {
-          id: "momentum",
+          id: "finale",
           level: 3,
-          name: "💨 Momentum Shift",
-          text: "Turns the tide after a combo — sudden speed and flair."
-        },
-        {
-          id: "finisher",
-          level: 4,
           name: isF ? "💋 Siren Finale" : "🔥 Overdrive Finale",
           text: isF
             ? "Ultimate presence — Beauty and Seduction dominate the closing beats."
@@ -2174,13 +2221,13 @@
     }
 
     function abilitiesFor(c) {
-      const level = Math.max(1, Math.min(4, parseInt(c && c.card_level, 10) || 1));
+      const level = cardLevelOf(c);
       const fromServer = (c && Array.isArray(c.card_abilities) && c.card_abilities.length)
         ? c.card_abilities
         : null;
       const catalog = fromServer || defaultAbilityCatalog(c && c.gender);
       return catalog.map(function (a) {
-        const need = parseInt(a.level, 10) || 1;
+        const need = Math.min(3, parseInt(a.level, 10) || 1);
         const unlocked = (typeof a.unlocked === "boolean")
           ? a.unlocked
           : (level >= need);
@@ -2196,8 +2243,8 @@
     }
 
     function paintLevel(c) {
-      // Progress lives on the back as copy only — never "Lv 1" on the face
-      const level = Math.max(1, Math.min(4, parseInt(c && c.card_level, 10) || 1));
+      // No "Lv 1" on face — evolve shows as chrome R→S→G + cooler border
+      const level = cardLevelOf(c);
       const xp = Math.max(0, parseInt(c && c.card_xp, 10) || 0);
       const toNext = (c && c.card_xp_to_next != null) ? parseInt(c.card_xp_to_next, 10) : null;
       const badge = document.getElementById("cardLevelBadge");
@@ -2207,20 +2254,34 @@
         badge.textContent = "";
       }
       if (back) {
-        if (level >= 4) {
-          back.textContent = "All secret abilities unlocked · " + xp + " XP";
+        if (level >= 3) {
+          back.textContent = "Evolved · max form · " + xp + " XP · all abilities unlocked";
         } else if (toNext != null && !isNaN(toNext)) {
-          back.textContent = "Win battles to unlock · " + toNext + " XP to next ability";
+          back.textContent = "Form " + level + " · " + toNext + " XP to evolve";
         } else {
-          back.textContent = "Win battles to unlock secret abilities";
+          back.textContent = "Win battles to evolve · same number, cooler chrome";
         }
+      }
+      // Drive foil tier from level (same card number)
+      applyEvolveChrome(level);
+      paintSerial();
+    }
+
+    function applyEvolveChrome(level) {
+      const lv = Math.max(1, Math.min(3, parseInt(level, 10) || 1));
+      card.classList.remove("lv-1", "lv-2", "lv-3", "is-fire", "is-inferno", "holo");
+      card.classList.add("lv-" + lv);
+      if (lv === 2) {
+        card.classList.add("holo"); // silver foil
+      } else if (lv >= 3) {
+        card.classList.add("holo", "is-fire"); // gold + optional fire
       }
     }
 
     function renderAbilities(list) {
       const el = document.getElementById("abilities");
-      // 4 secret abilities + empty 5th slot (future unlock)
-      const rows = (list || []).slice(0, 4).map(function (a) {
+      // 3 evolve abilities + empty 5th slot (future)
+      const rows = (list || []).slice(0, 3).map(function (a) {
         const locked = !!a.locked;
         const lv = a.level || "";
         return '<div class="ability' + (locked ? " locked" : "") + '">' +
