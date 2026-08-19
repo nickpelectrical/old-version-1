@@ -184,20 +184,31 @@
     <div class="status" id="status"></div>
     {% if is_admin %}
     <div class="admin-panel" id="adminPanel">
-      <h2>ADMIN · edit stats</h2>
-      <p>Pick a card that has a Nick <strong>base</strong> front. Type the numbers you want (0–50). Saves + restamps bottom stats + logo only — your art/name stay put.</p>
+      <h2>ADMIN · stamp card</h2>
+      <p>Type <strong>name</strong>, <strong>card #</strong>, and <strong>4 stats</strong> — that’s it. Uses Nick base art at <code>bases/{id}_base.webp</code>. Logo stamps bottom-right.</p>
       <div class="admin-row">
-        <label>Card
+        <label>Base card
           <select id="adminCard">
             {% for c in listings %}
-            <option value="{{ c.id }}" data-stats='{{ c.stats|tojson }}'>{{ c.number_label }} · {{ c.name }}</option>
+            <option value="{{ c.id }}"
+              data-name="{{ c.name }}"
+              data-number="{{ c.number }}"
+              data-gender="{{ c.gender }}"
+              data-theme="{{ c.theme_key }}"
+              data-stats='{{ c.stats|tojson }}'>{{ c.number_label }} · {{ c.name }}</option>
             {% endfor %}
           </select>
+        </label>
+        <label>Character name
+          <input type="text" id="adminName" maxlength="40" placeholder="NIGHTWING" style="min-width:10rem" />
+        </label>
+        <label>Card #
+          <input type="number" id="adminNumber" min="1" max="99" value="1" />
         </label>
       </div>
       <div class="admin-row" id="adminStatInputs"></div>
       <div class="admin-row">
-        <button type="button" class="admin-go" id="adminRestamp">Save numbers · restamp</button>
+        <button type="button" class="admin-go" id="adminRestamp">Stamp name · # · stats</button>
       </div>
     </div>
     {% endif %}
@@ -289,21 +300,33 @@
       if (el && n != null) el.textContent = String(n);
     }
 
-    // Admin: type Attack/Defence/… and restamp without redoing Nick art
+    // Admin: type name + card # + 4 stats — that's it
     if (IS_ADMIN) {
       const sel = document.getElementById('adminCard');
       const box = document.getElementById('adminStatInputs');
       const btn = document.getElementById('adminRestamp');
-      function paintStatInputs() {
-        if (!sel || !box) return;
+      const nameEl = document.getElementById('adminName');
+      const numEl = document.getElementById('adminNumber');
+      const DEFAULT_KEYS = {
+        male: ['Attack', 'Defence', 'Speed', 'Swag'],
+        female: ['Attack', 'Defence', 'Beauty', 'Seduction'],
+        villain: ['Attack', 'Defence', 'Deviousness', 'Swag'],
+      };
+      function keysFor(opt) {
+        const theme = (opt.getAttribute('data-theme') || '').toLowerCase();
+        const gender = (opt.getAttribute('data-gender') || '').toLowerCase();
+        if (theme === 'villain' || theme === 'dark') return DEFAULT_KEYS.villain;
+        if (gender === 'female') return DEFAULT_KEYS.female;
+        return DEFAULT_KEYS.male;
+      }
+      function fillFromCard() {
+        if (!sel) return;
         const opt = sel.options[sel.selectedIndex];
+        if (nameEl) nameEl.value = opt.getAttribute('data-name') || '';
+        if (numEl) numEl.value = opt.getAttribute('data-number') || '1';
         let stats = {};
         try { stats = JSON.parse(opt.getAttribute('data-stats') || '{}'); } catch (_) {}
-        const keys = Object.keys(stats);
-        if (!keys.length) {
-          box.innerHTML = '<span style="color:var(--dim);font-size:.7rem">No stats on this card yet</span>';
-          return;
-        }
+        const keys = keysFor(opt);
         box.innerHTML = keys.map(function (k) {
           const v = parseInt(stats[k], 10);
           return '<label>' + k +
@@ -312,8 +335,8 @@
         }).join('');
       }
       if (sel) {
-        sel.addEventListener('change', paintStatInputs);
-        paintStatInputs();
+        sel.addEventListener('change', fillFromCard);
+        fillFromCard();
       }
       if (btn) {
         btn.addEventListener('click', async function () {
@@ -323,33 +346,33 @@
           box.querySelectorAll('input[data-stat]').forEach(function (inp) {
             stats[inp.getAttribute('data-stat')] = parseInt(inp.value, 10) || 0;
           });
+          const name = (nameEl && nameEl.value || '').trim();
+          const number = parseInt(numEl && numEl.value, 10) || 1;
+          const opt = sel.options[sel.selectedIndex];
           btn.disabled = true;
-          setStatus('Restamping ' + id + '…');
+          setStatus('Stamping ' + (name || id) + '…');
           try {
             const res = await fetch('/api/card-shop/admin/restamp', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-              body: JSON.stringify({ card_id: id, stats: stats }),
+              body: JSON.stringify({
+                card_id: id,
+                name: name,
+                number: number,
+                stats: stats,
+                gender: opt.getAttribute('data-gender') || '',
+                theme_key: opt.getAttribute('data-theme') || '',
+              }),
             });
             const data = await res.json().catch(function () { return {}; });
             if (!res.ok) {
-              setStatus(data.error || 'Restamp failed', 'err');
+              setStatus(data.error || 'Stamp failed', 'err');
               btn.disabled = false;
               return;
             }
             setStatus(data.message || 'Saved', 'ok');
-            // refresh face on the grid card
-            const art = document.querySelector('article.card[data-id="' + id + '"] .card-art img');
-            if (art && data.image_url) art.src = data.image_url;
-            // update data-stats for next edit
-            if (sel) {
-              const opt = sel.options[sel.selectedIndex];
-              opt.setAttribute('data-stats', JSON.stringify(data.stats || stats));
-            }
-            const statEls = document.querySelectorAll('article.card[data-id="' + id + '"] .stats span');
-            // soft reload so listing stats text matches
-            setTimeout(function () { location.reload(); }, 700);
+            setTimeout(function () { location.reload(); }, 600);
           } catch (e) {
             setStatus((e && e.message) || 'Network error', 'err');
           }

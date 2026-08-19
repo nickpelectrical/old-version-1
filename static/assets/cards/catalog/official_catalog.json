@@ -467,7 +467,8 @@
       "number_label": "08",
       "blurb": "Finished front · stamped stats + logo",
       "finish": "nick_front_stamp",
-      "layout": "fullbleed_holo"
+      "layout": "fullbleed_holo",
+      "stamp_mode": "stats_logo"
     },
     {
       "id": "esmeralda",

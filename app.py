@@ -4006,24 +4006,44 @@ def card_shop_page():
 @app.route("/api/card-shop/admin/restamp", methods=["POST"])
 @login_required
 def card_shop_admin_restamp():
-    """Admin only: type new Attack/Defence/… numbers → restamp bottom stats + logo on Nick base."""
+    """Admin only: type name + card # + 4 stats → stamp on Nick base art.
+
+    That's it — no art regen. Base must exist at bases/{id}_base.webp.
+    """
     if not (getattr(current_user, "is_admin", False) or current_user.is_admin):
         return jsonify({"error": "Admin only."}), 403
     body = request.get_json(silent=True) or {}
     card_id = str(body.get("card_id") or "").strip().lower()
-    if not card_id:
-        return jsonify({"error": "card_id required"}), 400
+    name = str(body.get("name") or "").strip()
     raw_stats = body.get("stats") or {}
+    if not card_id and name:
+        import re
+        card_id = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    if not card_id:
+        return jsonify({"error": "card_id or name required"}), 400
+    try:
+        number = int(body.get("number") if body.get("number") is not None else 1)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Card number must be an integer."}), 400
     if not isinstance(raw_stats, dict) or not raw_stats:
-        return jsonify({"error": "Pass stats object, e.g. {Attack: 40, Defence: 38}."}), 400
+        return jsonify({"error": "Pass stats, e.g. Attack/Defence/Speed/Swag."}), 400
     try:
         stats = {str(k): int(v) for k, v in raw_stats.items()}
     except (TypeError, ValueError):
         return jsonify({"error": "Stats must be integers 0–50."}), 400
+    gender = str(body.get("gender") or "").strip()
+    theme_key = str(body.get("theme_key") or "").strip()
     try:
         from card_stamp import restamp_card
 
-        ok, msg = restamp_card(card_id, stats)
+        ok, msg = restamp_card(
+            card_id,
+            stats,
+            name=name,
+            number=number,
+            gender=gender,
+            theme_key=theme_key,
+        )
     except Exception as e:
         app.logger.exception("restamp failed")
         return jsonify({"error": str(e)}), 500
@@ -4032,9 +4052,11 @@ def card_shop_admin_restamp():
     return jsonify({
         "ok": True,
         "card_id": card_id,
+        "name": (name or card_id).upper(),
+        "number": number,
         "stats": {k: max(0, min(50, int(v))) for k, v in stats.items()},
         "image_url": msg,
-        "message": f"Restamped {card_id} — change any number anytime.",
+        "message": f"Stamped {name or card_id} · N{number:02d} — tweak any field anytime.",
     })
 
 
