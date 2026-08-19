@@ -448,7 +448,7 @@
     {
       "id": "maleficent",
       "name": "MALEFICENT",
-      "number": 15,
+      "number": 8,
       "edition": 500,
       "gender": "female",
       "theme_key": "villain",
@@ -456,17 +456,17 @@
       "stats": {
         "Attack": 48,
         "Defence": 40,
-        "Beauty": 88,
-        "Seduction": 80
+        "Deviousness": 45,
+        "Swag": 42
       },
       "character_desc": "Maleficent, black horns, purple and black robes, commanding front 3/4 pose",
       "price_credits": 30,
       "free": false,
       "theme_scene": "/static/assets/cards/themes/villain/scene.jpg",
       "image_url": "/static/assets/cards/drafts/maleficent_draft.png",
-      "number_label": "15",
-      "blurb": "Attack 48 · Defence 40 · official",
-      "finish": "very_rare_holo",
+      "number_label": "08",
+      "blurb": "Finished front · stamped stats + logo",
+      "finish": "nick_front_stamp",
       "layout": "fullbleed_holo"
     },
     {
