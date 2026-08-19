@@ -3977,6 +3977,7 @@ def card_shop_page():
     user_data = None
     bal = 0
     owned = []
+    is_admin = False
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
         try:
@@ -3985,8 +3986,10 @@ def card_shop_page():
             ).eq("id", current_user.id).single().execute()
             user_data = res.data
             bal = _user_credits(user_data)
+            is_admin = bool((user_data or {}).get("is_admin") or current_user.is_admin)
         except Exception:
             user_data = None
+            is_admin = bool(getattr(current_user, "is_admin", False))
         owned = _user_card_deck(current_user.id)
     listings = _card_shop_listings()
     return render_template(
@@ -3996,7 +3999,43 @@ def card_shop_page():
         logged_in=bool(current_user.is_authenticated),
         listings=listings,
         owned_ids=owned,
+        is_admin=is_admin,
     )
+
+
+@app.route("/api/card-shop/admin/restamp", methods=["POST"])
+@login_required
+def card_shop_admin_restamp():
+    """Admin only: type new Attack/Defence/… numbers → restamp bottom stats + logo on Nick base."""
+    if not (getattr(current_user, "is_admin", False) or current_user.is_admin):
+        return jsonify({"error": "Admin only."}), 403
+    body = request.get_json(silent=True) or {}
+    card_id = str(body.get("card_id") or "").strip().lower()
+    if not card_id:
+        return jsonify({"error": "card_id required"}), 400
+    raw_stats = body.get("stats") or {}
+    if not isinstance(raw_stats, dict) or not raw_stats:
+        return jsonify({"error": "Pass stats object, e.g. {Attack: 40, Defence: 38}."}), 400
+    try:
+        stats = {str(k): int(v) for k, v in raw_stats.items()}
+    except (TypeError, ValueError):
+        return jsonify({"error": "Stats must be integers 0–50."}), 400
+    try:
+        from card_stamp import restamp_card
+
+        ok, msg = restamp_card(card_id, stats)
+    except Exception as e:
+        app.logger.exception("restamp failed")
+        return jsonify({"error": str(e)}), 500
+    if not ok:
+        return jsonify({"error": msg}), 404
+    return jsonify({
+        "ok": True,
+        "card_id": card_id,
+        "stats": {k: max(0, min(50, int(v))) for k, v in stats.items()},
+        "image_url": msg,
+        "message": f"Restamped {card_id} — change any number anytime.",
+    })
 
 
 @app.route("/api/card-shop")

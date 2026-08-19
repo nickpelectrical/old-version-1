@@ -115,6 +115,28 @@
     }
     .price.exclusive { color: #c4b5fd; font-size: .68rem; max-width: 9rem; line-height: 1.25; }
     .empty { text-align: center; color: var(--muted); padding: 2rem; }
+    .admin-panel {
+      margin: 0 auto 1.5rem; max-width: 520px; padding: 1rem 1.1rem;
+      border: 1px solid rgba(167,139,250,.35); border-radius: 14px;
+      background: rgba(40,20,60,.45);
+    }
+    .admin-panel h2 {
+      font-family: var(--font-card); font-size: 1.15rem; color: #c4b5fd;
+      letter-spacing: .06em; margin-bottom: .35rem;
+    }
+    .admin-panel p { font-size: .72rem; color: var(--dim); margin-bottom: .75rem; line-height: 1.4; }
+    .admin-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-bottom: .55rem; }
+    .admin-row label { display: flex; flex-direction: column; gap: .2rem; font-size: .62rem; color: var(--muted); font-weight: 700; }
+    .admin-row select, .admin-row input {
+      background: #0c0c12; border: 1px solid var(--line); color: var(--ink);
+      border-radius: 8px; padding: .4rem .55rem; font: inherit; min-width: 5.5rem;
+    }
+    .admin-row select { min-width: 11rem; }
+    .admin-go {
+      background: #a78bfa; color: #111; font-weight: 900; font-size: .75rem;
+      padding: .45rem .9rem; border-radius: 999px; border: 0; cursor: pointer;
+    }
+    .admin-go:disabled { opacity: .45; }
     .song-bar {
       position: fixed; bottom: .85rem; left: 50%; transform: translateX(-50%);
       z-index: 40; display: flex; align-items: center; gap: .55rem;
@@ -160,6 +182,25 @@
       <strong>Holo border</strong> baked in · fire pops in Card Studio
     </div>
     <div class="status" id="status"></div>
+    {% if is_admin %}
+    <div class="admin-panel" id="adminPanel">
+      <h2>ADMIN · edit stats</h2>
+      <p>Pick a card that has a Nick <strong>base</strong> front. Type the numbers you want (0–50). Saves + restamps bottom stats + logo only — your art/name stay put.</p>
+      <div class="admin-row">
+        <label>Card
+          <select id="adminCard">
+            {% for c in listings %}
+            <option value="{{ c.id }}" data-stats='{{ c.stats|tojson }}'>{{ c.number_label }} · {{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="admin-row" id="adminStatInputs"></div>
+      <div class="admin-row">
+        <button type="button" class="admin-go" id="adminRestamp">Save numbers · restamp</button>
+      </div>
+    </div>
+    {% endif %}
     <div class="grid" id="grid">
       {% for c in listings %}
       <article class="card" data-id="{{ c.id }}">
@@ -222,6 +263,7 @@
   <script>
   (function () {
     const LOGGED_IN = {{ 'true' if logged_in else 'false' }};
+    const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
     const status = document.getElementById('status');
     const audio = document.getElementById('heroSong');
     const songBtn = document.getElementById('songToggle');
@@ -245,6 +287,75 @@
     function setCredits(n) {
       const el = document.getElementById('crBal');
       if (el && n != null) el.textContent = String(n);
+    }
+
+    // Admin: type Attack/Defence/… and restamp without redoing Nick art
+    if (IS_ADMIN) {
+      const sel = document.getElementById('adminCard');
+      const box = document.getElementById('adminStatInputs');
+      const btn = document.getElementById('adminRestamp');
+      function paintStatInputs() {
+        if (!sel || !box) return;
+        const opt = sel.options[sel.selectedIndex];
+        let stats = {};
+        try { stats = JSON.parse(opt.getAttribute('data-stats') || '{}'); } catch (_) {}
+        const keys = Object.keys(stats);
+        if (!keys.length) {
+          box.innerHTML = '<span style="color:var(--dim);font-size:.7rem">No stats on this card yet</span>';
+          return;
+        }
+        box.innerHTML = keys.map(function (k) {
+          const v = parseInt(stats[k], 10);
+          return '<label>' + k +
+            '<input type="number" min="0" max="50" data-stat="' + k + '" value="' + (isNaN(v) ? 25 : v) + '" />' +
+            '</label>';
+        }).join('');
+      }
+      if (sel) {
+        sel.addEventListener('change', paintStatInputs);
+        paintStatInputs();
+      }
+      if (btn) {
+        btn.addEventListener('click', async function () {
+          const id = sel && sel.value;
+          if (!id) return;
+          const stats = {};
+          box.querySelectorAll('input[data-stat]').forEach(function (inp) {
+            stats[inp.getAttribute('data-stat')] = parseInt(inp.value, 10) || 0;
+          });
+          btn.disabled = true;
+          setStatus('Restamping ' + id + '…');
+          try {
+            const res = await fetch('/api/card-shop/admin/restamp', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ card_id: id, stats: stats }),
+            });
+            const data = await res.json().catch(function () { return {}; });
+            if (!res.ok) {
+              setStatus(data.error || 'Restamp failed', 'err');
+              btn.disabled = false;
+              return;
+            }
+            setStatus(data.message || 'Saved', 'ok');
+            // refresh face on the grid card
+            const art = document.querySelector('article.card[data-id="' + id + '"] .card-art img');
+            if (art && data.image_url) art.src = data.image_url;
+            // update data-stats for next edit
+            if (sel) {
+              const opt = sel.options[sel.selectedIndex];
+              opt.setAttribute('data-stats', JSON.stringify(data.stats || stats));
+            }
+            const statEls = document.querySelectorAll('article.card[data-id="' + id + '"] .stats span');
+            // soft reload so listing stats text matches
+            setTimeout(function () { location.reload(); }, 700);
+          } catch (e) {
+            setStatus((e && e.message) || 'Network error', 'err');
+          }
+          btn.disabled = false;
+        });
+      }
     }
     // Mark owned from server bootstrap
     const owned = new Set({{ owned_ids|default([])|tojson }});
