@@ -1019,10 +1019,24 @@
     }
     .ability .ab-name { font-weight: 800; font-size: 0.74rem; color: var(--accent); }
     .ability .ab-text { color: #a89bc4; font-size: 0.62rem; margin-top: 1px; line-height: 1.3; }
+    .ability.unlocked {
+      border-color: rgba(134,239,172,0.45);
+      background: rgba(22, 101, 52, 0.22);
+    }
+    .ability.unlocked .ab-name { color: #86efac; }
     .ability.locked {
       border-style: dashed;
-      opacity: 0.72;
-      background: rgba(0,0,0,0.35);
+      opacity: 0.85;
+      background: rgba(0,0,0,0.45);
+      filter: saturate(0.35);
+    }
+    .ability.locked .ab-name {
+      color: rgba(200, 190, 220, 0.55);
+      /* keep title visible but clearly locked */
+    }
+    .ability.locked .ab-text {
+      color: rgba(168, 155, 196, 0.55);
+      font-style: italic;
     }
     .ability.slot-empty {
       border-style: dashed;
@@ -2179,18 +2193,31 @@
       } catch (_) {}
       return OFFICIAL_CATALOG;
     }
-    function catalogStatsForName(name, gender) {
+    function catalogEntryForName(name) {
       const cat = OFFICIAL_CATALOG;
       if (!cat || !Array.isArray(cat.characters)) return null;
       const n = String(name || "").trim().toUpperCase().replace(/\s+/g, " ");
       for (let i = 0; i < cat.characters.length; i++) {
         const c = cat.characters[i];
         const cn = String(c.name || "").trim().toUpperCase();
-        if (cn === n || cn.replace("PRINCESS ", "") === n || n.indexOf(cn) >= 0) {
-          return c.stats || null;
+        const cid = String(c.id || "").trim().toUpperCase().replace(/_/g, " ");
+        if (cn === n || cn.replace("PRINCESS ", "") === n || n.indexOf(cn) >= 0 || cid === n) {
+          return c;
         }
       }
       return null;
+    }
+
+    function catalogStatsForName(name, gender) {
+      const c = catalogEntryForName(name);
+      return (c && c.stats) || null;
+    }
+
+    function catalogAbilitiesForName(name) {
+      const c = catalogEntryForName(name);
+      if (!c) return null;
+      const abs = c.abilities || c.card_abilities;
+      return Array.isArray(abs) && abs.length ? abs : null;
     }
 
     /** Matches server: 3 evolve tiers · unlock at Lv 1–3. */
@@ -2221,16 +2248,16 @@
     }
 
     function abilitiesFor(c) {
+      // Form 1: ability 1 unlocked · 2+3 visible but LOCKED until evolve
       const level = cardLevelOf(c);
       const fromServer = (c && Array.isArray(c.card_abilities) && c.card_abilities.length)
         ? c.card_abilities
         : null;
-      const catalog = fromServer || defaultAbilityCatalog(c && c.gender);
-      return catalog.map(function (a) {
-        const need = Math.min(3, parseInt(a.level, 10) || 1);
-        const unlocked = (typeof a.unlocked === "boolean")
-          ? a.unlocked
-          : (level >= need);
+      const fromCatalog = catalogAbilitiesForName(c && c.name);
+      const catalog = fromServer || fromCatalog || defaultAbilityCatalog(c && c.gender);
+      return catalog.slice(0, 3).map(function (a, idx) {
+        const need = Math.min(3, parseInt(a.level, 10) || (idx + 1));
+        const unlocked = level >= need;
         return {
           id: a.id || ("lv" + need),
           level: need,
@@ -2280,18 +2307,21 @@
 
     function renderAbilities(list) {
       const el = document.getElementById("abilities");
-      // 3 evolve abilities + empty 5th slot (future)
+      // 1 shown unlocked · 2+3 visible but LOCKED · empty 5th reserved
       const rows = (list || []).slice(0, 3).map(function (a) {
         const locked = !!a.locked;
         const lv = a.level || "";
-        return '<div class="ability' + (locked ? " locked" : "") + '">' +
-          '<div class="ab-name">' + esc(a.name || "") +
-          (lv ? '<span class="ab-lvl">' + (locked ? "locked" : "unlocked") + "</span>" : "") +
+        const nameShown = locked
+          ? ("🔒 " + String(a.name || "Secret").replace(/^🔒\s*/, ""))
+          : String(a.name || "");
+        return '<div class="ability' + (locked ? " locked" : " unlocked") + '">' +
+          '<div class="ab-name">' + esc(nameShown) +
+          '<span class="ab-lvl">' + (locked ? "LOCKED · form " + lv : "UNLOCKED") + "</span>" +
           "</div>" +
           '<div class="ab-text">' +
           (locked
-            ? "Locked — win battles to unlock. Owner-only secret."
-            : esc(a.text || "")) +
+            ? "Hidden until you evolve — win battles to unlock form " + lv + "."
+            : esc(a.text || "Owner-only secret.")) +
           "</div></div>";
       });
       rows.push(

@@ -305,7 +305,47 @@
       "blurb": "Westeros series · official",
       "series": "WESTEROS SERIES",
       "finish": "very_rare_holo",
-      "layout": "fullbleed_holo"
+      "layout": "fullbleed_holo",
+      "abilities": [
+        {
+          "id": "dorthrakee",
+          "level": 1,
+          "name": "🐉 DORTHRAKEE MOUNTS THY WORLD AND ENEMY'S MOTHER",
+          "text": "Secret unlocked. Owner only."
+        },
+        {
+          "id": "iron_throne_face",
+          "level": 2,
+          "name": "👑 IRON THRONE IS NOW YOUR FACE",
+          "text": "Secret — evolve to form 2."
+        },
+        {
+          "id": "triple_dragon_cookout",
+          "level": 3,
+          "name": "🔥 TRIPLE DRAGON COOKOUT",
+          "text": "Secret — evolve to form 3."
+        }
+      ],
+      "card_abilities": [
+        {
+          "id": "dorthrakee",
+          "level": 1,
+          "name": "🐉 DORTHRAKEE MOUNTS THY WORLD AND ENEMY'S MOTHER",
+          "text": "Secret unlocked. Owner only."
+        },
+        {
+          "id": "iron_throne_face",
+          "level": 2,
+          "name": "👑 IRON THRONE IS NOW YOUR FACE",
+          "text": "Secret — evolve to form 2."
+        },
+        {
+          "id": "triple_dragon_cookout",
+          "level": 3,
+          "name": "🔥 TRIPLE DRAGON COOKOUT",
+          "text": "Secret — evolve to form 3."
+        }
+      ]
     },
     {
       "id": "lex_luthor",
