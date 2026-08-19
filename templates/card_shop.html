@@ -105,6 +105,15 @@
     }
     .buy:disabled { opacity: .45; cursor: not-allowed; }
     .buy.owned { background: transparent; color: #86efac !important; border-color: rgba(134,239,172,.4); }
+    .buy.locked {
+      background: transparent; color: #c4b5fd !important;
+      border: 1px solid rgba(167,139,250,.45); cursor: default; font-size: .62rem;
+      padding: .35rem .55rem; max-width: 11rem; line-height: 1.25; text-align: center;
+    }
+    .badge.exclusive {
+      background: linear-gradient(90deg, #7c3aed, #a78bfa); color: #fff;
+    }
+    .price.exclusive { color: #c4b5fd; font-size: .68rem; max-width: 9rem; line-height: 1.25; }
     .empty { text-align: center; color: var(--muted); padding: 2rem; }
     .song-bar {
       position: fixed; bottom: .85rem; left: 50%; transform: translateX(-50%);
@@ -161,7 +170,9 @@
           <div class="ph">{{ c.name[:2] }}</div>
           <img src="{{ c.theme_scene }}" alt="" style="opacity:.55;position:absolute;inset:0;width:100%;height:100%;object-fit:cover" loading="lazy" />
           {% endif %}
-          {% if c.price_credits == 0 %}
+          {% if c.not_for_sale %}
+          <span class="badge exclusive">Exclusive</span>
+          {% elif c.price_credits == 0 %}
           <span class="badge free">Free</span>
           {% else %}
           <span class="badge paid">{{ c.price_credits }} cr</span>
@@ -177,12 +188,19 @@
             {% endfor %}
           </div>
           <div class="foot">
+            {% if c.not_for_sale %}
+            <span class="price exclusive">{{ c.obtain_label or "Not for sale — packs or tournaments only" }}</span>
+            <button type="button" class="buy locked" disabled data-id="{{ c.id }}" data-locked="1" data-name="{{ c.name }}">
+              Packs / tournaments
+            </button>
+            {% else %}
             <span class="price {% if c.price_credits == 0 %}free{% endif %}">
               {% if c.price_credits == 0 %}FREE{% else %}{{ c.price_credits }} credits{% endif %}
             </span>
             <button type="button" class="buy" data-id="{{ c.id }}" data-price="{{ c.price_credits }}" data-name="{{ c.name }}">
               {% if c.price_credits == 0 %}Claim free{% else %}Buy{% endif %}
             </button>
+            {% endif %}
           </div>
         </div>
       </article>
@@ -237,6 +255,10 @@
         btn.disabled = true;
       }
       btn.addEventListener('click', async function () {
+        if (btn.dataset.locked === '1') {
+          setStatus('Not for sale — only in card packs or tournaments.', 'err');
+          return;
+        }
         if (!LOGGED_IN) {
           location.href = '/login?next=/studios/card-shop';
           return;

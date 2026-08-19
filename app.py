@@ -3875,7 +3875,12 @@ def _card_shop_listings() -> list:
     for c in cat.get("characters") or []:
         if not isinstance(c, dict) or not c.get("id"):
             continue
+        not_for_sale = bool(c.get("not_for_sale") or c.get("obtain") in (
+            "packs_or_tournaments", "packs", "tournaments", "exclusive",
+        ))
         price = int(c.get("price_credits") if c.get("price_credits") is not None else 25)
+        if not_for_sale:
+            price = 0  # never buyable with credits
         num = int(c.get("number") or 1)
         theme_key = (c.get("theme_key") or "princess").strip()
         theme_scene = c.get("theme_scene") or f"/static/assets/cards/themes/{theme_key}/scene.jpg"
@@ -3886,6 +3891,9 @@ def _card_shop_listings() -> list:
         image_url = (c.get("image_url") or "").strip()
         if not image_url:
             image_url = _premium_card_art_url(str(c["id"]))
+        obtain_label = (c.get("obtain_label") or "").strip() or (
+            "Not for sale — packs or tournaments only" if not_for_sale else ""
+        )
         out.append({
             "id": str(c["id"]),
             "name": c.get("name") or "Card",
@@ -3895,7 +3903,10 @@ def _card_shop_listings() -> list:
             "gender": c.get("gender") or "female",
             "stats": c.get("stats") or {},
             "price_credits": price,
-            "free": price <= 0,
+            "free": (price <= 0 and not not_for_sale),
+            "not_for_sale": not_for_sale,
+            "obtain": c.get("obtain") or ("packs_or_tournaments" if not_for_sale else "shop"),
+            "obtain_label": obtain_label,
             "theme_key": theme_key,
             "theme_scene": theme_scene,
             "image_url": image_url,
@@ -3903,8 +3914,12 @@ def _card_shop_listings() -> list:
             "blurb": c.get("blurb") or (c.get("theme") or "Official Percfect card")[:90],
             "character_desc": c.get("character_desc") or "",
         })
-    # Free first, then by number
-    out.sort(key=lambda x: (0 if x["free"] else 1, x["number"]))
+    # Free first, then exclusives, then paid by number
+    out.sort(key=lambda x: (
+        0 if x.get("free") else 1,
+        0 if x.get("not_for_sale") else 1,
+        x["number"],
+    ))
     return out
 
 
@@ -4014,6 +4029,14 @@ def card_shop_claim():
             "owned": deck,
             "message": f"You already own {item['name']}.",
         })
+
+    if item.get("not_for_sale"):
+        return jsonify({
+            "error": item.get("obtain_label")
+            or "Not for sale — only available in card packs or tournaments.",
+            "not_for_sale": True,
+            "obtain": item.get("obtain") or "packs_or_tournaments",
+        }), 403
 
     price = int(item.get("price_credits") or 0)
     bal = 0
