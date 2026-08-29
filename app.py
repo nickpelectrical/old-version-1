@@ -8201,6 +8201,42 @@ def studios_arena_alias():
     return redirect("/studios/percfectcharacter/arena")
 
 
+def _the_dome_embed_url() -> str:
+    """Published THE DOME booth URL (Grok App Builder / Vercel). HTTPS + host allowlist only."""
+    raw = (os.getenv("THE_DOME_URL") or os.getenv("DOME_APP_URL") or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return ""
+    if parsed.scheme != "https" or not parsed.hostname:
+        return ""
+    host = parsed.hostname.lower()
+    allowed = host in {
+        "grok.com",
+        "percfectai.com",
+        "www.percfectai.com",
+        "percfectstudios.onrender.com",
+    } or host.endswith((".vercel.app", ".grok.com", ".grok-sandbox.com"))
+    if not allowed:
+        return ""
+    return raw.split("#", 1)[0]
+
+
+@app.route("/studios/the-dome")
+@app.route("/studios/dome")
+@app.route("/the-dome")
+@login_required
+def the_dome_page():
+    """THE DOME — living 3D stage + silent director booth. Login required (3D private)."""
+    return render_template(
+        "the_dome.html",
+        user=_studio_user_credits(),
+        dome_url=_the_dome_embed_url(),
+    )
+
+
 @app.route("/studios/motion")
 def studios_motion_alias():
     return redirect("/studios/percfectmotion")

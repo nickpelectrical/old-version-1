@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-08-28 · Grok · Lane: Frontend + 3D · THE DOME on Homebase
+
+- **Nick:** hook THE DOME up to percfectai.com
+- **Product:** `/studios/the-dome` (aliases `/studios/dome`, `/the-dome`) — full-bleed booth page
+- **Homebase:** new bento card + studio-nav link + Studios dropdown item
+- **Gate:** `@login_required` (3D private law). Embeds `THE_DOME_URL` / `DOME_APP_URL` when set (HTTPS allowlist: vercel.app, grok.com, percfectai.com)
+- **Files:** `templates/the_dome.html`, `templates/hub_live.html`, `templates/base.html`, `app.py`, `static/assets/homepage/the-dome.jpg`, `.env.example`, `HANDOFFS/3D_PRIVATE.md`
+- **Deployed:** **no** — branch `lane/the-dome-homebase` PR, waiting Nick merge (Render restart)
+- Did **not** touch: image/character/arena prompts, xAI keys, job handlers
+
 ## 2026-08-12 · Grok · Lane: Characters · Trading Cards product (spin + stats + Arena)
 
 - **Product:** `/studios/trading-cards` — real subpage (not demo mocks)
