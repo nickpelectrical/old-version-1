@@ -10,6 +10,7 @@ GitHub: **private repo** is OK; **public** is not.
 | `/studios/3d/rivals` | Admin only |
 | `/studios/3d/field` · `/crew` | Admin only |
 | `/studios/3d/colosseum` | Admin only |
+| `/studios/the-dome` | Login required · Homebase card (Nick: hook to website) |
 | `/3d` generate / stage | Login for gen/upload; treat as private product |
 | Library **3D** tab · upload GLB | Logged-in user only |
 | `assets_3d/` · `*.glb` masters | Local / private storage — **gitignored** |

@@ -44,6 +44,14 @@ When smoke done:
 
 ## Current claims
 
+### 2026-08-28 · Agent: Grok · Lane: Frontend + 3D · THE DOME Homebase hook
+- Scope: Add THE DOME as a Homebase studio (`/studios/the-dome`) that embeds the published booth
+- Will touch: `templates/hub_live.html`, `templates/the_dome.html`, `templates/base.html`, `app.py` (one route), `.env.example`, `HANDOFFS/3D_PRIVATE.md`
+- Branch: `lane/the-dome-homebase` (PR — do not push main)
+- Deploy: NO until Nick merges
+- Status: DONE · PR opened
+- Does NOT touch: prompts, keys, jobs, Arena generate, marketing percfectai-site
+
 ### 2026-07-17 · Agent: Grok-1 · Role: COMMANDER · Lane: ORCHESTRATOR + 3D BODIES
 - Scope: **WAR PLAN TONIGHT** — 3D character bodies walking the stage + site ship
 - Plan: `HANDOFFS/WAR_PLAN_TONIGHT.md` (NOT morning — TONIGHT)

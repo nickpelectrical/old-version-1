@@ -160,6 +160,7 @@
     .pill-motion { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.35); }
     .pill-shop { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.35); }
     .pill-cards { color: #fcd34d; border-color: rgba(255, 193, 7, 0.4); }
+    .pill-dome { color: #e9d5ff; border-color: rgba(168, 85, 247, 0.45); }
   </style>
 </head>
 <body class="theme-chars">
@@ -193,6 +194,7 @@
       <a href="/studios/trading-cards">Card Studio</a>
       <a href="/studios/battle-cards">Battle</a>
       <a href="/studios/percfectcharacter/arena">Arena</a>
+      <a href="/studios/the-dome">THE DOME</a>
       <a href="/studios/percfectmotion">Motion</a>
       {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
     </div>
@@ -252,6 +254,15 @@
         <h2>PERCFECT ARENA</h2>
         <p>Cast · stage · fight · romance · streets</p>
         <span class="go">Enter Arena →</span>
+      </a>
+
+      {# THE DOME — living 3D stage booth (Nick: hook to Homebase) #}
+      <a class="studio-card span-3" href="/studios/the-dome" role="button">
+        <span class="tile-bg" style="background-image:url('/static/assets/homepage/the-dome.jpg');background-position:center"></span>
+        <span class="pill pill-dome">THE DOME</span>
+        <h2>THE DOME</h2>
+        <p>Living 3D stage · two rivals · silent director booth</p>
+        <span class="go">Take the booth →</span>
       </a>
 
       {# Videos — videos crop #}
