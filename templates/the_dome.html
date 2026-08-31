@@ -98,6 +98,11 @@
       text-transform: uppercase;
       color: #a89bc4;
     }
+    .dome-waiting .hint a {
+      color: #e9d5ff;
+      text-decoration: none;
+    }
+    .dome-waiting .hint a:hover { color: #fff; }
   </style>
 </head>
 <body class="dome-page">
@@ -125,7 +130,12 @@
     <div class="dome-waiting">
       <p class="kicker">Production booth</p>
       <h1>THE DOME</h1>
-      <p class="lede">Two rivals live in the ring. You sit in the silent booth and throw the weather, the weapons, the next beat. They never know you are here.</p>
+      <p class="lede">Two rivals live in the ring. Build them on Percfect Characters, animate a .glb on the 3D stage, then drop the body into the booth. Change the place, the weather, the next beat. They never know you are here.</p>
+      <p class="hint" style="margin-top:1.1rem;text-transform:none;letter-spacing:0.04em;">
+        <a href="/studios/percfectcharacter">Build character</a>
+        ·
+        <a href="/3d">Make 3D body</a>
+      </p>
       {% if current_user.is_authenticated and current_user.is_admin %}
       <p class="hint">Set THE_DOME_URL to the published booth HTTPS address to fill this stage.</p>
       {% else %}

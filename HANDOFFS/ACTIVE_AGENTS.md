@@ -44,6 +44,14 @@ When smoke done:
 
 ## Current claims
 
+### 2026-08-31 · Agent: Grok · Lane: Characters + 3D · THE DOME insert pipeline
+- Scope: Point Characters + 3D Stage at THE DOME as the insert destination for animated GLBs
+- Will touch: `templates/percfect_character.html`, `templates/percfect_3d.html`, `templates/the_dome.html`, `HANDOFFS/3D_PRIVATE.md`
+- Branch: `lane/dome-cast-pipeline` (PR — do not push main)
+- Deploy: NO until Nick merges
+- Status: DONE · PR opened
+- Does NOT touch: hub_live, prompts, keys, jobs
+
 ### 2026-08-28 · Agent: Grok · Lane: Frontend + 3D · THE DOME Homebase hook
 - Scope: Add THE DOME as a Homebase studio (`/studios/the-dome`) that embeds the published booth
 - Will touch: `templates/hub_live.html`, `templates/the_dome.html`, `templates/base.html`, `app.py` (one route), `.env.example`, `HANDOFFS/3D_PRIVATE.md`
