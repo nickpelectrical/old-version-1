@@ -10,7 +10,7 @@ GitHub: **private repo** is OK; **public** is not.
 | `/studios/3d/rivals` | Admin only |
 | `/studios/3d/field` · `/crew` | Admin only |
 | `/studios/3d/colosseum` | Admin only |
-| `/studios/the-dome` | Login required · Homebase card (Nick: hook to website) |
+| `/studios/the-dome` | Login required · Homebase card · drop animated GLB from `/3d` |
 | `/3d` generate / stage | Login for gen/upload; treat as private product |
 | Library **3D** tab · upload GLB | Logged-in user only |
 | `assets_3d/` · `*.glb` masters | Local / private storage — **gitignored** |
@@ -24,3 +24,8 @@ GitHub: **private repo** is OK; **public** is not.
 ## Agents
 
 Do not open 3D prototypes in public marketing, public nav, or public GitHub samples without Nick’s explicit OK.
+
+## THE DOME pipeline
+
+Build on `/studios/percfectcharacter` → animate `.glb` on `/3d` → insert the file in THE DOME booth. Do not dump GLBs on a public URL.
+

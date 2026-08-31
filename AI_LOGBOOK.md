@@ -1,5 +1,13 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-08-31 · Grok · Lane: Characters + 3D · THE DOME insert pipeline
+
+- **Nick:** build characters on "build character", make animated .glb, insert in THE DOME; also customizable characters and places
+- **Product copy:** Characters pack → `/3d` animated GLB → drop into THE DOME booth
+- **Files:** `templates/percfect_character.html` (Make 3D body + Insert in THE DOME CTAs), `templates/percfect_3d.html` (Insert in THE DOME + pipeline sentence), `templates/the_dome.html` (landing pipeline), `HANDOFFS/3D_PRIVATE.md`
+- **Did not touch:** hub_live, prompts, keys, jobs, GLB hosting
+- **Deployed:** **no** — branch `lane/dome-cast-pipeline` PR, waiting Nick merge
+
 ## 2026-08-28 · Grok · Lane: Frontend + 3D · THE DOME on Homebase
 
 - **Nick:** hook THE DOME up to percfectai.com
