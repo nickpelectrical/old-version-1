@@ -442,9 +442,19 @@ textarea.form-control { resize: vertical; min-height: 96px; }
                 <small class="d-block text-muted">Three.js board · GLB · world grid</small>
               </a>
             </li>
+            <li>
+              <a class="dropdown-item" href="/percfectposts">
+                <span class="dropdown-icon">📣</span>
+                PERCFECT POSTS
+                <small class="d-block text-muted">One caption · every network · you publish</small>
+              </a>
+            </li>
           </ul>
         </li>
         {% if current_user.is_authenticated %}
+        <li class="nav-item">
+          <a class="nav-link" href="/percfectposts">Posts</a>
+        </li>
         <li class="nav-item">
           <a class="nav-link" href="/dashboard">Dashboard</a>
         </li>

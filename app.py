@@ -8257,14 +8257,32 @@ def recent_generations():
 
 
 @app.route("/api/my-library")
-@login_required
 def my_library():
     """Logged-in user's own media only: characters, photos, videos, motion backgrounds.
 
-    Never wipe the whole characters list if one row fails serialize (Photos / Arena
-    library was showing \"No characters\" when a single pack row was messy).
+    Session cookie OR X-API-Key (Chrome extension / Kodi). Never wipe the whole
+    characters list if one row fails serialize.
     """
-    uid = current_user.id
+    uid = None
+    if current_user.is_authenticated:
+        uid = current_user.id
+    else:
+        key = request.headers.get("X-API-Key")
+        if key:
+            try:
+                res = (
+                    supabase.table("users")
+                    .select("id")
+                    .or_(f"api_key1.eq.{key},api_key2.eq.{key}")
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    uid = res.data[0]["id"]
+            except Exception:
+                app.logger.exception("my-library API key lookup failed")
+    if not uid:
+        return jsonify({"error": "Not authenticated"}), 401
     characters = []
     photos = []
     videos = []
@@ -13316,6 +13334,11 @@ def picture_percfect_generate_logo():
               f"designed to overlay on photos, plain solid background")
     payload = {"prompt": prompt, "is_admin": current_user.is_admin}
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "picture_logo", payload)))
+
+
+from percfect_posts_bp import percfect_posts_bp
+app.register_blueprint(percfect_posts_bp)
+app.config["PLATFORM_XAI_KEY"] = os.environ.get("XAI_API_KEY") or os.environ.get("PLATFORM_XAI_KEY")
 
 
 if __name__ == "__main__":
