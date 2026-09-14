@@ -1,0 +1,511 @@
+{% extends "base.html" %}
+{% block title %}Percfect Discord{% endblock %}
+{% block body_class %}theme-characters{% endblock %}
+{% block head %}
+<style>
+  .wiz { max-width: 920px; margin: 0 auto; padding: 1.25rem 1rem 3.5rem; }
+  .wiz-top { display: flex; justify-content: space-between; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
+  .wiz-brand { font-family: var(--font-mono); font-weight: 700; font-size: 1.15rem; }
+  .wiz-brand span { color: var(--accent-2); }
+  .steps { display: flex; gap: .4rem; margin-bottom: 1.15rem; flex-wrap: wrap; }
+  .step { flex: 1; min-width: 110px; text-align: center; padding: .55rem .4rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .step.on { border-color: var(--accent); color: var(--accent-3); background: var(--theme-soft); }
+  .step.done { border-color: var(--success); color: var(--success); }
+  .panel { background: rgba(16,14,24,.9); border: 1px solid var(--border); border-radius: 22px; padding: 1.25rem; }
+  .panel h2 { margin: 0 0 .25rem; font-size: 1.35rem; letter-spacing: -.03em; }
+  .hint { color: var(--text-muted); font-size: .88rem; margin: 0 0 1rem; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; margin-bottom: 1rem; }
+  .mode { border: 1px solid var(--border-2); background: var(--bg-3); border-radius: 14px; padding: .7rem .65rem; text-align: center; cursor: pointer; color: var(--text-muted); font-weight: 700; font-size: .82rem; }
+  .mode.sel { border-color: var(--accent); color: var(--accent-3); background: var(--theme-soft); }
+  .drop {
+    border: 1.5px dashed var(--border-2); border-radius: 18px; min-height: 160px;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    gap: .35rem; color: var(--text-muted); cursor: pointer; background: #120f18; overflow: hidden;
+    position: relative;
+  }
+  .drop.has img { width: 100%; height: 220px; object-fit: contain; background: #0a0910; }
+  .drop.has .drop-lab { display: none; }
+  .mf { display: flex; gap: .5rem; }
+  .mf button { flex: 1; background: var(--bg-3); border: 1px solid var(--border-2); color: var(--text-muted); border-radius: 12px; padding: .65rem; font-weight: 700; }
+  .mf button.sel { border-color: var(--accent); color: var(--accent-3); background: var(--theme-soft); }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+  .preview {
+    border-radius: 20px; overflow: hidden; border: 1px solid var(--border); background: #0c0a12;
+    aspect-ratio: 1; display: grid; place-items: center; max-height: 460px;
+  }
+  .preview img { width: 100%; height: 100%; object-fit: contain; }
+  .st { margin-top: .8rem; padding: .65rem .85rem; border-radius: 12px; background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.25); color: var(--success); font-size: .85rem; font-weight: 600; }
+  .st.err { background: rgba(251,113,133,.12); border-color: rgba(251,113,133,.3); color: var(--danger); }
+  .choice { flex: 1; min-width: 220px; border: 1px solid var(--border-2); border-radius: 18px; padding: 1.1rem; background: var(--bg-3); text-align: left; color: inherit; }
+  .choice:hover { border-color: var(--accent); }
+  .choice h3 { margin: 0 0 .3rem; font-size: 1.05rem; }
+  .choice p { margin: 0; color: var(--text-muted); font-size: .84rem; }
+  .chat { display: flex; flex-direction: column; gap: .5rem; max-height: 320px; overflow: auto; padding: .4rem 0; }
+  .bubble { padding: .65rem .85rem; border-radius: 14px; max-width: 85%; font-size: .9rem; }
+  .bubble.me { margin-left: auto; background: var(--theme-soft); border: 1px solid var(--accent); }
+  .bubble.them { background: var(--bg-3); border: 1px solid var(--border); }
+  .setup { margin-top: 1.25rem; border: 1px solid var(--border); border-radius: 16px; padding: .85rem 1rem; }
+  .setup summary { cursor: pointer; font-weight: 700; color: var(--text-muted); }
+  .keybox { font-family: var(--font-mono); background: #0c0b12; border: 1px solid var(--border-2); border-radius: 12px; padding: .7rem; font-size: .78rem; word-break: break-all; }
+  .hid { display: none !important; }
+  @media (max-width: 700px) { .modes { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="wiz">
+  <div class="wiz-top">
+    <div class="wiz-brand">Percfect<span>Discord</span></div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <span class="credit-badge"><span class="dot"></span><span id="dsh-credits">{{ credits }}</span> credits</span>
+      <a class="btn-accent" href="{{ invite_url }}" style="padding:.5rem 1rem;">Invite bot</a>
+      {% if current_user.is_authenticated %}
+        {% if not linked %}
+          <a class="btn-outline-accent" href="/discord/connect" style="padding:.5rem 1rem;">Connect Discord</a>
+        {% else %}
+          <span class="credit-badge">@{{ linked.discord_username or 'discord' }}</span>
+        {% endif %}
+      {% else %}
+        <button class="btn-outline-accent" type="button" onclick="openAuthModal('login')" style="padding:.5rem 1rem;">Log in</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="steps">
+    <div class="step on" id="s1">1 · Build</div>
+    <div class="step" id="s2">2 · Review</div>
+    <div class="step" id="s3">3 · Backstory</div>
+    <div class="step" id="s4">4 · Live</div>
+  </div>
+
+  <!-- STEP 1 -->
+  <section class="panel" id="step-build">
+    <h2>Build your character</h2>
+    <p class="hint">Same engine as the website. Upload a photo and we turn it into a 3D/2D character — or start from a prompt, or use both.</p>
+
+    <div class="modes" id="modes">
+      <button type="button" class="mode sel" data-mode="photo">Photo → character</button>
+      <button type="button" class="mode" data-mode="prompt">Prompt only</button>
+      <button type="button" class="mode" data-mode="both">Photo + prompt</button>
+    </div>
+
+    <label class="form-label">Name</label>
+    <input class="form-control" id="char-name" maxlength="80" placeholder="Character name" />
+
+    <span class="form-label mt-3 d-block">Sex</span>
+    <div class="mf" id="char-gender">
+      <button type="button" data-g="male">Male</button>
+      <button type="button" data-g="female" class="sel">Female</button>
+      <button type="button" data-g="other">Other</button>
+    </div>
+
+    <div id="photo-wrap">
+      <label class="form-label mt-3">Reference photo</label>
+      <div class="drop" id="drop" tabindex="0" role="button">
+        <div class="drop-lab">Drop a photo or click to upload<br><small>We’ll rebuild them as a studio character</small></div>
+        <img id="ref-preview" alt="" />
+      </div>
+      <input type="file" id="file" accept="image/*" class="hid" />
+    </div>
+
+    <div id="prompt-wrap">
+      <label class="form-label mt-3">Description</label>
+      <textarea class="form-control" id="char-desc" rows="4" placeholder="Face, outfit, vibe… leave blank if you’re using a photo only."></textarea>
+    </div>
+
+    <div class="row">
+      <button class="btn-accent" type="button" id="btn-build" {% if not current_user.is_authenticated %}disabled{% endif %}>Generate character · 1 credit</button>
+      <button class="btn-outline-accent" type="button" id="btn-precision" {% if not current_user.is_authenticated %}disabled{% endif %}>Percfect Precision · 5</button>
+    </div>
+    <div class="st hid" id="build-st"></div>
+    {% if not current_user.is_authenticated %}
+      <p class="hint mt-3 mb-0">Log in to generate. Results also drop in Discord if you connect and set a channel.</p>
+    {% endif %}
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="panel hid" id="step-review">
+    <h2>Do you like this?</h2>
+    <p class="hint">If not, edit it — we keep this face and apply your fix, same as the website.</p>
+    <div class="preview"><img id="gen-img" alt="Generated character" /></div>
+    <div class="st" id="review-st">Generated</div>
+    <div class="row">
+      <button class="btn-accent" type="button" id="btn-like">I like it</button>
+      <button class="btn-outline-accent" type="button" id="btn-show-edit">Edit</button>
+      <button class="btn-outline-accent" type="button" id="btn-restart">Start over</button>
+    </div>
+    <div id="edit-box" class="hid mt-3">
+      <label class="form-label">What should change?</label>
+      <textarea class="form-control" id="edit-txt" rows="3" placeholder="e.g. longer hair, gold jewelry, softer lighting…"></textarea>
+      <button class="btn-accent mt-2" type="button" id="btn-edit">Apply edit · 1 credit</button>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="panel hid" id="step-story">
+    <h2>Give them a backstory</h2>
+    <p class="hint">Who they are, how they talk, what they want. This is what brings them to life.</p>
+    <div class="preview" style="max-width:280px;margin-bottom:1rem;"><img id="story-img" alt="" /></div>
+    <label class="form-label">Backstory</label>
+    <textarea class="form-control" id="backstory" rows="6" placeholder="Born in… they want… they sound like…"></textarea>
+    <div class="row">
+      <button class="btn-accent" type="button" id="btn-awaken">Bring it to life</button>
+    </div>
+    <div class="st hid" id="story-st"></div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="panel hid" id="step-live">
+    <h2 id="live-title">They’re alive</h2>
+    <p class="hint">Make a hero card, or talk to them as a voice action chatbot. Same character.</p>
+    <div class="preview" style="max-width:280px;margin-bottom:1rem;"><img id="live-img" alt="" /></div>
+    <div class="row">
+      <button class="choice" type="button" id="btn-card">
+        <h3>Hero card</h3>
+        <p>Trading card of this character · 2 credits</p>
+      </button>
+      <button class="choice" type="button" id="btn-voice">
+        <h3>Voice action chatbot</h3>
+        <p>Talk to them. They stay in character from the backstory.</p>
+      </button>
+    </div>
+    <div id="card-box" class="hid mt-3">
+      <div class="preview" style="aspect-ratio:3/4;max-width:320px;"><img id="card-img" alt="Hero card" /></div>
+      <div class="st" id="card-st">Making hero card…</div>
+    </div>
+    <div id="voice-box" class="hid mt-3">
+      <div class="chat" id="chat"></div>
+      <div class="row">
+        <input class="form-control" id="chat-in" placeholder="Say something…" style="flex:1;min-width:160px;" />
+        <button class="btn-accent" type="button" id="btn-send">Send</button>
+        <button class="btn-outline-accent" type="button" id="btn-speak">Speak last</button>
+      </div>
+      <div class="st hid" id="voice-st"></div>
+    </div>
+    <div class="row">
+      <button class="btn-outline-accent" type="button" id="btn-another">Build another</button>
+    </div>
+  </section>
+
+  <details class="setup">
+    <summary>Discord drop · API keys</summary>
+    <p class="hint mt-3">Results post to your Discord channel. Keys let the bot spend your credits — xAI keys stay on the website.</p>
+    <label class="form-label">Guild ID</label>
+    <input class="form-control" id="cfg-guild" value="{{ guild_id }}" />
+    <label class="form-label mt-2">Drop channel ID</label>
+    <input class="form-control" id="cfg-channel" value="{{ guild_config.drop_channel_id or '' }}" placeholder="Right-click channel → Copy Channel ID" />
+    <label class="form-label mt-2 d-flex align-items-center gap-2">
+      <input type="checkbox" id="cfg-auto" {% if not linked or linked.auto_post %}checked{% endif %} /> Auto-post website builds
+    </label>
+    <button class="btn-outline-accent mt-2" type="button" id="btn-save-cfg" {% if not current_user.is_authenticated %}disabled{% endif %}>Save delivery</button>
+    <hr style="border-color:var(--border);margin:1rem 0;" />
+    <label class="form-label">API key 1</label>
+    <div class="keybox" id="key1-box">Log in to generate</div>
+    <div class="row">
+      <button class="btn-accent" type="button" id="btn-gen-key1" {% if not current_user.is_authenticated %}disabled{% endif %}>Generate / rotate</button>
+      <button class="btn-outline-accent" type="button" id="btn-copy-key1">Copy</button>
+    </div>
+    <label class="form-label mt-3">API key 2</label>
+    <div class="keybox" id="key2-box">—</div>
+    <div class="row">
+      <button class="btn-outline-accent" type="button" id="btn-gen-key2" {% if not current_user.is_authenticated %}disabled{% endif %}>Generate / rotate</button>
+      <button class="btn-outline-accent" type="button" id="btn-copy-key2">Copy</button>
+    </div>
+    <p class="hint mt-2 mb-0">Header <code>X-API-Key</code> · also in Settings → API Keys</p>
+    <div class="st hid" id="key-st"></div>
+  </details>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/studio_jobs.js"></script>
+<script>
+(function () {
+  const loggedIn = {{ 'true' if current_user.is_authenticated else 'false' }};
+  let gender = 'female';
+  let mode = 'photo';
+  let fileObj = null;
+  let lastUrl = '';
+  let lastName = '';
+  let lastDesc = '';
+  let lastStory = '';
+  let charId = null;
+  let liveKey1 = '', liveKey2 = '';
+  let history = [];
+  let lastReply = '';
+
+  const $ = (id) => document.getElementById(id);
+  function showStep(n) {
+    ['build','review','story','live'].forEach((k, i) => {
+      $('step-' + k).classList.toggle('hid', i !== n - 1);
+      const s = $('s' + (i + 1));
+      s.classList.toggle('on', i === n - 1);
+      s.classList.toggle('done', i < n - 1);
+    });
+  }
+  function setSt(id, msg, err) {
+    const el = $(id);
+    el.textContent = msg;
+    el.classList.remove('hid');
+    el.classList.toggle('err', !!err);
+  }
+  function applyMode(m) {
+    mode = m;
+    document.querySelectorAll('.mode').forEach(b => b.classList.toggle('sel', b.dataset.mode === m));
+    $('photo-wrap').classList.toggle('hid', m === 'prompt');
+    $('prompt-wrap').classList.toggle('hid', m === 'photo');
+    if (m === 'both') { $('photo-wrap').classList.remove('hid'); $('prompt-wrap').classList.remove('hid'); }
+  }
+  document.querySelectorAll('.mode').forEach(b => b.onclick = () => applyMode(b.dataset.mode));
+  document.querySelectorAll('#char-gender button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#char-gender button').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel'); gender = b.dataset.g;
+  });
+
+  const drop = $('drop');
+  const file = $('file');
+  drop.onclick = () => file.click();
+  drop.ondragover = (e) => { e.preventDefault(); };
+  drop.ondrop = (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); };
+  file.onchange = () => { if (file.files[0]) setFile(file.files[0]); };
+  function setFile(f) {
+    fileObj = f;
+    const url = URL.createObjectURL(f);
+    $('ref-preview').src = url;
+    drop.classList.add('has');
+  }
+
+  async function pollJob(jobId, kind) {
+    if (window.PercfectStudioJobs && PercfectStudioJobs.pollStudioJob) {
+      return PercfectStudioJobs.pollStudioJob(jobId, { kind: kind || 'character_one' });
+    }
+    for (let i = 0; i < 90; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const r = await fetch('/studios/generation-job/' + encodeURIComponent(jobId), { credentials: 'same-origin' });
+      const d = await r.json();
+      if (d.status === 'done' || d.url) return Object.assign({}, d, d.result || {});
+      if (d.status === 'failed') throw new Error(d.error || 'failed');
+    }
+    throw new Error('Timed out');
+  }
+
+  async function generate(precision) {
+    if (!loggedIn) return;
+    lastName = $('char-name').value.trim();
+    lastDesc = $('char-desc').value.trim();
+    if (mode === 'photo' && !fileObj) { setSt('build-st', 'Upload a photo, or switch to prompt only.', true); return; }
+    if (mode === 'prompt' && !lastDesc && !lastName) { setSt('build-st', 'Write a description (or a name).', true); return; }
+    if (mode === 'both' && !fileObj && !lastDesc) { setSt('build-st', 'Add a photo, a prompt, or both.', true); return; }
+    const fd = new FormData();
+    fd.append('name', lastName);
+    fd.append('description', lastDesc);
+    fd.append('gender', gender);
+    fd.append('precision', precision ? '1' : '0');
+    fd.append('guild_id', $('cfg-guild').value.trim());
+    fd.append('channel_id', $('cfg-channel').value.trim());
+    if (fileObj && mode !== 'prompt') fd.append('image', fileObj);
+    setSt('build-st', precision ? 'Percfect Precision…' : 'Turning this into a character…');
+    const res = await fetch('/discord/api/build', { method: 'POST', body: fd, credentials: 'same-origin' });
+    const data = await res.json();
+    if (!res.ok) { setSt('build-st', data.error || 'Build failed', true); return; }
+    try {
+      const done = await pollJob(data.job_id, 'character_one');
+      lastUrl = done.url || '';
+      $('gen-img').src = lastUrl;
+      showStep(2);
+      setSt('review-st', 'If you like it, continue. If not, edit.');
+    } catch (e) {
+      setSt('build-st', e.message || 'Build failed', true);
+    }
+  }
+  $('btn-build').onclick = () => generate(false);
+  $('btn-precision').onclick = () => generate(true);
+
+  $('btn-like').onclick = () => {
+    $('story-img').src = lastUrl;
+    showStep(3);
+  };
+  $('btn-show-edit').onclick = () => $('edit-box').classList.toggle('hid');
+  $('btn-restart').onclick = () => showStep(1);
+  $('btn-edit').onclick = async () => {
+    const correction = $('edit-txt').value.trim();
+    if (!correction) { setSt('review-st', 'Describe the change.', true); return; }
+    setSt('review-st', 'Editing…');
+    const res = await fetch('/discord/api/edit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        image_url: lastUrl,
+        correction,
+        name: lastName,
+        gender,
+        description: lastDesc,
+        guild_id: $('cfg-guild').value.trim(),
+        channel_id: $('cfg-channel').value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setSt('review-st', data.error || 'Edit failed', true); return; }
+    try {
+      const done = await pollJob(data.job_id, 'character_one');
+      lastUrl = done.url || lastUrl;
+      $('gen-img').src = lastUrl;
+      setSt('review-st', 'Updated. Like it, or edit again.');
+    } catch (e) {
+      setSt('review-st', e.message || 'Edit failed', true);
+    }
+  };
+
+  $('btn-awaken').onclick = async () => {
+    lastStory = $('backstory').value.trim();
+    setSt('story-st', 'Bringing them to life…');
+    const res = await fetch('/discord/api/awaken', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        primary_image_url: lastUrl,
+        name: lastName,
+        gender,
+        description: lastDesc,
+        backstory: lastStory,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setSt('story-st', data.error || 'Save failed', true); return; }
+    charId = data.character && data.character.id;
+    $('live-img').src = lastUrl;
+    $('live-title').textContent = (lastName || 'Character') + ' is alive';
+    showStep(4);
+  };
+
+  $('btn-card').onclick = async () => {
+    if (!charId) return;
+    $('card-box').classList.remove('hid');
+    $('voice-box').classList.add('hid');
+    setSt('card-st', 'Making hero card…');
+    const res = await fetch('/discord/api/hero-card', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ character_id: charId }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setSt('card-st', data.error || 'Card failed', true); return; }
+    try {
+      const done = await pollJob(data.job_id, 'trading_card');
+      const url = done.url || (done.result && done.result.url) || '';
+      if (url) { $('card-img').src = url; $('card-img').parentElement.classList.add('filled'); }
+      setSt('card-st', 'Hero card ready' + (url ? '' : ' — check Cards studio if the image is still rendering.'));
+    } catch (e) {
+      setSt('card-st', e.message || 'Card failed', true);
+    }
+  };
+
+  $('btn-voice').onclick = () => {
+    $('voice-box').classList.remove('hid');
+    $('card-box').classList.add('hid');
+    if (!$('chat').dataset.hi) {
+      addBubble('them', 'Hey. I\'m ' + (lastName || 'here') + '. Talk to me.');
+      $('chat').dataset.hi = '1';
+    }
+  };
+  function addBubble(who, text) {
+    const d = document.createElement('div');
+    d.className = 'bubble ' + who;
+    d.textContent = text;
+    $('chat').appendChild(d);
+    $('chat').scrollTop = $('chat').scrollHeight;
+  }
+  async function sendChat() {
+    const msg = $('chat-in').value.trim();
+    if (!msg) return;
+    $('chat-in').value = '';
+    addBubble('me', msg);
+    history.push({ role: 'user', content: msg });
+    setSt('voice-st', '…');
+    const res = await fetch('/discord/api/voice-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        message: msg,
+        name: lastName,
+        gender,
+        backstory: lastStory || lastDesc,
+        history,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setSt('voice-st', data.error || 'No reply', true); return; }
+    lastReply = data.reply || '';
+    history.push({ role: 'assistant', content: lastReply });
+    addBubble('them', lastReply);
+    $('voice-st').classList.add('hid');
+  }
+  $('btn-send').onclick = sendChat;
+  $('chat-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+  $('btn-speak').onclick = async () => {
+    if (!lastReply) return;
+    const res = await fetch('/discord/api/voice-speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ text: lastReply }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setSt('voice-st', d.error || 'Voice not configured', true);
+      return;
+    }
+    const blob = await res.blob();
+    const audio = new Audio(URL.createObjectURL(blob));
+    audio.play();
+  };
+  $('btn-another').onclick = () => {
+    charId = null; lastUrl = ''; history = []; fileObj = null;
+    drop.classList.remove('has'); $('ref-preview').src = '';
+    $('chat').innerHTML = ''; delete $('chat').dataset.hi;
+    showStep(1);
+  };
+
+  $('btn-save-cfg').onclick = async () => {
+    const res = await fetch('/discord/api/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({
+        guild_id: $('cfg-guild').value.trim(),
+        drop_channel_id: $('cfg-channel').value.trim(),
+        auto_post: $('cfg-auto').checked,
+      }),
+    });
+    alert(res.ok ? 'Delivery saved' : 'Save failed');
+  };
+  async function loadKeys() {
+    if (!loggedIn) return;
+    const res = await fetch('/discord/api/keys', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (data.key1) $('key1-box').textContent = data.key1.masked || 'none yet';
+    if (data.key2) $('key2-box').textContent = data.key2.masked || 'none yet';
+  }
+  async function genKey(slot) {
+    const st = $('key-st'); st.classList.remove('hid');
+    const res = await fetch('/discord/api/keys/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ slot }),
+    });
+    const data = await res.json();
+    if (!res.ok) { st.textContent = data.error || 'Failed'; st.classList.add('err'); return; }
+    if (slot === 1) { liveKey1 = data.key; $('key1-box').textContent = data.key; }
+    else { liveKey2 = data.key; $('key2-box').textContent = data.key; }
+    st.classList.remove('err'); st.textContent = data.warning || 'Copy it now.';
+  }
+  $('btn-gen-key1').onclick = () => genKey(1);
+  $('btn-gen-key2').onclick = () => genKey(2);
+  $('btn-copy-key1').onclick = () => liveKey1 && navigator.clipboard.writeText(liveKey1);
+  $('btn-copy-key2').onclick = () => liveKey2 && navigator.clipboard.writeText(liveKey2);
+  applyMode('photo');
+  loadKeys();
+})();
+</script>
+{% endblock %}

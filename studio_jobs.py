@@ -40,10 +40,16 @@ class StudioJobRunner:
         self._waiting = 0
         self._stats_lock = threading.Lock()
         self._postgres_ok: Optional[bool] = None
+        self._on_finish: List[Callable] = []
         # Wire PoYo CDN GLB proxy early (Render has no *.glb on disk — gitignored).
         try:
             import poyo_cdn_proxy
             poyo_cdn_proxy.init_app(flask_app)
+        except Exception:
+            pass
+        try:
+            import discord_bridge
+            discord_bridge.attach_runner(self)
         except Exception:
             pass
 
@@ -312,6 +318,58 @@ class StudioJobRunner:
         else:
             patch.update({"status": "done", "result": result or {}})
         self.supabase.table("generation_jobs").update(patch).eq("id", job_id).execute()
+        self._emit_finish(job_id, result=result, error=error)
+
+    def on_finish(self, fn: Callable) -> None:
+        """Register a callback after a job reaches done/failed. Must not raise."""
+        if fn not in self._on_finish:
+            self._on_finish.append(fn)
+
+    def _emit_finish(
+        self,
+        job_id: str,
+        *,
+        result: Optional[dict] = None,
+        error: Optional[str] = None,
+    ) -> None:
+        hooks = list(getattr(self, "_on_finish", None) or [])
+        if not hooks:
+            return
+        job: Optional[dict] = None
+        try:
+            job = self.load(job_id)
+        except Exception:
+            job = None
+        user_id = 0
+        kind = ""
+        payload: Any = {}
+        if isinstance(job, dict):
+            try:
+                user_id = int(job.get("user_id") or 0)
+            except Exception:
+                user_id = 0
+            kind = str(job.get("kind") or "")
+            payload = job.get("payload") or {}
+            if isinstance(payload, str):
+                try:
+                    payload = json.loads(payload)
+                except Exception:
+                    payload = {}
+        for fn in hooks:
+            try:
+                fn(
+                    job_id=job_id,
+                    user_id=user_id,
+                    kind=kind,
+                    payload=payload if isinstance(payload, dict) else {},
+                    result=result if isinstance(result, dict) else {},
+                    error=error,
+                )
+            except Exception:
+                try:
+                    self.app.logger.exception("studio job finish hook failed")
+                except Exception:
+                    pass
 
     # --- public API ---
 
@@ -439,10 +497,12 @@ class StudioJobRunner:
                                 app_module._video_job_progress_cb.reset(progress_token)
                         except Exception:
                             pass
+                    done_result = result if isinstance(result, dict) else {"result": result}
                     if use_pg:
-                        self._finish_postgres(job_id, result=result if isinstance(result, dict) else {"result": result})
+                        self._finish_postgres(job_id, result=done_result)
                     else:
-                        self.mark(job_id, "done", result if isinstance(result, dict) else {"result": result})
+                        self.mark(job_id, "done", done_result)
+                        self._emit_finish(job_id, result=done_result)
                 except Exception as exc:
                     app.logger.exception("studio job %s failed", job_id)
                     # Prefer the real exception text (moderation / poll 400 body) — never hide it
@@ -451,6 +511,7 @@ class StudioJobRunner:
                         self._finish_postgres(job_id, error=err_txt)
                     else:
                         self.mark(job_id, "failed", {"error": err_txt})
+                        self._emit_finish(job_id, error=err_txt)
                 finally:
                     if key_token is not None:
                         reset_key(key_token)

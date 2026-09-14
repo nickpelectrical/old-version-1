@@ -31,4 +31,17 @@ def _wire_world_chat_api() -> None:
         pass
 
 
+def _wire_discord_bridge() -> None:
+    try:
+        import app as app_mod
+        import discord_bridge
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            discord_bridge.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
+_wire_discord_bridge()

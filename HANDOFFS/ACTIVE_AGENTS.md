@@ -44,6 +44,12 @@ When smoke done:
 
 ## Current claims
 
+### DEPLOY LOCK · 2026-09-14 · Agent: Grok · Target: Render + Vercel
+- Nick approved: yes ("deploy")
+- What shipping: Percfect Discord `/discord` dashboard + bot APIs + API keys
+- Status: LOCKED
+- Does NOT touch: character prompts, image key pool
+
 ### 2026-08-28 · Agent: Grok · Lane: Frontend + 3D · THE DOME Homebase hook
 - Scope: Add THE DOME as a Homebase studio (`/studios/the-dome`) that embeds the published booth
 - Will touch: `templates/hub_live.html`, `templates/the_dome.html`, `templates/base.html`, `app.py` (one route), `.env.example`, `HANDOFFS/3D_PRIVATE.md`
