@@ -81,14 +81,12 @@ def bot_shared_secret() -> str:
 
 
 def invite_url() -> str:
+    """Add the bot to a server. No OAuth code grant — that is Connect Discord only."""
     cid = discord_client_id()
-    redirect_uri = f"{site_url()}/discord/callback"
     params = {
         "client_id": cid,
         "permissions": "8",
-        "scope": "bot applications.commands identify guilds",
-        "redirect_uri": redirect_uri,
-        "response_type": "code",
+        "scope": "bot applications.commands",
     }
     return "https://discord.com/oauth2/authorize?" + urlencode(params)
 
