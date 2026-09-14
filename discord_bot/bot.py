@@ -30,13 +30,12 @@ PINK = 0xEC4899
 
 
 def bot_secret() -> str:
+    """Must match percfectstudios/discord_bridge.bot_shared_secret."""
     explicit = (os.getenv("DISCORD_BOT_SECRET") or "").strip()
     if explicit:
         return explicit
-    tok = TOKEN
-    if not tok:
-        return ""
-    return hashlib.sha256(f"percfect-discord-bot:{tok}".encode()).hexdigest()
+    cid = (os.getenv("DISCORD_CLIENT_ID") or "1549023376935489566").strip()
+    return hashlib.sha256(f"percfect-discord-bridge:{cid}".encode()).hexdigest()
 
 
 intents = discord.Intents.default()
@@ -83,6 +82,17 @@ async def poll_job(job_id: str, discord_user_id: str) -> dict:
             raise RuntimeError(data.get("error") or "Generation failed")
         await asyncio.sleep(1.2)
     raise RuntimeError("Timed out waiting for the website generator")
+
+
+@bot.event
+async def on_guild_join(guild: discord.Guild):
+    print(f"Joined guild: {guild.name} ({guild.id})")
+    try:
+        tree.copy_global_to(guild=guild)
+        synced = await tree.sync(guild=guild)
+        print(f"Synced {len(synced)} commands to {guild.name}")
+    except Exception as e:
+        print(f"Guild sync after join failed: {e}")
 
 
 @bot.event

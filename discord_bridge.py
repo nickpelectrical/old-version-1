@@ -71,13 +71,15 @@ def discord_bot_token() -> str:
 
 
 def bot_shared_secret() -> str:
+    """Shared with discord_bot/bot.py. Do not derive from the bot token —
+    Render often has no DISCORD_BOT_TOKEN, which made /link return bot auth failed.
+    """
     explicit = (os.getenv("DISCORD_BOT_SECRET") or "").strip()
     if explicit:
         return explicit
-    tok = discord_bot_token()
-    if not tok:
-        return ""
-    return hashlib.sha256(f"percfect-discord-bot:{tok}".encode()).hexdigest()
+    return hashlib.sha256(
+        f"percfect-discord-bridge:{discord_client_id()}".encode()
+    ).hexdigest()
 
 
 def invite_url() -> str:
