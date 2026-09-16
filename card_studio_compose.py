@@ -28,13 +28,44 @@ def serial_of(card: dict[str, Any]) -> str:
     return f"{card.get('rarity', 'R')}{card.get('theme', 'H')}{digits}"
 
 
-def _font(size: int, bold: bool = False) -> ImageFont.ImageFont:
-    for name in (
-        "Oswald-Bold.ttf" if bold else "Oswald-Regular.ttf",
-        "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Supplemental/Arial.ttf",
-    ):
+_FONT_STACKS = {
+    "hero": (
+        "/System/Library/Fonts/Supplemental/Impact.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "Oswald-Bold.ttf",
+    ),
+    "gothic": (
+        "/System/Library/Fonts/Supplemental/Impact.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "DejaVuSans-Bold.ttf",
+    ),
+    "script": (
+        "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc",
+        "/System/Library/Fonts/Supplemental/Apple Chancery.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
+    ),
+    "serif": (
+        "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+        "DejaVuSerif.ttf",
+    ),
+    "stencil": (
+        "/System/Library/Fonts/Supplemental/Copperplate.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "DejaVuSans-Bold.ttf",
+    ),
+}
+
+
+def _font(size: int, bold: bool = False, plate: str = "hero") -> ImageFont.ImageFont:
+    stack = list(_FONT_STACKS.get(plate) or _FONT_STACKS["hero"])
+    stack.extend(
+        [
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+    )
+    for name in stack:
         try:
             return ImageFont.truetype(name, size)
         except OSError:
@@ -59,12 +90,36 @@ def _theme_path(theme: str) -> Path | None:
     return None
 
 
+def _backdrop_path(card: dict[str, Any]) -> Path | None:
+    key = str(card.get("backdrop") or "").strip().lower()
+    if key and key not in ("none", "custom"):
+        for p in (THEMES / f"{key}.jpg", THEMES / key / "scene.jpg"):
+            if p.exists():
+                return p
+    return _theme_path(card.get("theme") or "")
+
+
 def compose_front(card: dict[str, Any], art: Image.Image | None = None) -> Image.Image:
     plate = Image.new("RGB", (W, H), (14, 16, 22))
-    theme = _theme_path(card.get("theme") or "")
-    if theme:
-        bg = Image.open(theme).convert("RGB").resize((W, H))
-        plate.paste(bg, (0, 0))
+    custom = card.get("customBackdrop") or card.get("custom_backdrop")
+    bg_im = None
+    if isinstance(custom, Image.Image):
+        bg_im = custom.convert("RGB").resize((W, H))
+    elif isinstance(custom, str) and custom.strip():
+        try:
+            import requests
+
+            r = requests.get(custom, timeout=20)
+            r.raise_for_status()
+            bg_im = Image.open(io.BytesIO(r.content)).convert("RGB").resize((W, H))
+        except Exception:
+            bg_im = None
+    if bg_im is None:
+        theme = _backdrop_path(card)
+        if theme:
+            bg_im = Image.open(theme).convert("RGB").resize((W, H))
+    if bg_im is not None:
+        plate.paste(bg_im, (0, 0))
     if art is not None:
         a = art.convert("RGB")
         a.thumbnail((W, H), Image.Resampling.LANCZOS)
@@ -79,11 +134,12 @@ def compose_front(card: dict[str, Any], art: Image.Image | None = None) -> Image
     plate = Image.alpha_composite(plate.convert("RGBA"), overlay).convert("RGB")
     draw = ImageDraw.Draw(plate)
 
+    plate_font = str(card.get("plateFont") or card.get("plate_font") or "hero")
     name = str(card.get("name") or "CHARACTER NAME").upper()
     tag = str(card.get("tagline") or "")
-    draw.text((36, 36), name[:22], font=_font(54, True), fill=(236, 240, 246))
+    draw.text((36, 36), name[:22], font=_font(54, True, plate_font), fill=(236, 240, 246))
     if tag:
-        draw.text((36, 98), tag[:42], font=_font(22), fill=(210, 214, 220))
+        draw.text((36, 98), tag[:42], font=_font(22, False, plate_font), fill=(210, 214, 220))
     num = int(card.get("number") or 0)
     draw.text((W - 150, 42), f"no. {num:03d}" if num else "no. —", font=_font(22), fill=(210, 214, 220))
 

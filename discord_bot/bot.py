@@ -252,6 +252,188 @@ class ReviewView(discord.ui.View):
         await interaction.response.send_modal(EditModal(self.owner_id))
 
 
+class StatsModal(discord.ui.Modal, title="Card stats · 0–50"):
+    s1 = discord.ui.TextInput(label="Stat 1 (Attack)", max_length=2, required=True, placeholder="0–50")
+    s2 = discord.ui.TextInput(label="Stat 2 (Defence)", max_length=2, required=True, placeholder="0–50")
+    s3 = discord.ui.TextInput(label="Stat 3 (Speed / Beauty)", max_length=2, required=True, placeholder="0–50")
+    s4 = discord.ui.TextInput(label="Stat 4 (Swag / Seduction)", max_length=2, required=True, placeholder="0–50")
+    number = discord.ui.TextInput(label="Card number", max_length=4, required=False, placeholder="7")
+
+    def __init__(self, press: "CardPressView"):
+        super().__init__()
+        self.press = press
+
+    async def on_submit(self, interaction: discord.Interaction):
+        def clamp(raw: str) -> int:
+            try:
+                return max(0, min(50, int(str(raw).strip() or 0)))
+            except ValueError:
+                return 0
+
+        self.press.stats = [clamp(self.s1), clamp(self.s2), clamp(self.s3), clamp(self.s4)]
+        try:
+            self.press.number = int(str(self.number).strip() or 0)
+        except ValueError:
+            self.press.number = 0
+        await interaction.response.send_message(
+            embed=embed("Stats set", f"{self.press.stats} · no. {self.press.number or '—'}"),
+            ephemeral=True,
+        )
+
+
+class CardPressView(discord.ui.View):
+    """Studio-page options, in Discord."""
+
+    THEMES = [
+        ("Princess", "P"), ("DC", "D"), ("Marvel", "M"), ("Villain", "V"),
+        ("Nintendo", "N"), ("GOT", "G"), ("Vintage", "I"), ("Hero", "H"), ("Fantasy", "F"),
+    ]
+    BACKDROPS = [
+        ("None", "none"), ("DC", "dc"), ("Marvel", "marvel"), ("GOT", "got"), ("Villain", "villain"),
+    ]
+    FONTS = [("Hero", "hero"), ("Gothic", "gothic"), ("Script", "script"), ("Serif", "serif"), ("Stencil", "stencil")]
+    FINISHES = [("Matte", "R"), ("Holo", "S"), ("Very Rare · Fire", "G")]
+
+    def __init__(self, owner_id: int, char_id: str, name: str):
+        super().__init__(timeout=900)
+        self.owner_id = owner_id
+        self.char_id = char_id
+        self.name = name
+        self.theme = "H"
+        self.backdrop = "none"
+        self.font = "hero"
+        self.rarity = "R"
+        self.stats: list | None = None
+        self.number = 0
+        self._theme_map = {t[1]: t[0] for t in self.THEMES}
+
+        theme_sel = discord.ui.Select(
+            placeholder="Theme",
+            row=0,
+            options=[discord.SelectOption(label=l, value=v, default=(v == "H")) for l, v in self.THEMES],
+        )
+        theme_sel.callback = self._on_theme
+        self.add_item(theme_sel)
+
+        bg_sel = discord.ui.Select(
+            placeholder="Background",
+            row=1,
+            options=[discord.SelectOption(label=l, value=v, default=(v == "none")) for l, v in self.BACKDROPS],
+        )
+        bg_sel.callback = self._on_bg
+        self.add_item(bg_sel)
+
+        font_sel = discord.ui.Select(
+            placeholder="Plate font",
+            row=2,
+            options=[discord.SelectOption(label=l, value=v, default=(v == "hero")) for l, v in self.FONTS],
+        )
+        font_sel.callback = self._on_font
+        self.add_item(font_sel)
+
+        fin_sel = discord.ui.Select(
+            placeholder="Finish",
+            row=3,
+            options=[discord.SelectOption(label=l, value=v, default=(v == "R")) for l, v in self.FINISHES],
+        )
+        fin_sel.callback = self._on_finish
+        self.add_item(fin_sel)
+
+    def _mine(self, interaction: discord.Interaction) -> bool:
+        return interaction.user.id == self.owner_id
+
+    async def _on_theme(self, interaction: discord.Interaction):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        self.theme = interaction.data["values"][0]
+        mapped = {"D": "dc", "M": "marvel", "V": "villain", "G": "got"}.get(self.theme)
+        if mapped:
+            self.backdrop = mapped
+        await interaction.response.send_message(
+            embed=embed("Theme", self._theme_map.get(self.theme, self.theme)),
+            ephemeral=True,
+        )
+
+    async def _on_bg(self, interaction: discord.Interaction):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        self.backdrop = interaction.data["values"][0]
+        await interaction.response.send_message(
+            embed=embed("Background", self.backdrop),
+            ephemeral=True,
+        )
+
+    async def _on_font(self, interaction: discord.Interaction):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        self.font = interaction.data["values"][0]
+        await interaction.response.send_message(embed=embed("Font", self.font), ephemeral=True)
+
+    async def _on_finish(self, interaction: discord.Interaction):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        self.rarity = interaction.data["values"][0]
+        await interaction.response.send_message(embed=embed("Finish", self.rarity), ephemeral=True)
+
+    @discord.ui.button(label="Set stats", style=discord.ButtonStyle.secondary, row=4)
+    async def stats_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        await interaction.response.send_modal(StatsModal(self))
+
+    @discord.ui.button(label="Custom BG", style=discord.ButtonStyle.secondary, row=4)
+    async def custom_bg(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            embed=embed(
+                "Custom background",
+                "Upload a photo with `/card-bg` (attach the image), then **Stamp card**.\n"
+                "Or pick DC / Marvel / GOT / Villain from Background.",
+            ),
+            ephemeral=True,
+        )
+
+    @discord.ui.button(label="Stamp card", style=discord.ButtonStyle.success, row=4)
+    async def stamp(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("Not your plate.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)
+        who = (await api("POST", "/api/discord/whoami", json={"discord_user_id": str(interaction.user.id)}))[1]
+        pending = (who or {}).get("pending") or {}
+        stats_payload = None
+        if self.stats:
+            stats_payload = [{"value": v} for v in self.stats]
+        code, data = await api("POST", "/api/discord/character/hero-card", json={
+            "discord_user_id": str(interaction.user.id),
+            "character_id": self.char_id,
+            "theme": self.theme,
+            "rarity": self.rarity,
+            "backdrop": self.backdrop,
+            "custom_backdrop": pending.get("custom_backdrop") or "",
+            "plate_font": self.font,
+            "stats": stats_payload,
+            "number": self.number,
+            "restyle": False,
+        })
+        if code >= 400:
+            await interaction.followup.send(embed=embed("Card failed", data.get("error") or str(code)))
+            return
+        url = data.get("url") or ""
+        serial = (data.get("spec") or {}).get("serial") or ""
+        e = embed(f"{self.name} · {serial or 'hero card'}", f"Theme {self.theme} · {self.font} · {self.backdrop}")
+        if url:
+            e.set_image(url=url)
+        await interaction.followup.send(embed=e, view=LiveView(self.owner_id, self.char_id, self.name))
+
+
 class LiveView(discord.ui.View):
     def __init__(self, owner_id: int, char_id: str, name: str):
         super().__init__(timeout=900)
@@ -267,26 +449,17 @@ class LiveView(discord.ui.View):
         if not self._mine(interaction):
             await interaction.response.send_message("That's not your character.", ephemeral=True)
             return
-        await interaction.response.defer(thinking=True)
-        code, data = await api("POST", "/api/discord/character/hero-card", json={
-            "discord_user_id": str(interaction.user.id),
-            "character_id": self.char_id,
-        })
-        if code >= 400:
-            await interaction.followup.send(embed=embed("Card failed", data.get("error") or str(code)))
-            return
-        url = data.get("url") or ""
-        if not url and data.get("job_id"):
-            try:
-                done = await poll_job(data["job_id"], str(interaction.user.id))
-                url = done.get("url") or (done.get("result") or {}).get("url") or ""
-            except Exception as e:
-                await interaction.followup.send(embed=embed("Card failed", str(e)))
-                return
-        e = embed(f"{self.name} · hero card", "Card Studio plate — stamped in Discord.")
-        if url:
-            e.set_image(url=url)
-        await interaction.followup.send(embed=e, view=LiveView(self.owner_id, self.char_id, self.name))
+        e = embed(
+            f"{self.name} · Card Studio",
+            "Same press as percfectai.com/studios/trading-cards.\n"
+            "Theme · background · font · finish · stats, then **Stamp card**.\n"
+            "Custom background: `/card-bg` with a photo.",
+        )
+        await interaction.response.send_message(
+            embed=e,
+            view=CardPressView(self.owner_id, self.char_id, self.name),
+            ephemeral=True,
+        )
 
     @discord.ui.button(label="Talk to them", style=discord.ButtonStyle.success)
     async def talk(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -331,6 +504,26 @@ async def _build_character(
     if url:
         e.set_image(url=url)
     await interaction.followup.send(embed=e, view=ReviewView(interaction.user.id, name))
+
+
+@tree.command(name="card-bg", description="Upload a custom background for the Card Studio press")
+@app_commands.describe(photo="Background image for the card")
+async def cmd_card_bg(interaction: discord.Interaction, photo: discord.Attachment):
+    if not (photo.content_type or "").startswith("image/"):
+        await interaction.response.send_message(embed=embed("Need a photo", "Attach an image."), ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    code, data = await api("POST", "/api/discord/character/card-bg", json={
+        "discord_user_id": str(interaction.user.id),
+        "url": photo.url,
+    })
+    if code >= 400:
+        await interaction.followup.send(embed=embed("Background failed", data.get("error") or str(code)), ephemeral=True)
+        return
+    await interaction.followup.send(
+        embed=embed("Background saved", "Now open **Hero card** and Stamp. This photo is the plate scene."),
+        ephemeral=True,
+    )
 
 
 @tree.command(name="talk", description="Talk to the character you just brought to life")

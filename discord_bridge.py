@@ -1523,6 +1523,31 @@ def api_discord_character_awaken():
     return jsonify({"ok": True, "character": ser})
 
 
+@bp.route("/api/discord/character/card-bg", methods=["POST"])
+def api_discord_card_bg():
+    """Save a custom card background URL on this Discord user's pending plate."""
+    denied = _require_bot()
+    if denied:
+        return denied
+    import app as app_mod
+
+    body = _json_body()
+    discord_id = str(body.get("discord_user_id") or "").strip()
+    url = (body.get("url") or "").strip()
+    if not discord_id or not url:
+        return jsonify({"error": "Need an image."}), 400
+    try:
+        url = app_mod._persist_image(url)
+    except Exception:
+        pass
+    store = load_store()
+    row = store.setdefault("pending", {}).setdefault(discord_id, {})
+    row["custom_backdrop"] = url
+    row["backdrop"] = "custom"
+    save_store(store)
+    return jsonify({"ok": True, "url": url})
+
+
 @bp.route("/api/discord/character/hero-card", methods=["POST"])
 def api_discord_character_hero_card():
     denied = _require_bot()
@@ -1570,6 +1595,13 @@ def api_discord_character_hero_card():
     try:
         import card_studio
 
+        custom_bg = (body.get("custom_backdrop") or body.get("customBackdrop") or "").strip()
+        if custom_bg:
+            try:
+                custom_bg = app_mod._persist_image(custom_bg)
+            except Exception:
+                pass
+        stats_in = body.get("stats") if isinstance(body.get("stats"), list) else None
         spec = card_studio.stamp_hero_card(
             user_id=user_id,
             name=name,
@@ -1577,9 +1609,15 @@ def api_discord_character_hero_card():
             description=str(desc)[:800],
             portrait_url=src,
             is_admin=is_admin,
-            theme="H",
-            rarity="R",
-            number=int(cid) if str(cid).isdigit() else 0,
+            theme=str(body.get("theme") or "H")[:1],
+            rarity=str(body.get("rarity") or "R")[:1],
+            number=int(body.get("number") or (cid if str(cid).isdigit() else 0) or 0),
+            backdrop=str(body.get("backdrop") or ""),
+            custom_backdrop=custom_bg,
+            plate_font=str(body.get("plate_font") or body.get("plateFont") or "hero"),
+            stats=stats_in,
+            restyle=bool(body.get("restyle")),
+            tagline=str(body.get("tagline") or ser.get("card_tagline") or "")[:48],
         )
     except Exception as e:
         log.exception("card studio hero stamp")

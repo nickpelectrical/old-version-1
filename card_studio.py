@@ -190,8 +190,14 @@ def stamp_hero_card(
     theme: str = "H",
     rarity: str = "R",
     number: int = 0,
+    backdrop: str = "",
+    custom_backdrop: str = "",
+    plate_font: str = "hero",
+    stats: list | None = None,
+    restyle: bool = False,
+    tagline: str = "",
 ) -> dict:
-    """Forge plate + Imagine portrait (optional) + stamp chrome. Image pool + chat silo split."""
+    """Stamp Card Studio chrome. Imagine restyle only if restyle=True (image pool)."""
     import app as app_mod
     from credit_wallet import credit_balance
 
@@ -212,13 +218,35 @@ def stamp_hero_card(
     role = _role_from_gender(gender)
     spec = _write_plate_spec(description or name, role, theme, rarity, name)
     spec["number"] = int(number or 0)
+    spec["theme"] = (theme or "H")[:1]
+    spec["rarity"] = rarity if rarity in ("R", "S", "G") else "R"
+    spec["backdrop"] = (backdrop or "").strip().lower()
+    spec["customBackdrop"] = (custom_backdrop or "").strip()
+    spec["plateFont"] = plate_font if plate_font in ("hero", "gothic", "script", "serif", "stencil") else "hero"
+    if tagline:
+        spec["tagline"] = str(tagline)[:48]
+    if isinstance(stats, list) and stats:
+        keys = STAT_KEYS.get(role) or STAT_KEYS["men"]
+        cleaned = []
+        for i, k in enumerate(keys):
+            item = stats[i] if i < len(stats) else {}
+            if isinstance(item, dict):
+                val = int(item.get("value") or 0)
+            else:
+                try:
+                    val = int(item)
+                except (TypeError, ValueError):
+                    val = 0
+            cleaned.append({"key": k, "value": max(0, min(50, val))})
+        spec["stats"] = cleaned
     art_url = portrait_url
-    try:
-        painted = _imagine_portrait(spec.get("artPrompt") or name, portrait_url or None)
-        if painted:
-            art_url = painted
-    except Exception:
-        log.exception("hero card imagine failed; stamping source portrait")
+    if restyle:
+        try:
+            painted = _imagine_portrait(spec.get("artPrompt") or name, portrait_url or None)
+            if painted:
+                art_url = painted
+        except Exception:
+            log.exception("hero card imagine failed; stamping source portrait")
     spec["artUrl"] = art_url
     jpeg = stamp_jpeg(spec, "front")
     url = app_mod._persist_image_bytes(jpeg, ext="jpg", content_type="image/jpeg")
