@@ -1,0 +1,481 @@
+/* Percfect Card Studio — front + back on /studios/trading-cards only */
+(function () {
+  const ASSET = "/static/assets";
+  const API = "/studios/trading-cards";
+
+  const FONTS = [
+    { id: "hero", label: "Hero" },
+    { id: "gothic", label: "Gothic" },
+    { id: "script", label: "Script" },
+    { id: "serif", label: "Serif" },
+    { id: "stencil", label: "Stencil" },
+  ];
+  const THEMES = [
+    { id: "P", label: "Princess" },
+    { id: "D", label: "DC", bg: "dc" },
+    { id: "M", label: "Marvel", bg: "marvel" },
+    { id: "V", label: "Villain", bg: "villain" },
+    { id: "N", label: "Nintendo" },
+    { id: "G", label: "GOT", bg: "got" },
+    { id: "I", label: "Vintage" },
+    { id: "H", label: "Hero" },
+    { id: "F", label: "Fantasy" },
+  ];
+  const FINISHES = [
+    { id: "matte", label: "Matte", rarity: "R" },
+    { id: "holo", label: "Holo", rarity: "S" },
+    { id: "fire", label: "Very Rare · Fire", rarity: "G" },
+    { id: "inferno", label: "Mythic · Inferno", rarity: "G", mythic: true },
+  ];
+  const BACKDROPS = [
+    { id: "dc", label: "DC", src: ASSET + "/cards/themes/dc.jpg" },
+    { id: "marvel", label: "Marvel", src: ASSET + "/cards/themes/marvel.jpg" },
+    { id: "got", label: "GOT", src: ASSET + "/cards/themes/got.jpg" },
+    { id: "villain", label: "Villain", src: ASSET + "/cards/themes/villain.jpg" },
+  ];
+  const CHIPS = [
+    "northern ranger on ice stairs, black fur cloak",
+    "silver-blonde queen, original dragon of fire",
+    "rooftop acrobat in night rain, teal copper suit",
+    "pale villainess in a flooded server cathedral",
+  ];
+  const KEYS = {
+    men: ["Attack", "Defence", "Speed", "Swag"],
+    women: ["Attack", "Defence", "Beauty", "Seduction"],
+    villains: ["Attack", "Defence", "Deviousness", "Swag"],
+  };
+
+  function blank() {
+    return {
+      id: null,
+      name: "CHARACTER NAME",
+      tagline: "ALIAS",
+      dossier: "Special abilities (one per level).",
+      number: 0,
+      rarity: "R",
+      theme: "H",
+      role: "men",
+      stats: KEYS.men.map((key) => ({ key, value: 0 })),
+      abilities: [
+        { name: "First Strike", description: "Wins the opening beat." },
+        { name: "Iron Guard", description: "Soaks a killing blow." },
+        { name: "Momentum", description: "Grows deadlier each round." },
+        { name: "Overdrive Finale", description: "Burns the last of the plate." },
+      ],
+      level: 1,
+      xp: 0,
+      wins: 0,
+      artUrl: null,
+      atmosphere: "none",
+      plateFont: "hero",
+      backdrop: "none",
+      customBackdrop: null,
+    };
+  }
+
+  let card = blank();
+  let flipped = false;
+  let spinning = false;
+  const binder = [];
+
+  function serial() {
+    const n = Math.max(0, Number(card.number) || 0);
+    const digits = n < 100 ? String(n).padStart(2, "0") : String(n);
+    return card.rarity + card.theme + digits;
+  }
+  function sceneSrc() {
+    if (card.customBackdrop) return card.customBackdrop;
+    const hit = BACKDROPS.find((b) => b.id === card.backdrop);
+    return hit ? hit.src : null;
+  }
+  function nameScale(n) {
+    if ((n || "").length > 14) return "is-xlong";
+    if ((n || "").length > 9) return "is-long";
+    return "";
+  }
+  function isBlankName(n) {
+    return !n || n === "CHARACTER NAME";
+  }
+  function isBlankAlias(t) {
+    const s = (t || "").replace(/^["“”']+|["“”']+$/g, "");
+    return !s || s === "ALIAS" || s === "Uncatalogued";
+  }
+
+  function renderFront() {
+    const scene = sceneSrc();
+    const name = isBlankName(card.name) ? "" : card.name;
+    const alias = isBlankAlias(card.tagline) ? "" : card.tagline.replace(/^["“”']+|["“”']+$/g, "");
+    const stats = card.stats
+      .slice(0, 4)
+      .map(
+        (s) =>
+          `<li class="tc-stat"><span class="tc-stat-key">${esc(s.key)}</span><span class="tc-stat-cut"></span><span class="tc-stat-val">${s.value}</span></li>`
+      )
+      .join("");
+    document.getElementById("front-stage").innerHTML = `
+      <article class="tc-bezel tc-rarity-${card.rarity} tc-theme-${card.theme}">
+        <div class="tc-window">
+          ${scene ? `<img class="tc-backdrop-img" src="${scene}" alt="" />` : ""}
+          ${
+            card.artUrl
+              ? `<img class="tc-art${scene ? " tc-art-on-backdrop" : ""}" src="${card.artUrl}" alt="" />`
+              : `<div class="tc-art-empty"><span>Drop your Character</span></div>`
+          }
+          <div class="tc-vignette"></div>
+          <div class="tc-nameblock">
+            <input class="tc-name-input ${nameScale(card.name)}" value="${escAttr(name)}" placeholder="CHARACTER NAME" maxlength="22" data-field="name" />
+            <input class="tc-alias-input" value="${escAttr(alias)}" placeholder="ALIAS" maxlength="42" data-field="tagline" />
+          </div>
+          <div class="tc-num">no. ${card.number ? String(card.number).padStart(3, "0") : "—"}</div>
+          <ul class="tc-stats">${stats}</ul>
+          <div class="tc-logo">
+            <img src="${ASSET}/brand/crowned-p.png" alt="" />
+            <span class="tc-serial">${serial()}</span>
+          </div>
+        </div>
+      </article>`;
+    document.querySelectorAll("#front-stage [data-field]").forEach((el) => {
+      el.addEventListener("input", () => {
+        if (el.dataset.field === "name") card.name = (el.value || "CHARACTER NAME").toUpperCase().slice(0, 22);
+        if (el.dataset.field === "tagline") card.tagline = el.value || "ALIAS";
+      });
+    });
+  }
+
+  function renderBack() {
+    const abs = card.abilities
+      .slice(0, 4)
+      .map((a, i) => {
+        const on = card.level >= i + 1;
+        return `<li class="tc-ability${on ? "" : " is-locked"}">
+          <div class="tc-ability-index">${String(i + 1).padStart(2, "0")}</div>
+          <div><p class="tc-ability-name">${esc(on ? a.name : "L" + (i + 1))}</p>
+          <p class="tc-ability-desc">${esc(on ? a.description : "Locked")}</p></div>
+        </li>`;
+      })
+      .join("");
+    document.getElementById("back-stage").innerHTML = `
+      <article class="tc-bezel tc-rarity-${card.rarity}">
+        <div class="tc-window tc-window-back">
+          <p class="tc-back-kicker">Character Details</p>
+          <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
+          <p class="tc-back-desc">${esc(card.dossier || card.tagline || "")}</p>
+          <div class="tc-back-meta"><span>Lv ${card.level}</span><span>${card.xp} XP</span><span>${serial()}</span></div>
+          <ol class="tc-abilities">
+            ${abs}
+            <li class="tc-ability is-coming"><div class="tc-ability-index">05</div><div><p class="tc-ability-name">coming</p><p class="tc-ability-desc">Fifth slot reserved</p></div></li>
+          </ol>
+          <div class="tc-trophies"><span>Trophies</span><b>${card.wins}</b></div>
+          <div class="tc-logo"><img src="${ASSET}/brand/crowned-p.png" alt="" /><span class="tc-serial">${serial()}</span></div>
+        </div>
+      </article>`;
+  }
+
+  function renderChrome() {
+    document.getElementById("fonts").innerHTML = FONTS.map(
+      (f) =>
+        `<button type="button" class="studio-font${card.plateFont === f.id ? " is-on" : ""}" data-font="${f.id}">Aa<em>${f.label}</em></button>`
+    ).join("");
+    document.getElementById("sliders").innerHTML = card.stats
+      .slice(0, 4)
+      .map((s, i) => {
+        const label =
+          i === 3
+            ? `<span><button type="button" data-role="men" class="${card.role !== "women" ? "is-on" : ""}">Swag</button> / <button type="button" data-role="women" class="${card.role === "women" ? "is-on" : ""}">Seduction</button></span>`
+            : `<span>${esc(s.key)}</span>`;
+        return `<label class="studio-slider">${label}<input type="range" min="0" max="50" value="${s.value}" data-stat="${i}" /><b>${s.value}</b></label>`;
+      })
+      .join("");
+    document.getElementById("bgs").innerHTML = BACKDROPS.map(
+      (b) =>
+        `<button type="button" class="studio-bg${!card.customBackdrop && card.backdrop === b.id ? " is-on" : ""}" data-bg="${b.id}"><img src="${b.src}" alt="" /><span>${b.label}</span></button>`
+    ).join("");
+    document.getElementById("themes").innerHTML = THEMES.map(
+      (t) =>
+        `<button type="button" class="press-chip${card.theme === t.id ? " is-on" : ""}" data-theme="${t.id}">${t.label}</button>`
+    ).join("");
+    const finish = card.rarity === "G" && card.atmosphere === "embers" ? "inferno" : card.rarity === "G" ? "fire" : card.rarity === "S" ? "holo" : "matte";
+    document.getElementById("finishes").innerHTML = FINISHES.map(
+      (f) =>
+        `<button type="button" class="press-chip${finish === f.id ? " is-on" : ""}" data-finish="${f.id}">${f.label}</button>`
+    ).join("");
+    document.getElementById("card-number").value = card.number || "";
+    document.getElementById("serial-preview").textContent = serial();
+    document.getElementById("abilities").innerHTML = card.abilities
+      .slice(0, 4)
+      .map(
+        (a, i) =>
+          `<div class="press-ab"><span>L${i + 1}</span><input data-ab-name="${i}" maxlength="28" value="${escAttr(a.name)}" placeholder="Ability" /><input data-ab-desc="${i}" maxlength="140" value="${escAttr(a.description)}" placeholder="What it does" /></div>`
+      )
+      .join("");
+    document.getElementById("chips").innerHTML = CHIPS.map(
+      (c) => `<button type="button" class="press-chip" data-chip="${escAttr(c)}">${esc(c.split(",")[0])}</button>`
+    ).join("");
+    document.getElementById("binder").innerHTML = binder.length
+      ? binder
+          .map(
+            (c) =>
+              `<button type="button" data-load="${c.id}"><img src="${c.artUrl || ASSET + "/cards/themes/dc.jpg"}" alt="" /><b>${esc(c.name)}</b><i>${esc(c.tagline || "")}</i></button>`
+          )
+          .join("")
+      : `<p class="studio-lede">No saved plates yet. Stamp one and Save card.</p>`;
+  }
+
+  function paint() {
+    renderFront();
+    renderBack();
+    renderChrome();
+    bind();
+  }
+
+  function bind() {
+    document.querySelectorAll("[data-font]").forEach((b) =>
+      b.addEventListener("click", () => {
+        card.plateFont = b.dataset.font;
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-stat]").forEach((el) =>
+      el.addEventListener("input", () => {
+        const i = Number(el.dataset.stat);
+        card.stats[i].value = Math.max(0, Math.min(50, Number(el.value) || 0));
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-role]").forEach((b) =>
+      b.addEventListener("click", () => {
+        setRole(b.dataset.role);
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-bg]").forEach((b) =>
+      b.addEventListener("click", () => {
+        card.backdrop = b.dataset.bg;
+        card.customBackdrop = null;
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-theme]").forEach((b) =>
+      b.addEventListener("click", () => {
+        card.theme = b.dataset.theme;
+        const map = { D: "dc", M: "marvel", V: "villain", G: "got" };
+        if (map[card.theme]) {
+          card.backdrop = map[card.theme];
+          card.customBackdrop = null;
+        }
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-finish]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const f = FINISHES.find((x) => x.id === b.dataset.finish);
+        card.rarity = f.rarity;
+        card.atmosphere = f.mythic ? "embers" : card.atmosphere === "embers" ? "none" : card.atmosphere;
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-ab-name]").forEach((el) =>
+      el.addEventListener("input", () => {
+        card.abilities[Number(el.dataset.abName)].name = el.value.slice(0, 28);
+      })
+    );
+    document.querySelectorAll("[data-ab-desc]").forEach((el) =>
+      el.addEventListener("input", () => {
+        card.abilities[Number(el.dataset.abDesc)].description = el.value.slice(0, 140);
+      })
+    );
+    document.querySelectorAll("[data-chip]").forEach((b) =>
+      b.addEventListener("click", () => {
+        document.getElementById("prompt").value = b.dataset.chip;
+      })
+    );
+    document.querySelectorAll("[data-load]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const hit = binder.find((c) => c.id === b.dataset.load);
+        if (hit) {
+          card = JSON.parse(JSON.stringify(hit));
+          paint();
+        }
+      })
+    );
+  }
+
+  function setRole(role) {
+    const keys = KEYS[role] || KEYS.men;
+    card.role = role === "women" ? "women" : role === "villains" ? "villains" : "men";
+    card.stats = keys.map((key, i) => ({ key, value: card.stats[i] ? card.stats[i].value : 0 }));
+  }
+
+  function readFile(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function takeArt(file) {
+    if (!file) return;
+    card.artUrl = await readFile(file);
+    paint();
+  }
+  async function takeBg(file) {
+    if (!file) return;
+    card.customBackdrop = await readFile(file);
+    card.backdrop = "none";
+    paint();
+  }
+
+  document.getElementById("file-art").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) takeArt(f);
+  });
+  document.getElementById("drop-art").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) takeArt(f);
+  });
+  document.getElementById("file-bg").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) takeBg(f);
+  });
+  document.getElementById("front-stage").addEventListener("dragover", (e) => {
+    e.preventDefault();
+  });
+  document.getElementById("front-stage").addEventListener("drop", (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) takeArt(f);
+  });
+  document.getElementById("card-number").addEventListener("input", (e) => {
+    const raw = e.target.value.replace(/[^\d]/g, "");
+    card.number = raw ? Number(raw) : 0;
+    document.getElementById("serial-preview").textContent = serial();
+    paint();
+  });
+
+  document.getElementById("btn-new").addEventListener("click", () => {
+    card = blank();
+    paint();
+  });
+  document.getElementById("btn-flip").addEventListener("click", () => {
+    flipped = !flipped;
+    const faces = document.querySelector(".studio-faces");
+    faces.style.flexDirection = flipped ? "row-reverse" : "";
+    if (flipped) faces.style.direction = "rtl";
+    else faces.style.direction = "";
+    faces.querySelectorAll(".studio-face").forEach((n) => (n.style.direction = "ltr"));
+  });
+  document.getElementById("btn-spin").addEventListener("click", () => {
+    spinning = !spinning;
+    document.getElementById("btn-spin").textContent = "Auto spin · " + (spinning ? "on" : "off");
+    document.querySelectorAll(".tc-bezel").forEach((el) => {
+      el.style.transition = "transform 8s linear";
+      el.style.animation = spinning ? "none" : "none";
+      el.style.transform = spinning ? "rotateY(360deg)" : "none";
+    });
+  });
+
+  async function download(face) {
+    try {
+      const res = await fetch(API + "/export-static", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ face, card }),
+      });
+      if (!res.ok) throw new Error("offline");
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = serial() + "-" + face + ".jpg";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      alert("Export needs the Flask route. The plate is still on screen — screenshot works as a fallback.");
+    }
+  }
+  document.getElementById("btn-dl-front").addEventListener("click", () => download("front"));
+  document.getElementById("btn-dl-back").addEventListener("click", () => download("back"));
+
+  document.getElementById("btn-save").addEventListener("click", async () => {
+    if (isBlankName(card.name) || !card.artUrl) {
+      alert("Name it and drop a character first.");
+      return;
+    }
+    const payload = { ...card, id: card.id || crypto.randomUUID(), serial: serial() };
+    try {
+      const res = await fetch(API + "/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ card: payload }),
+      });
+      const body = await res.json();
+      if (!body.ok) throw new Error(body.error || "save failed");
+      card = body.card;
+    } catch {
+      card = payload;
+    }
+    const i = binder.findIndex((c) => c.id === card.id);
+    if (i >= 0) binder[i] = JSON.parse(JSON.stringify(card));
+    else binder.unshift(JSON.parse(JSON.stringify(card)));
+    paint();
+  });
+
+  document.getElementById("btn-forge").addEventListener("click", async () => {
+    const prompt = document.getElementById("prompt").value.trim();
+    if (!prompt && !card.artUrl) {
+      alert("Give the press a prompt or a character.");
+      return;
+    }
+    const btn = document.getElementById("btn-forge");
+    btn.disabled = true;
+    btn.textContent = "Pressing…";
+    try {
+      const res = await fetch(API + "/forge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          role: card.role,
+          theme: card.theme,
+          rarity: card.rarity,
+          name: isBlankName(card.name) ? "" : card.name,
+          number: card.number,
+          referenceImage: card.artUrl,
+          restyle: document.getElementById("restyle").checked,
+        }),
+      });
+      const body = await res.json();
+      if (!body.ok) throw new Error(body.error || "forge failed");
+      const s = body.spec;
+      if (isBlankName(card.name) && s.name) card.name = s.name;
+      if (isBlankAlias(card.tagline) && s.tagline) card.tagline = s.tagline;
+      if (s.stats) card.stats = s.stats;
+      if (s.abilities) card.abilities = s.abilities;
+      if (s.atmosphere) card.atmosphere = s.atmosphere;
+      if (body.artDataUrl) card.artUrl = body.artDataUrl;
+      if (body.artError) alert(body.artError);
+      paint();
+    } catch (err) {
+      alert(err.message || "Forge needs XAI_API_KEY on the server.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Forge";
+    }
+  });
+
+  function esc(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+  function escAttr(s) {
+    return esc(s).replace(/"/g, "&quot;");
+  }
+
+  paint();
+})();

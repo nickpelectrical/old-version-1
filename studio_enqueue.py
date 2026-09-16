@@ -43,5 +43,18 @@ def _wire_discord_bridge() -> None:
         pass
 
 
+def _wire_card_studio() -> None:
+    try:
+        import app as app_mod
+        import card_studio
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            card_studio.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
 _wire_discord_bridge()
+_wire_card_studio()

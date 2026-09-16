@@ -4503,7 +4503,15 @@ def _persist_image_bytes(data: bytes, *, ext: str = "png", content_type: str = "
 @app.route("/studios/trading-cards/export-static", methods=["POST"])
 @login_required
 def trading_cards_export_static():
-    """Save a static trading card image · CARD_STATIC_CREDITS (2)."""
+    """Save a static trading card image · CARD_STATIC_CREDITS (2).
+
+    New Card Studio posts {card, face}. Legacy GTA path still accepts character_id.
+    """
+    body = request.get_json(silent=True) or {}
+    if isinstance(body.get("card"), dict):
+        import card_studio
+
+        return card_studio.export_plate_http()
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
         "picture_credits,video_credits,images_today"

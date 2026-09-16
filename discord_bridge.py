@@ -1563,32 +1563,28 @@ def api_discord_character_hero_card():
     src = ser.get("primary_image_url") or (ser.get("images") or [None])[0] or ""
     if not src:
         return jsonify({"error": "Need a portrait."}), 400
-    cost = int(getattr(app_mod, "TRADING_CARD_COST", 2) or 2)
-    bal = credit_balance(u)
-    if not is_admin and bal < cost:
-        return jsonify({"error": f"Hero card needs {cost} credits — you have {bal}.", "needed": cost}), 402
-    name = (ser.get("name") or "Unknown").strip()
-    gender = (ser.get("gender") or "").strip().lower()
-    stats = app_mod._trading_card_stats_for_gender(gender, f"{cid}|{name}")
-    desc = app_mod.user_facing_character_prompt(ser.get("prompt") or char.get("prompt") or "")
-    logo = app_mod._trading_card_logo_url()
-    full_prompt = app_mod._trading_card_prompt(name, gender, stats, desc, has_logo_ref=True)
-    refs = app_mod._rehost_refs_for_job([src, logo]) or [src, logo]
-    payload = {
-        "char_id": cid,
-        "name": name,
-        "gender": gender,
-        "source_image": refs[0] if refs else src,
-        "source_images": refs[:2],
-        "logo_url": logo,
-        "full_prompt": full_prompt,
-        "stats": stats,
-        "cost": cost,
-        "is_admin": is_admin,
-        "aspect_ratio": "3:4",
-    }
-    job_id = _enqueue_character(user_id, "trading_card", payload)
-    return jsonify({"job_id": job_id, "status": "pending", "async": True, "kind": "trading_card", "cost": cost})
+    pending = (load_store().get("pending") or {}).get(discord_id) or {}
+    name = (ser.get("name") or pending.get("name") or "Unknown").strip()
+    gender = (ser.get("gender") or pending.get("gender") or "").strip().lower()
+    desc = (ser.get("prompt") or char.get("prompt") or pending.get("backstory") or pending.get("description") or "")
+    try:
+        import card_studio
+
+        spec = card_studio.stamp_hero_card(
+            user_id=user_id,
+            name=name,
+            gender=gender,
+            description=str(desc)[:800],
+            portrait_url=src,
+            is_admin=is_admin,
+            theme="H",
+            rarity="R",
+            number=int(cid) if str(cid).isdigit() else 0,
+        )
+    except Exception as e:
+        log.exception("card studio hero stamp")
+        return jsonify({"error": str(e) or "Card press failed."}), 502
+    return jsonify({"ok": True, "url": spec.get("url"), "spec": spec, "kind": "card_studio"})
 
 
 @bp.route("/api/discord/character/talk", methods=["POST"])

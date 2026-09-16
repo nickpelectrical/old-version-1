@@ -275,13 +275,15 @@ class LiveView(discord.ui.View):
         if code >= 400:
             await interaction.followup.send(embed=embed("Card failed", data.get("error") or str(code)))
             return
-        try:
-            done = await poll_job(data["job_id"], str(interaction.user.id))
-        except Exception as e:
-            await interaction.followup.send(embed=embed("Card failed", str(e)))
-            return
-        url = done.get("url") or (done.get("result") or {}).get("url") or ""
-        e = embed(f"{self.name} · hero card", "Trading card, in Discord.")
+        url = data.get("url") or ""
+        if not url and data.get("job_id"):
+            try:
+                done = await poll_job(data["job_id"], str(interaction.user.id))
+                url = done.get("url") or (done.get("result") or {}).get("url") or ""
+            except Exception as e:
+                await interaction.followup.send(embed=embed("Card failed", str(e)))
+                return
+        e = embed(f"{self.name} · hero card", "Card Studio plate — stamped in Discord.")
         if url:
             e.set_image(url=url)
         await interaction.followup.send(embed=e, view=LiveView(self.owner_id, self.char_id, self.name))
