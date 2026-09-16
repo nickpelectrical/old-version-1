@@ -71,11 +71,11 @@
             <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">16:9</span>
             <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">4:3</span>
           </div>
-          {# Split: 4 · 6 · 8 lined up (one multi-panel image via prompt wrap) #}
+          {# Split: 4 · 6 · 8 — one image, multi action N-way split screen #}
           <div class="style-chips photos-split-chips" id="img-split-chips" role="group" aria-label="Split screen">
-            <span class="style-chip" data-split="4" onclick="togglePhotoSplit(this)">×4</span>
-            <span class="style-chip" data-split="6" onclick="togglePhotoSplit(this)">×6</span>
-            <span class="style-chip" data-split="8" onclick="togglePhotoSplit(this)">×8</span>
+            <button type="button" class="style-chip" data-split="4" onclick="togglePhotoSplit(this)" title="multi action 4-way split screen">×4</button>
+            <button type="button" class="style-chip" data-split="6" onclick="togglePhotoSplit(this)" title="multi action 6-way split screen">×6</button>
+            <button type="button" class="style-chip" data-split="8" onclick="togglePhotoSplit(this)" title="multi action 8-way split screen">×8</button>
           </div>
           {# Batch: ×5 and ×10 side by side (separate images) #}
           <div class="photos-batch-row">
@@ -640,6 +640,10 @@ textarea.photos-prompt.form-control:focus {
   font-size: 0.78rem;
   font-weight: 700;
   min-width: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
 }
 .photos-split-chips .style-chip.active {
   background: var(--accent);
@@ -1861,7 +1865,6 @@ function photoSplitN() {
 }
 function togglePhotoSplit(el) {
   if (!el) return;
-  // Click active again → off
   if (el.classList.contains('active')) {
     el.classList.remove('active');
   } else {
@@ -1869,6 +1872,8 @@ function togglePhotoSplit(el) {
     el.classList.add('active');
   }
 }
+window.togglePhotoSplit = togglePhotoSplit;
+window.photoSplitN = photoSplitN;
 // Raw user prompt only — server applies split_n + style (no double-wrap)
 function rawPhotoPrompt() {
   return (document.getElementById('img-prompt')?.value || '').trim();

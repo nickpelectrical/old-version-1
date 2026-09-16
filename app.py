@@ -2574,39 +2574,22 @@ def _parse_split_n(raw) -> int:
 
 
 def _apply_split_screen_prompt(prompt: str, split_n: int) -> str:
-    """Build a strong multi-panel split-screen prompt for Imagine.
+    """Photos ×4 / ×6 / ×8: append Nick's split phrase to the user prompt.
 
-    One image containing N equal panels (not N separate images).
-    Used by Photos Advanced ×4 / ×6 / ×8.
+    Phrase: ``multi action 4-way split screen`` (6-way / 8-way).
+    One image with N panels — not N separate images (that's batch ×5/×10).
     """
     n = _parse_split_n(split_n)
     user = (prompt or "").strip()
-    if not user or not n:
+    if not n:
         return user
-
-    words = {4: "four", 6: "six", 8: "eight"}
-    layouts = {
-        4: "a clean 2×2 grid of four equal panels",
-        6: "a clean 2×3 grid of six equal panels",
-        8: "a clean 2×4 grid of eight equal panels",
-    }
-    w = words[n]
-    layout = layouts[n]
-    # Avoid double-wrapping if the client already prepended a split phrase
+    phrase = f"multi action {n}-way split screen"
     low = user.lower()
-    if "split screen" in low or f"{w}-way" in low or f"{w} way" in low:
-        base = user
-    else:
-        base = user
-
-    return (
-        f"Create a single multi-panel image: {layout} ({w}-way split screen). "
-        f"Each panel is a distinct frame of the same scene/story, equal size, sharp panel borders, "
-        f"no overlapping panels, no collage mess, cinematic composition across all panels. "
-        f"Subject and action: {base}. "
-        f"High detail, coherent lighting and character identity across every panel, "
-        f"professional storyboard / multi-action split-screen still"
-    )
+    if "split screen" in low or f"{n}-way split" in low or f"{n} way split" in low:
+        return user or phrase
+    if user:
+        return f"{user}. {phrase}"
+    return phrase
 
 
 def generate_image_xai(
@@ -8658,9 +8641,11 @@ def generate_image():
             # Size chip alone (Auto / 1:1 / 9:16 / …) — still generate
             prompt = _photo_seed_prompt_for_aspect(aspect)
 
-    # Split-screen first (4/6/8 panels in ONE image), then style + ref tags
+    # Split-screen (×4 / ×6 / ×8) even if the box was empty — phrase is the prompt.
     # Style is applied here server-side — does NOT rewrite the user's textarea.
-    split_prompt = _apply_split_screen_prompt(prompt, split_n) if prompt else ""
+    if split_n:
+        prompt = _apply_split_screen_prompt(prompt, split_n)
+    split_prompt = prompt
     # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
     tagged = _normalize_image_ref_tags(_apply_style(split_prompt, style))
     if not (tagged or "").strip():
