@@ -16,6 +16,7 @@ from pathlib import Path
 import discord
 import httpx
 from discord import app_commands
+from discord.ext import commands
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
@@ -39,16 +40,14 @@ def bot_secret() -> str:
 
 
 intents = discord.Intents.default()
-# Members intent is optional (VIP checks). Off so the bot can log in
-# without Privileged Gateway Intents flipped in the Developer Portal.
 intents.members = False
-bot = discord.Client(intents=intents)
-tree = app_commands.CommandTree(bot)
+bot = commands.Bot(command_prefix="!", intents=intents)
+tree = bot.tree
 
 
 def embed(title: str, desc: str = "") -> discord.Embed:
     e = discord.Embed(title=title, description=desc, color=PINK)
-    e.set_footer(text="Percfect Characters · percfectai.com/discord")
+    e.set_footer(text="Percfect Characters · Discord app")
     return e
 
 
@@ -115,31 +114,184 @@ async def on_ready():
         print(f"Global sync failed: {e}")
 
 
-@tree.command(name="link", description="Connect your PercfectAI account (needed for /character)")
-async def cmd_link(interaction: discord.Interaction):
-    code, data = await api("POST", "/api/discord/link-code", json={
-        "discord_user_id": str(interaction.user.id),
-        "discord_username": interaction.user.display_name,
-        "guild_id": str(interaction.guild_id or GUILD_ID),
-    })
-    if code >= 400:
-        await interaction.response.send_message(embed=embed("Link failed", data.get("error") or "Website unreachable"), ephemeral=True)
-        return
-    if data.get("already_linked"):
-        await interaction.response.send_message(
-            embed=embed("Already linked", f"Percfect user **{data.get('percfect_username')}**.\nDashboard: {data.get('dashboard')}"),
-            ephemeral=True,
-        )
-        return
-    await interaction.response.send_message(
-        embed=embed(
-            "Link PercfectAI",
-            f"1. Open {data.get('dashboard')} while logged in\n"
-            f"2. Paste this code: `{data.get('code')}`\n"
-            "Or generate an API key under Settings → API Keys / Discord → API keys.",
-        ),
-        ephemeral=True,
+# In-Discord UI — no browser.
+
+class EditModal(discord.ui.Modal, title="Edit this shot"):
+    fix = discord.ui.TextInput(label="What should change?", style=discord.TextStyle.paragraph, max_length=400)
+
+    def __init__(self, owner_id: int):
+        super().__init__()
+        self.owner_id = owner_id
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)
+        who = (await api("POST", "/api/discord/whoami", json={"discord_user_id": str(interaction.user.id)}))[1]
+        pending = (who or {}).get("pending") or {}
+        url = pending.get("url") or ""
+        if not url:
+            await interaction.followup.send(embed=embed("Nothing to edit", "Build one with /character first."))
+            return
+        code, data = await api("POST", "/api/discord/character/generate", json={
+            "discord_user_id": str(interaction.user.id),
+            "discord_username": interaction.user.display_name,
+            "guild_id": str(interaction.guild_id or GUILD_ID),
+            "channel_id": str(interaction.channel_id),
+            "name": pending.get("name") or "Character",
+            "gender": pending.get("gender") or "female",
+            "description": str(self.fix),
+            "image_url": url,
+            "precision": False,
+        })
+        if code >= 400:
+            await interaction.followup.send(embed=embed("Edit failed", data.get("error") or str(code)))
+            return
+        try:
+            done = await poll_job(data["job_id"], str(interaction.user.id))
+        except Exception as e:
+            await interaction.followup.send(embed=embed("Edit failed", str(e)))
+            return
+        name = pending.get("name") or "Character"
+        e = embed(f"{name} · edited", "Like it? Bring them to life. Or edit again.")
+        if done.get("url"):
+            e.set_image(url=done["url"])
+        await interaction.followup.send(embed=e, view=ReviewView(self.owner_id, name))
+
+
+class BackstoryModal(discord.ui.Modal, title="Backstory — bring them to life"):
+    story = discord.ui.TextInput(
+        label="Who are they?",
+        style=discord.TextStyle.paragraph,
+        placeholder="Born in… they want… they sound like…",
+        max_length=1500,
+        required=True,
     )
+
+    def __init__(self, owner_id: int):
+        super().__init__()
+        self.owner_id = owner_id
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)
+        who = (await api("POST", "/api/discord/whoami", json={"discord_user_id": str(interaction.user.id)}))[1]
+        pending = (who or {}).get("pending") or {}
+        code, data = await api("POST", "/api/discord/character/awaken", json={
+            "discord_user_id": str(interaction.user.id),
+            "guild_id": str(interaction.guild_id or GUILD_ID),
+            "primary_image_url": pending.get("url") or "",
+            "name": pending.get("name") or "Character",
+            "gender": pending.get("gender") or "",
+            "description": pending.get("description") or "",
+            "backstory": str(self.story),
+        })
+        if code >= 400:
+            await interaction.followup.send(embed=embed("Couldn't bring them to life", data.get("error") or str(code)))
+            return
+        char = data.get("character") or {}
+        name = char.get("name") or pending.get("name") or "Character"
+        e = embed(f"{name} is alive", "Hero card, or talk to them right here.")
+        if char.get("primary_image_url"):
+            e.set_image(url=char["primary_image_url"])
+        await interaction.followup.send(
+            embed=e,
+            view=LiveView(self.owner_id, str(char.get("id") or ""), name),
+        )
+
+
+class TalkModal(discord.ui.Modal, title="Talk to them"):
+    message = discord.ui.TextInput(label="You say", style=discord.TextStyle.paragraph, max_length=500)
+
+    def __init__(self, owner_id: int, name: str):
+        super().__init__()
+        self.owner_id = owner_id
+        self.name = name
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)
+        code, data = await api("POST", "/api/discord/character/talk", json={
+            "discord_user_id": str(interaction.user.id),
+            "message": str(self.message),
+            "name": self.name,
+        })
+        if code >= 400:
+            await interaction.followup.send(embed=embed("No reply", data.get("error") or str(code)))
+            return
+        e = embed(self.name, data.get("reply") or "…")
+        await interaction.followup.send(embed=e, view=LiveView(self.owner_id, "", self.name))
+
+
+class ReviewView(discord.ui.View):
+    def __init__(self, owner_id: int, name: str):
+        super().__init__(timeout=600)
+        self.owner_id = owner_id
+        self.name = name
+
+    def _mine(self, interaction: discord.Interaction) -> bool:
+        return interaction.user.id == self.owner_id
+
+    @discord.ui.button(label="I like it", style=discord.ButtonStyle.success)
+    async def like(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.send_modal(BackstoryModal(self.owner_id))
+
+    @discord.ui.button(label="Edit", style=discord.ButtonStyle.primary)
+    async def edit(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.send_modal(EditModal(self.owner_id))
+
+
+class LiveView(discord.ui.View):
+    def __init__(self, owner_id: int, char_id: str, name: str):
+        super().__init__(timeout=900)
+        self.owner_id = owner_id
+        self.char_id = char_id
+        self.name = name
+
+    def _mine(self, interaction: discord.Interaction) -> bool:
+        return interaction.user.id == self.owner_id
+
+    @discord.ui.button(label="Hero card", style=discord.ButtonStyle.primary)
+    async def card(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True)
+        code, data = await api("POST", "/api/discord/character/hero-card", json={
+            "discord_user_id": str(interaction.user.id),
+            "character_id": self.char_id,
+        })
+        if code >= 400:
+            await interaction.followup.send(embed=embed("Card failed", data.get("error") or str(code)))
+            return
+        try:
+            done = await poll_job(data["job_id"], str(interaction.user.id))
+        except Exception as e:
+            await interaction.followup.send(embed=embed("Card failed", str(e)))
+            return
+        url = done.get("url") or (done.get("result") or {}).get("url") or ""
+        e = embed(f"{self.name} · hero card", "Trading card, in Discord.")
+        if url:
+            e.set_image(url=url)
+        await interaction.followup.send(embed=e, view=LiveView(self.owner_id, self.char_id, self.name))
+
+    @discord.ui.button(label="Talk to them", style=discord.ButtonStyle.success)
+    async def talk(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self._mine(interaction):
+            await interaction.response.send_message("That's not your character.", ephemeral=True)
+            return
+        await interaction.response.send_modal(TalkModal(self.owner_id, self.name))
 
 
 async def _build_character(
@@ -154,6 +306,7 @@ async def _build_character(
     await interaction.response.defer(thinking=True)
     code, data = await api("POST", "/api/discord/character/generate", json={
         "discord_user_id": str(interaction.user.id),
+        "discord_username": interaction.user.display_name,
         "guild_id": str(interaction.guild_id or GUILD_ID),
         "channel_id": str(interaction.channel_id),
         "name": name,
@@ -162,9 +315,6 @@ async def _build_character(
         "precision": precision,
         "image_url": image_url,
     })
-    if code == 403 and data.get("need_link"):
-        await interaction.followup.send(embed=embed("Link required", "Run `/link` then open percfectai.com/discord"))
-        return
     if code >= 400:
         await interaction.followup.send(embed=embed("Build failed", data.get("error") or str(code)))
         return
@@ -175,13 +325,28 @@ async def _build_character(
         return
     url = done.get("url") or ""
     how = "from your photo" if image_url else "from your prompt"
-    e = embed(f"{name} · {how}", "Like it? Open percfectai.com/discord to add a backstory, or `/approve` for a pack.")
+    e = embed(f"{name} · {how}", "Stay in Discord. Like it → backstory. Or edit the shot.")
     if url:
         e.set_image(url=url)
-    await interaction.followup.send(embed=e)
+    await interaction.followup.send(embed=e, view=ReviewView(interaction.user.id, name))
 
 
-@tree.command(name="character", description="Photo, prompt, or both — same character engine as the website")
+@tree.command(name="talk", description="Talk to the character you just brought to life")
+@app_commands.describe(message="What you say to them")
+async def cmd_talk(interaction: discord.Interaction, message: str):
+    await interaction.response.defer(thinking=True)
+    code, data = await api("POST", "/api/discord/character/talk", json={
+        "discord_user_id": str(interaction.user.id),
+        "message": message,
+    })
+    if code >= 400:
+        await interaction.followup.send(embed=embed("No reply", data.get("error") or str(code)))
+        return
+    name = data.get("name") or "Character"
+    await interaction.followup.send(embed=embed(name, data.get("reply") or "…"), view=LiveView(interaction.user.id, "", name))
+
+
+@tree.command(name="character", description="Build a character in Discord — photo, prompt, or both")
 @app_commands.describe(
     name="Character name",
     gender="male / female / other",
@@ -263,10 +428,10 @@ async def cmd_edit(interaction: discord.Interaction, fix: str):
     except Exception as e:
         await interaction.followup.send(embed=embed("Edit failed", str(e)))
         return
-    e = embed("Edited", "Like it? `/approve` or open percfectai.com/discord for backstory.")
+    e = embed("Edited", "Like it → backstory. Or edit again.")
     if done.get("url"):
         e.set_image(url=done["url"])
-    await interaction.followup.send(embed=e)
+    await interaction.followup.send(embed=e, view=ReviewView(interaction.user.id, pending.get("name") or "Character"))
 
 
 @tree.command(name="approve", description="Turn the last front shot into 4 stills + 360 spin")
@@ -304,8 +469,8 @@ async def cmd_approve(interaction: discord.Interaction, name: str = ""):
 async def cmd_roster(interaction: discord.Interaction):
     await interaction.response.defer(thinking=True, ephemeral=True)
     code, data = await api("GET", "/api/discord/roster", params={"discord_user_id": str(interaction.user.id)})
-    if not data.get("linked"):
-        await interaction.followup.send(embed=embed("Not linked", "Run `/link` first."))
+    if not data.get("linked") and not data.get("characters"):
+        await interaction.followup.send(embed=embed("Roster empty", "Build one with `/character` — all in Discord."))
         return
     chars = data.get("characters") or []
     if not chars:
@@ -315,6 +480,18 @@ async def cmd_roster(interaction: discord.Interaction):
     if chars[0].get("primary_image_url"):
         e.set_thumbnail(url=chars[0]["primary_image_url"])
     await interaction.followup.send(embed=e)
+
+
+@tree.command(name="link", description="Optional: connect an existing percfectai.com account")
+async def cmd_link(interaction: discord.Interaction):
+    await interaction.response.send_message(
+        embed=embed(
+            "You don't need a website",
+            "Discord **is** the app. `/character` opens your account automatically.\n"
+            "`/link` is only if you already have credits on percfectai.com and want those.",
+        ),
+        ephemeral=True,
+    )
 
 
 @tree.command(name="setup", description="Set this channel as the character drop (admin)")

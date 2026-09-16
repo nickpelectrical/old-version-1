@@ -135,10 +135,120 @@ def save_store(data: dict) -> None:
         tmp.replace(STORE_PATH)
 
 
+def _discord_email(discord_id: str) -> str:
+    return f"discord-{discord_id}@discord.percfectai.com"
+
+
+def _discord_username(discord_id: str) -> str:
+    return f"dc{discord_id}"[:32]
+
+
 def user_by_discord(discord_id: str) -> Optional[dict]:
+    did = str(discord_id or "").strip()
+    if not did:
+        return None
     store = load_store()
-    row = store.get("users", {}).get(str(discord_id))
-    return dict(row) if isinstance(row, dict) else None
+    row = store.get("users", {}).get(did)
+    if isinstance(row, dict) and row.get("percfect_user_id"):
+        return dict(row)
+    try:
+        import app as app_mod
+
+        res = (
+            app_mod.supabase.table("users")
+            .select("id,username,picture_credits,video_credits,is_admin")
+            .eq("email", _discord_email(did))
+            .limit(1)
+            .execute()
+        )
+        u = (res.data or [None])[0]
+        if u:
+            mapped = {
+                "percfect_user_id": int(u["id"]),
+                "percfect_username": u.get("username") or _discord_username(did),
+                "discord_username": "",
+                "auto_post": True,
+                "guild_id": DEFAULT_GUILD_ID,
+                "native": True,
+            }
+            store.setdefault("users", {})[did] = mapped
+            save_store(store)
+            return mapped
+    except Exception:
+        log.exception("discord user email lookup failed")
+    return None
+
+
+def ensure_discord_user(
+    discord_id: str,
+    *,
+    discord_username: str = "",
+    guild_id: str = "",
+) -> dict:
+    """Discord is the login. Create a Percfect user if this Discord id is new."""
+    existing = user_by_discord(discord_id)
+    if existing:
+        return existing
+    import datetime as _dt
+    import uuid as _uuid
+
+    import app as app_mod
+    from werkzeug.security import generate_password_hash
+
+    did = str(discord_id).strip()
+    uname = _discord_username(did)
+    email = _discord_email(did)
+    try:
+        bonus = max(0, int(os.environ.get("SIGNUP_BONUS_CREDITS", "10")))
+    except (TypeError, ValueError):
+        bonus = 10
+    now = _dt.datetime.now(_dt.timezone.utc).isoformat()
+    row = {
+        "username": uname,
+        "email": email,
+        "password": generate_password_hash(secrets.token_urlsafe(24)),
+        "birthday": None,
+        "picture_credits": bonus,
+        "video_credits": 0,
+        "images_today": 0,
+        "videos_today": 0,
+        "last_reset": now,
+        "api_key1": str(_uuid.uuid4()),
+        "api_key2": str(_uuid.uuid4()),
+        "signup_ip": "discord",
+    }
+    try:
+        result = app_mod.supabase.table("users").insert(row).execute()
+        user = (result.data or [None])[0]
+    except Exception:
+        log.exception("discord native signup insert")
+        user = None
+        try:
+            found = (
+                app_mod.supabase.table("users")
+                .select("id,username")
+                .eq("email", email)
+                .limit(1)
+                .execute()
+            )
+            user = (found.data or [None])[0]
+        except Exception:
+            user = None
+    if not user:
+        raise RuntimeError("Could not open a Discord account.")
+    mapped = {
+        "percfect_user_id": int(user["id"]),
+        "percfect_username": user.get("username") or uname,
+        "discord_username": (discord_username or "")[:80],
+        "auto_post": True,
+        "guild_id": str(guild_id or DEFAULT_GUILD_ID),
+        "native": True,
+        "linked_at": now,
+    }
+    store = load_store()
+    store.setdefault("users", {})[did] = mapped
+    save_store(store)
+    return mapped
 
 
 def user_by_percfect(percfect_id: int) -> Optional[dict]:
@@ -1167,7 +1277,16 @@ def api_discord_whoami():
         return denied
     body = _json_body()
     discord_id = str(body.get("discord_user_id") or "").strip()
-    row = user_by_discord(discord_id) if discord_id else None
+    if not discord_id:
+        return jsonify({"linked": False})
+    try:
+        row = ensure_discord_user(
+            discord_id,
+            discord_username=str(body.get("discord_username") or ""),
+            guild_id=str(body.get("guild_id") or DEFAULT_GUILD_ID),
+        )
+    except Exception:
+        row = user_by_discord(discord_id)
     if not row:
         return jsonify({"linked": False})
     u = _percfect_user_row(int(row["percfect_user_id"]))
@@ -1212,12 +1331,17 @@ def api_discord_character_generate():
 
     body = _json_body()
     discord_id = str(body.get("discord_user_id") or "").strip()
-    linked = user_by_discord(discord_id)
-    if not linked:
-        return jsonify({
-            "error": "Link your Percfect account first. Run /link and open percfectai.com/discord.",
-            "need_link": True,
-        }), 403
+    if not discord_id:
+        return jsonify({"error": "discord_user_id required"}), 400
+    try:
+        linked = ensure_discord_user(
+            discord_id,
+            discord_username=str(body.get("discord_username") or ""),
+            guild_id=str(body.get("guild_id") or DEFAULT_GUILD_ID),
+        )
+    except Exception as e:
+        log.exception("ensure discord user")
+        return jsonify({"error": str(e) or "Could not open a Discord account."}), 500
     user_id = int(linked["percfect_user_id"])
     app_mod.reset_daily_if_needed(user_id)
     u = _percfect_user_row(user_id)
@@ -1280,9 +1404,16 @@ def api_discord_character_pack():
 
     body = _json_body()
     discord_id = str(body.get("discord_user_id") or "").strip()
-    linked = user_by_discord(discord_id)
-    if not linked:
-        return jsonify({"error": "Link your Percfect account first (/link).", "need_link": True}), 403
+    if not discord_id:
+        return jsonify({"error": "discord_user_id required"}), 400
+    try:
+        linked = ensure_discord_user(
+            discord_id,
+            discord_username=str(body.get("discord_username") or ""),
+            guild_id=str(body.get("guild_id") or DEFAULT_GUILD_ID),
+        )
+    except Exception as e:
+        return jsonify({"error": str(e) or "Could not open a Discord account."}), 500
     user_id = int(linked["percfect_user_id"])
     app_mod.reset_daily_if_needed(user_id)
     u = _percfect_user_row(user_id)
@@ -1318,6 +1449,198 @@ def api_discord_character_pack():
     }
     job_id = _enqueue_character(user_id, "character_pack", payload)
     return jsonify({"job_id": job_id, "status": "pending", "async": True, "kind": "character_pack", "cost": pack_cost})
+
+
+@bp.route("/api/discord/character/awaken", methods=["POST"])
+def api_discord_character_awaken():
+    denied = _require_bot()
+    if denied:
+        return denied
+    import app as app_mod
+
+    body = _json_body()
+    discord_id = str(body.get("discord_user_id") or "").strip()
+    if not discord_id:
+        return jsonify({"error": "discord_user_id required"}), 400
+    linked = ensure_discord_user(discord_id, guild_id=str(body.get("guild_id") or DEFAULT_GUILD_ID))
+    user_id = int(linked["percfect_user_id"])
+    url = (body.get("primary_image_url") or "").strip()
+    name = (body.get("name") or "Unnamed Character").strip()[:80]
+    gender = (body.get("gender") or "").strip()
+    description = (body.get("description") or "").strip()[:400]
+    backstory = (body.get("backstory") or "").strip()[:2000]
+    if not url:
+        pending = (load_store().get("pending") or {}).get(discord_id) or {}
+        url = (pending.get("url") or "").strip()
+        name = name or (pending.get("name") or "Unnamed Character")
+        gender = gender or (pending.get("gender") or "")
+        description = description or (pending.get("description") or "")
+    if not url:
+        return jsonify({"error": "Generate a shot first."}), 400
+    prompt = description
+    if backstory:
+        prompt = (description + "\n\n" + backstory).strip()[:2000]
+    insert_row = {
+        "user_id": user_id,
+        "name": name,
+        "gender": gender,
+        "images": [url],
+        "primary_image_url": url,
+        "prompt": prompt,
+        "source_mode": "discord",
+    }
+    saved = None
+    try:
+        row = app_mod.supabase.table("characters").insert({**insert_row, "backstory": backstory}).execute()
+        saved = (row.data or [None])[0]
+    except Exception:
+        row = app_mod.supabase.table("characters").insert(insert_row).execute()
+        saved = (row.data or [None])[0]
+    if not saved:
+        return jsonify({"error": "Could not save character."}), 500
+    try:
+        ser = app_mod._serialize_character(saved)
+    except Exception:
+        ser = {
+            "id": saved.get("id"),
+            "name": saved.get("name"),
+            "primary_image_url": saved.get("primary_image_url"),
+            "prompt": prompt,
+        }
+    ser["backstory"] = backstory
+    store = load_store()
+    store.setdefault("pending", {})[discord_id] = {
+        **((store.get("pending") or {}).get(discord_id) or {}),
+        "url": url,
+        "name": name,
+        "gender": gender,
+        "description": description,
+        "backstory": backstory,
+        "character_id": ser.get("id"),
+        "alive": True,
+    }
+    save_store(store)
+    return jsonify({"ok": True, "character": ser})
+
+
+@bp.route("/api/discord/character/hero-card", methods=["POST"])
+def api_discord_character_hero_card():
+    denied = _require_bot()
+    if denied:
+        return denied
+    import app as app_mod
+    from credit_wallet import credit_balance
+
+    body = _json_body()
+    discord_id = str(body.get("discord_user_id") or "").strip()
+    linked = ensure_discord_user(discord_id)
+    user_id = int(linked["percfect_user_id"])
+    app_mod.reset_daily_if_needed(user_id)
+    u = _percfect_user_row(user_id)
+    is_admin = bool(u.get("is_admin"))
+    char_id = body.get("character_id") or ((load_store().get("pending") or {}).get(discord_id) or {}).get("character_id")
+    if not char_id:
+        return jsonify({"error": "Bring them to life first."}), 400
+    try:
+        cid = int(char_id)
+    except (TypeError, ValueError):
+        cid = char_id
+    cres = (
+        app_mod.supabase.table("characters")
+        .select("*")
+        .eq("id", cid)
+        .eq("user_id", user_id)
+        .limit(1)
+        .execute()
+    )
+    char = (cres.data or [None])[0]
+    if not char:
+        return jsonify({"error": "Character not found."}), 404
+    try:
+        ser = app_mod._serialize_character(char)
+    except Exception:
+        ser = char
+    src = ser.get("primary_image_url") or (ser.get("images") or [None])[0] or ""
+    if not src:
+        return jsonify({"error": "Need a portrait."}), 400
+    cost = int(getattr(app_mod, "TRADING_CARD_COST", 2) or 2)
+    bal = credit_balance(u)
+    if not is_admin and bal < cost:
+        return jsonify({"error": f"Hero card needs {cost} credits — you have {bal}.", "needed": cost}), 402
+    name = (ser.get("name") or "Unknown").strip()
+    gender = (ser.get("gender") or "").strip().lower()
+    stats = app_mod._trading_card_stats_for_gender(gender, f"{cid}|{name}")
+    desc = app_mod.user_facing_character_prompt(ser.get("prompt") or char.get("prompt") or "")
+    logo = app_mod._trading_card_logo_url()
+    full_prompt = app_mod._trading_card_prompt(name, gender, stats, desc, has_logo_ref=True)
+    refs = app_mod._rehost_refs_for_job([src, logo]) or [src, logo]
+    payload = {
+        "char_id": cid,
+        "name": name,
+        "gender": gender,
+        "source_image": refs[0] if refs else src,
+        "source_images": refs[:2],
+        "logo_url": logo,
+        "full_prompt": full_prompt,
+        "stats": stats,
+        "cost": cost,
+        "is_admin": is_admin,
+        "aspect_ratio": "3:4",
+    }
+    job_id = _enqueue_character(user_id, "trading_card", payload)
+    return jsonify({"job_id": job_id, "status": "pending", "async": True, "kind": "trading_card", "cost": cost})
+
+
+@bp.route("/api/discord/character/talk", methods=["POST"])
+def api_discord_character_talk():
+    denied = _require_bot()
+    if denied:
+        return denied
+    body = _json_body()
+    message = (body.get("message") or "").strip()
+    if not message:
+        return jsonify({"error": "Type something."}), 400
+    pending = (load_store().get("pending") or {}).get(str(body.get("discord_user_id") or "")) or {}
+    name = (body.get("name") or pending.get("name") or "the character").strip()[:80]
+    backstory = (body.get("backstory") or pending.get("backstory") or pending.get("description") or "").strip()[:1500]
+    gender = (body.get("gender") or pending.get("gender") or "").strip()
+    history = body.get("history") if isinstance(body.get("history"), list) else []
+    key = _character_chat_key()
+    if not key:
+        return jsonify({
+            "error": "Voice chat needs XAI_CHARACTER_CHAT_API_KEY on Render (chat silo, not an image key).",
+        }), 503
+    system = (
+        f"You are {name}, a living character. Stay in first person. "
+        f"{'Gender: ' + gender + '. ' if gender else ''}"
+        f"Backstory:\n{backstory or 'Be vivid, in-character, concise.'}\n"
+        "Keep replies under 120 words. Actions in *asterisks*. Never mention being an AI."
+    )
+    msgs = [{"role": "system", "content": system}]
+    for turn in history[-12:]:
+        if not isinstance(turn, dict):
+            continue
+        role, content = turn.get("role"), (turn.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            msgs.append({"role": role, "content": content[:1500]})
+    msgs.append({"role": "user", "content": message[:2000]})
+    model = (os.getenv("XAI_CHARACTER_CHAT_MODEL") or "grok-3").strip()
+    try:
+        r = requests.post(
+            "https://api.x.ai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json={"model": model, "messages": msgs, "temperature": 0.9},
+            timeout=60,
+        )
+        if r.status_code >= 400:
+            return jsonify({"error": "They couldn't reply right now."}), 502
+        reply = (((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        if not reply:
+            return jsonify({"error": "Empty reply."}), 502
+        return jsonify({"ok": True, "reply": reply, "name": name})
+    except Exception:
+        log.exception("discord character talk")
+        return jsonify({"error": "Talk failed."}), 502
 
 
 @bp.route("/api/discord/jobs/<job_id>", methods=["GET"])
@@ -1356,8 +1679,11 @@ def api_discord_roster():
     import app as app_mod
 
     discord_id = str(request.args.get("discord_user_id") or "").strip()
-    linked = user_by_discord(discord_id)
-    if not linked:
+    if not discord_id:
+        return jsonify({"linked": False, "characters": []})
+    try:
+        linked = ensure_discord_user(discord_id)
+    except Exception:
         return jsonify({"linked": False, "characters": []})
     user_id = int(linked["percfect_user_id"])
     try:
