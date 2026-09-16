@@ -873,6 +873,7 @@ def discord_api_build():
             image_url = app_mod._persist_image_bytes(raw, ext=ext, content_type=ct)
     if precision:
         description = name or description
+        image_url = ""
     elif not description and name:
         description = name
     cost = character_generate_cost(1 if image_url else 0, super_accuracy=precision)
@@ -893,13 +894,14 @@ def discord_api_build():
         or ""
     )
     payload = {
-        "source_image": image_url or None,
-        "source_images": [image_url] if image_url and not precision else [],
+        "source_image": None if precision else (image_url or None),
+        "source_images": [] if precision else ([image_url] if image_url else []),
         "description": description,
         "name": name or description[:80],
         "gender": gender,
         "is_admin": bool(current_user.is_admin),
         "super_accuracy": precision,
+        "search_query": f"A portrait of {description}" if precision else "",
         "cost": cost,
         "ref_count": 0 if precision else (1 if image_url else 0),
         "discord": {
@@ -1359,6 +1361,7 @@ def api_discord_character_generate():
             pass
     if precision:
         description = name or description
+        image_url = ""
     elif not description and name:
         description = name
     cost = character_generate_cost(1 if image_url else 0, super_accuracy=precision)
@@ -1380,6 +1383,7 @@ def api_discord_character_generate():
         "gender": gender,
         "is_admin": is_admin,
         "super_accuracy": precision,
+        "search_query": f"A portrait of {description}" if precision else "",
         "cost": cost,
         "ref_count": 0 if precision else (1 if image_url else 0),
         "discord": {
@@ -1829,6 +1833,7 @@ def api_generate_character():
             pass
     if precision:
         description = name or description
+        image_url = ""
     elif not description and name:
         description = name
     cost = character_generate_cost(1 if image_url else 0, super_accuracy=precision)
@@ -1850,6 +1855,7 @@ def api_generate_character():
         "gender": gender,
         "is_admin": is_admin,
         "super_accuracy": precision,
+        "search_query": f"A portrait of {description}" if precision else "",
         "cost": cost,
         "ref_count": 0 if precision else (1 if image_url else 0),
         "discord": {

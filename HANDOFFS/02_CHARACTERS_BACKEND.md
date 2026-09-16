@@ -99,11 +99,12 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 **Nick (2026-08-15):** Users **never** see the Google still, never see “search”, never see sauce. **Magic only.**
 
 1. User types **character name** only → **Percfect Precision**.
-2. Server (secret): search **picture of {name}** → first usable still = seed.
+2. Server (secret): Google Images query **A portrait of {name}** → **first result** = seed.
 3. Client keeps seed **in memory only** — **NEVER** `loadImageUrl` / never paint the ref box.
 4. Auto-generate first shot with seed. UI: “Percfect Precision…” / “Creating…” only.
 5. Typed name = Google only. xAI gets photo + Nick’s SUPER_ACCURACY constant — agents never edit that string.
 6. **FORBIDDEN:** showing Google ref in the UI, naming Google/search to the user, or editing CHARACTER_*.
 
 **CHANGE LOG**
+**2026-09-16 · grok · Precision Google query is exactly `A portrait of {name}`; first CSE image is the hidden seed. No CHARACTER_* text edited.**
 **2026-08-15 · grok · Precision is magic: hidden seed (user never sees Google). No CHARACTER_* text edited.**

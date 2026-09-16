@@ -937,6 +937,83 @@ def _is_google_cloud_api_key(key: str) -> bool:
     return k.startswith("AIza") and len(k) >= 30
 
 
+def _google_cse_credentials():
+    """Programmable Search (CSE) key + cx. Image search only."""
+    cse_key = (
+        os.getenv("GOOGLE_CSE_API_KEY")
+        or os.getenv("GOOGLE_PSE_API_KEY")
+        or os.getenv("GOOGLE_SEARCH_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or ""
+    ).strip()
+    cse_cx = (
+        os.getenv("GOOGLE_CSE_CX")
+        or os.getenv("GOOGLE_PSE_CX")
+        or os.getenv("GOOGLE_CSE_ID")
+        or "550adf4c7106a4ee6"
+    ).strip()
+    return cse_key, cse_cx
+
+
+def _google_cse_image_urls(query: str, limit: int = 10) -> list:
+    """Ranked Google image links for q. First item = first Google Images hit.
+
+    Does not filter hosts — CSE searchType=image already returns image URLs.
+    """
+    q = (query or "").strip()
+    cse_key, cse_cx = _google_cse_credentials()
+    if not q or not cse_key or not cse_cx:
+        if not cse_key:
+            app.logger.warning("Precision: no Google CSE/PSE API key (GOOGLE_CSE_API_KEY)")
+        return []
+    params = {
+        "key": cse_key,
+        "cx": cse_cx,
+        "q": q,
+        "searchType": "image",
+        "num": min(10, max(1, limit)),
+        "safe": "off",
+    }
+    try:
+        r = requests.get(
+            "https://www.googleapis.com/customsearch/v1",
+            params=params,
+            timeout=20,
+        )
+        if r.status_code == 400 and "safe" in (r.text or "").lower():
+            params.pop("safe", None)
+            r = requests.get(
+                "https://www.googleapis.com/customsearch/v1",
+                params=params,
+                timeout=20,
+            )
+        if not r.ok:
+            app.logger.warning(
+                "Google CSE HTTP %s: %s", r.status_code, (r.text or "")[:220]
+            )
+            return []
+        out = []
+        for item in (r.json().get("items") or []):
+            link = (item.get("link") or "").strip()
+            if link:
+                out.append(link)
+                continue
+            thumb = ((item.get("image") or {}).get("thumbnailLink") or "").strip()
+            if thumb:
+                out.append(thumb)
+        if out:
+            app.logger.info(
+                "Precision search: Google CSE %s hits q=%r first=%s",
+                len(out), q[:80], (out[0] or "")[:120],
+            )
+        else:
+            app.logger.warning("Precision search: Google CSE 0 items q=%r", q[:80])
+        return out
+    except Exception as e:
+        app.logger.warning("Google CSE image search failed: %s", e)
+        return []
+
+
 def _web_image_search_candidates(query: str, limit: int = 8) -> list:
     """Return candidate image URLs in engine rank order (first = best).
 
@@ -960,43 +1037,12 @@ def _web_image_search_candidates(query: str, limit: int = 8) -> list:
         if link and _looks_like_image_url(link):
             out.append(link)
 
-    # 1) Google Custom Search (ranked) — needs AIza key + CX
-    cse_key = (os.getenv("GOOGLE_CSE_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    cse_cx = (
-        os.getenv("GOOGLE_CSE_CX")
-        or os.getenv("GOOGLE_CSE_ID")
-        or "550adf4c7106a4ee6"
-    ).strip()
-    if cse_key and cse_cx and _is_google_cloud_api_key(cse_key):
-        try:
-            r = requests.get(
-                "https://www.googleapis.com/customsearch/v1",
-                params={
-                    "key": cse_key,
-                    "cx": cse_cx,
-                    "q": q,
-                    "searchType": "image",
-                    "num": min(10, limit),
-                    # Nick: no moderation cleanups — get real first hits for Precision
-                    "safe": "off",
-                },
-                timeout=20,
-            )
-            if r.ok:
-                for item in (r.json().get("items") or []):
-                    _push(item.get("link") or "")
-                if out:
-                    app.logger.info(
-                        "Precision search: Google CSE %s hits q=%r first=%s",
-                        len(out), q[:60], (out[0] or "")[:100],
-                    )
-            else:
-                app.logger.warning(
-                    "Google CSE HTTP %s: %s", r.status_code, (r.text or "")[:220]
-                )
-        except Exception as e:
-            app.logger.warning("Google CSE image search failed: %s", e)
-    elif cse_key and not _is_google_cloud_api_key(cse_key):
+    # 1) Google Custom Search (ranked) — first Google Images hit stays first
+    for u in _google_cse_image_urls(q, limit=min(10, limit)):
+        if u not in out:
+            out.append(u)
+    cse_key, _cx = _google_cse_credentials()
+    if cse_key and not _is_google_cloud_api_key(cse_key) and not out:
         app.logger.warning(
             "GOOGLE_CSE_API_KEY is not AIza… Custom Search key — using Bing/Serp fallback"
         )
@@ -1118,39 +1164,40 @@ def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
 
 
 def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
-    """Search the web; rehost first usable stills in search order.
+    """Percfect Precision seed: Google Images first hit for the product query.
 
-    Nick product query (Precision magic): primary = \"portrait of {name}\"
-    e.g. user types bowser → Google Images \"portrait of bowser\".
-    First downloadable image in engine rank order = seed (no host re-ranking).
+    Query is always: A portrait of {character name from the prompt bar}.
+    First Google Custom Search image is tried first; if that URL will not
+    download, the next Google hit is used. Other engines only if Google
+    returns nothing.
     """
     text = (user_prompt or "").strip()
     if not text:
         raise ValueError("Percfect Precision needs a text prompt to search for a picture.")
     text = text[:200]
-    # Strip if they already typed the query form
     low = text.lower()
     for prefix in ("portrait of ", "a portrait of ", "picture of ", "a picture of "):
         if low.startswith(prefix):
             text = text[len(prefix):].strip()
             break
     text = text[:200]
-    # Primary: exactly Nick's product string — portrait of {character}
-    queries = [
-        f"portrait of {text}",
-        f"a portrait of {text}",
-        f"{text} character",
-        text,
-    ]
-    url_query = []  # list of (query, url) — first seen stays first
+    query = f"A portrait of {text}"
+    url_query = []
     seen = set()
-    for q in queries:
-        for u in _web_image_search_candidates(q, limit=8):
+    google_hits = _google_cse_image_urls(query, limit=10)
+    for u in google_hits:
+        key = u.split("?")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        url_query.append((query, u))
+    if not url_query:
+        for u in _web_image_search_candidates(query, limit=8):
             key = u.split("?")[0]
             if key in seen:
                 continue
             seen.add(key)
-            url_query.append((q, u))
+            url_query.append((query, u))
     if not url_query:
         raise ValueError(
             "Could not find a web reference picture for that prompt. "
