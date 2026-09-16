@@ -2574,9 +2574,9 @@ def _parse_split_n(raw) -> int:
 
 
 def _apply_split_screen_prompt(prompt: str, split_n: int) -> str:
-    """Photos four-way / six-way / eight-way: user words first, then the wrap.
+    """Photos four-way / six-way / eight-way: user words, then parenthesis.
 
-    a woman fighting Create a single multi-panel four-way split screen
+    a woman fighting, (four-way multi panel split screen)
     """
     n = _parse_split_n(split_n)
     user = (prompt or "").strip()
@@ -2584,13 +2584,13 @@ def _apply_split_screen_prompt(prompt: str, split_n: int) -> str:
         return user
     words = {4: "four-way", 6: "six-way", 8: "eight-way"}
     way = words[n]
-    suffix = f"Create a single multi-panel {way} split screen"
+    tag = f"({way} multi panel split screen)"
     low = user.lower()
-    if "multi-panel" in low and "split screen" in low:
+    if "multi panel split screen" in low or f"{way} split screen" in low:
         return user
     if user:
-        return f"{user} {suffix}"
-    return suffix
+        return f"{user}, {tag}"
+    return tag
 
 
 def generate_image_xai(
