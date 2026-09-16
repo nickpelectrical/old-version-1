@@ -2574,22 +2574,24 @@ def _parse_split_n(raw) -> int:
 
 
 def _apply_split_screen_prompt(prompt: str, split_n: int) -> str:
-    """Photos ×4 / ×6 / ×8: append Nick's split phrase to the user prompt.
+    """Photos four-way / six-way / eight-way: prefix only, then the user's words.
 
-    Phrase: ``multi action 4-way split screen`` (6-way / 8-way).
-    One image with N panels — not N separate images (that's batch ×5/×10).
+    Create a single multi-panel four-way split screen OF a woman fighting
+    No grid language. No "multi action" (that fights modeling pose sets).
     """
     n = _parse_split_n(split_n)
     user = (prompt or "").strip()
     if not n:
         return user
-    phrase = f"multi action {n}-way split screen"
+    words = {4: "four-way", 6: "six-way", 8: "eight-way"}
+    way = words[n]
+    prefix = f"Create a single multi-panel {way} split screen"
     low = user.lower()
-    if "split screen" in low or f"{n}-way split" in low or f"{n} way split" in low:
-        return user or phrase
+    if "multi-panel" in low and "split screen" in low:
+        return user
     if user:
-        return f"{user}. {phrase}"
-    return phrase
+        return f"{prefix} OF {user}"
+    return prefix
 
 
 def generate_image_xai(

@@ -71,13 +71,13 @@
             <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">16:9</span>
             <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">4:3</span>
           </div>
-          {# Split: 4 · 6 · 8 — one image, multi action N-way split screen #}
+          <div class="photos-adv-label">Split screen</div>
           <div class="style-chips photos-split-chips" id="img-split-chips" role="group" aria-label="Split screen">
-            <button type="button" class="style-chip" data-split="4" onclick="togglePhotoSplit(this)" title="multi action 4-way split screen">×4</button>
-            <button type="button" class="style-chip" data-split="6" onclick="togglePhotoSplit(this)" title="multi action 6-way split screen">×6</button>
-            <button type="button" class="style-chip" data-split="8" onclick="togglePhotoSplit(this)" title="multi action 8-way split screen">×8</button>
+            <button type="button" class="style-chip" data-split="4" onclick="togglePhotoSplit(this)" title="four-way split screen">four-way</button>
+            <button type="button" class="style-chip" data-split="6" onclick="togglePhotoSplit(this)" title="six-way split screen">six-way</button>
+            <button type="button" class="style-chip" data-split="8" onclick="togglePhotoSplit(this)" title="eight-way split screen">eight-way</button>
           </div>
-          {# Batch: ×5 and ×10 side by side (separate images) #}
+          <div class="photos-adv-label">Batch</div>
           <div class="photos-batch-row">
             <button type="button" class="photos-batch-sm" data-batch="5" onclick="runPhotoBatch(5)">×5</button>
             <button type="button" class="photos-batch-sm" data-batch="10" onclick="runPhotoBatch(10)">×10</button>
@@ -1966,7 +1966,7 @@ async function _generateImage() {
   const prompt = rawPhotoPrompt();
   setLoading('img', true);
   const sn = photoSplitN();
-  setImgProgress(sn ? ('Generating ×' + sn + ' split…') : 'Generating…', '');
+  setImgProgress(sn ? ({4:'four-way',6:'six-way',8:'eight-way'}[sn] + ' split…') : 'Generating…', '');
   hideToast('img-toast');
   hideToast('batch-toast');
   const fd = new FormData();
