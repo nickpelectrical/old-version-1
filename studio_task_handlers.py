@@ -118,7 +118,7 @@ def _photo_source_images(payload: dict) -> list:
 
 
 def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None):
-    # Photos default auto — xAI picks ratio / matches ref (no force-stretch)
+    # Photos size chip → Imagine aspect_ratio field (not prompt text)
     ar = (aspect_ratio or "auto").strip() or "auto"
     kw = {"aspect_ratio": ar, "api_key": api_key}
     if not refs:

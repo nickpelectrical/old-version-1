@@ -2607,9 +2607,8 @@ def generate_image_xai(
     api_key: optional explicit key (thread-safe for batch multi-key parallel).
       If omitted, uses the job context / round-robin pool.
 
-    force_aspect: when True, always send aspect_ratio (even with reference images).
-      Characters product requires this for locked 1:1. Photos leave it False so
-      ref edits match the source photo aspect (no forced stretch).
+    force_aspect: Characters lock 1:1. Photos send the size-chip aspect_ratio
+      on the Imagine JSON body (with or without refs). Never put the ratio in the prompt.
 
     Speed rules:
       - Default model ``grok-imagine-image`` only (not quality on every request).
@@ -2624,9 +2623,8 @@ def generate_image_xai(
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
-    # Size chip → xAI aspect_ratio.
-    # Photos (default): with refs, omit aspect_ratio so xAI follows the first input.
-    # Characters: force_aspect=True + 1:1 always (only ratio allowed in that app).
+    # Size chip → xAI `aspect_ratio` JSON field (never stuffed into the prompt).
+    # Characters: force_aspect=True + 1:1. Photos: send the chip, including with refs.
     ar_raw = (aspect_ratio if aspect_ratio is not None else "auto")
     ar_raw = str(ar_raw).strip().lower() or "auto"
     _ar_map = {
@@ -2648,17 +2646,6 @@ def generate_image_xai(
     elif image_url:
         urls = [image_url]
 
-    # Fixed frame + refs: compose into the box by padding, never warp the subject
-    if urls and not use_auto and ar_norm:
-        spoken = ar_norm.replace(":", " to ")
-        no_stretch = (
-            f" Output must be a {spoken} ({ar_norm}) frame — compose by padding the "
-            f"background only — NEVER stretch, squash, or warp faces or bodies from the "
-            f"reference photo(s)."
-        )
-        if no_stretch.strip() not in (prompt or ""):
-            prompt = (prompt or "").rstrip() + no_stretch
-
     if urls:
         # Always reinforce no-distortion on ref edits (even Auto)
         guard = (
@@ -2673,12 +2660,8 @@ def generate_image_xai(
     n = max(1, int(n or 1))
 
     def _with_aspect(payload: dict) -> dict:
-        """Apply aspect_ratio rules: Photos match refs; Characters force square."""
+        """aspect_ratio is an Imagine API field, not prompt text."""
         payload.pop("aspect_ratio", None)
-        if urls and not force_aspect:
-            # Photos ref / edit path: omit so source aspect is kept
-            return payload
-        # Text-only, or force_aspect (Characters locked 1:1)
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
@@ -8480,8 +8463,7 @@ def _friendly_image_error(e) -> str:
     return "The image couldn't be generated. You were NOT charged a credit. Please try again."
 
 
-# Photos size → xAI aspect_ratio. Default **auto** (xAI picks / matches ref).
-# "auto" = send "auto" for text gens; omit aspect_ratio on image edits (match first ref).
+# Photos size chip → xAI Imagine JSON `aspect_ratio`. Default auto. Never prompt text.
 PHOTO_ASPECT_RATIOS = {
     "auto": "auto",
     "1:1": "1:1",
@@ -8501,37 +8483,17 @@ def _photo_aspect_ratio_from_request() -> str:
 
 
 def _photo_remake_prompt_for_aspect(aspect: str) -> str:
-    """Default line when user has refs but left the prompt empty (Photos only).
-
-    With refs we never force aspect_ratio on the API (that stretches). Composition
-    for a chosen chip is requested only via wording + padding.
-    """
-    ar = (aspect or "auto").strip().lower() or "auto"
-    if ar in ("auto", "default", "none", ""):
-        return (
-            "Resize this photo and upscale to 8k without stretching or squashing the subject. "
-            "Preserve natural proportions and identity from the reference; "
-            "pad the background if needed instead of distorting the body or face. "
-            "Keep the same aspect ratio as the reference photo."
-        )
-    spoken = ar.replace(":", " to ")
+    """Empty prompt + refs. Frame comes from xAI aspect_ratio, not this text."""
     return (
-        f"Resize this photo and upscale to 8k. If framing for a {spoken} ({ar}) canvas, "
-        f"pad the background only — NEVER stretch or squash the subject. "
-        f"Preserve natural proportions and identity from the reference."
+        "Resize this photo and upscale to 8k without stretching or squashing the subject. "
+        "Preserve natural proportions and identity from the reference; "
+        "pad the background if needed instead of distorting the body or face."
     )
 
 
 def _photo_seed_prompt_for_aspect(aspect: str) -> str:
-    """Empty prompt, no refs — still allowed when a size chip is active."""
-    ar = (aspect or "auto").strip().lower() or "auto"
-    if ar in ("auto", "default", "none", ""):
-        return "Create a striking, highly detailed 8k image"
-    spoken = ar.replace(":", " to ")
-    return (
-        f"Create a striking, highly detailed 8k image in a {spoken} dimensional frame, "
-        f"clean composition, no stretched or distorted subjects"
-    )
+    """Empty prompt, no refs. Frame comes from xAI aspect_ratio, not this text."""
+    return "Create a striking, highly detailed 8k image"
 
 
 @app.route("/studios/library")
