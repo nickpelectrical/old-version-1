@@ -2526,11 +2526,15 @@ def _ensure_mp4_bytes(content: bytes, *, filename: str = "") -> bytes:
 # bubbly/childlike look — characters read as grown adults, never kids.
 STUDIO_BASE_BOOST = "bold clean outlines, vibrant saturated colors, dramatic cinematic lighting, mature adult proportions, highly detailed, masterpiece, best quality, 8k"
 STYLE_PRESETS = {
-    "GTA V":        "GTA V loading-screen art style, Stephen Bliss, Rockstar Games illustration, bold black outlines, gritty stylized realism",
-    "Concept Art":  "professional concept art, painterly detailed rendering, ArtStation trending, cinematic composition, moody",
-    "3D Animation": "high-end 3D animation render, realistic mature proportions, cinematic volumetric lighting, detailed textures",
-    "Realistic":    "hyper-realistic cinematic photograph, natural lighting, lifelike detailed skin, shallow depth of field",
-    "Anime":        "mature anime illustration, clean crisp linework, cel shading, adult character design",
+    "GTA 5": "Grand Theft Auto V (GTA 5 / GTA V) loading-screen art style, Stephen Bliss, Rockstar Games illustration, bold black outlines, gritty stylized realism, not generic GTA, specifically GTA 5",
+    "GTA V": "Grand Theft Auto V (GTA 5 / GTA V) loading-screen art style, Stephen Bliss, Rockstar Games illustration, bold black outlines, gritty stylized realism, not generic GTA, specifically GTA 5",
+    "GTA": "Grand Theft Auto V (GTA 5 / GTA V) loading-screen art style, Stephen Bliss, Rockstar Games illustration, bold black outlines, gritty stylized realism, not generic GTA, specifically GTA 5",
+    "Concept Art": "professional concept art, painterly detailed rendering, ArtStation trending, cinematic composition, moody",
+    "3D Animation": "high-end 3D CGI animation render, realistic mature adult proportions, cinematic volumetric lighting, detailed textures, not 2D, not Pixar cartoon",
+    "3D Pixar": "Pixar 3D animation style, Disney Pixar feature-film render, subsurface scattering, stylized but mature adult proportions, cinematic lighting, not 2D, not photoreal",
+    "2D Animation": "2D animation feature-film style, hand-drawn 2D animated movie look, clean 2D line and paint, mature adult character design, not 3D, not anime",
+    "Realistic": "hyper-realistic cinematic photograph, natural lighting, lifelike detailed skin, shallow depth of field",
+    "Anime": "mature anime illustration, clean crisp linework, cel shading, adult character design",
 }
 
 
