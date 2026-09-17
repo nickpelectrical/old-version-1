@@ -2557,6 +2557,72 @@ def _ffmpeg_trim_mp4(content: bytes, start: float, end: float) -> bytes:
         raise Exception(err or "Trim failed.")
 
 
+def _ffmpeg_concat_mp4(parts: list) -> bytes:
+    """Join MP4 clips in order. Free, local ffmpeg, no xAI."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise Exception("Merge isn't available on this server (ffmpeg missing).")
+    if len(parts) < 2:
+        raise Exception("Add at least two clips to merge.")
+    if len(parts) > 16:
+        raise Exception("Too many clips (max 16).")
+    with tempfile.TemporaryDirectory() as td:
+        lines = []
+        for i, blob in enumerate(parts):
+            p = os.path.join(td, f"c{i:02d}.mp4")
+            with open(p, "wb") as f:
+                f.write(blob)
+            lines.append(f"file '{p}'")
+        lst = os.path.join(td, "list.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        dst = os.path.join(td, "out.mp4")
+        for cmd in (
+            [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", dst],
+            [
+                ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", lst,
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                "-movflags", "+faststart", dst,
+            ],
+        ):
+            r = subprocess.run(cmd, capture_output=True, timeout=300)
+            if r.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 1000:
+                with open(dst, "rb") as f:
+                    return f.read()
+        err = (r.stderr or b"").decode("utf-8", "replace")[-240:]
+        raise Exception(err or "Merge failed.")
+
+
+def _ffmpeg_still_jpg(content: bytes, at_sec: float) -> bytes:
+    """Grab one JPEG frame at at_sec."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise Exception("Frame grab isn't available (ffmpeg missing).")
+    at_sec = max(0.0, float(at_sec))
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "in.mp4")
+        dst = os.path.join(td, "frame.jpg")
+        with open(src, "wb") as f:
+            f.write(content)
+        cmd = [
+            ffmpeg, "-y", "-ss", f"{at_sec:.3f}", "-i", src,
+            "-frames:v", "1", "-q:v", "2", dst,
+        ]
+        r = subprocess.run(cmd, capture_output=True, timeout=60)
+        if r.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 200:
+            with open(dst, "rb") as f:
+                return f.read()
+        raise Exception("Could not grab that frame.")
+
+
 # ── Hidden prompt engine ("secret sauce") ─────────────────
 # Users only see the short style label; the site invisibly wraps their prompt
 # with the rich descriptor below + the base boost. Tweak this wording anytime —
@@ -8911,6 +8977,68 @@ def trim_video():
     except Exception as e:
         app.logger.exception("ffmpeg trim failed")
         return jsonify({"error": str(e) or "Trim failed."}), 500
+    return jsonify({"ok": True, "url": url})
+
+
+def _read_posted_video_bytes():
+    video_url = (request.form.get("video_url") or request.form.get("url") or "").strip()
+    video_file = request.files.get("video_file") or request.files.get("file")
+    if video_file and getattr(video_file, "filename", None):
+        content = video_file.read()
+        return _ensure_mp4_bytes(content, filename=video_file.filename or "")
+    if video_url.startswith(("http://", "https://")):
+        r = requests.get(video_url, timeout=90)
+        r.raise_for_status()
+        return r.content
+    return b""
+
+
+@app.route("/percfectstudios/merge-videos", methods=["POST"])
+@login_required
+def merge_videos():
+    """Stitch clips in order into one MP4 (free ffmpeg)."""
+    reset_daily_if_needed(current_user.id)
+    urls = request.form.getlist("urls") or request.form.getlist("url")
+    if not urls:
+        body = request.get_json(silent=True) or {}
+        raw = body.get("urls") or body.get("clips") or []
+        if isinstance(raw, list):
+            urls = [str(u).strip() for u in raw if u]
+    urls = [u for u in urls if isinstance(u, str) and u.startswith(("http://", "https://"))]
+    if len(urls) < 2:
+        return jsonify({"error": "Add at least two clips, then Merge."}), 400
+    parts = []
+    try:
+        for u in urls[:16]:
+            r = requests.get(u, timeout=90)
+            r.raise_for_status()
+            parts.append(_ensure_mp4_bytes(r.content, filename=u))
+        out = _ffmpeg_concat_mp4(parts)
+        url = _persist_video_bytes(out, content_type="video/mp4")
+    except Exception as e:
+        app.logger.exception("merge videos failed")
+        return jsonify({"error": str(e) or "Merge failed."}), 500
+    return jsonify({"ok": True, "url": url})
+
+
+@app.route("/percfectstudios/video-frame", methods=["POST"])
+@login_required
+def video_frame():
+    """Screenshot one frame (free ffmpeg)."""
+    reset_daily_if_needed(current_user.id)
+    try:
+        at_sec = float(request.form.get("time") or request.form.get("at") or 0)
+    except (TypeError, ValueError):
+        at_sec = 0.0
+    try:
+        content = _read_posted_video_bytes()
+        if not content:
+            return jsonify({"error": "Need a video."}), 400
+        jpg = _ffmpeg_still_jpg(content, at_sec)
+        url = _persist_image_bytes(jpg, ext="jpg", content_type="image/jpeg")
+    except Exception as e:
+        app.logger.exception("video frame grab failed")
+        return jsonify({"error": str(e) or "Could not grab that frame."}), 500
     return jsonify({"ok": True, "url": url})
 
 

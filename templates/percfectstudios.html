@@ -172,6 +172,15 @@
             <button type="button" class="btn-accent btn-sm" onclick="goExtendFromResult()">⤢ Extend this video</button>
             <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('vid-result').src,'video',document.getElementById('vid-prompt').value)">𝕏 Post</button>
           </div>
+          <div class="vid-frame-tools" id="vid-frame-tools" style="display:none">
+            <button type="button" class="btn-outline-accent btn-sm" onclick="vidStep('vid-result',-1)">⟨ frame</button>
+            <button type="button" class="btn-outline-accent btn-sm" onclick="vidSetRate('vid-result',0.25)">¼×</button>
+            <button type="button" class="btn-outline-accent btn-sm" onclick="vidSetRate('vid-result',0.5)">½×</button>
+            <button type="button" class="btn-outline-accent btn-sm" onclick="vidSetRate('vid-result',1)">1×</button>
+            <button type="button" class="btn-outline-accent btn-sm" onclick="vidStep('vid-result',1)">frame ⟩</button>
+            <button type="button" class="btn-accent btn-sm" onclick="vidCaptureStill('vid-result')">📷 Still</button>
+            <span class="credit-note" id="vid-frame-time" style="margin:0">shot-for-shot</span>
+          </div>
         </div>
 
         <div class="photos-col photos-col-refs" id="vid-refs-col">
@@ -243,6 +252,14 @@
             </div>
             <p class="credit-note" id="extend-trim-label" style="margin:.35rem 0 0;text-align:center;">Load a source, set yellow range, hit Trim (free) or skip and Extend</p>
             <button type="button" class="btn-outline-accent btn-sm" id="trim-apply-btn" style="width:100%;margin-top:.5rem;" onclick="applyTrimToSource()">✂ Trim · save as new clip (free)</button>
+            <div class="vid-frame-tools" style="margin-top:.5rem">
+              <button type="button" class="btn-outline-accent btn-sm" onclick="vidStep('extend-drop-preview',-1)">⟨ frame</button>
+              <button type="button" class="btn-outline-accent btn-sm" onclick="vidSetRate('extend-drop-preview',0.25)">¼×</button>
+              <button type="button" class="btn-outline-accent btn-sm" onclick="vidSetRate('extend-drop-preview',0.5)">½×</button>
+              <button type="button" class="btn-outline-accent btn-sm" onclick="vidSetRate('extend-drop-preview',1)">1×</button>
+              <button type="button" class="btn-outline-accent btn-sm" onclick="vidStep('extend-drop-preview',1)">frame ⟩</button>
+              <button type="button" class="btn-accent btn-sm" onclick="vidCaptureStill('extend-drop-preview')">📷 Still</button>
+            </div>
           </div>
           <div id="extend-progress-wrap" class="vid-progress-card" style="display:none;margin-top:.65rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
@@ -263,6 +280,25 @@
           </div>
           <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
           <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>
+        </div>
+      </div>
+
+      <div class="videos-extend-break" aria-hidden="true"><span>🎞 Movie</span></div>
+      <div class="photos-board videos-board" id="vid-movie">
+        <div class="photos-col photos-col-prompt">
+          <p class="photos-adv-label">Stitch clips</p>
+          <p class="credit-note" style="margin:0 0 .6rem">Trim or extend small pieces, add them here, merge into one longer video. Free.</p>
+          <button type="button" class="btn-outline-accent" style="width:100%;margin-bottom:.4rem" onclick="movieAddCurrent()">+ Add current clip</button>
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" onclick="movieMerge()">Merge movie (free)</button>
+          <div id="movie-error" class="gen-error" style="display:none"></div>
+        </div>
+        <div class="photos-col photos-col-mid">
+          <ol class="movie-clip-list" id="movie-clips"></ol>
+          <video id="movie-result" class="videos-result-one" controls playsinline style="display:none;margin-top:.6rem"></video>
+        </div>
+        <div class="photos-col photos-col-adv">
+          <p class="photos-adv-label">Order</p>
+          <p class="credit-note">Top = first. Merge in that order.</p>
         </div>
       </div>
     </div>
@@ -499,6 +535,19 @@ body.theme-videos .videos-result-one {
   margin-top: 0.55rem; padding: 0.65rem 0.75rem; border: 1px solid var(--border-2);
   border-radius: 12px; background: var(--bg-3);
 }
+.vid-frame-tools {
+  display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center;
+  align-items: center; margin-top: 0.4rem;
+}
+.movie-clip-list {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem;
+}
+.movie-clip-list li {
+  display: flex; align-items: center; gap: 0.5rem;
+  border: 1px solid var(--border); border-radius: 10px; padding: 0.4rem 0.55rem;
+  background: var(--bg-3); font-size: 0.8rem;
+}
+.movie-clip-list video { width: 88px; height: 50px; object-fit: cover; border-radius: 6px; background: #000; }
 /* Clip highlighter timeline under source video */
 .clip-hl-track {
   position: relative;
@@ -2524,6 +2573,8 @@ function showVidResult(url) {
   if (dl) dl.dataset.url = url;
   const actions = document.getElementById('vid-actions');
   if (actions) actions.style.display = 'flex';
+  const ft = document.getElementById('vid-frame-tools');
+  if (ft) ft.style.display = 'flex';
   // Always arm extend source when generate finishes (scroll-down ready)
   setExtendInput({ url });
   const extUrl = document.getElementById('extend-video-url');
@@ -3444,6 +3495,122 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   if (ec) ec.textContent = String(extendCreditCost(6));
   if (STUDIO_MODE === 'videos' && typeof updateVidCostUI === 'function') updateVidCostUI();
 })();
+
+const VID_FRAME_STEP = 1 / 24;
+let _movieClips = [];
+
+function vidSetRate(id, rate) {
+  const v = document.getElementById(id);
+  if (!v) return;
+  v.playbackRate = rate;
+  v.play().catch(() => {});
+}
+
+function vidStep(id, dir) {
+  const v = document.getElementById(id);
+  if (!v) return;
+  v.pause();
+  const d = isFinite(v.duration) ? v.duration : 0;
+  let t = (v.currentTime || 0) + dir * VID_FRAME_STEP;
+  if (t < 0) t = 0;
+  if (d && t > d) t = d;
+  try { v.currentTime = t; } catch (_e) {}
+  const lab = document.getElementById('vid-frame-time');
+  if (lab) lab.textContent = t.toFixed(2) + 's';
+}
+
+async function vidCaptureStill(id) {
+  const v = document.getElementById(id);
+  if (!v || !v.src) { alert('Load a video first.'); return; }
+  const t = v.currentTime || 0;
+  const fd = new FormData();
+  fd.append('time', String(t));
+  const src = (v.src || '');
+  if (src.startsWith('http')) fd.append('video_url', src);
+  else if (window._extendInput && window._extendInput.file) fd.append('video_file', window._extendInput.file);
+  else {
+    alert('Need a saved MP4 (generate, trim, or upload) to grab a still.');
+    return;
+  }
+  try {
+    const res = await fetch('/percfectstudios/video-frame', { method: 'POST', body: fd, credentials: 'same-origin' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.url) throw new Error(data.error || 'Still failed');
+    const a = document.createElement('a');
+    a.href = data.url;
+    a.download = 'percfect-still.jpg';
+    a.target = '_blank';
+    a.click();
+  } catch (e) {
+    alert((e && e.message) || 'Could not grab that frame.');
+  }
+}
+
+function movieCurrentUrl() {
+  const ext = document.getElementById('extend-video-url');
+  if (ext && ext.value) return ext.value;
+  const prev = document.getElementById('extend-drop-preview');
+  if (prev && prev.src && prev.src.startsWith('http')) return prev.src;
+  const main = document.getElementById('vid-result');
+  if (main && main.src && main.src.startsWith('http')) return main.src;
+  return '';
+}
+
+function paintMovieClips() {
+  const ol = document.getElementById('movie-clips');
+  if (!ol) return;
+  if (!_movieClips.length) {
+    ol.innerHTML = '<li class="credit-note">No clips yet — generate / trim / extend, then Add current clip.</li>';
+    return;
+  }
+  ol.innerHTML = _movieClips.map((c, i) =>
+    `<li><video src="${c.url}" muted></video><span>${i + 1}. ${c.label || 'clip'}</span>` +
+    `<button type="button" class="btn-outline-accent btn-sm" onclick="movieRemove(${i})">✕</button></li>`
+  ).join('');
+}
+
+function movieAddCurrent() {
+  const url = movieCurrentUrl();
+  const err = document.getElementById('movie-error');
+  if (err) err.style.display = 'none';
+  if (!url) {
+    if (err) { err.textContent = 'Need a saved clip (generate, trim, or extend first).'; err.style.display = 'block'; }
+    return;
+  }
+  _movieClips.push({ url, label: 'clip ' + (_movieClips.length + 1) });
+  paintMovieClips();
+}
+
+function movieRemove(i) {
+  _movieClips.splice(i, 1);
+  paintMovieClips();
+}
+
+async function movieMerge() {
+  const err = document.getElementById('movie-error');
+  if (err) err.style.display = 'none';
+  if (_movieClips.length < 2) {
+    if (err) { err.textContent = 'Add at least two clips.'; err.style.display = 'block'; }
+    return;
+  }
+  try {
+    const res = await fetch('/percfectstudios/merge-videos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ urls: _movieClips.map((c) => c.url) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.url) throw new Error(data.error || 'Merge failed');
+    const mv = document.getElementById('movie-result');
+    if (mv) { mv.src = data.url; mv.style.display = 'block'; }
+    showVidResult(data.url);
+  } catch (e) {
+    if (err) { err.textContent = (e && e.message) || 'Merge failed'; err.style.display = 'block'; }
+  }
+}
+
+paintMovieClips();
 
 function setExtend(chip, secs) {
   secs = parseInt(secs, 10);
