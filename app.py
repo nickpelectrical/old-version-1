@@ -3887,7 +3887,10 @@ def _premium_card_art_url(card_id: str) -> str:
 
 
 def _card_shop_listings() -> list:
-    """Public shop rows: premium Nick art when present; theme scene as tasteful stand-in."""
+    """Public shop rows — only cards Nick has actually uploaded (premium/draft/image_url).
+
+    Catalog names without art stay hidden. Shop is empty until he starts dropping cards.
+    """
     cat = _load_official_card_catalog()
     out = []
     for c in cat.get("characters") or []:
@@ -3902,13 +3905,11 @@ def _card_shop_listings() -> list:
         num = int(c.get("number") or 1)
         theme_key = (c.get("theme_key") or "princess").strip()
         theme_scene = c.get("theme_scene") or f"/static/assets/cards/themes/{theme_key}/scene.jpg"
-        # Princess-line art can share snow forest / princess BG until Nick drops finals
-        if theme_key in ("princess", "snow_white") and not c.get("image_url"):
-            if c.get("id") == "snow_white":
-                theme_scene = "/static/assets/cards/themes/snow_white/scene.jpg"
         image_url = (c.get("image_url") or "").strip()
         if not image_url:
             image_url = _premium_card_art_url(str(c["id"]))
+        if not image_url:
+            continue
         obtain_label = (c.get("obtain_label") or "").strip() or (
             "Not for sale — packs or tournaments only" if not_for_sale else ""
         )
