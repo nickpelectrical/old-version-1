@@ -2518,6 +2518,45 @@ def _ensure_mp4_bytes(content: bytes, *, filename: str = "") -> bytes:
     return content
 
 
+def _ffmpeg_trim_mp4(content: bytes, start: float, end: float) -> bytes:
+    """Cut [start, end) seconds with ffmpeg. Free, local, no xAI."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise Exception("Trim isn't available on this server (ffmpeg missing).")
+    start = max(0.0, float(start))
+    end = float(end)
+    if end <= start + 0.05:
+        raise Exception("End time must be after start.")
+    dur = end - start
+    if dur > 180:
+        raise Exception("Trim window is too long.")
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "in.mp4")
+        dst = os.path.join(td, "out.mp4")
+        with open(src, "wb") as f:
+            f.write(content)
+        ss = f"{start:.3f}"
+        t = f"{dur:.3f}"
+        for cmd in (
+            [ffmpeg, "-y", "-ss", ss, "-t", t, "-i", src, "-c", "copy", "-movflags", "+faststart", dst],
+            [
+                ffmpeg, "-y", "-ss", ss, "-t", t, "-i", src,
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-movflags", "+faststart", dst,
+            ],
+        ):
+            r = subprocess.run(cmd, capture_output=True, timeout=180)
+            if r.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 1000:
+                with open(dst, "rb") as f:
+                    return f.read()
+        err = (r.stderr or b"").decode("utf-8", "replace")[-240:]
+        raise Exception(err or "Trim failed.")
+
+
 # ── Hidden prompt engine ("secret sauce") ─────────────────
 # Users only see the short style label; the site invisibly wraps their prompt
 # with the rich descriptor below + the base boost. Tweak this wording anytime —
@@ -8836,6 +8875,43 @@ def generate_video():
         "model": model,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
+
+
+@app.route("/percfectstudios/trim-video", methods=["POST"])
+@login_required
+def trim_video():
+    """Free ffmpeg cut of the yellow keep-range. Replaces browser MediaRecorder trim."""
+    reset_daily_if_needed(current_user.id)
+    try:
+        start = float(request.form.get("start") or 0)
+        end = float(request.form.get("end") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Need start and end times."}), 400
+    video_url = (request.form.get("video_url") or request.form.get("url") or "").strip()
+    video_file = request.files.get("video_file") or request.files.get("file")
+    content = b""
+    if video_file and getattr(video_file, "filename", None):
+        content = video_file.read()
+        content = _ensure_mp4_bytes(content, filename=video_file.filename or "")
+    elif video_url.startswith(("http://", "https://")):
+        try:
+            r = requests.get(video_url, timeout=90)
+            r.raise_for_status()
+            content = r.content
+        except Exception:
+            app.logger.exception("trim download failed")
+            return jsonify({"error": "Could not load that video to trim."}), 400
+    else:
+        return jsonify({"error": "Drop or generate a source video first."}), 400
+    if not content or len(content) < 100:
+        return jsonify({"error": "Video file is empty."}), 400
+    try:
+        cut = _ffmpeg_trim_mp4(content, start, end)
+        url = _persist_video_bytes(cut, content_type="video/mp4")
+    except Exception as e:
+        app.logger.exception("ffmpeg trim failed")
+        return jsonify({"error": str(e) or "Trim failed."}), 500
+    return jsonify({"ok": True, "url": url})
 
 
 @app.route("/percfectstudios/extend-video", methods=["POST"])
