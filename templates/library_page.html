@@ -5,141 +5,191 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Library · PercfectAI</title>
   <link rel="icon" type="image/png" href="/static/assets/brand/favicon-64.png" />
-  <link rel="apple-touch-icon" href="/static/assets/brand/logo-180.png" />
   <style>
     :root { --bg:#07060f; --bg-2:#110d1e; --border:rgba(192,132,252,0.22); --text:#f4f0ff; --muted:#a89bc4; --accent:#c084fc; }
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% -20%, #1d1430 0%, var(--bg) 60%); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
     header.top { display:flex; align-items:center; justify-content:space-between; padding:0.9rem 1.25rem; border-bottom:1px solid rgba(255,255,255,0.07); background:rgba(7,6,15,0.85); }
-    header.top a.logo { font-weight:900; color:#fff; text-decoration:none; letter-spacing:-0.02em; }
+    header.top a.logo { font-weight:900; color:#fff; text-decoration:none; letter-spacing:-0.02em; display:flex; align-items:center; gap:.5rem; }
     header.top a.logo span { color:var(--accent); }
     header.top nav a { color:var(--muted); text-decoration:none; font-size:0.88rem; margin-left:1rem; }
-    header.top nav a:hover { color:var(--text); }
-
-    main { max-width:1100px; margin:0 auto; padding:1.75rem 1rem 4rem; }
+    header.top nav a:hover, header.top nav a.is-on { color:var(--text); }
+    main { max-width:1180px; margin:0 auto; padding:1.5rem 1rem 4rem; }
     h1 { font-weight:900; letter-spacing:-0.02em; margin:0 0 0.2rem; font-size:clamp(1.6rem,4vw,2.2rem); }
-    p.sub { color:var(--muted); margin:0 0 1.25rem; font-size:0.9rem; }
-
-    .lib-tabs { display:flex; gap:0.35rem; margin-bottom:1.1rem; flex-wrap:wrap; }
+    p.sub { color:var(--muted); margin:0 0 1rem; font-size:0.9rem; }
+    .lib-tabs { display:flex; gap:0.35rem; margin-bottom:0.85rem; flex-wrap:wrap; }
     .lib-tab { background:var(--bg-2); color:var(--muted); border:1px solid var(--border); border-radius:99px; padding:0.45rem 1.05rem; font-size:0.85rem; font-weight:700; cursor:pointer; }
     .lib-tab.active { background:#7c3aed; border-color:#7c3aed; color:#fff; }
-
+    .bar { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem; }
+    .bar button { border:1px solid var(--border); background:var(--bg-2); color:var(--text); border-radius:10px; padding:.4rem .8rem; font-weight:700; font-size:.82rem; cursor:pointer; }
+    .bar button.pri { background:#7c3aed; border-color:#7c3aed; }
+    .bar .count { color:var(--muted); font-size:.82rem; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:0.8rem; }
     .cell { position:relative; border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,0.08); background:var(--bg-2); aspect-ratio:3/4; cursor:pointer; }
     .cell img, .cell video { width:100%; height:100%; object-fit:cover; display:block; }
     .cell .nm { position:absolute; left:0; right:0; bottom:0; padding:0.45rem 0.55rem; font-size:0.72rem; font-weight:700; background:linear-gradient(180deg, transparent, rgba(5,4,14,0.9)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cell .pick { position:absolute; top:.45rem; left:.45rem; width:1.15rem; height:1.15rem; accent-color:#7c3aed; z-index:2; }
+    .cell.is-on { border-color:var(--accent); box-shadow:0 0 0 2px rgba(192,132,252,.35); }
     .cell:hover { border-color:var(--accent); }
     .empty { color:var(--muted); font-size:0.9rem; padding:2.5rem 0; text-align:center; grid-column:1/-1; }
-
-    /* viewer */
-    .viewer { position:fixed; inset:0; background:rgba(4,3,10,0.92); display:none; align-items:center; justify-content:center; z-index:50; padding:1.5rem; }
-    .viewer.open { display:flex; }
-    .viewer img, .viewer video { max-width:92vw; max-height:86vh; border-radius:12px; }
+    .viewer { position:fixed; inset:0; background:rgba(4,3,10,0.94); display:none; align-items:center; justify-content:center; z-index:50; padding:1.5rem; }
+    .viewer.open { display:flex; flex-direction:column; }
+    .viewer img, .viewer video { max-width:92vw; max-height:78vh; border-radius:12px; }
     .viewer .x { position:absolute; top:1rem; right:1.25rem; font-size:1.6rem; color:#fff; cursor:pointer; background:none; border:none; }
+    .viewer .acts { display:flex; gap:.5rem; margin-top:1rem; }
+    .viewer .acts button, .viewer .acts a { border:1px solid var(--border); background:var(--bg-2); color:#fff; border-radius:10px; padding:.45rem .9rem; font-weight:700; text-decoration:none; font-size:.85rem; cursor:pointer; }
   </style>
 </head>
 <body>
   <header class="top">
-    <a class="logo" href="/" style="display:flex;align-items:center;gap:0.5rem;"><img src="/static/assets/brand/logo-cut.png?v=crown1" alt="" style="height:44px;width:auto;" />Percfect<span>AI</span></a>
+    <a class="logo" href="/"><img src="/static/assets/brand/logo-cut.png?v=crown1" alt="" style="height:44px;width:auto;" />Percfect<span>AI</span></a>
     <nav>
+      <a href="/">Homebase</a>
+      <a class="is-on" href="/studios/library">Library</a>
       <a href="/percfectstudios">Studios</a>
-      <a href="/dashboard">Dashboard</a>
-      <a href="/buy-credits">Credits</a>
+      <a href="/settings">Settings</a>
     </nav>
   </header>
-
   <main>
-    <h1>Your Library</h1>
-    <p class="sub">Everything you've made — characters, photos, videos, backgrounds.</p>
-
+    <h1>Library</h1>
+    <p class="sub">Photos, characters, cards, videos. Click for Quick Look. Check boxes to download.</p>
     <div class="lib-tabs" role="tablist">
-      <button class="lib-tab active" data-tab="characters">Characters</button>
-      <button class="lib-tab" data-tab="photos">Photos</button>
+      <button class="lib-tab active" data-tab="photos">Photos</button>
+      <button class="lib-tab" data-tab="characters">Characters</button>
+      <button class="lib-tab" data-tab="cards">Cards</button>
       <button class="lib-tab" data-tab="videos">Videos</button>
-      <button class="lib-tab" data-tab="backgrounds">Backgrounds</button>
     </div>
-
+    <div class="bar">
+      <button type="button" id="btn-all">Select all</button>
+      <button type="button" id="btn-none">Clear</button>
+      <button type="button" class="pri" id="btn-dl">Download selected</button>
+      <span class="count" id="sel-count">0 selected</span>
+    </div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
   </main>
-
   <div class="viewer" id="viewer">
-    <button class="x" id="viewerClose">✕</button>
+    <button class="x" id="viewerClose" type="button">✕</button>
     <div id="viewerBody"></div>
+    <div class="acts">
+      <button type="button" id="viewerDl">Download this</button>
+      <button type="button" id="viewerPrev">← Prev</button>
+      <button type="button" id="viewerNext">Next →</button>
+    </div>
   </div>
-
   <script>
-    let data = { characters: [], photos: [], videos: [], backgrounds: [] };
-    const ALLOWED = ['characters', 'photos', 'videos', 'backgrounds'];
-    function tabFromUrl() {
-      try {
-        const q = new URLSearchParams(location.search).get('tab') || '';
-        const h = (location.hash || '').replace(/^#/, '');
-        const raw = (q || h || 'characters').toLowerCase();
-        if (raw === 'video') return 'videos';
-        if (raw === 'photo' || raw === 'images' || raw === 'image') return 'photos';
-        if (raw === 'character' || raw === 'chars') return 'characters';
-        if (raw === 'background' || raw === 'bgs') return 'backgrounds';
-        return ALLOWED.indexOf(raw) >= 0 ? raw : 'characters';
-      } catch (_e) {
-        return 'characters';
-      }
-    }
-    let tab = tabFromUrl();
+    let data = { characters: [], photos: [], videos: [], cards: [] };
+    let tab = 'photos';
+    let viewI = 0;
+    const selected = new Set();
     const grid = document.getElementById('grid');
+    const ALLOWED = ['photos', 'characters', 'cards', 'videos'];
 
-    function setActiveTab(name) {
-      tab = name;
-      document.querySelectorAll('.lib-tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+    function items() { return data[tab] || []; }
+    function itemUrl(it) {
+      return it.url || it.primary_image_url || it.output_url || it.preview_url || it.thumb || '';
     }
-    setActiveTab(tab);
+    function isVid(it, url) {
+      return tab === 'videos' || it.kind === 'video' || /\.mp4($|\?)/i.test(url || '');
+    }
+    function keyOf(it, i) { return String(it.id || itemUrl(it) || i); }
 
     function render() {
-      const items = data[tab] || [];
-      if (!items.length) {
+      const list = items();
+      document.getElementById('sel-count').textContent = selected.size + ' selected';
+      if (!list.length) {
         grid.innerHTML = '<div class="empty">Nothing here yet — go make something.</div>';
         return;
       }
-      grid.innerHTML = items.map((it, i) => {
-        const url = it.thumb || it.url || it.primary_image_url || it.preview_url || it.output_url || '';
+      grid.innerHTML = list.map((it, i) => {
+        const url = itemUrl(it);
         const name = it.name || '';
-        const isVid = tab === 'videos' || /\.mp4($|\?)/.test(url);
-        const media = isVid
+        const k = keyOf(it, i);
+        const on = selected.has(k);
+        const media = isVid(it, url)
           ? `<video src="${url}" muted playsinline preload="metadata"></video>`
           : `<img src="${url}" loading="lazy" alt="" />`;
-        return `<div class="cell" data-i="${i}">${media}${name ? `<div class="nm">${name}</div>` : ''}</div>`;
+        return `<div class="cell${on ? ' is-on' : ''}" data-i="${i}">
+          <input class="pick" type="checkbox" data-k="${k}" ${on ? 'checked' : ''} />
+          ${media}${name ? `<div class="nm">${name}</div>` : ''}</div>`;
       }).join('');
     }
 
-    grid.addEventListener('click', e => {
-      const cell = e.target.closest('.cell'); if (!cell) return;
-      const it = (data[tab] || [])[Number(cell.dataset.i)]; if (!it) return;
-      const url = it.url || it.primary_image_url || it.output_url || it.preview_url || it.thumb || '';
-      const isVid = tab === 'videos' || /\.mp4($|\?)/.test(url);
-      document.getElementById('viewerBody').innerHTML = isVid
+    function openLook(i) {
+      const list = items();
+      const it = list[i]; if (!it) return;
+      viewI = i;
+      const url = itemUrl(it);
+      const vid = isVid(it, url);
+      document.getElementById('viewerBody').innerHTML = vid
         ? `<video src="${url}" controls autoplay playsinline></video>`
         : `<img src="${url}" alt="" />`;
       document.getElementById('viewer').classList.add('open');
-    });
-    document.getElementById('viewerClose').addEventListener('click', () => {
+      document.getElementById('viewerDl').dataset.url = url;
+    }
+    function closeLook() {
       document.getElementById('viewer').classList.remove('open');
       document.getElementById('viewerBody').innerHTML = '';
-    });
+    }
 
+    grid.addEventListener('click', e => {
+      if (e.target.classList.contains('pick')) return;
+      const cell = e.target.closest('.cell'); if (!cell) return;
+      openLook(Number(cell.dataset.i));
+    });
+    grid.addEventListener('change', e => {
+      if (!e.target.classList.contains('pick')) return;
+      const k = e.target.dataset.k;
+      if (e.target.checked) selected.add(k); else selected.delete(k);
+      e.target.closest('.cell').classList.toggle('is-on', e.target.checked);
+      document.getElementById('sel-count').textContent = selected.size + ' selected';
+    });
+    document.getElementById('viewerClose').onclick = closeLook;
+    document.getElementById('viewer').addEventListener('click', e => { if (e.target.id === 'viewer') closeLook(); });
+    document.addEventListener('keydown', e => {
+      if (!document.getElementById('viewer').classList.contains('open')) return;
+      if (e.key === 'Escape') closeLook();
+      if (e.key === 'ArrowLeft') openLook(Math.max(0, viewI - 1));
+      if (e.key === 'ArrowRight') openLook(Math.min(items().length - 1, viewI + 1));
+    });
+    document.getElementById('viewerPrev').onclick = () => openLook(Math.max(0, viewI - 1));
+    document.getElementById('viewerNext').onclick = () => openLook(Math.min(items().length - 1, viewI + 1));
+    document.getElementById('viewerDl').onclick = () => {
+      const u = document.getElementById('viewerDl').dataset.url;
+      if (u) window.open(u, '_blank');
+    };
     document.querySelector('.lib-tabs').addEventListener('click', e => {
       const b = e.target.closest('.lib-tab'); if (!b) return;
-      setActiveTab(b.dataset.tab);
-      try {
-        const u = new URL(location.href);
-        u.searchParams.set('tab', tab);
-        history.replaceState(null, '', u.pathname + u.search);
-      } catch (_e) { /* ignore */ }
+      tab = b.dataset.tab;
+      selected.clear();
+      document.querySelectorAll('.lib-tab').forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
       render();
     });
+    document.getElementById('btn-all').onclick = () => {
+      items().forEach((it, i) => selected.add(keyOf(it, i)));
+      render();
+    };
+    document.getElementById('btn-none').onclick = () => { selected.clear(); render(); };
+    document.getElementById('btn-dl').onclick = async () => {
+      const urls = items().filter((it, i) => selected.has(keyOf(it, i))).map(itemUrl).filter(Boolean);
+      if (!urls.length) { alert('Select items first.'); return; }
+      const res = await fetch('/api/my-library/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ urls }),
+      });
+      if (!res.ok) { alert('Download failed'); return; }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'percfect-library.zip';
+      a.click();
+    };
 
     fetch('/api/my-library', { credentials: 'same-origin' })
       .then(r => r.json())
       .then(d => { data = Object.assign(data, d || {}); render(); })
-      .catch(() => { grid.innerHTML = '<div class="empty">Could not load your library — try refreshing.</div>'; });
+      .catch(() => { grid.innerHTML = '<div class="empty">Could not load your library.</div>'; });
   </script>
 </body>
 </html>

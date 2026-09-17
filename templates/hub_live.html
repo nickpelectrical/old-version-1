@@ -171,7 +171,7 @@
         <a href="/" aria-current="page">Homebase</a>
         <a href="/buy-credits">Credits</a>
         <a href="/welcome">Welcome</a>
-        {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
+        {% if user %}<a href="/studios/library">Library</a>{% endif %}
       </nav>
       <div class="header-actions">
         {% if user %}
@@ -196,7 +196,7 @@
       <a href="/studios/percfectcharacter/arena">Arena</a>
       <a href="/studios/the-dome">THE DOME</a>
       <a href="/studios/percfectmotion">Motion</a>
-      {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
+      {% if user %}<a href="/studios/library">Library</a>{% endif %}
     </div>
   </nav>
 
@@ -219,6 +219,17 @@
         <p>Start building · reference photo · Percfect Precision · pack + 360°</p>
         <span class="go">Open Characters →</span>
       </a>
+
+      {# Library — all your stuff #}
+      {% if user %}
+      <a class="studio-card span-2" href="/studios/library" role="button">
+        <span class="tile-bg" style="background-image:url('/static/assets/homepage/photos-wall.jpg');opacity:.35"></span>
+        <span class="pill pill-photos">Library</span>
+        <h2>YOUR LIBRARY</h2>
+        <p>Photos · characters · cards · videos · Quick Look · download</p>
+        <span class="go">Open Library →</span>
+      </a>
+      {% endif %}
 
       {# Photos — pictures crop #}
       <a class="studio-card span-2" href="/percfectstudios/photos" role="button">
@@ -310,7 +321,7 @@
         <a href="/">Home</a>
         <a href="/buy-credits">Credits</a>
         <a href="/welcome">Welcome</a>
-        {% if user %}<a href="/dashboard">Dashboard</a>{% endif %}
+        {% if user %}<a href="/studios/library">Library</a>{% endif %}
       </div>
     </div>
   </footer>

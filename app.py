@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, session, Response, send_from_directory, abort
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, g, session, Response, send_from_directory, send_file, abort
 from urllib.parse import urlparse
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -7942,18 +7942,8 @@ def percfect_protect():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
-    user_data = res.data
-
-    gens = supabase.table("generations")\
-        .select("*")\
-        .eq("user_id", current_user.id)\
-        .order("created_at", desc=True)\
-        .limit(12)\
-        .execute()
-
-    return render_template("dashboard.html", user=user_data, generations=gens.data)
+    """Homebase is the hub. Old /dashboard was a second copy — send people home."""
+    return redirect("/")
 
 
 # ── Account Settings ─────────────────────────────────────
@@ -8545,15 +8535,42 @@ def my_library():
     except Exception:
         app.logger.exception("my-library generations query failed for user %s", uid)
 
+    cards = []
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("id,name,card_art_url,card_serial,primary_image_url")
+            .eq("user_id", uid)
+            .order("created_at", desc=True)
+            .limit(80)
+            .execute()
+        )
+        for c in cres.data or []:
+            url = (c.get("card_art_url") or "").strip()
+            if not url:
+                continue
+            cards.append({
+                "kind": "card",
+                "id": c.get("id"),
+                "name": c.get("name") or "Card",
+                "url": url,
+                "thumb": url,
+                "serial": c.get("card_serial") or "",
+            })
+    except Exception:
+        app.logger.exception("my-library cards query failed for user %s", uid)
+
     return jsonify({
         "characters": characters,
         "photos": photos[:60],
         "videos": videos[:60],
+        "cards": cards[:60],
         "backgrounds": backgrounds[:40],
         "counts": {
             "characters": len(characters),
             "photos": len(photos),
             "videos": len(videos),
+            "cards": len(cards),
             "backgrounds": len(backgrounds),
         },
     })
@@ -8607,10 +8624,54 @@ def _photo_seed_prompt_for_aspect(aspect: str) -> str:
 
 
 @app.route("/studios/library")
+@app.route("/library")
 @login_required
 def library_page():
-    """Full-page library — same tabs/data as the 📚 sidebar popup (/api/my-library)."""
+    """Full-page library — photos, characters, cards, videos. Quick Look + download."""
     return render_template("library_page.html")
+
+
+@app.route("/api/my-library/download", methods=["POST"])
+@login_required
+def library_download_selected():
+    """Zip selected library URLs (user's own media)."""
+    import io as _io
+    import zipfile
+
+    body = request.get_json(silent=True) or {}
+    urls = body.get("urls") or []
+    if not isinstance(urls, list) or not urls:
+        return jsonify({"error": "Select at least one item."}), 400
+    buf = _io.BytesIO()
+    n = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for i, u in enumerate(urls[:40]):
+            if not isinstance(u, str) or not u.startswith(("http://", "https://")):
+                continue
+            try:
+                r = requests.get(u, timeout=45)
+                r.raise_for_status()
+                ext = "jpg"
+                lu = u.lower().split("?")[0]
+                if lu.endswith(".png"):
+                    ext = "png"
+                elif lu.endswith(".mp4"):
+                    ext = "mp4"
+                elif lu.endswith(".webp"):
+                    ext = "webp"
+                zf.writestr(f"percfect-{i + 1:02d}.{ext}", r.content)
+                n += 1
+            except Exception:
+                app.logger.warning("library zip skip %s", u[:80])
+    if n < 1:
+        return jsonify({"error": "Could not download those files."}), 400
+    buf.seek(0)
+    return send_file(
+        buf,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name="percfect-library.zip",
+    )
 
 
 @app.route("/percfectstudios/library", methods=["GET"])
