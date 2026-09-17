@@ -55,6 +55,19 @@ def _wire_card_studio() -> None:
         pass
 
 
+def _wire_comics() -> None:
+    try:
+        import app as app_mod
+        import percfect_comics
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            percfect_comics.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
 _wire_discord_bridge()
 _wire_card_studio()
+_wire_comics()

@@ -1,0 +1,369 @@
+{% extends "base.html" %}
+{% block title %}Percfect Comics · Comic Book Generator{% endblock %}
+
+{% block content %}
+
+<div class="studio-hero">
+  <div class="container">
+    <div class="hero-badge"><span class="badge-dot"></span>&nbsp;Style · Cast · Story</div>
+    <h1>Percfect <span class="hero-grad">Comics</span></h1>
+    <p class="hero-sub">Pick a style, pull in your saved characters, set where it starts and where it ends.
+      You get back a full comic whose faces, outfits and colour hold from page one to the last page.
+      Leave the plot blank and the story writes itself.</p>
+
+    <div class="hero-credits">
+      {% if user %}
+        <span class="credit-badge"><span class="dot"></span><span id="img-credits">{{ user.picture_credits }}</span> credits</span>
+        <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
+        <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>
+      {% else %}
+        <span class="credit-badge free-badge"><span class="badge-dot pulse"></span>Log in to start a book</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="cx-grid">
+
+    <!-- ── Left: the build ──────────────────────────────── -->
+    <div class="studio-panel">
+
+      <div class="panel-label">🎨&nbsp; Style</div>
+      <div id="style-grid" class="cx-styles">
+        {% for s in styles %}
+          <button type="button" class="cx-style{% if loop.first %} selected{% endif %}" data-style="{{ s.id }}">{{ s.label }}</button>
+        {% endfor %}
+      </div>
+
+      <div class="panel-label" style="margin-top:1.4rem;">🎭&nbsp; Cast
+        <small style="font-weight:400;color:var(--text-dim,#888);">— up to {{ max_characters }}, sharpest at {{ stacked_limit }} or fewer</small>
+      </div>
+      {% if characters %}
+        <div id="cast-grid" class="cx-cast">
+          {% for c in characters %}
+            <button type="button" class="cx-char" data-id="{{ c.id }}" data-name="{{ c.name }}">
+              <img src="{{ c.primary_image_url }}" alt="{{ c.name }}" loading="lazy">
+              <span>{{ c.name }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color:var(--text-dim,#888);font-size:.9rem;">
+          No saved characters yet — build one in
+          <a href="/studios/percfectcharacter" class="cx-link">Percfect Characters</a> and it shows up here.
+        </p>
+      {% endif %}
+
+      <div class="panel-label" style="margin-top:1.4rem;">📖&nbsp; Story</div>
+      <textarea id="plot" rows="3" class="cx-input"
+        placeholder="What's the story? Leave this blank and it gets written for you."></textarea>
+
+      <div style="display:flex;gap:.6rem;margin-top:.6rem;flex-wrap:wrap;">
+        <input type="text" id="start-beat" class="cx-input" style="flex:1;min-width:150px;" placeholder="Opens with…">
+        <input type="text" id="end-beat" class="cx-input" style="flex:1;min-width:150px;" placeholder="Ends with…">
+      </div>
+
+      <button type="button" class="btn-outline-accent" id="suggest-btn"
+              style="margin-top:.7rem;padding:.5rem 1rem;font-size:.85rem;">💡 Suggestions</button>
+      <div id="suggestions" class="cx-suggestions"></div>
+
+      <div class="panel-label" style="margin-top:1.4rem;">📚&nbsp; Length</div>
+      <div id="len-grid" class="cx-lens">
+        <button type="button" class="cx-len selected" data-pages="1">Single page</button>
+        <button type="button" class="cx-len" data-pages="6">Short issue · 6</button>
+        <button type="button" class="cx-len" data-pages="20">Full book · 20</button>
+      </div>
+
+      <label style="display:block;margin-top:1rem;font-size:.9rem;">
+        <input type="checkbox" id="sharp-faces"> Sharp faces
+        <small style="color:var(--text-dim,#888);">— renders each character separately. Slower, costs more, holds identity.</small>
+      </label>
+
+      <button class="btn-accent" id="build-btn" style="width:100%;margin-top:1.2rem;padding:.8rem;font-size:1rem;">
+        📕 Build the comic
+      </button>
+      <div id="build-status" class="cx-status"></div>
+    </div>
+
+    <!-- ── Right: the book ──────────────────────────────── -->
+    <div class="studio-panel">
+      <div class="panel-label">📕&nbsp; Your book</div>
+
+      <div id="progress-wrap" class="cx-progress-wrap">
+        <div class="cx-progress"><div id="progress-bar" class="cx-progress-bar"></div></div>
+        <div id="progress-text" class="cx-progress-text"></div>
+      </div>
+
+      <div id="pages" class="cx-pages">
+        <p class="cx-empty">Pages land here one at a time as they're drawn.</p>
+      </div>
+
+      <div class="panel-label" style="margin-top:1.4rem;">💬&nbsp; Ask for a change</div>
+      <p style="color:var(--text-dim,#888);font-size:.82rem;margin:.2rem 0 .5rem;">
+        Say it however you like — "make page four darker, she's angry now". It comes back written
+        properly in the bar below for you to edit or drop into the story.
+      </p>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+        <input type="text" id="assist-input" class="cx-input" style="flex:1;min-width:180px;"
+               placeholder="What do you want to change?">
+        <button class="btn-outline-accent" id="assist-btn" style="padding:.6rem 1.1rem;">Write it</button>
+      </div>
+      <div id="assist-note" class="cx-status"></div>
+
+      {% if comics %}
+        <div class="panel-label" style="margin-top:1.4rem;">🗄&nbsp; Earlier books</div>
+        <div class="cx-shelf">
+          {% for m in comics %}
+            <button type="button" class="cx-shelf-item" data-id="{{ m.id }}">
+              {% if m.pages and m.pages[0] and m.pages[0].url %}
+                <img src="{{ m.pages[0].url }}" alt="" loading="lazy">
+              {% else %}
+                <span class="cx-shelf-blank">—</span>
+              {% endif %}
+              <small>{{ m.title or 'Untitled' }}</small>
+            </button>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<style>
+.cx-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start;}
+@media (max-width:900px){.cx-grid{grid-template-columns:1fr;}}
+.cx-input{width:100%;padding:.6rem .8rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);
+  background:rgba(255,255,255,.05);color:inherit;font:inherit;resize:vertical;}
+.cx-link{color:var(--accent,#e91e63);}
+.cx-styles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.4rem;}
+.cx-style,.cx-len{padding:.5rem .6rem;border-radius:8px;border:1px solid rgba(255,255,255,.15);
+  background:rgba(255,255,255,.04);color:inherit;cursor:pointer;font-size:.85rem;transition:.15s;}
+.cx-style:hover,.cx-len:hover{border-color:var(--accent,#e91e63);}
+.cx-style.selected,.cx-len.selected{border-color:var(--accent,#e91e63);background:rgba(233,30,99,.18);}
+.cx-lens{display:flex;gap:.5rem;flex-wrap:wrap;}
+.cx-cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:.6rem;}
+.cx-char{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.35rem;cursor:pointer;
+  border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.04);color:inherit;
+  font-size:.78rem;transition:.15s;}
+.cx-char img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px;}
+.cx-char:hover{border-color:rgba(255,255,255,.3);}
+.cx-char.selected{border-color:var(--accent,#e91e63);background:rgba(233,30,99,.18);}
+.cx-char .cx-order{position:absolute;}
+.cx-suggestions{display:flex;flex-direction:column;gap:.35rem;margin-top:.6rem;}
+.cx-suggestion{text-align:left;padding:.5rem .7rem;border-radius:8px;cursor:pointer;font-size:.85rem;
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;}
+.cx-suggestion:hover{border-color:var(--accent,#e91e63);}
+.cx-status{margin-top:.6rem;font-size:.87rem;color:var(--text-dim,#888);min-height:1.1em;}
+.cx-progress-wrap{display:none;margin-bottom:.9rem;}
+.cx-progress-wrap.on{display:block;}
+.cx-progress{height:7px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;}
+.cx-progress-bar{height:100%;width:0;border-radius:99px;background:var(--accent,#e91e63);transition:width .4s;}
+.cx-progress-text{margin-top:.4rem;font-size:.85rem;color:var(--text-dim,#888);}
+.cx-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.7rem;}
+.cx-page{position:relative;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.04);}
+.cx-page img{width:100%;display:block;}
+.cx-page b{position:absolute;top:.4rem;left:.4rem;padding:.1rem .45rem;border-radius:6px;
+  background:rgba(0,0,0,.65);font-size:.75rem;}
+.cx-empty{grid-column:1/-1;color:var(--text-dim,#888);font-size:.9rem;}
+.cx-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:.5rem;}
+.cx-shelf-item{padding:.25rem;border-radius:8px;border:1px solid rgba(255,255,255,.12);cursor:pointer;
+  background:rgba(255,255,255,.04);color:inherit;font-size:.7rem;display:flex;flex-direction:column;gap:.25rem;}
+.cx-shelf-item img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:5px;}
+.cx-shelf-blank{display:grid;place-items:center;aspect-ratio:2/3;color:var(--text-dim,#888);}
+</style>
+
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const LOGGED_IN = {{ 'true' if user else 'false' }};
+  const MAX_CHARS = {{ max_characters }};
+
+  let style = $('#style-grid .cx-style')?.dataset.style || '';
+  let pages = 1;
+  let cast = [];           // character ids, in the order the user picked them
+  let poll = null;
+  let comicId = null;
+
+  function pickOne(container, cls, cb) {
+    document.querySelectorAll(container + ' .' + cls).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll(container + ' .' + cls)
+          .forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        cb(btn);
+      });
+    });
+  }
+  pickOne('#style-grid', 'cx-style', (b) => { style = b.dataset.style; });
+  pickOne('#len-grid', 'cx-len', (b) => { pages = parseInt(b.dataset.pages, 10) || 1; });
+
+  document.querySelectorAll('#cast-grid .cx-char').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const at = cast.indexOf(id);
+      if (at >= 0) {
+        cast.splice(at, 1);
+        btn.classList.remove('selected');
+      } else {
+        if (cast.length >= MAX_CHARS) {
+          setStatus('#build-status', 'That is the most characters a page can hold.');
+          return;
+        }
+        cast.push(id);
+        btn.classList.add('selected');
+      }
+    });
+  });
+
+  function castNames() {
+    return cast.map((id) => document.querySelector(`.cx-char[data-id="${id}"]`)?.dataset.name)
+               .filter(Boolean);
+  }
+  function setStatus(sel, msg) { $(sel).textContent = msg || ''; }
+
+  async function postJSON(url, body) {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+    return data;
+  }
+
+  // ── Suggestions ──────────────────────────────────────
+  $('#suggest-btn').addEventListener('click', async () => {
+    if (!LOGGED_IN) return setStatus('#build-status', 'Log in first.');
+    const box = $('#suggestions');
+    box.innerHTML = '<span class="cx-status">Thinking…</span>';
+    try {
+      const data = await postJSON('/studios/comics/suggest', {
+        plot: $('#plot').value, names: castNames(), beats: [],
+      });
+      box.innerHTML = '';
+      data.suggestions.forEach((s) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cx-suggestion';
+        b.textContent = s;
+        b.addEventListener('click', () => {
+          const plot = $('#plot');
+          plot.value = plot.value.trim() ? plot.value.trim() + ' ' + s : s;
+          box.innerHTML = '';
+        });
+        box.appendChild(b);
+      });
+    } catch (e) {
+      box.innerHTML = '<span class="cx-status">' + e.message + '</span>';
+    }
+  });
+
+  // ── Assistant → prompt bar ───────────────────────────
+  $('#assist-btn').addEventListener('click', async () => {
+    if (!LOGGED_IN) return setStatus('#assist-note', 'Log in first.');
+    const input = $('#assist-input');
+    const ask = input.value.trim();
+    if (!ask) return;
+    setStatus('#assist-note', 'Writing…');
+    try {
+      const data = await postJSON('/studios/comics/assist', {
+        message: ask, plot: $('#plot').value, names: castNames(), beats: [],
+      });
+      input.value = data.beat;          // user stays the author — editable, not applied
+      setStatus('#assist-note', data.note || 'Edit it, then paste it into the story.');
+    } catch (e) {
+      setStatus('#assist-note', e.message);
+    }
+  });
+
+  // ── Build ────────────────────────────────────────────
+  function renderPages(list) {
+    const box = $('#pages');
+    if (!list.length) return;
+    box.innerHTML = '';
+    list.forEach((p) => {
+      const d = document.createElement('div');
+      d.className = 'cx-page';
+      d.innerHTML = '<b>' + p.n + '</b>';
+      const img = document.createElement('img');
+      img.src = p.url;
+      img.alt = 'Page ' + p.n;
+      img.loading = 'lazy';
+      d.appendChild(img);
+      box.appendChild(d);
+    });
+  }
+
+  function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+
+  async function tick() {
+    if (!comicId) return;
+    let s;
+    try {
+      const r = await fetch('/studios/comics/' + comicId);
+      s = await r.json();
+      if (!r.ok) throw new Error(s.error || 'Lost the build.');
+    } catch (e) {
+      stopPoll();
+      setStatus('#build-status', e.message);
+      return;
+    }
+    renderPages(s.pages || []);
+    $('#progress-bar').style.width = (s.progress || 0) + '%';
+    $('#progress-text').textContent = s.done + ' of ' + s.page_count + ' pages';
+    if (s.status === 'done') {
+      stopPoll();
+      $('#build-btn').disabled = false;
+      setStatus('#build-status', 'Done — ' + s.done + ' pages.');
+    } else if (s.status === 'failed') {
+      stopPoll();
+      $('#build-btn').disabled = false;
+      setStatus('#build-status', s.error || 'The build failed.');
+    }
+  }
+
+  $('#build-btn').addEventListener('click', async () => {
+    if (!LOGGED_IN) return setStatus('#build-status', 'Log in to build a comic.');
+    if (!cast.length) return setStatus('#build-status', 'Pick at least one character.');
+    stopPoll();
+    $('#build-btn').disabled = true;
+    setStatus('#build-status', 'Starting…');
+    $('#pages').innerHTML = '<p class="cx-empty">Drawing page one…</p>';
+    $('#progress-wrap').classList.add('on');
+    $('#progress-bar').style.width = '0%';
+    try {
+      const data = await postJSON('/studios/comics/create', {
+        style: style,
+        character_ids: cast,
+        page_count: pages,
+        plot: $('#plot').value,
+        start_beat: $('#start-beat').value,
+        end_beat: $('#end-beat').value,
+        sharp_faces: $('#sharp-faces').checked,
+      });
+      comicId = data.comic_id;
+      $('#progress-text').textContent = '0 of ' + data.page_count + ' pages';
+      setStatus('#build-status', 'Building — ' + data.cost + ' credits.');
+      poll = setInterval(tick, 3000);
+      tick();
+    } catch (e) {
+      $('#build-btn').disabled = false;
+      setStatus('#build-status', e.message);
+    }
+  });
+
+  // ── Reopen an earlier book ───────────────────────────
+  document.querySelectorAll('.cx-shelf-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stopPoll();
+      comicId = btn.dataset.id;
+      $('#progress-wrap').classList.add('on');
+      tick();
+    });
+  });
+})();
+</script>
+
+{% endblock %}
