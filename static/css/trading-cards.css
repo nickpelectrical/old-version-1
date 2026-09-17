@@ -66,8 +66,19 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-rarity-S { border-color: #d7dee8; }
 .tc-rarity-G { border-color: #e0c06a; box-shadow: 0 0 24px rgba(224, 192, 106, .25); }
 .tc-window { position: absolute; inset: 0; }
-.tc-backdrop-img, .tc-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-.tc-art-on-backdrop { object-fit: contain; object-position: center bottom; }
+.tc-backdrop-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.tc-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.tc-art-on-backdrop {
+  inset: 12% 6% 16%;
+  width: auto;
+  height: auto;
+  max-width: 88%;
+  max-height: 72%;
+  margin: auto;
+  object-fit: contain;
+  object-position: center center;
+  filter: drop-shadow(0 8px 18px rgba(0,0,0,.45));
+}
 .tc-art-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
 .tc-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 28%, transparent 58%, rgba(0,0,0,.72) 100%); pointer-events: none; }
 .tc-nameblock { position: absolute; left: 5%; top: 4.5%; right: 28%; z-index: 4; }
@@ -77,6 +88,16 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   font-size: 11cqw; line-height: 0.9; letter-spacing: 0.02em;
   text-shadow: 0 2px 3px rgba(0,0,0,.85);
 }
+.tc-font-hero .tc-name-input { font-family: "Oswald", Impact, sans-serif; font-style: italic; }
+.tc-font-gothic .tc-name-input { font-family: "Cinzel", "Times New Roman", serif; font-style: normal; }
+.tc-font-script .tc-name-input { font-family: "Great Vibes", cursive; font-style: normal; font-weight: 400; font-size: 13cqw; }
+.tc-font-serif .tc-name-input { font-family: "Playfair Display", Georgia, serif; font-style: italic; }
+.tc-font-stencil .tc-name-input { font-family: "Black Ops One", Impact, sans-serif; font-style: normal; letter-spacing: 0.06em; }
+.studio-font[data-font="hero"] { font-family: "Oswald", sans-serif; font-style: italic; }
+.studio-font[data-font="gothic"] { font-family: "Cinzel", serif; }
+.studio-font[data-font="script"] { font-family: "Great Vibes", cursive; }
+.studio-font[data-font="serif"] { font-family: "Playfair Display", serif; font-style: italic; }
+.studio-font[data-font="stencil"] { font-family: "Black Ops One", sans-serif; }
 .tc-name-input { outline: none; }
 .tc-name.is-long, .tc-name-input.is-long { font-size: 8.5cqw; }
 .tc-name.is-xlong, .tc-name-input.is-xlong { font-size: 7cqw; }
@@ -98,9 +119,14 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-window-back { background: linear-gradient(180deg, #161922, #0b0d12); color: var(--fg); padding: 5% 5% 18%; display: flex; flex-direction: column; }
 .tc-back-kicker { margin: 0; font-size: 2.4cqw; letter-spacing: 0.2em; text-transform: uppercase; color: var(--subtle); }
 .tc-back-name { margin: 4px 0 0; font-family: var(--display); font-style: italic; font-size: 8cqw; line-height: 1; }
-.tc-back-desc { margin: 6px 0 0; font-size: 2.8cqw; color: var(--muted); line-height: 1.35; }
 .tc-back-meta { display: flex; gap: 10px; margin-top: 8px; font-family: var(--mono); font-size: 2.4cqw; color: var(--accent); }
-.tc-abilities { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.tc-back-desc { margin: 6px 0 0; font-size: 2.8cqw; color: var(--muted); line-height: 1.35; min-height: 22%; max-height: 42%; overflow: hidden; }
+.tc-font-hero .tc-back-name { font-family: "Oswald", sans-serif; }
+.tc-font-gothic .tc-back-name { font-family: "Cinzel", serif; }
+.tc-font-script .tc-back-name { font-family: "Great Vibes", cursive; }
+.tc-font-serif .tc-back-name { font-family: "Playfair Display", serif; }
+.tc-font-stencil .tc-back-name { font-family: "Black Ops One", sans-serif; }
+.tc-abilities { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; flex: 0 0 48%; max-height: 48%; }
 .tc-ability { display: grid; grid-template-columns: 28px 1fr; gap: 6px; padding: 7px 8px; border: 1px solid rgba(236,232,225,.1); border-radius: 8px; background: rgba(255,255,255,.03); }
 .tc-ability.is-locked { opacity: .65; }
 .tc-ability.is-coming { border-style: dashed; opacity: .55; }
@@ -118,6 +144,13 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .studio-font { width: 72px; padding: 6px 2px; text-align: center; }
 .studio-font em { display: block; font-style: normal; font-size: 0.55rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); }
 .studio-font.is-on { border-color: var(--accent); background: var(--surface-2); }
+.studio-roster { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 220px; overflow: auto; }
+.studio-roster button { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 4px; color: var(--fg); }
+.studio-roster button.is-on { border-color: var(--accent); }
+.studio-roster img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 6px; display: block; }
+.studio-roster span { display: block; font-size: 0.58rem; margin-top: 3px; letter-spacing: 0.04em; }
+.studio-status { margin: 0; min-height: 1.2em; font-size: 0.75rem; color: var(--muted); }
+#dossier { width: 100%; background: var(--surface); border: 1px solid var(--border); color: var(--fg); border-radius: 8px; padding: 8px; font: inherit; }
 .studio-slider { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .studio-slider input { width: 100%; }
 .studio-slider b { font-family: var(--mono); color: var(--fg); }

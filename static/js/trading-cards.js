@@ -113,7 +113,7 @@
       )
       .join("");
     document.getElementById("front-stage").innerHTML = `
-      <article class="tc-bezel tc-rarity-${card.rarity} tc-theme-${card.theme}">
+      <article class="tc-bezel tc-rarity-${card.rarity} tc-theme-${card.theme} tc-font-${card.plateFont || "hero"}">
         <div class="tc-window">
           ${scene ? `<img class="tc-backdrop-img" src="${scene}" alt="" />` : ""}
           ${
@@ -155,18 +155,14 @@
       })
       .join("");
     document.getElementById("back-stage").innerHTML = `
-      <article class="tc-bezel tc-rarity-${card.rarity}">
+      <article class="tc-bezel tc-rarity-${card.rarity} tc-font-${card.plateFont || "hero"}">
         <div class="tc-window tc-window-back">
           <p class="tc-back-kicker">Character Details</p>
           <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
-          <p class="tc-back-desc">${esc(card.dossier || card.tagline || "")}</p>
           <div class="tc-back-meta"><span>Lv ${card.level}</span><span>${card.xp} XP</span><span>${serial()}</span></div>
-          <ol class="tc-abilities">
-            ${abs}
-            <li class="tc-ability is-coming"><div class="tc-ability-index">05</div><div><p class="tc-ability-name">coming</p><p class="tc-ability-desc">Fifth slot reserved</p></div></li>
-          </ol>
+          <p class="tc-back-desc">${esc(card.dossier || "")}</p>
+          <ol class="tc-abilities">${abs}</ol>
           <div class="tc-trophies"><span>Trophies</span><b>${card.wins}</b></div>
-          <div class="tc-logo"><img src="${ASSET}/brand/crowned-p.png" alt="" /><span class="tc-serial">${serial()}</span></div>
         </div>
       </article>`;
   }
@@ -183,7 +179,7 @@
           i === 3
             ? `<span><button type="button" data-role="men" class="${card.role !== "women" ? "is-on" : ""}">Swag</button> / <button type="button" data-role="women" class="${card.role === "women" ? "is-on" : ""}">Seduction</button></span>`
             : `<span>${esc(s.key)}</span>`;
-        return `<label class="studio-slider">${label}<input type="range" min="0" max="50" value="${s.value}" data-stat="${i}" /><b>${s.value}</b></label>`;
+        return `<label class="studio-slider">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" /><b>${s.value}</b></label>`;
       })
       .join("");
     document.getElementById("bgs").innerHTML = BACKDROPS.map(
@@ -201,6 +197,8 @@
     ).join("");
     document.getElementById("card-number").value = card.number || "";
     document.getElementById("serial-preview").textContent = serial();
+    const dos = document.getElementById("dossier");
+    if (dos && dos.value !== (card.dossier || "")) dos.value = card.dossier || "";
     document.getElementById("abilities").innerHTML = card.abilities
       .slice(0, 4)
       .map(
@@ -238,7 +236,7 @@
     document.querySelectorAll("[data-stat]").forEach((el) =>
       el.addEventListener("input", () => {
         const i = Number(el.dataset.stat);
-        card.stats[i].value = Math.max(0, Math.min(50, Number(el.value) || 0));
+        card.stats[i].value = Math.max(0, Math.min(100, Number(el.value) || 0));
         paint();
       })
     );
@@ -315,10 +313,100 @@
     });
   }
 
+  function setStatus(msg) {
+    const el = document.getElementById("card-status");
+    if (el) el.textContent = msg || "";
+  }
+
+  async function pollJob(jobId) {
+    for (let i = 0; i < 90; i++) {
+      await new Promise((r) => setTimeout(r, 1200));
+      const r = await fetch("/studios/generation-job/" + encodeURIComponent(jobId), { credentials: "same-origin" });
+      const d = await r.json();
+      if (d.status === "done" || d.url) return Object.assign({}, d, d.result || {});
+      if (d.status === "failed") throw new Error(d.error || "Character build failed");
+    }
+    throw new Error("Timed out building the character");
+  }
+
+  async function cutoutUrl(url) {
+    const res = await fetch(API + "/cutout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ image: url }),
+    });
+    const body = await res.json();
+    if (!res.ok || !body.ok) throw new Error(body.error || "Cutout failed");
+    return body.url;
+  }
+
   async function takeArt(file) {
     if (!file) return;
-    card.artUrl = await readFile(file);
-    paint();
+    setStatus("Running through Characters (3D animated, white studio)…");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (!isBlankName(card.name)) fd.append("name", card.name);
+      const res = await fetch(API + "/from-upload", { method: "POST", body: fd, credentials: "same-origin" });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Upload failed");
+      const done = await pollJob(body.job_id);
+      let url = done.url || "";
+      if (!url) throw new Error("No character still returned");
+      const cut = document.getElementById("cut-bg");
+      if (!cut || cut.checked) {
+        setStatus("Cutting white background…");
+        url = await cutoutUrl(url);
+      }
+      card.artUrl = url;
+      setStatus("");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not build character");
+    }
+  }
+
+  async function useRosterStill(url, name) {
+    if (!url) return;
+    setStatus("Placing character…");
+    try {
+      let art = url;
+      const cut = document.getElementById("cut-bg");
+      if (!cut || cut.checked) art = await cutoutUrl(url);
+      card.artUrl = art;
+      if (name && isBlankName(card.name)) card.name = String(name).toUpperCase().slice(0, 22);
+      setStatus("");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not place character");
+    }
+  }
+
+  async function loadRoster() {
+    const box = document.getElementById("roster");
+    if (!box) return;
+    try {
+      const res = await fetch(API + "/roster", { credentials: "same-origin" });
+      const body = await res.json();
+      const list = body.cards || [];
+      if (!list.length) {
+        box.innerHTML = `<p class="studio-lede" style="margin:0">None yet — build one on Characters, or upload.</p>`;
+        return;
+      }
+      box.innerHTML = list
+        .map((c) => {
+          const src = c.primary_image_url || c.card_art_url || "";
+          const nm = c.name || "Unnamed";
+          return `<button type="button" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}"><img src="${escAttr(src)}" alt="" /><span>${esc(nm)}</span></button>`;
+        })
+        .join("");
+      box.querySelectorAll("[data-roster]").forEach((b) =>
+        b.addEventListener("click", () => useRosterStill(b.dataset.roster, b.dataset.rosterName))
+      );
+    } catch {
+      box.innerHTML = `<p class="studio-lede" style="margin:0">Log in to load your roster.</p>`;
+    }
   }
   async function takeBg(file) {
     if (!file) return;
@@ -350,6 +438,12 @@
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) takeArt(f);
   });
+  const dosEl = document.getElementById("dossier");
+  if (dosEl) {
+    dosEl.addEventListener("input", () => {
+      card.dossier = dosEl.value.slice(0, 420);
+    });
+  }
   document.getElementById("card-number").addEventListener("input", (e) => {
     const raw = e.target.value.replace(/[^\d]/g, "");
     card.number = raw ? Number(raw) : 0;
@@ -478,4 +572,5 @@
   }
 
   paint();
+  loadRoster();
 })();

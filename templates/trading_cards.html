@@ -6,7 +6,7 @@
   <title>Percfect · Card Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Black+Ops+One&family=Cinzel:wght@700&family=Great+Vibes&family=IBM+Plex+Mono:wght@500;600&family=Oswald:ital,wght@0,500;0,700;1,700&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/trading-cards.css" />
 </head>
 <body>
@@ -34,7 +34,7 @@
       <aside class="studio-rail">
         <p class="studio-col-label">Plate font</p>
         <div class="studio-fonts" id="fonts"></div>
-        <p class="studio-col-label">Stats · 0–50</p>
+        <p class="studio-col-label">Stats · 0–100</p>
         <div id="sliders"></div>
       </aside>
 
@@ -43,9 +43,10 @@
           <p class="studio-face-lab">Front</p>
           <div class="tc-stage" id="front-stage"></div>
           <label class="studio-drop">
-            Drop character on the front — or use Choose file
+            Drop a still — we run it through Characters first (3D animated, white studio)
             <input id="drop-art" type="file" accept="image/*" hidden />
           </label>
+          <p class="studio-status" id="card-status"></p>
         </div>
         <div class="studio-face">
           <p class="studio-face-lab">Back · secrets</p>
@@ -54,14 +55,16 @@
       </div>
 
       <aside class="studio-side">
-        <p class="studio-col-label">Character</p>
+        <p class="studio-col-label">Your characters</p>
+        <div class="studio-roster" id="roster"></div>
+        <p class="studio-col-label">Upload (via Characters)</p>
         <label class="studio-file">
           <input id="file-art" type="file" accept="image/*" />
-          Choose file to upload character
+          Choose file — 3D animated white-studio rebuild
         </label>
         <label class="studio-cut">
-          <input id="cut-bg" type="checkbox" />
-          Remove background (extra)
+          <input id="cut-bg" type="checkbox" checked />
+          Cut out white background
         </label>
         <p class="studio-col-label">Choose background</p>
         <div class="studio-bg-grid" id="bgs"></div>
@@ -96,7 +99,9 @@
         </label>
       </div>
       <div>
-        <span class="press-lab">Secrets · four abilities, one per level</span>
+        <span class="press-lab">Bio · brief description on the back</span>
+        <textarea id="dossier" rows="3" maxlength="420" placeholder="Who they are…"></textarea>
+        <span class="press-lab">Secrets · four abilities (half the back)</span>
         <div id="abilities"></div>
       </div>
       <div>

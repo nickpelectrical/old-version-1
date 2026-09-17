@@ -252,11 +252,11 @@ class ReviewView(discord.ui.View):
         await interaction.response.send_modal(EditModal(self.owner_id))
 
 
-class StatsModal(discord.ui.Modal, title="Card stats · 0–50"):
-    s1 = discord.ui.TextInput(label="Stat 1 (Attack)", max_length=2, required=True, placeholder="0–50")
-    s2 = discord.ui.TextInput(label="Stat 2 (Defence)", max_length=2, required=True, placeholder="0–50")
-    s3 = discord.ui.TextInput(label="Stat 3 (Speed / Beauty)", max_length=2, required=True, placeholder="0–50")
-    s4 = discord.ui.TextInput(label="Stat 4 (Swag / Seduction)", max_length=2, required=True, placeholder="0–50")
+class StatsModal(discord.ui.Modal, title="Card stats · 0–100"):
+    s1 = discord.ui.TextInput(label="Stat 1 (Attack)", max_length=3, required=True, placeholder="0–100")
+    s2 = discord.ui.TextInput(label="Stat 2 (Defence)", max_length=3, required=True, placeholder="0–100")
+    s3 = discord.ui.TextInput(label="Stat 3 (Speed / Beauty)", max_length=3, required=True, placeholder="0–100")
+    s4 = discord.ui.TextInput(label="Stat 4 (Swag / Seduction)", max_length=3, required=True, placeholder="0–100")
     number = discord.ui.TextInput(label="Card number", max_length=4, required=False, placeholder="7")
 
     def __init__(self, press: "CardPressView"):
@@ -266,7 +266,7 @@ class StatsModal(discord.ui.Modal, title="Card stats · 0–50"):
     async def on_submit(self, interaction: discord.Interaction):
         def clamp(raw: str) -> int:
             try:
-                return max(0, min(50, int(str(raw).strip() or 0)))
+                return max(0, min(100, int(str(raw).strip() or 0)))
             except ValueError:
                 return 0
 

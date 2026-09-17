@@ -121,11 +121,14 @@ def compose_front(card: dict[str, Any], art: Image.Image | None = None) -> Image
     if bg_im is not None:
         plate.paste(bg_im, (0, 0))
     if art is not None:
-        a = art.convert("RGB")
-        a.thumbnail((W, H), Image.Resampling.LANCZOS)
+        a = art.convert("RGBA")
+        max_w, max_h = int(W * 0.88), int(H * 0.72)
+        a.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+        plate = plate.convert("RGBA")
         x = (W - a.width) // 2
-        y = H - a.height
-        plate.paste(a, (x, max(0, y)))
+        y = int(H * 0.14) + max(0, (max_h - a.height) // 2)
+        plate.alpha_composite(a, (x, max(0, y)))
+        plate = plate.convert("RGB")
 
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(overlay)
@@ -153,7 +156,7 @@ def compose_front(card: dict[str, Any], art: Image.Image | None = None) -> Image
             val = int(item.get("value") or 0) if isinstance(item, dict) else int(item or 0)
         draw.rounded_rectangle((28, y, 250, y + 52), 8, fill=(12, 14, 18), outline=(200, 208, 220))
         draw.text((40, y + 12), key, font=_font(20), fill=(236, 240, 246))
-        draw.text((198, y + 12), f"{val:02d}" if val else "00", font=_font(20, True), fill=(236, 240, 246))
+        draw.text((188, y + 12), f"{val:03d}" if val else "000", font=_font(20, True), fill=(236, 240, 246))
         y += 60
 
     logo = _logo_path()
@@ -170,33 +173,43 @@ def compose_back(card: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(plate)
     draw.text((36, 36), "CHARACTER DETAILS", font=_font(16), fill=(150, 146, 138))
     draw.text((36, 64), str(card.get("name") or "UNNAMED").upper(), font=_font(48, True), fill=(244, 241, 234))
-    dossier = str(card.get("dossier") or card.get("tagline") or "")
-    draw.text((36, 128), dossier[:90], font=_font(18), fill=(183, 177, 167))
     meta = f"Lv {card.get('level', 1)}    {card.get('xp', 0)} XP    {serial_of(card)}"
-    draw.text((36, 170), meta, font=_font(16), fill=(197, 205, 216))
+    draw.text((36, 128), meta, font=_font(16), fill=(197, 205, 216))
+    dossier = str(card.get("dossier") or card.get("tagline") or "").strip()
+    draw.rounded_rectangle((28, 168, W - 28, H // 2 - 16), 10, outline=(60, 64, 72), fill=(18, 20, 26))
+    draw.text((44, 184), "BIO", font=_font(14), fill=(150, 146, 138))
+    # wrap bio
+    y = 210
+    line = ""
+    for word in (dossier or "—").split():
+        trial = (line + " " + word).strip()
+        if len(trial) > 42:
+            draw.text((44, y), line[:48], font=_font(18), fill=(183, 177, 167))
+            y += 28
+            line = word
+            if y > H // 2 - 50:
+                break
+        else:
+            line = trial
+    if line and y <= H // 2 - 50:
+        draw.text((44, y), line[:48], font=_font(18), fill=(183, 177, 167))
 
     abilities = card.get("abilities") or []
     level = int(card.get("level") or 1)
-    y = 230
+    y = H // 2 + 8
+    box_h = 92
     for i in range(4):
         unlocked = level >= i + 1
         a = abilities[i] if i < len(abilities) and isinstance(abilities[i], dict) else {}
         name = a.get("name") if unlocked else f"L{i + 1}"
         desc = a.get("description") if unlocked else "Locked"
-        draw.rounded_rectangle((28, y, W - 28, y + 110), 10, outline=(60, 64, 72), fill=(18, 20, 26))
-        draw.text((44, y + 16), f"{i + 1:02d}", font=_font(16), fill=(110, 106, 100))
-        draw.text((88, y + 16), str(name or "—")[:28], font=_font(22, True), fill=(244, 241, 234))
-        draw.text((88, y + 52), str(desc or "")[:70], font=_font(16), fill=(183, 177, 167))
-        y += 122
-    draw.rounded_rectangle((28, y, W - 28, y + 88), 10, outline=(60, 64, 72))
-    draw.text((44, y + 28), "05   coming", font=_font(22), fill=(110, 106, 100))
+        draw.rounded_rectangle((28, y, W - 28, y + box_h), 10, outline=(60, 64, 72), fill=(18, 20, 26))
+        draw.text((44, y + 12), f"{i + 1:02d}", font=_font(14), fill=(110, 106, 100))
+        draw.text((88, y + 12), str(name or "—")[:28], font=_font(20, True), fill=(244, 241, 234))
+        draw.text((88, y + 44), str(desc or "")[:70], font=_font(15), fill=(183, 177, 167))
+        y += box_h + 10
     wins = int(card.get("wins") or 0)
-    draw.text((36, H - 90), f"TROPHIES    {wins}", font=_font(22, True), fill=(244, 241, 234))
-    logo = _logo_path()
-    if logo:
-        mark = Image.open(logo).convert("RGBA")
-        mark.thumbnail((100, 100), Image.Resampling.LANCZOS)
-        plate.paste(mark, (W - 132, H - 140), mark)
+    draw.text((36, H - 56), f"TROPHIES    {wins}", font=_font(20, True), fill=(244, 241, 234))
     return plate
 
 

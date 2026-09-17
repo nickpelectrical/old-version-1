@@ -84,7 +84,7 @@ def _write_plate_spec(prompt: str, role: str, theme: str, rarity: str, name: str
             "You are the plate writer for Percfect Cards. Return ONLY JSON with keys: "
             "name, tagline, stats (object with EXACT keys "
             + ", ".join(f'"{k}"' for k in keys)
-            + " as integers 0-50), abilities (array of exactly 4 {name, description}), "
+            + " as integers 0-100), abilities (array of exactly 4 {name, description}), "
             "artPrompt (full-body FRONT VIEW still, no text/logo/frame), atmosphere (rain|snow|embers|mist|none)."
         )
         try:
@@ -124,7 +124,7 @@ def _write_plate_spec(prompt: str, role: str, theme: str, rarity: str, name: str
             stats_obj = app_mod._trading_card_stats_for_gender(gmap.get(role, "male"), spec_name)
         except Exception:
             stats_obj = {k: 28 for k in keys}
-    stats = [{"key": k, "value": max(0, min(50, int(stats_obj.get(k) or 28)))} for k in keys]
+    stats = [{"key": k, "value": max(0, min(100, int(stats_obj.get(k) or 28)))} for k in keys]
     raw_abs = spec.get("abilities") if isinstance(spec.get("abilities"), list) else DEFAULT_ABS
     abilities = []
     for i in range(4):
@@ -237,7 +237,7 @@ def stamp_hero_card(
                     val = int(item)
                 except (TypeError, ValueError):
                     val = 0
-            cleaned.append({"key": k, "value": max(0, min(50, val))})
+            cleaned.append({"key": k, "value": max(0, min(100, val))})
         spec["stats"] = cleaned
     art_url = portrait_url
     if restyle:
@@ -279,6 +279,109 @@ def export_plate_http():
         mimetype="image/jpeg",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+def _cutout_rgba(im: Image.Image) -> Image.Image:
+    """Key white / rembg, then erode+feather so no halo on the plate."""
+    import app as app_mod
+    from PIL import ImageFilter
+
+    keyed = app_mod._key_out_white(im.convert("RGBA"), thresh=42)
+    alpha = keyed.getchannel("A")
+    opaque = sum(1 for p in alpha.getdata() if p > 32)
+    if opaque > 0.92 * alpha.size[0] * alpha.size[1]:
+        try:
+            from rembg import remove
+
+            keyed = remove(im.convert("RGBA"))
+            if not isinstance(keyed, Image.Image):
+                keyed = Image.open(io.BytesIO(keyed)).convert("RGBA")
+        except Exception:
+            log.exception("rembg unavailable — using white-key only")
+    a = keyed.getchannel("A").filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.15))
+    keyed.putalpha(a)
+    return keyed
+
+
+@bp.route("/studios/trading-cards/cutout", methods=["POST"])
+@login_required
+def cutout():
+    import app as app_mod
+    import base64
+
+    data = request.get_json(silent=True) or {}
+    src = (data.get("image") or data.get("url") or "").strip()
+    f = request.files.get("file")
+    im = None
+    if f and getattr(f, "filename", None):
+        im = Image.open(io.BytesIO(f.read()))
+    elif src.startswith("data:"):
+        raw = base64.b64decode(src.split(",", 1)[1])
+        im = Image.open(io.BytesIO(raw))
+    elif src:
+        r = requests.get(src, timeout=30)
+        r.raise_for_status()
+        im = Image.open(io.BytesIO(r.content))
+    if im is None:
+        return jsonify({"ok": False, "error": "Need a character still."}), 400
+    cut = _cutout_rgba(im)
+    buf = io.BytesIO()
+    cut.save(buf, "PNG")
+    png = buf.getvalue()
+    try:
+        url = app_mod._persist_image_bytes(png, ext="png", content_type="image/png")
+    except Exception:
+        url = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    return jsonify({"ok": True, "url": url})
+
+
+@bp.route("/studios/trading-cards/from-upload", methods=["POST"])
+@login_required
+def from_upload():
+    """Run an upload through Characters (3D animated, white studio) then return the job."""
+    import app as app_mod
+    from credit_wallet import character_generate_cost, credit_balance
+    from studio_enqueue import enqueue
+
+    app_mod.reset_daily_if_needed(current_user.id)
+    res = (
+        app_mod.supabase.table("users")
+        .select("picture_credits,video_credits,images_today,is_admin")
+        .eq("id", current_user.id)
+        .single()
+        .execute()
+    )
+    u = res.data or {}
+    f = request.files.get("file") or request.files.get("image")
+    src = (request.form.get("image_url") or "").strip()
+    if f and getattr(f, "filename", None):
+        raw = f.read()
+        ext, ct = "png", f.mimetype or "image/png"
+        if "jpeg" in ct or (f.filename or "").lower().endswith((".jpg", ".jpeg")):
+            ext, ct = "jpg", "image/jpeg"
+        src = app_mod._persist_image_bytes(raw, ext=ext, content_type=ct)
+    if not src:
+        return jsonify({"ok": False, "error": "Upload a photo first."}), 400
+    cost = character_generate_cost(1, super_accuracy=False)
+    bal = credit_balance(u)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost}), 402
+    payload = {
+        "source_image": src,
+        "source_images": [src],
+        "description": (
+            "full-body standing front view, 3D animated character, "
+            "solid pure white studio background, mature adult, same identity as the reference"
+        ),
+        "name": (request.form.get("name") or "")[:80],
+        "gender": (request.form.get("gender") or "").strip(),
+        "is_admin": bool(current_user.is_admin),
+        "super_accuracy": False,
+        "cost": cost,
+        "ref_count": 1,
+    }
+    job_id = enqueue(app_mod.studio_jobs, int(current_user.id), "character_one", payload)
+    return jsonify({"ok": True, "job_id": job_id, "async": True, "kind": "character_one", "cost": cost})
 
 
 @bp.route("/studios/trading-cards/forge", methods=["POST"])
