@@ -138,6 +138,40 @@ def _motion_cors_preflight():
         return Response(status=204)
     return None
 
+
+# Studios parked behind Under Construction (Nick, 2026-09-18). Delete a line to bring one back.
+# Admins can still open the real page with ?preview=1.
+UNDER_CONSTRUCTION = {
+    "/studios/the-dome": "THE DOME",
+    "/studios/dome": "THE DOME",
+    "/the-dome": "THE DOME",
+    "/percfectposts": "Percfect Posts",
+    "/percfectpost": "Percfect Posts",
+    "/percfectpostss": "Percfect Posts",
+    "/perfectposts": "Percfect Posts",
+    "/perfecpostss": "Percfect Posts",
+    "/studios/percfectmotion": "Motion",
+    "/studios/motion": "Motion",
+    "/3d": "3D",
+    "/studios/3d": "3D",
+    "/studios/3d-games": "3D",
+    "/studios/3d/crew": "3D",
+    "/studios/3d/field": "3D",
+    "/studios/3d/rivals": "3D",
+}
+
+
+@app.before_request
+def _under_construction():
+    if request.method != "GET":
+        return None
+    product = UNDER_CONSTRUCTION.get(request.path.rstrip("/"))
+    if not product:
+        return None
+    if request.args.get("preview") == "1" and current_user.is_authenticated and current_user.is_admin:
+        return None
+    return render_template("under_construction.html", product=product)
+
 # ── Supabase ──────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
@@ -2105,9 +2139,6 @@ def serve_preview_media(storage_path):
 @login_required
 def media_download(gen_id):
     """Download full-quality image from percfectai.com after unlock."""
-    blocked = _adult_required_response()
-    if blocked:
-        return blocked
     res = supabase.table("generations").select("*")\
         .eq("id", gen_id).eq("user_id", current_user.id)\
         .eq("source", "perchance").maybe_single().execute()
@@ -3547,38 +3578,10 @@ def _user_age_years(birthday: str) -> int | None:
         return None
 
 
+# Age is checked once, at sign-up. No other route re-checks it.
 def _user_meets_min_age(birthday: str) -> bool:
     age = _user_age_years(birthday)
     return age is not None and age >= MIN_ACCOUNT_AGE_YEARS
-
-
-# Back-compat name used across routes (now means “meets Grok/xAI min age”, not 18+)
-def _user_is_adult(birthday: str) -> bool:
-    return _user_meets_min_age(birthday)
-
-
-def _current_user_is_adult() -> bool:
-    if not current_user.is_authenticated:
-        return False
-    if current_user.is_admin:
-        return True
-    res = supabase.table("users").select("birthday,is_adult").eq(
-        "id", current_user.id
-    ).maybe_single().execute()
-    data = _sb_row(res)
-    if data.get("is_adult"):
-        return True
-    return _user_meets_min_age(data.get("birthday") or "")
-
-
-def _adult_required_response():
-    """403 if user has no valid DOB / under xAI min age."""
-    if current_user.is_admin or _current_user_is_adult():
-        return None
-    return jsonify({
-        "error": f"Add your date of birth in Settings (must be {MIN_ACCOUNT_AGE_YEARS}+, same as Grok/xAI).",
-        "needs_adult": True,
-    }), 403
 
 
 def _do_register(username, password, birthday="", ip=None, email=None):
@@ -12979,9 +12982,6 @@ def princess_queue():
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
-    blocked = _adult_required_response()
-    if blocked:
-        return blocked
     princess_raw = (request.form.get("princess") or "").strip()
     princess_key = normalize_princess_key(princess_raw) if princess_raw else "Jasmine"
     count = min(10, max(1, int(request.form.get("count") or PRINCESS_DEFAULT_COUNT)))
@@ -13101,9 +13101,6 @@ def perchance_generate():
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
-    blocked = _adult_required_response()
-    if blocked:
-        return blocked
     princess_raw = (request.form.get("princess") or "").strip()
     princess_key = normalize_princess_key(princess_raw) if princess_raw else ""
     prompt = (request.form.get("prompt") or "").strip()
@@ -13175,9 +13172,6 @@ def preview_capture():
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
-    blocked = _adult_required_response()
-    if blocked:
-        return blocked
     image_url = (request.form.get("image_url") or "").strip()
     image_data = (request.form.get("image_data") or "").strip()
 
@@ -13240,9 +13234,6 @@ def preview_unlock():
     blocked = _princess_disabled_response()
     if blocked:
         return blocked
-    blocked = _adult_required_response()
-    if blocked:
-        return blocked
     gen_id = (request.form.get("generation_id") or "").strip()
     if not gen_id:
         return jsonify({"error": "generation_id required."}), 400
@@ -13287,9 +13278,6 @@ def preview_download_zip():
     import zipfile
 
     blocked = _princess_disabled_response()
-    if blocked:
-        return blocked
-    blocked = _adult_required_response()
     if blocked:
         return blocked
 

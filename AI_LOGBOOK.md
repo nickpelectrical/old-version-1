@@ -1,5 +1,26 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-18 · Claude · ⚠️ SHARED `app.py` · Under Construction: THE DOME, Posts, Motion, 3D
+
+- **Nick:** "the dome, percfect posts, motion, 3d, i want Under Construction". He'll work on them later.
+- **How:** `UNDER_CONSTRUCTION` dict + `_under_construction` before_request hook in `app.py`. GET page paths render `templates/under_construction.html` (🚧 + product name + Back to Homebase). APIs untouched. Admins can see the real page with `?preview=1`.
+- **Paths:** `/studios/the-dome` `/studios/dome` `/the-dome` · `/percfectposts` + 4 aliases · `/studios/percfectmotion` `/studios/motion` · `/3d` `/studios/3d` `/studios/3d-games` `/studios/3d/crew|field|rivals`
+- **To bring one back:** delete its lines from `UNDER_CONSTRUCTION`.
+
+## 2026-09-18 · Claude · `AI_START_HERE.md` · NO VERCEL
+
+- Nick doesn't use Vercel anymore. `AI_START_HERE.md` (last edited 2026-07-12) still said the homepage was on Vercel via `deploy.py`. Rewrote it: big NO VERCEL section up top; the map and deploy facts now say everything, homepage included, is this repo on Render behind Cloudflare (verified: `/` answers `x-render-origin-server: gunicorn`). Kodi is in this repo too.
+- Other HANDOFFS docs still mention Vercel (about 16): stale.
+
+## 2026-09-18 · Claude · ⚠️ SHARED `app.py` · Age check only at sign-up
+
+- **Nick:** "Make sure there are no other age checks whatsoever, only the sign up." Generations are already moderated by xAI.
+- **Removed** `_adult_required_response()` from 6 routes: `/media/download/<id>`, `/percfectstudios/princess-queue`, `/percfectstudios/perchance-generate`, `/percfectstudios/preview-capture`, `/percfectstudios/preview-unlock`, `/percfectstudios/preview-download-zip`. Also deleted the now-unused `_current_user_is_adult`, `_adult_required_response`, `_user_is_adult`.
+- **Why it mattered:** that check read `users.is_adult`, which doesn't exist in Supabase, so it crashed (500) for every non-admin on those routes. Admins skipped it, so Nick never saw it.
+- **Kept:** sign-up DOB check (`_user_meets_min_age` in `_do_register`); chatroom slur filter (`CHAT_BANNED_WORDS`, people-to-people chat, not generations).
+- **Files:** `app.py`
+- **Deployed:** not yet (batched)
+
 ## 2026-09-18 · Claude · Lane: Cards · Card Studio small fixes
 
 - **Nick:** style the Swag / Seduction toggle, name must type in the chosen font, drop characters from the builder onto the card
