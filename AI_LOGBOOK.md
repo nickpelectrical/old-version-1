@@ -6,6 +6,7 @@
 - **How:** `UNDER_CONSTRUCTION` dict + `_under_construction` before_request hook in `app.py`. GET page paths render `templates/under_construction.html` (🚧 + product name + Back to Homebase). APIs untouched. Admins can see the real page with `?preview=1`.
 - **Paths:** `/studios/the-dome` `/studios/dome` `/the-dome` · `/percfectposts` + 4 aliases · `/studios/percfectmotion` `/studios/motion` · `/3d` `/studios/3d` `/studios/3d-games` `/studios/3d/crew|field|rivals`
 - **To bring one back:** delete its lines from `UNDER_CONSTRUCTION`.
+- **Update (same day, not pushed yet):** Percfect Comics added ("coming very soon" per Nick): `/studios/comics` plus everything under `/studios/comics/` via `UNDER_CONSTRUCTION_PREFIXES`. Its Supabase tables (`comics`, `comic_issues`) were never created; the migrations are in `migrations/`.
 
 ## 2026-09-18 · Claude · `AI_START_HERE.md` · NO VERCEL
 

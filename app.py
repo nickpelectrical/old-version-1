@@ -158,14 +158,19 @@ UNDER_CONSTRUCTION = {
     "/studios/3d/crew": "3D",
     "/studios/3d/field": "3D",
     "/studios/3d/rivals": "3D",
+    "/studios/comics": "Percfect Comics",
 }
+UNDER_CONSTRUCTION_PREFIXES = {"/studios/comics/": "Percfect Comics"}
 
 
 @app.before_request
 def _under_construction():
     if request.method != "GET":
         return None
-    product = UNDER_CONSTRUCTION.get(request.path.rstrip("/"))
+    path = request.path.rstrip("/")
+    product = UNDER_CONSTRUCTION.get(path) or next(
+        (name for prefix, name in UNDER_CONSTRUCTION_PREFIXES.items() if path.startswith(prefix)), None
+    )
     if not product:
         return None
     if request.args.get("preview") == "1" and current_user.is_authenticated and current_user.is_admin:
