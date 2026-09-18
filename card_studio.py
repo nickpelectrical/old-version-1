@@ -441,20 +441,40 @@ def save():
 @bp.route("/studios/trading-cards/roster", methods=["GET"])
 @login_required
 def roster():
+    """Characters from the builder: the same Supabase rows the Library lists.
+
+    Only select columns that exist on `characters` (no card_* columns yet),
+    or the whole query fails and the roster comes back empty.
+    """
     import app as app_mod
 
     try:
         cres = (
             app_mod.supabase.table("characters")
-            .select("id,name,gender,primary_image_url,card_serial,card_tagline")
+            .select("id,name,gender,images,primary_image_url")
             .eq("user_id", current_user.id)
             .order("created_at", desc=True)
             .limit(40)
             .execute()
         )
-        cards = cres.data or []
+        rows = cres.data or []
     except Exception:
-        cards = []
+        log.exception("card studio roster query failed")
+        rows = []
+    cards = []
+    for c in rows:
+        primary = (c.get("primary_image_url") or "").strip()
+        if not primary:
+            shots, _versions, _active = app_mod._split_images_field(c.get("images"))
+            primary = shots[0] if shots else ""
+        if not primary:
+            continue
+        cards.append({
+            "id": c.get("id"),
+            "name": c.get("name") or "Unnamed",
+            "gender": c.get("gender"),
+            "primary_image_url": primary,
+        })
     return jsonify({"ok": True, "cards": cards})
 
 

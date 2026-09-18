@@ -138,7 +138,9 @@ def compose_front(card: dict[str, Any], art: Image.Image | None = None) -> Image
     draw = ImageDraw.Draw(plate)
 
     plate_font = str(card.get("plateFont") or card.get("plate_font") or "hero")
-    name = str(card.get("name") or "CHARACTER NAME").upper()
+    name = str(card.get("name") or "CHARACTER NAME")
+    if plate_font != "script":
+        name = name.upper()
     tag = str(card.get("tagline") or "")
     draw.text((36, 36), name[:22], font=_font(54, True, plate_font), fill=(236, 240, 246))
     if tag:

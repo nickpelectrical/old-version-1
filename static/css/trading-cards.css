@@ -79,7 +79,9 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   object-position: center center;
   filter: drop-shadow(0 8px 18px rgba(0,0,0,.45));
 }
-.tc-art-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
+.tc-art-empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
+.tc-art-empty small { font-size: 0.68rem; color: var(--subtle); }
+.tc-stage.is-drop .tc-bezel { outline: 2px dashed var(--crown); outline-offset: 4px; }
 .tc-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 28%, transparent 58%, rgba(0,0,0,.72) 100%); pointer-events: none; }
 .tc-nameblock { position: absolute; left: 5%; top: 4.5%; right: 28%; z-index: 4; }
 .tc-name, .tc-name-input {
@@ -99,6 +101,9 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .studio-font[data-font="serif"] { font-family: "Playfair Display", serif; font-style: italic; }
 .studio-font[data-font="stencil"] { font-family: "Black Ops One", sans-serif; }
 .tc-name-input { outline: none; }
+/* Names print in caps; Script keeps the case as typed. */
+.tc-name-input, .tc-back-name { text-transform: uppercase; }
+.tc-font-script .tc-name-input, .tc-font-script .tc-back-name { text-transform: none; }
 .tc-name.is-long, .tc-name-input.is-long { font-size: 8.5cqw; }
 .tc-name.is-xlong, .tc-name-input.is-xlong { font-size: 7cqw; }
 .tc-tag, .tc-alias-input {
@@ -145,15 +150,21 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .studio-font em { display: block; font-style: normal; font-size: 0.55rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); }
 .studio-font.is-on { border-color: var(--accent); background: var(--surface-2); }
 .studio-roster { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 220px; overflow: auto; }
-.studio-roster button { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 4px; color: var(--fg); }
+.studio-roster button { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 4px; color: var(--fg); cursor: grab; }
 .studio-roster button.is-on { border-color: var(--accent); }
 .studio-roster img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 6px; display: block; }
 .studio-roster span { display: block; font-size: 0.58rem; margin-top: 3px; letter-spacing: 0.04em; }
 .studio-status { margin: 0; min-height: 1.2em; font-size: 0.75rem; color: var(--muted); }
 #dossier { width: 100%; background: var(--surface); border: 1px solid var(--border); color: var(--fg); border-radius: 8px; padding: 8px; font: inherit; }
 .studio-slider { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.studio-slider input { width: 100%; }
+.studio-slider input { width: 100%; accent-color: var(--accent); }
 .studio-slider b { font-family: var(--mono); color: var(--fg); }
+.studio-role { display: inline-flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.studio-role button {
+  border: 0; background: transparent; color: var(--muted); padding: 3px 7px;
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+}
+.studio-role button.is-on { background: var(--surface-2); color: var(--fg); }
 .studio-col-label { margin: 0; font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--subtle); }
 .studio-file { position: relative; min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 8px; font-size: 0.72rem; font-weight: 600; text-align: center; }
 .studio-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

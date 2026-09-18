@@ -44,6 +44,7 @@
     women: ["Attack", "Defence", "Beauty", "Seduction"],
     villains: ["Attack", "Defence", "Deviousness", "Swag"],
   };
+  const CHARACTER_DRAG = "application/x-percfect-character";
 
   function blank() {
     return {
@@ -119,11 +120,11 @@
           ${
             card.artUrl
               ? `<img class="tc-art${scene ? " tc-art-on-backdrop" : ""}" src="${card.artUrl}" alt="" />`
-              : `<div class="tc-art-empty"><span>Drop your Character</span></div>`
+              : `<div class="tc-art-empty"><span>Drop your Character</span><small>Drag one in from Your characters</small></div>`
           }
           <div class="tc-vignette"></div>
           <div class="tc-nameblock">
-            <input class="tc-name-input ${nameScale(card.name)}" value="${escAttr(name)}" placeholder="CHARACTER NAME" maxlength="22" data-field="name" />
+            <input class="tc-name-input ${nameScale(card.name)}" value="${escAttr(name)}" placeholder="Character name" maxlength="22" data-field="name" />
             <input class="tc-alias-input" value="${escAttr(alias)}" placeholder="ALIAS" maxlength="42" data-field="tagline" />
           </div>
           <div class="tc-num">no. ${card.number ? String(card.number).padStart(3, "0") : "—"}</div>
@@ -136,7 +137,13 @@
       </article>`;
     document.querySelectorAll("#front-stage [data-field]").forEach((el) => {
       el.addEventListener("input", () => {
-        if (el.dataset.field === "name") card.name = (el.value || "CHARACTER NAME").toUpperCase().slice(0, 22);
+        if (el.dataset.field === "name") {
+          // Keep the case as typed; CSS prints caps except in Script.
+          card.name = (el.value || "CHARACTER NAME").slice(0, 22);
+          el.className = `tc-name-input ${nameScale(card.name)}`;
+          const backName = document.querySelector("#back-stage .tc-back-name");
+          if (backName) backName.textContent = isBlankName(card.name) ? "UNNAMED" : card.name;
+        }
         if (el.dataset.field === "tagline") card.tagline = el.value || "ALIAS";
       });
     });
@@ -175,11 +182,12 @@
     document.getElementById("sliders").innerHTML = card.stats
       .slice(0, 4)
       .map((s, i) => {
+        const women = card.role === "women";
         const label =
           i === 3
-            ? `<span><button type="button" data-role="men" class="${card.role !== "women" ? "is-on" : ""}">Swag</button> / <button type="button" data-role="women" class="${card.role === "women" ? "is-on" : ""}">Seduction</button></span>`
+            ? `<span class="studio-role" role="group" aria-label="Fourth stat"><button type="button" data-role="men" aria-pressed="${!women}" class="${women ? "" : "is-on"}">Swag</button><button type="button" data-role="women" aria-pressed="${women}" class="${women ? "is-on" : ""}">Seduction</button></span>`
             : `<span>${esc(s.key)}</span>`;
-        return `<label class="studio-slider">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" /><b>${s.value}</b></label>`;
+        return `<div class="studio-slider">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" aria-label="${escAttr(s.key)}" /><b>${s.value}</b></div>`;
       })
       .join("");
     document.getElementById("bgs").innerHTML = BACKDROPS.map(
@@ -227,17 +235,20 @@
   }
 
   function bind() {
-    document.querySelectorAll("[data-font]").forEach((b) =>
-      b.addEventListener("click", () => {
-        card.plateFont = b.dataset.font;
-        paint();
-      })
-    );
+    document.querySelectorAll("[data-font]").forEach((b) => {
+      // Keep the caret in the name while switching fonts.
+      b.addEventListener("mousedown", (e) => e.preventDefault());
+      b.addEventListener("click", (e) => setFont(b.dataset.font, e.detail > 0));
+    });
     document.querySelectorAll("[data-stat]").forEach((el) =>
       el.addEventListener("input", () => {
         const i = Number(el.dataset.stat);
-        card.stats[i].value = Math.max(0, Math.min(100, Number(el.value) || 0));
-        paint();
+        const v = Math.max(0, Math.min(100, Number(el.value) || 0));
+        card.stats[i].value = v;
+        // Update the readout and the plate only; rebuilding the slider mid-drag ends the drag.
+        el.nextElementSibling.textContent = v;
+        const plateVal = document.querySelectorAll("#front-stage .tc-stat-val")[i];
+        if (plateVal) plateVal.textContent = v;
       })
     );
     document.querySelectorAll("[data-role]").forEach((b) =>
@@ -302,6 +313,21 @@
     const keys = KEYS[role] || KEYS.men;
     card.role = role === "women" ? "women" : role === "villains" ? "villains" : "men";
     card.stats = keys.map((key, i) => ({ key, value: card.stats[i] ? card.stats[i].value : 0 }));
+  }
+
+  function setFont(font, fromPointer) {
+    card.plateFont = font;
+    // Swap the class in place so the name field survives and keeps focus.
+    document.querySelectorAll(".tc-bezel").forEach((el) => {
+      el.className = el.className.replace(/\btc-font-[\w-]+/, "tc-font-" + font);
+    });
+    document.querySelectorAll("[data-font]").forEach((b) => b.classList.toggle("is-on", b.dataset.font === font));
+    // Pick a font with the mouse, then just start typing.
+    const name = document.querySelector("#front-stage .tc-name-input");
+    if (name && fromPointer && document.activeElement !== name && matchMedia("(hover: hover)").matches) {
+      name.focus();
+      name.setSelectionRange(name.value.length, name.value.length);
+    }
   }
 
   function readFile(file) {
@@ -375,7 +401,7 @@
       const cut = document.getElementById("cut-bg");
       if (!cut || cut.checked) art = await cutoutUrl(url);
       card.artUrl = art;
-      if (name && isBlankName(card.name)) card.name = String(name).toUpperCase().slice(0, 22);
+      if (name && isBlankName(card.name)) card.name = String(name).slice(0, 22);
       setStatus("");
       paint();
     } catch (err) {
@@ -386,8 +412,13 @@
   async function loadRoster() {
     const box = document.getElementById("roster");
     if (!box) return;
+    const signIn = `<p class="studio-lede" style="margin:0"><a href="/login?next=/studios/trading-cards">Log in</a> to load your characters.</p>`;
     try {
       const res = await fetch(API + "/roster", { credentials: "same-origin" });
+      if (res.status === 401) {
+        box.innerHTML = signIn;
+        return;
+      }
       const body = await res.json();
       const list = body.cards || [];
       if (!list.length) {
@@ -396,16 +427,21 @@
       }
       box.innerHTML = list
         .map((c) => {
-          const src = c.primary_image_url || c.card_art_url || "";
+          const src = c.primary_image_url || "";
           const nm = c.name || "Unnamed";
-          return `<button type="button" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}"><img src="${escAttr(src)}" alt="" /><span>${esc(nm)}</span></button>`;
+          return `<button type="button" draggable="true" title="Drag onto the card, or click" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}"><img src="${escAttr(src)}" alt="" draggable="false" /><span>${esc(nm)}</span></button>`;
         })
         .join("");
-      box.querySelectorAll("[data-roster]").forEach((b) =>
-        b.addEventListener("click", () => useRosterStill(b.dataset.roster, b.dataset.rosterName))
-      );
+      box.querySelectorAll("[data-roster]").forEach((b) => {
+        b.addEventListener("click", () => useRosterStill(b.dataset.roster, b.dataset.rosterName));
+        b.addEventListener("dragstart", (e) => {
+          e.dataTransfer.effectAllowed = "copy";
+          e.dataTransfer.setData(CHARACTER_DRAG, JSON.stringify({ url: b.dataset.roster, name: b.dataset.rosterName }));
+          e.dataTransfer.setData("text/uri-list", b.dataset.roster);
+        });
+      });
     } catch {
-      box.innerHTML = `<p class="studio-lede" style="margin:0">Log in to load your roster.</p>`;
+      box.innerHTML = signIn;
     }
   }
   async function takeBg(file) {
@@ -430,12 +466,37 @@
     e.target.value = "";
     if (f) takeBg(f);
   });
-  document.getElementById("front-stage").addEventListener("dragover", (e) => {
+  const frontStage = document.getElementById("front-stage");
+  frontStage.addEventListener("dragover", (e) => {
     e.preventDefault();
+    frontStage.classList.add("is-drop");
   });
-  document.getElementById("front-stage").addEventListener("drop", (e) => {
+  frontStage.addEventListener("dragleave", (e) => {
+    if (!frontStage.contains(e.relatedTarget)) frontStage.classList.remove("is-drop");
+  });
+  frontStage.addEventListener("drop", (e) => {
     e.preventDefault();
-    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    frontStage.classList.remove("is-drop");
+    const dt = e.dataTransfer;
+    // A character from Your characters: already built, so no Characters rebuild.
+    const built = dt.getData(CHARACTER_DRAG);
+    if (built) {
+      try {
+        const c = JSON.parse(built);
+        useRosterStill(c.url, c.name);
+        return;
+      } catch {}
+    }
+    // A still dragged in from the Library (or any page) in another tab.
+    const url = (dt.getData("text/uri-list") || "")
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .find((s) => /^https?:\/\//i.test(s));
+    if (url) {
+      useRosterStill(url, "");
+      return;
+    }
+    const f = dt.files && dt.files[0];
     if (f) takeArt(f);
   });
   const dosEl = document.getElementById("dossier");
