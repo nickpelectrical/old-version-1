@@ -33,6 +33,22 @@ STAT_KEYS = {
     "women": ["Attack", "Defence", "Beauty", "Seduction"],
     "villains": ["Attack", "Defence", "Deviousness", "Swag"],
 }
+# Scene shot: the Photos generator run from the card page.
+SCENE_SHOT_PROMPT = (
+    "Epic card-style shot of the character shown in <IMAGE_1>: full-body rendering, "
+    "taking up the frame head to toe, {pose} pose, {where}. "
+    "Same face, hair, outfit and style as <IMAGE_1>. "
+    "NO wording, text, letters, logo, border or frame: the action trading card template "
+    "gets layered over this image."
+)
+SCENE_BY_THEME = {
+    "P": "fairytale castle", "D": "Gotham-style city at night", "M": "superhero city",
+    "V": "dark villain lair", "N": "bright video-game world", "G": "medieval castle in the north",
+    "I": "vintage", "F": "fantasy kingdom",
+}
+THEME_BACKDROPS = ("dc", "marvel", "got", "villain")
+_backdrop_urls: dict[str, str] = {}
+
 DEFAULT_ABS = [
     {"name": "First Strike", "description": "Wins the opening beat."},
     {"name": "Iron Guard", "description": "Soaks a killing blow."},
@@ -282,25 +298,62 @@ def export_plate_http():
 
 
 def _cutout_rgba(im: Image.Image) -> Image.Image:
-    """Key white / rembg, then erode+feather so no halo on the plate."""
-    import app as app_mod
-    from PIL import ImageFilter
+    """Lift a character off the white studio, keeping the original frame.
 
-    keyed = app_mod._key_out_white(im.convert("RGBA"), thresh=42)
-    alpha = keyed.getchannel("A")
-    opaque = sum(1 for p in alpha.getdata() if p > 32)
-    if opaque > 0.92 * alpha.size[0] * alpha.size[1]:
+    Studio white touching the edge, flat white pockets (the gap between the legs)
+    and the white rim all go transparent. The grey floor patch under the feet
+    becomes a soft dark shadow so it reads on any scene.
+    """
+    import cv2
+    import numpy as np
+
+    rgba = np.array(im.convert("RGBA"))
+    h, w = rgba.shape[:2]
+    rgb = rgba[..., :3].astype(np.int16)
+    lum = rgb.mean(axis=2)
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+
+    white = (lum > 236) & (sat < 14)
+    shadow = np.zeros_like(white)
+    shadow[int(h * 0.85):] = True
+    shadow &= (lum > 165) & (sat < 18)
+
+    _n, labels = cv2.connectedComponents((white | shadow).astype(np.uint8), connectivity=4)
+    edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    bg = np.isin(labels, edge[edge > 0])
+
+    # Enclosed pockets of flat studio white. White clothes have shading, so they stay.
+    n, pockets = cv2.connectedComponents(white.astype(np.uint8), connectivity=4)
+    flat = pockets.ravel()
+    count = np.bincount(flat, minlength=n)
+    mean = np.bincount(flat, weights=lum.ravel(), minlength=n) / np.maximum(count, 1)
+    sq = np.bincount(flat, weights=(lum ** 2).ravel(), minlength=n) / np.maximum(count, 1)
+    std = np.sqrt(np.maximum(sq - mean ** 2, 0))
+    gap = (mean > 244) & (std < 3.5) & (count > (h * w) // 4000)
+    gap[0] = False
+    bg |= gap[pockets]
+
+    if bg.mean() < 0.08:
+        # Not a white studio shot: try rembg if it is installed, else leave it whole.
         try:
             from rembg import remove
 
-            keyed = remove(im.convert("RGBA"))
-            if not isinstance(keyed, Image.Image):
-                keyed = Image.open(io.BytesIO(keyed)).convert("RGBA")
+            cut = remove(im.convert("RGBA"))
+            return cut if isinstance(cut, Image.Image) else Image.open(io.BytesIO(cut)).convert("RGBA")
         except Exception:
-            log.exception("rembg unavailable — using white-key only")
-    a = keyed.getchannel("A").filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.15))
-    keyed.putalpha(a)
-    return keyed
+            log.info("no rembg; leaving a full-scene image whole")
+        return im.convert("RGBA")
+
+    # Shave the outer 1-2 px (the white blend) and feather inward only.
+    fg = np.where(bg, 0, 255).astype(np.uint8)
+    k = 5 if max(h, w) > 900 else 3
+    soft = cv2.GaussianBlur(cv2.erode(fg, np.ones((k, k), np.uint8)), (0, 0), 1.0)
+    out = rgba.copy()
+    out[..., 3] = np.minimum(soft, fg)
+    floor = bg & shadow
+    out[floor, :3] = 0
+    out[floor, 3] = np.clip((236 - lum[floor]) * 1.4, 0, 160).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
 
 
 @bp.route("/studios/trading-cards/cutout", methods=["POST"])
@@ -382,6 +435,84 @@ def from_upload():
     }
     job_id = enqueue(app_mod.studio_jobs, int(current_user.id), "character_one", payload)
     return jsonify({"ok": True, "job_id": job_id, "async": True, "kind": "character_one", "cost": cost})
+
+
+def _hosted_image(src: str) -> str:
+    """Data URL → public URL so Imagine can fetch it; http URLs pass through."""
+    import app as app_mod
+    import base64
+
+    if not src.startswith("data:"):
+        return src
+    head, b64 = src.split(",", 1)
+    ext, ct = ("png", "image/png") if "png" in head else ("jpg", "image/jpeg")
+    return app_mod._persist_image_bytes(base64.b64decode(b64), ext=ext, content_type=ct)
+
+
+@bp.route("/studios/trading-cards/scene-shot", methods=["POST"])
+@login_required
+def scene_shot():
+    """Character in a new pose on an epic scene, without leaving the card page.
+
+    Same "image" job as Photos, so it charges the same (1 + 1 per reference)
+    and lands in the Library. Auto = character only; mine = character + background.
+    """
+    import app as app_mod
+    from credit_wallet import credit_balance, photo_generate_cost
+    from studio_enqueue import enqueue
+
+    data = request.get_json(silent=True) or {}
+    character = (data.get("character") or "").strip()
+    if not character:
+        return jsonify({"ok": False, "error": "Drop a character on the card first."}), 400
+    pose = (data.get("pose") or "").strip()[:40] or "serious"
+    refs = [_hosted_image(character)]
+    if data.get("mine"):
+        bg = (data.get("background") or "").strip()
+        preset = (data.get("backdrop") or "").strip().lower()
+        if not bg and preset in THEME_BACKDROPS:
+            if preset not in _backdrop_urls:
+                path = os.path.join(app_mod.app.static_folder, "assets", "cards", "themes", f"{preset}.jpg")
+                with open(path, "rb") as fh:
+                    _backdrop_urls[preset] = app_mod._persist_image_bytes(
+                        fh.read(), ext="jpg", content_type="image/jpeg"
+                    )
+            bg = _backdrop_urls[preset]
+        if not bg:
+            return jsonify({"ok": False, "error": "Pick a background or upload your own first."}), 400
+        refs.append(_hosted_image(bg))
+        where = "with <IMAGE_2> as the background, keeping its setting, mood and lighting"
+    else:
+        scene = (data.get("scene") or "").strip()[:80] or SCENE_BY_THEME.get((data.get("theme") or "")[:1], "")
+        where = f"with an epic {scene} background" if scene else "with an epic background"
+    prompt = SCENE_SHOT_PROMPT.format(pose=pose, where=where)
+    refs, full_prompt = app_mod._align_photo_prompt_and_refs(prompt, app_mod._rehost_ref_slots(refs))
+
+    app_mod.reset_daily_if_needed(current_user.id)
+    u = (
+        app_mod.supabase.table("users")
+        .select("picture_credits,video_credits,images_today,is_admin")
+        .eq("id", current_user.id)
+        .single()
+        .execute()
+        .data
+        or {}
+    )
+    cost = photo_generate_cost(len(refs))
+    bal = credit_balance(u)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost}), 402
+    payload = {
+        "full_prompt": full_prompt,
+        "source_image": refs[0] if refs else None,
+        "source_images": refs,
+        "cost": cost,
+        "is_admin": bool(current_user.is_admin),
+        "aspect_ratio": "2:3",
+        "split_n": 0,
+    }
+    job_id = enqueue(app_mod.studio_jobs, int(current_user.id), "image", payload)
+    return jsonify({"ok": True, "job_id": job_id, "cost": cost})
 
 
 @bp.route("/studios/trading-cards/forge", methods=["POST"])

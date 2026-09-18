@@ -72,6 +72,13 @@
           <input id="file-bg" type="file" accept="image/*" />
           Use your own custom background
         </label>
+        <p class="studio-col-label">Scene shot · new pose</p>
+        <div class="studio-scene">
+          <input id="scene-text" maxlength="80" placeholder="Scene · Hogwarts" />
+          <input id="scene-pose" maxlength="40" placeholder="Pose · serious" />
+          <button type="button" class="studio-btn primary" id="btn-scene-auto">Auto-generate background · 2 credits</button>
+          <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
+        </div>
       </aside>
     </section>
 
@@ -100,7 +107,7 @@
       </div>
       <div>
         <span class="press-lab">Bio · brief description on the back</span>
-        <textarea id="dossier" rows="3" maxlength="420" placeholder="Who they are…"></textarea>
+        <textarea id="dossier" rows="3" maxlength="160" placeholder="Who they are…"></textarea>
         <span class="press-lab">Secrets · four abilities (half the back)</span>
         <div id="abilities"></div>
       </div>

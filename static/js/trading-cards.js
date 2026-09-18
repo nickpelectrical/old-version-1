@@ -51,7 +51,7 @@
       id: null,
       name: "CHARACTER NAME",
       tagline: "ALIAS",
-      dossier: "Special abilities (one per level).",
+      dossier: "",
       number: 0,
       rarity: "R",
       theme: "H",
@@ -67,6 +67,7 @@
       xp: 0,
       wins: 0,
       artUrl: null,
+      charUrl: null, // clean character still, the reference for scene shots
       atmosphere: "none",
       plateFont: "hero",
       backdrop: "none",
@@ -120,7 +121,9 @@
           ${
             card.artUrl
               ? `<img class="tc-art${scene ? " tc-art-on-backdrop" : ""}" src="${card.artUrl}" alt="" />`
-              : `<div class="tc-art-empty"><span>Drop your Character</span><small>Drag one in from Your characters</small></div>`
+              : scene
+                ? ""
+                : `<div class="tc-art-empty"><span>Drop your Character</span><small>Drag one in from Your characters</small></div>`
           }
           <div class="tc-vignette"></div>
           <div class="tc-nameblock">
@@ -166,12 +169,19 @@
         <div class="tc-window tc-window-back">
           <p class="tc-back-kicker">Character Details</p>
           <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
+          <textarea class="tc-back-desc" rows="3" maxlength="160" placeholder="Add a short description…" aria-label="Short description">${esc(card.dossier || "")}</textarea>
           <div class="tc-back-meta"><span>Lv ${card.level}</span><span>${card.xp} XP</span><span>${serial()}</span></div>
-          <p class="tc-back-desc">${esc(card.dossier || "")}</p>
           <ol class="tc-abilities">${abs}</ol>
           <div class="tc-trophies"><span>Trophies</span><b>${card.wins}</b></div>
         </div>
       </article>`;
+    // Type the description right on the back; the Bio box below stays in sync.
+    const desc = document.querySelector("#back-stage .tc-back-desc");
+    desc.addEventListener("input", () => {
+      card.dossier = desc.value.slice(0, 160);
+      const bio = document.getElementById("dossier");
+      if (bio) bio.value = card.dossier;
+    });
   }
 
   function renderChrome() {
@@ -187,7 +197,8 @@
           i === 3
             ? `<span class="studio-role" role="group" aria-label="Fourth stat"><button type="button" data-role="men" aria-pressed="${!women}" class="${women ? "" : "is-on"}">Swag</button><button type="button" data-role="women" aria-pressed="${women}" class="${women ? "is-on" : ""}">Seduction</button></span>`
             : `<span>${esc(s.key)}</span>`;
-        return `<div class="studio-slider">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" aria-label="${escAttr(s.key)}" /><b>${s.value}</b></div>`;
+        const tint = i === 3 ? (women ? " is-girl" : " is-boy") : "";
+        return `<div class="studio-slider${tint}">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" aria-label="${escAttr(s.key)}" /><b>${s.value}</b></div>`;
       })
       .join("");
     document.getElementById("bgs").innerHTML = BACKDROPS.map(
@@ -380,6 +391,7 @@
       const done = await pollJob(body.job_id);
       let url = done.url || "";
       if (!url) throw new Error("No character still returned");
+      card.charUrl = url;
       const cut = document.getElementById("cut-bg");
       if (!cut || cut.checked) {
         setStatus("Cutting white background…");
@@ -393,7 +405,15 @@
     }
   }
 
-  async function useRosterStill(url, name) {
+  // Builder gender → Swag (boy) or Seduction (girl); anything else leaves the toggle alone.
+  function roleFromGender(gender) {
+    const g = String(gender || "").trim().toLowerCase();
+    if (["female", "f", "woman", "girl", "she"].includes(g)) return "women";
+    if (["male", "m", "man", "boy", "he"].includes(g)) return "men";
+    return null;
+  }
+
+  async function useRosterStill(url, name, gender) {
     if (!url) return;
     setStatus("Placing character…");
     try {
@@ -401,6 +421,9 @@
       const cut = document.getElementById("cut-bg");
       if (!cut || cut.checked) art = await cutoutUrl(url);
       card.artUrl = art;
+      card.charUrl = url;
+      const role = roleFromGender(gender);
+      if (role) setRole(role);
       if (name && isBlankName(card.name)) card.name = String(name).slice(0, 22);
       setStatus("");
       paint();
@@ -429,14 +452,15 @@
         .map((c) => {
           const src = c.primary_image_url || "";
           const nm = c.name || "Unnamed";
-          return `<button type="button" draggable="true" title="Drag onto the card, or click" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}"><img src="${escAttr(src)}" alt="" draggable="false" /><span>${esc(nm)}</span></button>`;
+          return `<button type="button" draggable="true" title="Drag onto the card, or click" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}" data-roster-gender="${escAttr(c.gender || "")}"><img src="${escAttr(src)}" alt="" draggable="false" /><span>${esc(nm)}</span></button>`;
         })
         .join("");
       box.querySelectorAll("[data-roster]").forEach((b) => {
-        b.addEventListener("click", () => useRosterStill(b.dataset.roster, b.dataset.rosterName));
+        const d = b.dataset;
+        b.addEventListener("click", () => useRosterStill(d.roster, d.rosterName, d.rosterGender));
         b.addEventListener("dragstart", (e) => {
           e.dataTransfer.effectAllowed = "copy";
-          e.dataTransfer.setData(CHARACTER_DRAG, JSON.stringify({ url: b.dataset.roster, name: b.dataset.rosterName }));
+          e.dataTransfer.setData(CHARACTER_DRAG, JSON.stringify({ url: d.roster, name: d.rosterName, gender: d.rosterGender }));
           e.dataTransfer.setData("text/uri-list", b.dataset.roster);
         });
       });
@@ -444,6 +468,51 @@
       box.innerHTML = signIn;
     }
   }
+  // Photos generator from the card page: new pose on an epic scene, saved to the Library.
+  async function sceneShot(mine) {
+    const character = card.charUrl || card.artUrl;
+    if (!character) {
+      setStatus("Drop a character on the card first.");
+      return;
+    }
+    if (mine && !card.customBackdrop && card.backdrop === "none") {
+      setStatus("Pick a background or upload your own first.");
+      return;
+    }
+    const btns = [document.getElementById("btn-scene-auto"), document.getElementById("btn-scene-mine")];
+    btns.forEach((b) => (b.disabled = true));
+    setStatus(mine ? "Putting them in your background…" : "Painting an epic background…");
+    try {
+      const res = await fetch(API + "/scene-shot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          character,
+          mine,
+          background: mine ? card.customBackdrop || "" : "",
+          backdrop: card.backdrop,
+          scene: document.getElementById("scene-text").value.trim(),
+          pose: document.getElementById("scene-pose").value.trim(),
+          theme: card.theme,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Scene shot failed");
+      const done = await pollJob(body.job_id);
+      if (!done.url) throw new Error("No image came back");
+      card.artUrl = done.url;
+      setStatus("Saved to your Library.");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Scene shot failed");
+    } finally {
+      btns.forEach((b) => (b.disabled = false));
+    }
+  }
+  document.getElementById("btn-scene-auto").addEventListener("click", () => sceneShot(false));
+  document.getElementById("btn-scene-mine").addEventListener("click", () => sceneShot(true));
+
   async function takeBg(file) {
     if (!file) return;
     card.customBackdrop = await readFile(file);
@@ -483,7 +552,7 @@
     if (built) {
       try {
         const c = JSON.parse(built);
-        useRosterStill(c.url, c.name);
+        useRosterStill(c.url, c.name, c.gender);
         return;
       } catch {}
     }
@@ -502,7 +571,9 @@
   const dosEl = document.getElementById("dossier");
   if (dosEl) {
     dosEl.addEventListener("input", () => {
-      card.dossier = dosEl.value.slice(0, 420);
+      card.dossier = dosEl.value.slice(0, 160);
+      const back = document.querySelector("#back-stage .tc-back-desc");
+      if (back) back.value = card.dossier;
     });
   }
   document.getElementById("card-number").addEventListener("input", (e) => {

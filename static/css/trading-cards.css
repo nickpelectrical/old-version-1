@@ -68,17 +68,8 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-window { position: absolute; inset: 0; }
 .tc-backdrop-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .tc-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-.tc-art-on-backdrop {
-  inset: 12% 6% 16%;
-  width: auto;
-  height: auto;
-  max-width: 88%;
-  max-height: 72%;
-  margin: auto;
-  object-fit: contain;
-  object-position: center center;
-  filter: drop-shadow(0 8px 18px rgba(0,0,0,.45));
-}
+/* Same size and spot as without a scene; the cutout keeps the original frame. */
+.tc-art-on-backdrop { filter: drop-shadow(0 8px 18px rgba(0,0,0,.45)); }
 .tc-art-empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
 .tc-art-empty small { font-size: 0.68rem; color: var(--subtle); }
 .tc-stage.is-drop .tc-bezel { outline: 2px dashed var(--crown); outline-offset: 4px; }
@@ -125,7 +116,11 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-back-kicker { margin: 0; font-size: 2.4cqw; letter-spacing: 0.2em; text-transform: uppercase; color: var(--subtle); }
 .tc-back-name { margin: 4px 0 0; font-family: var(--display); font-style: italic; font-size: 8cqw; line-height: 1; }
 .tc-back-meta { display: flex; gap: 10px; margin-top: 8px; font-family: var(--mono); font-size: 2.4cqw; color: var(--accent); }
-.tc-back-desc { margin: 6px 0 0; font-size: 2.8cqw; color: var(--muted); line-height: 1.35; min-height: 22%; max-height: 42%; overflow: hidden; }
+.tc-back-desc {
+  margin: 6px 0 0; padding: 0; width: 100%; border: 0; background: transparent; resize: none; outline: none;
+  font: inherit; font-size: 2.8cqw; line-height: 1.35; color: var(--muted); overflow: hidden;
+}
+.tc-back-desc::placeholder { color: var(--subtle); }
 .tc-font-hero .tc-back-name { font-family: "Oswald", sans-serif; }
 .tc-font-gothic .tc-back-name { font-family: "Cinzel", serif; }
 .tc-font-script .tc-back-name { font-family: "Great Vibes", cursive; }
@@ -164,7 +159,13 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   border: 0; background: transparent; color: var(--muted); padding: 3px 7px;
   font: inherit; letter-spacing: inherit; text-transform: inherit;
 }
-.studio-role button.is-on { background: var(--surface-2); color: var(--fg); }
+/* Blue = boy, pink = girl. */
+.studio-role button[data-role="men"] { color: #6ea8ff; }
+.studio-role button[data-role="women"] { color: #ff7eb9; }
+.studio-role button[data-role="men"].is-on { background: #2f6fed; color: #fff; }
+.studio-role button[data-role="women"].is-on { background: #e0569b; color: #fff; }
+.studio-slider.is-boy input { accent-color: #2f6fed; }
+.studio-slider.is-girl input { accent-color: #e0569b; }
 .studio-col-label { margin: 0; font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--subtle); }
 .studio-file { position: relative; min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 8px; font-size: 0.72rem; font-weight: 600; text-align: center; }
 .studio-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -173,6 +174,12 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .studio-bg img { width: 100%; height: 100%; object-fit: cover; }
 .studio-bg span { position: absolute; inset-inline: 0; bottom: 4px; font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; }
 .studio-bg.is-on { border-color: var(--accent); }
+.studio-scene { display: flex; flex-direction: column; gap: 6px; }
+.studio-scene input {
+  min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg); color: var(--fg); font: inherit; font-size: 0.72rem;
+}
+.studio-scene .studio-btn { height: auto; min-height: 40px; padding: 6px 8px; font-size: 0.72rem; line-height: 1.25; }
 .studio-cut { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--muted); }
 
 .studio-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

@@ -1,5 +1,20 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-18 · Claude · Lane: Cards · Card Studio small fixes
+
+- **Nick:** style the Swag / Seduction toggle, name must type in the chosen font, drop characters from the builder onto the card
+- **Stats rail:** Swag / Seduction is a styled pill toggle (was raw white browser buttons), Swag blue and Seduction pink so boy/girl reads at a glance (its slider matches); dropping a builder character sets boy/girl from its gender; sliders are silver instead of default blue; dragging a slider no longer rebuilds it mid-drag (it used to stop after one step)
+- **Fonts:** picking a font swaps it in place, so the name field keeps focus and the next keystroke is in that font; name resizes and updates the back as you type; names print in caps except Script, which keeps the case as typed (export matches)
+- **Characters:** `/studios/trading-cards/roster` selected `card_serial` and `card_tagline`, which don't exist on `characters`, so it always came back empty. Now it reads the same rows the Library does. Roster tiles can be dragged onto the card; a still dragged in from the Library in another tab also works
+- **Back:** short description (160 chars) sits right under the name and is typed straight on the card; the Bio box below stays in sync. Old default line "Special abilities (one per level)." removed
+- **Scene:** character keeps its full size on a background (was squeezed into a 72% box). Layers: scene → character → name/stats/logo
+- **Cutout:** `_cutout_rgba` rewritten with numpy/OpenCV (no rembg on Render). Clears edge-connected studio white, flat white pockets (gap between the legs) and the white rim; grey floor patch becomes a soft dark shadow. Keeps the original frame. Tested on Hagrid, Snow White, Jafar (white robe kept)
+- **Empty hint:** "Drop your Character" only shows on a blank card, not over a scene or custom background (Nick's Photos-made Hogwarts Hagrid had it across his chest)
+- **Scene shot:** new side-panel block (Scene + Pose + two buttons). `POST /studios/trading-cards/scene-shot` runs the Photos "image" job from the card page: Auto-generate background = character only (2 credits), Use my background = character + chosen/custom background as <IMAGE_2> (3 credits). Aspect 2:3, Nick's card prompt, charged and saved to the Library like Photos, result placed as the card art
+- **Not fixed:** Save card writes `card_*` columns that don't exist in Supabase, so saved plates don't persist (binder resets on reload). Needs a migration.
+- **Files:** `static/js/trading-cards.js`, `static/css/trading-cards.css`, `card_studio.py`, `card_studio_compose.py`
+- **Deployed:** yes. Batch 1 = `cb115a8`; batch 2 (toggle colors through scene shot) pushed to `main` the same day
+
 ## 2026-08-28 · Grok · Lane: Frontend + 3D · THE DOME on Homebase
 
 - **Nick:** hook THE DOME up to percfectai.com
