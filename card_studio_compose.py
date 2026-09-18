@@ -121,13 +121,13 @@ def compose_front(card: dict[str, Any], art: Image.Image | None = None) -> Image
     if bg_im is not None:
         plate.paste(bg_im, (0, 0))
     if art is not None:
+        # Same as the page: the still covers the whole plate, anchored to the top.
         a = art.convert("RGBA")
-        max_w, max_h = int(W * 0.88), int(H * 0.72)
-        a.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+        s = max(W / a.width, H / a.height)
+        a = a.resize((round(a.width * s), round(a.height * s)), Image.Resampling.LANCZOS)
+        x = (a.width - W) // 2
         plate = plate.convert("RGBA")
-        x = (W - a.width) // 2
-        y = int(H * 0.14) + max(0, (max_h - a.height) // 2)
-        plate.alpha_composite(a, (x, max(0, y)))
+        plate.alpha_composite(a.crop((x, 0, x + W, H)))
         plate = plate.convert("RGB")
 
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))

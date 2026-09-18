@@ -553,5 +553,24 @@
     boot();
   })();
   </script>
+  {% set library_only = 'cards' %}
+  {% include 'partials/library_picker_standalone.html' %}
+  <script>
+  // Corner picker → Cards: tapping one of your cards picks that fighter (same as tapping it in Your characters).
+  (function () {
+    function tap(id) {
+      const b = document.querySelector('.roster button[data-id="' + CSS.escape(String(id)) + '"]');
+      if (b) { b.click(); b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      return !!b;
+    }
+    window.percfectPickCard = function (card) { if (card && card.id) tap(card.id); };
+    let pending = null;
+    try { pending = sessionStorage.getItem('percfect_battle_pick'); sessionStorage.removeItem('percfect_battle_pick'); } catch (_e) {}
+    if (pending) {
+      let tries = 0;
+      const t = setInterval(function () { if (tap(pending) || ++tries > 40) clearInterval(t); }, 250);
+    }
+  })();
+  </script>
 </body>
 </html>

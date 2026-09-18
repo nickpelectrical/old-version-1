@@ -72,6 +72,7 @@
           <input id="file-bg" type="file" accept="image/*" />
           Use your own custom background
         </label>
+        <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
         <p class="studio-col-label">Scene shot · new pose</p>
         <div class="studio-scene">
           <input id="scene-text" maxlength="80" placeholder="Scene · Hogwarts" />
@@ -130,6 +131,7 @@
       <div class="binder" id="binder"></div>
     </section>
   </main>
+  {% include 'partials/library_picker_standalone.html' %}
   <script src="/static/js/trading-cards.js"></script>
 </body>
 </html>

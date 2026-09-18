@@ -547,25 +547,36 @@ def save():
 
     data = request.get_json(silent=True) or {}
     card = data.get("card") or {}
+    char_id = card.get("characterId") or card.get("character_id") or card.get("char_id")
     if not card.get("name") or not (card.get("artUrl") or card.get("art_url")):
         return jsonify({"ok": False, "error": "Name it and drop a character first."}), 400
+    if not char_id:
+        return jsonify({"ok": False, "error": "Pick one of your characters for this card first: tap the card."}), 400
     card["id"] = card.get("id") or str(uuid.uuid4())
     card["serial"] = serial_of(card)
+    # Keep the saved plate small: host pasted images instead of storing data URLs.
+    for key in ("artUrl", "charUrl", "customBackdrop"):
+        if str(card.get(key) or "").startswith("data:"):
+            card[key] = _hosted_image(card[key])
     try:
-        app_mod.supabase.table("characters").update({
-            "card_serial": card["serial"],
-            "card_rarity": card.get("rarity") or "R",
-            "card_theme": card.get("theme") or "H",
-            "card_number": int(card.get("number") or 0),
-            "card_stats": card.get("stats"),
-            "card_abilities": card.get("abilities"),
-            "card_art_url": card.get("artUrl"),
-            "card_tagline": card.get("tagline") or "",
-        }).eq("id", card.get("character_id") or card.get("char_id") or 0).eq(
-            "user_id", current_user.id
-        ).execute()
+        front = app_mod._persist_image_bytes(stamp_jpeg(card, "front"), ext="jpg", content_type="image/jpeg")
     except Exception:
-        log.exception("card save columns missing — plate still returned")
+        log.exception("card save: front stamp failed; keeping the character art")
+        front = card.get("artUrl")
+    res = app_mod.supabase.table("characters").update({
+        "card_art_url": front,
+        "card_serial": card["serial"],
+        "card_tagline": card.get("tagline") or "",
+        "card_rarity": card.get("rarity") or "R",
+        "card_theme": card.get("theme") or "H",
+        "card_number": int(card.get("number") or 0),
+        "card_stats": card.get("stats"),
+        "card_abilities": card.get("abilities"),
+        "card_plate": card,
+    }).eq("id", char_id).eq("user_id", current_user.id).execute()
+    if not res.data:
+        return jsonify({"ok": False, "error": "Could not find that character on your account."}), 404
+    card["cardUrl"] = front
     return jsonify({"ok": True, "card": card})
 
 
@@ -579,16 +590,18 @@ def roster():
     """
     import app as app_mod
 
+    def fetch(cols: str) -> list:
+        q = app_mod.supabase.table("characters").select(cols).eq("user_id", current_user.id)
+        one = (request.args.get("id") or "").strip()
+        if one:
+            q = q.eq("id", one)
+        return q.order("created_at", desc=True).limit(40).execute().data or []
+
     try:
-        cres = (
-            app_mod.supabase.table("characters")
-            .select("id,name,gender,images,primary_image_url")
-            .eq("user_id", current_user.id)
-            .order("created_at", desc=True)
-            .limit(40)
-            .execute()
-        )
-        rows = cres.data or []
+        try:
+            rows = fetch("id,name,gender,images,primary_image_url,card_art_url,card_plate")
+        except Exception:
+            rows = fetch("id,name,gender,images,primary_image_url")
     except Exception:
         log.exception("card studio roster query failed")
         rows = []
@@ -605,6 +618,8 @@ def roster():
             "name": c.get("name") or "Unnamed",
             "gender": c.get("gender"),
             "primary_image_url": primary,
+            "card_art_url": c.get("card_art_url") or "",
+            "card_plate": c.get("card_plate"),
         })
     return jsonify({"ok": True, "cards": cards})
 

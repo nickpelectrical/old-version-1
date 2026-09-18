@@ -7,6 +7,9 @@
   const MIME = 'application/x-percfect-library';
   let open = false;
   let tab = 'characters';
+  // A page can lock the picker to one section (Card Shop / Battle Cards → cards).
+  const onlyTab = global.PERCFECT_LIBRARY_ONLY || null;
+  if (onlyTab) tab = onlyTab;
   let cache = null;
   let loading = false;
   /** @type {null | { max: number, selected: string[], tab?: string, kind?: string, title?: string, autoDone?: boolean, onChange?: Function, onDone?: Function, onCancel?: Function }} */
@@ -197,6 +200,42 @@
       window.location.href = '/studios/percfectcharacter/arena';
     }
 
+    /** Card Studio with this character on the card (a card reopens its saved plate). */
+    function goCardStudio() {
+      close();
+      setOpen(false);
+      const pick = { id: o.id || '', url, name: name || '', kind: o.kind || '' };
+      if (global.PercfectCardStudio && typeof global.PercfectCardStudio.place === 'function') {
+        global.PercfectCardStudio.place(pick);
+        return;
+      }
+      try {
+        sessionStorage.setItem('percfect_card_pick', JSON.stringify(pick));
+      } catch (_e) { /* ignore */ }
+      window.location.href = '/studios/trading-cards';
+    }
+
+    /** Battle Cards with this card's character as your fighter */
+    function goBattle() {
+      close();
+      setOpen(false);
+      if (typeof global.percfectPickCard === 'function') {
+        global.percfectPickCard(payload);
+        return;
+      }
+      try {
+        sessionStorage.setItem('percfect_battle_pick', String(o.id || ''));
+      } catch (_e) { /* ignore */ }
+      window.location.href = '/studios/battle-cards';
+    }
+
+    const soon = (label) => {
+      const b = mkBtn(label + ' · coming soon', 'lib-lb-btn lib-lb-btn-ghost', () => {});
+      b.disabled = true;
+      b.title = 'Coming soon';
+      return b;
+    };
+
     /** Download / save a copy to the device (in case it was never saved locally) */
     async function goSaveDownload() {
       const safe = String(name || (isVideo ? 'percfect-video' : 'percfect-image'))
@@ -273,13 +312,19 @@
     // —— Contextual CTAs (primary first) ——
     if (isVideo) {
       actions.appendChild(mkBtn('⤢ Extend', 'lib-lb-btn', goExtendVideo));
+    } else if (o.kind === 'card') {
+      actions.appendChild(mkBtn('⚔ Battle with this card', 'lib-lb-btn', goBattle));
+      actions.appendChild(mkBtn('✎ Edit in Card Studio', 'lib-lb-btn', goCardStudio));
     } else if (o.kind === 'character') {
+      actions.appendChild(mkBtn('🃏 Create Percfect Hero Card', 'lib-lb-btn', goCardStudio));
+      actions.appendChild(mkBtn('⚔ Take to Arena', 'lib-lb-btn', goArena));
+      actions.appendChild(soon('Add to comic reference sheet'));
+      actions.appendChild(soon('Make 3D'));
       actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
       // Character still can also be a single video/photo ref
       if (document.getElementById('vid-ref-slots') || document.getElementById('img-ref-slots')) {
         actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', useAsReferenceOnce));
       }
-      actions.appendChild(mkBtn('⚔ Take to Arena', 'lib-lb-btn', goArena));
       if (o.spin) {
         actions.appendChild(mkBtn('Play 360°', 'lib-lb-btn', () => {
           close();
@@ -338,8 +383,10 @@
     hint.textContent = isVideo
       ? 'Extend continues this clip · Save downloads a copy · Esc to close'
       : (o.kind === 'character'
-        ? 'Animate = video · Take to Arena · Save a copy · Esc to close'
-        : 'Animate = make a video · Save a copy · Esc to close');
+        ? 'Hero Card · Arena · Animate = video · Save a copy · Esc to close'
+        : o.kind === 'card'
+          ? 'Battle · Edit in Card Studio · Save a copy · Esc to close'
+          : 'Animate = make a video · Save a copy · Esc to close');
 
     overlay.append(media, actions, hint);
     overlay.addEventListener('click', (e) => {
@@ -508,6 +555,7 @@
         return;
       }
     }
+    if (onlyTab && name !== onlyTab) return;
     tab = name;
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.classList.toggle('active', el.dataset.tab === name);
@@ -1020,6 +1068,7 @@
 
     let items = [];
     if (tab === 'characters') items = cache.characters || [];
+    else if (tab === 'cards') items = cache.cards || [];
     else if (tab === 'photos') items = stillsForPhotosTab();
     else if (tab === 'videos') items = cache.videos || [];
     else if (tab === 'backgrounds') items = cache.backgrounds || [];
@@ -1030,6 +1079,7 @@
         characters: pickMode
           ? 'No characters yet — build one from extract (50-credit pack) or Character studio, then come back.'
           : 'No characters yet — build some in Character studio.',
+        cards: 'No cards yet — make one in Card Studio and tap Save card.',
         photos: pickMode || document.getElementById('vid-ref-slots')
           ? 'No stills yet — generate Photos, save Characters, or Motion backgrounds, then pick here.'
           : 'No photos yet — generate in Studio or save from Motion.',
@@ -1158,6 +1208,23 @@
         else toast('No GLB URL');
       });
     });
+
+    body.querySelectorAll('.lib-item[data-kind="card"]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lib-zoom]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (pickMode && (pickMode.kind === 'cards' || pickMode.tab === 'cards')) { togglePickItem(el.dataset.id, el.dataset.name); return; }
+        if (pickMode) return;
+        // Battle Cards: tapping one of your cards picks that fighter.
+        if (typeof global.percfectPickCard === 'function') {
+          setOpen(false);
+          global.percfectPickCard(payloadFromEl(el));
+          return;
+        }
+        openItemPreview(el);
+      });
+    });
     if (pickMode) updatePickChrome();
   }
 
@@ -1254,6 +1321,12 @@
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.addEventListener('click', () => setTab(el.dataset.tab));
     });
+    if (onlyTab) {
+      document.querySelectorAll('.lib-tab').forEach(el => {
+        el.hidden = el.dataset.tab !== onlyTab;
+        el.classList.toggle('active', el.dataset.tab === onlyTab);
+      });
+    }
     const uploadBtn = $('lib-3d-upload');
     const fileInput = $('lib-3d-file');
     if (uploadBtn && fileInput) {

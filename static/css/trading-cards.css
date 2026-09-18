@@ -73,6 +73,7 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-art-empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
 .tc-art-empty small { font-size: 0.68rem; color: var(--subtle); }
 .tc-stage.is-drop .tc-bezel { outline: 2px dashed var(--crown); outline-offset: 4px; }
+#front-stage .tc-art-empty, #front-stage .tc-art, #front-stage .tc-backdrop-img { cursor: pointer; }
 .tc-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 28%, transparent 58%, rgba(0,0,0,.72) 100%); pointer-events: none; }
 .tc-nameblock { position: absolute; left: 5%; top: 4.5%; right: 28%; z-index: 4; }
 .tc-name, .tc-name-input {

@@ -45,6 +45,8 @@
     villains: ["Attack", "Defence", "Deviousness", "Swag"],
   };
   const CHARACTER_DRAG = "application/x-percfect-character";
+  const LIBRARY_DRAG = "application/x-percfect-library";
+  const rosterById = {};
 
   function blank() {
     return {
@@ -68,6 +70,7 @@
       wins: 0,
       artUrl: null,
       charUrl: null, // clean character still, the reference for scene shots
+      characterId: null, // the Supabase character this card saves onto
       atmosphere: "none",
       plateFont: "hero",
       backdrop: "none",
@@ -413,7 +416,7 @@
     return null;
   }
 
-  async function useRosterStill(url, name, gender) {
+  async function useRosterStill(url, name, gender, id) {
     if (!url) return;
     setStatus("Placing character…");
     try {
@@ -422,6 +425,7 @@
       if (!cut || cut.checked) art = await cutoutUrl(url);
       card.artUrl = art;
       card.charUrl = url;
+      card.characterId = id || null;
       const role = roleFromGender(gender);
       if (role) setRole(role);
       if (name && isBlankName(card.name)) card.name = String(name).slice(0, 22);
@@ -452,15 +456,16 @@
         .map((c) => {
           const src = c.primary_image_url || "";
           const nm = c.name || "Unnamed";
-          return `<button type="button" draggable="true" title="Drag onto the card, or click" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}" data-roster-gender="${escAttr(c.gender || "")}"><img src="${escAttr(src)}" alt="" draggable="false" /><span>${esc(nm)}</span></button>`;
+          rosterById[String(c.id)] = c;
+          return `<button type="button" draggable="true" title="Drag onto the card, or click" data-roster="${escAttr(src)}" data-roster-name="${escAttr(nm)}" data-roster-gender="${escAttr(c.gender || "")}" data-roster-id="${escAttr(c.id)}"><img src="${escAttr(src)}" alt="" draggable="false" /><span>${esc(nm)}</span></button>`;
         })
         .join("");
       box.querySelectorAll("[data-roster]").forEach((b) => {
         const d = b.dataset;
-        b.addEventListener("click", () => useRosterStill(d.roster, d.rosterName, d.rosterGender));
+        b.addEventListener("click", () => useRosterStill(d.roster, d.rosterName, d.rosterGender, d.rosterId));
         b.addEventListener("dragstart", (e) => {
           e.dataTransfer.effectAllowed = "copy";
-          e.dataTransfer.setData(CHARACTER_DRAG, JSON.stringify({ url: d.roster, name: d.rosterName, gender: d.rosterGender }));
+          e.dataTransfer.setData(CHARACTER_DRAG, JSON.stringify({ url: d.roster, name: d.rosterName, gender: d.rosterGender, id: d.rosterId }));
           e.dataTransfer.setData("text/uri-list", b.dataset.roster);
         });
       });
@@ -468,6 +473,86 @@
       box.innerHTML = signIn;
     }
   }
+  // Everything the corner library hands us: characters go on the card,
+  // photos become the background, saved cards reopen.
+  function placeFromLibrary(p) {
+    if (!p) return;
+    const known = rosterById[String(p.id)] || {};
+    if (p.kind === "card") {
+      openSavedCard(p.id);
+      return;
+    }
+    if (p.kind === "character") {
+      useRosterStill(
+        p.primary_image_url || p.url || known.primary_image_url,
+        p.name || known.name,
+        p.gender || known.gender,
+        p.id
+      );
+      return;
+    }
+    const url = p.url || p.thumb;
+    if (url) {
+      card.customBackdrop = url;
+      card.backdrop = "none";
+      paint();
+    }
+  }
+
+  async function openSavedCard(id) {
+    let c = rosterById[String(id)];
+    if (!c || !c.card_plate) {
+      try {
+        const res = await fetch(API + "/roster?id=" + encodeURIComponent(id), { credentials: "same-origin" });
+        c = ((await res.json()).cards || [])[0] || c;
+      } catch {}
+    }
+    if (c && c.card_plate) {
+      card = Object.assign(blank(), c.card_plate, { characterId: c.id });
+      setStatus("Your saved card is back on the press.");
+      paint();
+    } else if (c) {
+      useRosterStill(c.primary_image_url, c.name, c.gender, c.id);
+    }
+  }
+
+  // The corner logo pops open on your Characters; tap one, or drag it onto the card.
+  function pickCharacter() {
+    if (!window.PercfectLibrary) {
+      setStatus("Log in to pick from your characters.");
+      return;
+    }
+    PercfectLibrary.openCharacterPicker({
+      max: 1,
+      title: "Pick a character for the card",
+      open: true,
+      autoDone: true,
+      onDone: (_ids, items) => {
+        const c = items && items[0];
+        if (c) placeFromLibrary(Object.assign({}, c, { kind: "character" }));
+      },
+    });
+  }
+
+  function pickBackground() {
+    if (!window.PercfectLibrary) {
+      setStatus("Log in to pick from your Photos.");
+      return;
+    }
+    PercfectLibrary.openPhotoPicker({
+      max: 1,
+      title: "Pick a background",
+      open: true,
+      autoDone: true,
+      onDone: (_ids, items) => {
+        const p = items && items[0];
+        if (p) placeFromLibrary(Object.assign({}, p, { kind: "photo" }));
+      },
+    });
+  }
+  document.getElementById("btn-bg-photos").addEventListener("click", pickBackground);
+  window.PercfectCardStudio = { place: placeFromLibrary };
+
   // Photos generator from the card page: new pose on an epic scene, saved to the Library.
   async function sceneShot(mine) {
     const character = card.charUrl || card.artUrl;
@@ -540,6 +625,9 @@
     e.preventDefault();
     frontStage.classList.add("is-drop");
   });
+  frontStage.addEventListener("click", (e) => {
+    if (e.target.closest(".tc-art-empty, .tc-art, .tc-backdrop-img")) pickCharacter();
+  });
   frontStage.addEventListener("dragleave", (e) => {
     if (!frontStage.contains(e.relatedTarget)) frontStage.classList.remove("is-drop");
   });
@@ -547,12 +635,20 @@
     e.preventDefault();
     frontStage.classList.remove("is-drop");
     const dt = e.dataTransfer;
+    // From the corner library: characters go on the card, photos become the background.
+    const lib = dt.getData(LIBRARY_DRAG);
+    if (lib) {
+      try {
+        placeFromLibrary(JSON.parse(lib));
+        return;
+      } catch {}
+    }
     // A character from Your characters: already built, so no Characters rebuild.
     const built = dt.getData(CHARACTER_DRAG);
     if (built) {
       try {
         const c = JSON.parse(built);
-        useRosterStill(c.url, c.name, c.gender);
+        useRosterStill(c.url, c.name, c.gender, c.id);
         return;
       } catch {}
     }
@@ -628,26 +724,38 @@
 
   document.getElementById("btn-save").addEventListener("click", async () => {
     if (isBlankName(card.name) || !card.artUrl) {
-      alert("Name it and drop a character first.");
+      setStatus("Name it and drop a character first.");
       return;
     }
+    if (!card.characterId) {
+      setStatus("Pick one of your characters for this card first: tap the card.");
+      return;
+    }
+    const btn = document.getElementById("btn-save");
+    btn.disabled = true;
+    setStatus("Saving your card…");
     const payload = { ...card, id: card.id || crypto.randomUUID(), serial: serial() };
     try {
       const res = await fetch(API + "/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({ card: payload }),
       });
       const body = await res.json();
-      if (!body.ok) throw new Error(body.error || "save failed");
-      card = body.card;
-    } catch {
-      card = payload;
+      if (!res.ok || !body.ok) throw new Error(body.error || "Save failed");
+      card = Object.assign(blank(), body.card);
+      const i = binder.findIndex((c) => c.id === card.id);
+      if (i >= 0) binder[i] = JSON.parse(JSON.stringify(card));
+      else binder.unshift(JSON.parse(JSON.stringify(card)));
+      if (window.PercfectLibrary && PercfectLibrary.reload) PercfectLibrary.reload();
+      setStatus("Saved: it's in your Library under Cards.");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Save failed");
+    } finally {
+      btn.disabled = false;
     }
-    const i = binder.findIndex((c) => c.id === card.id);
-    if (i >= 0) binder[i] = JSON.parse(JSON.stringify(card));
-    else binder.unshift(JSON.parse(JSON.stringify(card)));
-    paint();
   });
 
   document.getElementById("btn-forge").addEventListener("click", async () => {
@@ -703,6 +811,17 @@
     return esc(s).replace(/"/g, "&quot;");
   }
 
+  // "Create Percfect Hero Card" / "Edit in Card Studio" from the Library on another page.
+  async function boot() {
+    await loadRoster();
+    let pick = null;
+    try {
+      pick = JSON.parse(sessionStorage.getItem("percfect_card_pick") || "null");
+      sessionStorage.removeItem("percfect_card_pick");
+    } catch {}
+    if (pick) placeFromLibrary(pick);
+  }
+
   paint();
-  loadRoster();
+  boot();
 })();

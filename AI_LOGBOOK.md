@@ -1,5 +1,14 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-18 · Claude · Cards save for real + corner picker Cards section
+
+- **Supabase (run live):** `migrations/20260918_card_fields.sql` added the `card_*` fields + `card_plate` to `characters` (additive). This also switched on Battle Cards XP/levels (`_award_card_xp`) and the Library "cards" query, both silently failing before.
+- **Card Studio:** Save card now needs one of your characters (tap the card → corner picker → Characters), stamps the finished front (`card_art_url`), stores the full plate (`card_plate`). The roster returns saved cards (`?id=` for one). Drag from the corner picker onto the card; "Pick a background from your Photos".
+- **Corner picker (`user_library_sidebar.js` + partial, SHARED):** new Cards tab. Pages can lock it to one section (`window.PERCFECT_LIBRARY_ONLY`). Character preview adds Create Percfect Hero Card, Take to Arena, and Add to comic reference sheet / Make 3D (coming soon). Card preview: Battle with this card, Edit in Card Studio.
+- **Card Shop + Battle Cards:** corner picker added, locked to Cards (`partials/library_picker_standalone.html`). On Battle Cards, tapping a card picks that fighter via the page's own roster button.
+- **Stamp:** `compose_front` now covers the plate with the art (matches the page) instead of the old 72% box.
+- **Files:** `static/js/user_library_sidebar.js`, `templates/partials/user_library_sidebar.html`, `templates/partials/library_picker_standalone.html` (new), `templates/trading_cards.html`, `templates/battle_cards.html`, `templates/card_shop.html`, `static/js/trading-cards.js`, `static/css/trading-cards.css`, `card_studio.py`, `card_studio_compose.py`, `migrations/20260918_card_fields.sql`
+
 ## 2026-09-18 · Claude · ⚠️ SHARED `app.py` · Under Construction: THE DOME, Posts, Motion, 3D
 
 - **Nick:** "the dome, percfect posts, motion, 3d, i want Under Construction". He'll work on them later.
