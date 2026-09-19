@@ -584,6 +584,45 @@ def scene_shot():
     return _enqueue_card_image(SCENE_SHOT_PROMPT.format(pose=pose, where=where), refs, "2:3")
 
 
+# Rarity finishes: the finished art re-rendered by AI from the exact same image.
+FINISH_PROMPTS = {
+    "silver": (
+        "Turn the picture in <IMAGE_1> into a Silver Rare trading card image: a brushed silver "
+        "metallic foil sheen and fine sparkle across the whole picture. "
+    ),
+    "holo": (
+        "Turn the picture in <IMAGE_1> into a Super Rare holographic trading card image: rainbow "
+        "holographic foil, prismatic light refractions and sparkle across the whole picture, like a "
+        "premium holo card. "
+    ),
+}
+FINISH_KEEP = (
+    "Keep the character, pose, background, composition, colors and likeness exactly the same. "
+    "No text, no letters, no logo, no frame, no card chrome. " + EDGE_TO_EDGE
+)
+
+
+@bp.route("/studios/trading-cards/finish", methods=["POST"])
+@login_required
+def finish():
+    """Silver Rare / Super Rare Hologram: charged like one Photos render, saved to the Library."""
+    data = request.get_json(silent=True) or {}
+    art = (data.get("art") or "").strip()
+    kind = data.get("finish")
+    if kind not in FINISH_PROMPTS:
+        return jsonify({"ok": False, "error": "Pick Silver Rare or Super Rare Hologram."}), 400
+    if not art:
+        return jsonify({"ok": False, "error": "Finish the card art first."}), 400
+    refs = [_hosted_image(art)]
+    prompt = FINISH_PROMPTS[kind]
+    background = (data.get("background") or "").strip()
+    if background:
+        # Character cut out over a background: keep both in the render.
+        refs.append(_hosted_image(background))
+        prompt += "The character stands in front of the background in <IMAGE_2>, exactly as layered. "
+    return _enqueue_card_image(prompt + FINISH_KEEP, refs, "2:3")
+
+
 @bp.route("/studios/trading-cards/pose-sheet", methods=["POST"])
 @login_required
 def pose_sheet():
@@ -593,7 +632,7 @@ def pose_sheet():
     if not character:
         return jsonify({"ok": False, "error": "Drop a character on the card first."}), 400
     scene = (data.get("scene") or "").strip()[:80]
-    steer = f" Lean the backgrounds toward: {scene}." if scene else ""
+    steer = f" Theme: {scene}. Build every pose and background around this theme." if scene else ""
     return _enqueue_card_image(POSE_SHEET_PROMPT.format(steer=steer), [_hosted_image(character)], "1:1")
 
 

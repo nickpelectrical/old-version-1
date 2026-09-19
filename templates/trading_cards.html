@@ -26,8 +26,8 @@
     </header>
 
     <p class="studio-lede">
-      Front-view still on a theme. Name, number, stats, and logo are <b>printed into the card</b> — not stickers.
-      Very Rare = hologram + flames that pop off the plate. Front and back stay on this page.
+      Pick a character, then pick 1 of 6 poses made for them. Name, number, stats, and logo sit <b>on top of the art</b>.
+      Silver Rare and Super Rare Hologram are rendered by AI from your finished card. Front and back stay on this page.
     </p>
 
     <section class="studio-stage">
@@ -72,9 +72,10 @@
           Use your own custom background
         </label>
         <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
-        <p class="studio-col-label">Poses · pick 1 of 6</p>
+        <p class="studio-col-label">6 poses · made for your character</p>
         <div class="studio-scene">
-          <input id="scene-text" maxlength="80" placeholder="Optional: steer the backgrounds" />
+          <input id="scene-text" maxlength="80" placeholder="Theme (optional)" aria-describedby="theme-examples" />
+          <small class="studio-hint" id="theme-examples">e.g. Nintendo · Hogwarts · Avengers · dark Gothic · villain · princess</small>
           <button type="button" class="studio-btn primary" id="btn-poses">Show 6 poses · 2 credits</button>
           <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
         </div>
@@ -91,10 +92,6 @@
     </div>
 
     <section class="press-panel">
-      <div>
-        <span class="press-lab">Theme · border + serial</span>
-        <div class="press-chips" id="themes"></div>
-      </div>
       <div>
         <span class="press-lab">Finish</span>
         <div class="press-chips" id="finishes"></div>

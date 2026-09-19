@@ -10,22 +10,11 @@
     { id: "serif", label: "Serif" },
     { id: "stencil", label: "Stencil" },
   ];
-  const THEMES = [
-    { id: "P", label: "Princess" },
-    { id: "D", label: "DC", bg: "dc" },
-    { id: "M", label: "Marvel", bg: "marvel" },
-    { id: "V", label: "Villain", bg: "villain" },
-    { id: "N", label: "Nintendo" },
-    { id: "G", label: "GOT", bg: "got" },
-    { id: "I", label: "Vintage" },
-    { id: "H", label: "Hero" },
-    { id: "F", label: "Fantasy" },
-  ];
+  // Rarity: the border shows on front and back; Silver / Holo re-render the art with AI (charged).
   const FINISHES = [
-    { id: "matte", label: "Matte", rarity: "R" },
-    { id: "holo", label: "Holo", rarity: "S" },
-    { id: "fire", label: "Very Rare · Fire", rarity: "G" },
-    { id: "inferno", label: "Mythic · Inferno", rarity: "G", mythic: true },
+    { id: "standard", label: "Standard", rarity: "R" },
+    { id: "silver", label: "Silver Rare · 2 credits", rarity: "S" },
+    { id: "holo", label: "Super Rare Hologram · 2 credits", rarity: "G" },
   ];
   const BACKDROPS = [
     { id: "dc", label: "DC", src: ASSET + "/cards/themes/dc.jpg" },
@@ -202,11 +191,7 @@
         return `<div class="studio-slider${tint}">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" aria-label="${escAttr(s.key)}" /><b>${s.value}</b></div>`;
       })
       .join("");
-    document.getElementById("themes").innerHTML = THEMES.map(
-      (t) =>
-        `<button type="button" class="press-chip${card.theme === t.id ? " is-on" : ""}" data-theme="${t.id}">${t.label}</button>`
-    ).join("");
-    const finish = card.rarity === "G" && card.atmosphere === "embers" ? "inferno" : card.rarity === "G" ? "fire" : card.rarity === "S" ? "holo" : "matte";
+    const finish = card.rarity === "G" ? "holo" : card.rarity === "S" ? "silver" : "standard";
     document.getElementById("finishes").innerHTML = FINISHES.map(
       (f) =>
         `<button type="button" class="press-chip${finish === f.id ? " is-on" : ""}" data-finish="${f.id}">${f.label}</button>`
@@ -263,19 +248,8 @@
         paint();
       })
     );
-    document.querySelectorAll("[data-theme]").forEach((b) =>
-      b.addEventListener("click", () => {
-        card.theme = b.dataset.theme;
-        paint();
-      })
-    );
     document.querySelectorAll("[data-finish]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const f = FINISHES.find((x) => x.id === b.dataset.finish);
-        card.rarity = f.rarity;
-        card.atmosphere = f.mythic ? "embers" : card.atmosphere === "embers" ? "none" : card.atmosphere;
-        paint();
-      })
+      b.addEventListener("click", () => applyFinish(FINISHES.find((x) => x.id === b.dataset.finish)))
     );
     document.querySelectorAll("[data-ab-name]").forEach((el) =>
       el.addEventListener("input", () => {
@@ -375,7 +349,7 @@
         setStatus("Cutting white background…");
         url = await cutoutUrl(url);
       }
-      card.artUrl = url;
+      setArt(url);
       setStatus("");
       paint();
     } catch (err) {
@@ -398,7 +372,7 @@
       let art = url;
       const cut = document.getElementById("cut-bg");
       if (!cut || cut.checked) art = await cutoutUrl(url);
-      card.artUrl = art;
+      setArt(art);
       card.charUrl = url;
       card.characterId = id || null;
       const role = roleFromGender(gender);
@@ -454,6 +428,68 @@
       box.innerHTML = signIn;
     }
   }
+  // Rarity finish. Standard restores the original art for free; Silver Rare and Super Rare Hologram
+  // re-render the finished art by AI from that exact image (charged like one Photos render).
+  let finishing = false;
+  async function applyFinish(f) {
+    if (!f || finishing || card.rarity === f.rarity) return;
+    if (f.rarity === "R") {
+      if (card.baseArtUrl) {
+        card.artUrl = card.baseArtUrl;
+        card.customBackdrop = card.baseBackdrop || null;
+        card.backdrop = card.baseBackdropId || "none";
+      }
+      card.rarity = "R";
+      paint();
+      return;
+    }
+    const base = card.baseArtUrl || card.artUrl;
+    if (!base) {
+      setStatus("Make the card art first, then pick the finish.");
+      return;
+    }
+    finishing = true;
+    setStatus(`Rendering ${f.label.split(" · ")[0]}…`);
+    try {
+      const res = await fetch(API + "/finish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ art: base, finish: f.id, background: sceneSrc() ? absUrl(sceneSrc()) : "" }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Could not render the finish");
+      const done = await pollJob(body.job_id);
+      if (!done.url) throw new Error("No image came back");
+      if (!card.baseArtUrl) {
+        card.baseArtUrl = base;
+        card.baseBackdrop = card.customBackdrop;
+        card.baseBackdropId = card.backdrop;
+      }
+      card.artUrl = done.url;
+      card.customBackdrop = null;
+      card.backdrop = "none";
+      card.rarity = f.rarity;
+      setStatus("Saved to your Library.");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not render the finish");
+    } finally {
+      finishing = false;
+    }
+  }
+  function absUrl(u) {
+    return /^(https?:|data:)/i.test(u) ? u : location.origin + u;
+  }
+  // New art on the card starts back at Standard; a finish always renders from the current art.
+  function setArt(url) {
+    card.artUrl = url;
+    card.baseArtUrl = null;
+    card.baseBackdrop = null;
+    card.baseBackdropId = null;
+    card.rarity = "R";
+  }
+
   // Skills agent (xAI chat): four in-character skills for the fixed mechanics, saved for Battle.
   async function writeSkills() {
     const name = isBlankName(card.name) ? "" : card.name;
@@ -592,7 +628,7 @@
       if (!res.ok || !body.ok) throw new Error(body.error || "Scene shot failed");
       const done = await pollJob(body.job_id);
       if (!done.url) throw new Error("No image came back");
-      card.artUrl = done.url;
+      setArt(done.url);
       setStatus("Saved to your Library.");
       paint();
     } catch (err) {
@@ -671,7 +707,7 @@
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not render that pose");
       const done = await pollJob(body.job_id);
       if (!done.url) throw new Error("No image came back");
-      card.artUrl = done.url;
+      setArt(done.url);
       setStatus("Saved to your Library.");
       paint();
     } catch (err) {

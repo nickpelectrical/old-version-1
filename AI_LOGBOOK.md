@@ -7,7 +7,8 @@
 - **1.4a Six poses:** `POST /pose-sheet` (Appendix A prompt, 1 ref, 1:1 3×2 sheet, 2 credits) → tap a panel → `POST /pose-pick` crops that panel only as a reference and re-renders full-res 2:3 (2 refs, 3 credits). Four cliché preset backgrounds removed from the UI; theme = border + serial only.
 - **1.2 Border:** card prompts now say edge-to-edge/no bars/no padding and include "never stretch", which stops `generate_image_xai` appending its "preserve exact proportions" guard (suspected cause: square ref + 2:3 → padded bars). 2:3 is the API `aspect_ratio`, never prompt text.
 - **1.3 Spin:** Auto spin is a real 360 (front + back faces, loops, on/off works). **Borders** now follow the theme on both faces.
-- **Not done (needs Nick):** holographic finish = design; he said no design work from Claude.
+- **Theme (Nick):** theme chips removed; the AI art carries the theme. Optional "Theme" box on the six poses (e.g. Nintendo · Hogwarts · Avengers · dark Gothic · villain · princess).
+- **Rarity (Nick):** Finish = Standard / Silver Rare / Super Rare Hologram. Border on front and back (steel / silver / rainbow ring). Silver + Holo call `POST /studios/trading-cards/finish`: the finished art re-rendered by AI from that exact image (+ the background as a 2nd ref when layered), charged like one Photos render, saved to the Library. Standard restores the original art and background for free. New art resets to Standard.
 - **Files:** `card_studio.py`, `templates/trading_cards.html`, `static/js/trading-cards.js`, `static/css/trading-cards.css`
 
 ## 2026-09-18 · Claude · Cards save for real + corner picker Cards section

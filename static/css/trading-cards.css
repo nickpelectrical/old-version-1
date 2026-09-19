@@ -63,17 +63,17 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   background: #10131a;
   container-type: inline-size;
 }
-.tc-rarity-S { border-color: #d7dee8; }
-.tc-rarity-G { border-color: #e0c06a; box-shadow: 0 0 24px rgba(224, 192, 106, .25); }
-/* Border follows the theme (Hero keeps the silver default). */
-.tc-theme-P { border-color: #f2a7cc; }
-.tc-theme-D { border-color: #4f7fe0; }
-.tc-theme-M { border-color: #d8323a; }
-.tc-theme-V { border-color: #8b3fd1; }
-.tc-theme-N { border-color: #19b8d6; }
-.tc-theme-G { border-color: #b08d57; }
-.tc-theme-I { border-color: #c8a97e; }
-.tc-theme-F { border-color: #34c27f; }
+/* Rarity border, on front and back: Standard steel · Silver Rare silver · Super Rare Hologram rainbow. */
+.tc-rarity-R { border-color: #8d95a3; }
+.tc-rarity-S, .tc-rarity-G { border-width: 0; }
+.tc-rarity-S::after, .tc-rarity-G::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 6px; z-index: 9; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.tc-rarity-S::after { background: linear-gradient(135deg, #fbfcfe, #9aa6b5 30%, #eef2f7 50%, #8a95a5 70%, #f5f7fa); }
+.tc-rarity-G::after { background: linear-gradient(135deg, #ff5ecf, #ffd65e, #5effc4, #5eaaff, #b45eff, #ff5ecf); }
+.tc-rarity-G { box-shadow: 0 0 26px rgba(180, 94, 255, .35); }
 /* Auto spin: one card, front and back faces, full 360 turns. */
 .tc-stage { perspective: 1400px; }
 .tc-spin { position: relative; width: 100%; aspect-ratio: 2 / 3; transform-style: preserve-3d; animation: tc-spin 8s linear infinite; }
@@ -197,6 +197,7 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--bg); color: var(--fg); font: inherit; font-size: 0.72rem;
 }
+.studio-hint { font-size: 0.62rem; line-height: 1.35; color: var(--subtle); }
 .studio-scene .studio-btn { height: auto; min-height: 40px; padding: 6px 8px; font-size: 0.72rem; line-height: 1.25; }
 .pose-sheet { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.82); }
 .pose-sheet-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
