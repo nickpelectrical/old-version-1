@@ -70,9 +70,9 @@ SIX_MORE_PROMPT = (
 
 POSE_PICK_PROMPT = (
     "Recreate the panel in <IMAGE_2> as one full-resolution image: the same pose, the same "
-    "background, the same lighting, framing and camera angle. The character is exactly the one in "
-    "<IMAGE_1>: same face, hair, body, outfit, colors, armor and accessories. No text, no letters, no "
-    "watermark, no logo, no UI, no card chrome. " + EDGE_TO_EDGE
+    "background, the same lighting and camera angle. The character is exactly the one in <IMAGE_1>: "
+    "same face, hair, body, outfit, colors, armor and accessories. The character fills the frame, head "
+    "to toe. No text, no letters, no watermark, no logo, no UI, no card chrome. " + EDGE_TO_EDGE
 )
 SCENE_BY_THEME = {
     "P": "fairytale castle", "D": "Gotham-style city at night", "M": "superhero city",
