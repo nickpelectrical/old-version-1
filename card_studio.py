@@ -81,16 +81,17 @@ SCENE_BY_THEME = {
 THEME_BACKDROPS = ("dc", "marvel", "got", "villain")
 _backdrop_urls: dict[str, str] = {}
 
-DEFAULT_ABS = [
-    {"name": "First Strike", "description": "Wins the opening beat."},
-    {"name": "Iron Guard", "description": "Soaks a killing blow."},
-    {"name": "Momentum", "description": "Grows deadlier each round."},
-    {"name": "Overdrive Finale", "description": "Burns the last of the plate."},
-]
+# Shown only until the skills agent writes this character's own versions (handoff Part 2.2).
+DEFAULT_ABS = [{"name": "", "description": ""} for _ in range(4)]
+
+
+# Chat model the keys can actually use (grok-3 is not on any of them). Override with XAI_CARD_WRITER_MODEL.
+WRITER_MODEL = os.getenv("XAI_CARD_WRITER_MODEL") or "grok-4.20-0309-non-reasoning"
 
 
 def _writer_key() -> str:
-    for env in ("XAI_CARD_WRITER_API_KEY", "XAI_CHARACTER_CHAT_API_KEY"):
+    # Chat keys only. XAI_API_KEY / XAI_API_KEYS are image-only; ALL_MODELS / FULL sit on a blocked team.
+    for env in ("XAI_CARD_WRITER_API_KEY", "XAI_CHARACTER_CHAT_API_KEY", "XAI_BRIDGE_API_KEY", "XAI_DIRECTOR_API_KEY"):
         k = (os.getenv(env) or "").strip()
         if k and "," not in k:
             return k
@@ -99,46 +100,70 @@ def _writer_key() -> str:
 
 # Every card has the same four skill mechanics (handoff Part 2). The xAI chat agent writes
 # how THIS character does each one, so the battle video can show it their way.
+# (label on the card, fixed game effect, what the story must show on screen)
 SKILL_MECHANICS = (
-    ("Weakest stat +50", "their weakest stat goes up by 50 (never an automatic win)"),
-    ("Opponent's best stat → 0", "the opponent's strongest stat is knocked down to 0"),
-    ("All stats +50", "every one of their stats goes up by 50"),
+    ("Weakest stat +50",
+     "their weakest stat{weakest} goes up by 50; this can never win the fight on its own",
+     "they fix their weak spot{weakest}, so the weakness visibly turns into a strength"),
+    ("Opponent's best stat → 0",
+     "the opponent's strongest stat drops to 0",
+     "they shut down the opponent's best weapon or strength, so it visibly stops working"),
+    ("All stats +50",
+     "every one of their stats goes up by 50",
+     "a full-body surge where everything about them powers up at once"),
     ("Wins vs any lower level",
-     "automatic win against any opponent below level 4; against another level 4 they use their "
-     "strongest asset in the most tactical way to try to win"),
+     "automatic win against any lower-level card; against another level 4 they play their strongest "
+     "asset{strongest} in the smartest way they can",
+     "their signature finishing move, built on their strongest asset{strongest}"),
 )
 
 
-def write_card_skills(name: str, gender: str, description: str, stat_keys: list) -> list:
-    """xAI chat agent: four in-character skills (name + on-screen story) for the fixed mechanics."""
+def write_card_skills(name: str, gender: str, description: str, stats: list, idea: str = "") -> tuple:
+    """xAI chat agent: four in-character skills (name + on-screen story) for the fixed mechanics.
+
+    stats: [{"key": "Attack", "value": 70}, ...]. idea: the creator's own direction, followed if given.
+    Returns (skills, written_by_ai). Fallback skills are never saved to the character.
+    """
     fallback = [
         {"level": i + 1, "name": DEFAULT_ABS[i]["name"], "description": DEFAULT_ABS[i]["description"], "effect": m[0]}
         for i, m in enumerate(SKILL_MECHANICS)
     ]
     api_key = _writer_key()
     if not api_key:
-        return fallback
+        log.warning("skills agent: no xAI chat key set")
+        return fallback, False
+    vals = {str(s.get("key")): int(s.get("value") or 0) for s in (stats or []) if isinstance(s, dict) and s.get("key")}
+    ranked = sorted(vals, key=vals.get) if len(set(vals.values())) > 1 else []
+    weakest = f" ({ranked[0]})" if ranked else ""
+    strongest = f" ({ranked[-1]})" if ranked else ""
     system = (
-        "You write the four special skills for a Percfect battle card. The mechanics are fixed and the "
-        "same for every card; your job is to make each one feel like it belongs to THIS character: how "
-        "they would do it, with their powers, gear, world and personality (a witch brews a potion, a "
-        "knight raises a banner). Return ONLY JSON: {\"skills\": [{\"name\": str, \"story\": str}, ...4]}. "
-        "name: 2 to 4 punchy words. story: one vivid sentence, at most 30 words, describing exactly what "
-        "happens on screen when the skill fires, so a video model can animate it. No numbers or stat "
-        "names in the story. Keep it PG-13."
+        "You write the four special skills for one Percfect battle card. Every card has the same four "
+        "skills with FIXED game effects. Never change, soften or add to an effect. Your only job: invent "
+        "how THIS character does each one, with their powers, gear, world and personality (a witch brews "
+        "a potion, a knight raises a banner), so the battle video can show it happening. "
+        "Return ONLY JSON: {\"skills\": [{\"name\": str, \"story\": str}, exactly 4, in level order]}. "
+        "name: 2 to 4 punchy words, the move's name. story: one vivid sentence, at most 30 words, of "
+        "exactly what happens on screen when the skill fires; it must clearly show that level's effect. "
+        "No numbers and no stat names in the story. PG-13."
     )
     user = (
         f"Character: {name}\nGender: {gender or 'unspecified'}\n"
         f"Who they are: {description or 'use the name for inspiration'}\n"
-        f"Their stats: {', '.join(stat_keys)}\n\nMechanics, in order:\n"
-        + "\n".join(f"Level {i + 1}: {m[1]}" for i, m in enumerate(SKILL_MECHANICS))
+        f"Their stats: {', '.join(f'{k} {v}' for k, v in vals.items()) or 'not set yet'}\n"
+        + (f"Creator's idea for their powers (follow it): {idea}\n" if idea else "")
+        + "\n"
+        + "\n".join(
+            f"Level {i + 1}. Effect: {m[1].format(weakest=weakest, strongest=strongest)}. "
+            f"Story must show: {m[2].format(weakest=weakest, strongest=strongest)}."
+            for i, m in enumerate(SKILL_MECHANICS)
+        )
     )
     try:
         r = requests.post(
             "https://api.x.ai/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json={
-                "model": os.getenv("XAI_CARD_WRITER_MODEL") or "grok-3",
+                "model": WRITER_MODEL,
                 "temperature": 0.9,
                 "max_tokens": 700,
                 "response_format": {"type": "json_object"},
@@ -151,7 +176,10 @@ def write_card_skills(name: str, gender: str, description: str, stat_keys: list)
         raw = json.loads(text[text.find("{"): text.rfind("}") + 1]).get("skills") or []
     except Exception:
         log.exception("skills agent failed")
-        return fallback
+        return fallback, False
+    if len([s for s in raw if isinstance(s, dict) and s.get("name") and s.get("story")]) < 4:
+        log.warning("skills agent returned %s usable skills", len(raw))
+        return fallback, False
     out = []
     for i, m in enumerate(SKILL_MECHANICS):
         s = raw[i] if i < len(raw) and isinstance(raw[i], dict) else {}
@@ -161,7 +189,7 @@ def write_card_skills(name: str, gender: str, description: str, stat_keys: list)
             "description": str(s.get("story") or fallback[i]["description"])[:180],
             "effect": m[0],
         })
-    return out
+    return out, True
 
 
 def _role_from_gender(gender: str) -> str:
@@ -207,7 +235,7 @@ def _write_plate_spec(prompt: str, role: str, theme: str, rarity: str, name: str
                 "https://api.x.ai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json={
-                    "model": os.getenv("XAI_CARD_WRITER_MODEL") or "grok-3",
+                    "model": WRITER_MODEL,
                     "temperature": 0.8,
                     "max_tokens": 900,
                     "response_format": {"type": "json_object"},
@@ -796,15 +824,18 @@ def skills():
     if not name:
         return jsonify({"ok": False, "error": "Name the character first."}), 400
     role = data.get("role") if data.get("role") in STAT_KEYS else _role_from_gender(gender)
-    written = write_card_skills(name, gender, description, STAT_KEYS[role])
-    if char_id:
+    stats = data.get("stats") if isinstance(data.get("stats"), list) else []
+    stats = stats or [{"key": k, "value": 0} for k in STAT_KEYS[role]]
+    idea = (data.get("idea") or "").strip()[:300]
+    written, by_ai = write_card_skills(name, gender, description, stats, idea)
+    if char_id and by_ai:
         try:
             app_mod.supabase.table("characters").update({"card_abilities": written}).eq("id", char_id).eq(
                 "user_id", current_user.id
             ).execute()
         except Exception:
             log.exception("skills: save failed")
-    return jsonify({"ok": True, "skills": written})
+    return jsonify({"ok": True, "skills": written, "ai": by_ai})
 
 
 @bp.route("/studios/trading-cards/roster", methods=["GET"])

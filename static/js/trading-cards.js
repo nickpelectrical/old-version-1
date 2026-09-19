@@ -29,6 +29,14 @@
   };
   // Same four mechanics on every card (handoff Part 2); the AI writes each character's version.
   const SKILL_EFFECTS = ["Weakest stat +50", "Opponent's best stat → 0", "All stats +50", "Wins vs any lower level"];
+  // XP to reach Lv1..Lv4 (handoff Part 3.1); LEVEL_XP[level] = XP needed for the next level.
+  const LEVEL_XP = [0, 1000, 3000, 7000];
+  const SKILL_RULES = [
+    "Weakest stat +50 · never wins the fight on its own",
+    "Opponent's strongest stat → 0",
+    "All stats +50",
+    "Automatic win vs any lower level · vs another level 4: strongest asset, played tactically",
+  ];
   const CHARACTER_DRAG = "application/x-percfect-character";
   const LIBRARY_DRAG = "application/x-percfect-library";
   const rosterById = {};
@@ -44,12 +52,9 @@
       theme: "H",
       role: "men",
       stats: KEYS.men.map((key) => ({ key, value: 0 })),
-      abilities: [
-        { name: "First Strike", description: "Wins the opening beat." },
-        { name: "Iron Guard", description: "Soaks a killing blow." },
-        { name: "Momentum", description: "Grows deadlier each round." },
-        { name: "Overdrive Finale", description: "Burns the last of the plate." },
-      ],
+      // Shown only until the skills agent writes this character's own versions (handoff Part 2.2).
+      // Blank until the AI (or the creator) writes what each skill looks like in the video.
+      abilities: [0, 1, 2, 3].map(() => ({ name: "", description: "" })),
       level: 1,
       xp: 0,
       wins: 0,
@@ -146,23 +151,26 @@
       .slice(0, 4)
       .map((a, i) => {
         const on = card.level >= i + 1;
-        const lock = on ? "" : ` <span class="tc-ability-lock">🔒 Lv ${i + 1}</span>`;
+        const lock = on ? "" : ` <span class="tc-ability-lock">🔒 unlocks at ${LEVEL_XP[i].toLocaleString()} XP</span>`;
         return `<li class="tc-ability${on ? "" : " is-locked"}">
           <div class="tc-ability-index">${String(i + 1).padStart(2, "0")}</div>
-          <div><p class="tc-ability-name">${esc(a.name)} <span class="tc-ability-effect">· ${esc(SKILL_EFFECTS[i])}</span>${lock}</p>
+          <div><p class="tc-ability-name">${esc(a.name || "Level " + (i + 1))} <span class="tc-ability-effect">· ${esc(SKILL_EFFECTS[i])}</span>${lock}</p>
           <p class="tc-ability-desc">${esc(a.description)}</p></div>
         </li>`;
       })
       .join("");
+    // Top half: name + description. Bottom half: the four skills. Very bottom: XP, wins, next unlock.
+    const nextXp = LEVEL_XP[card.level];
+    const unlock = nextXp ? `Level ${card.level + 1} unlocks at ${nextXp.toLocaleString()} XP` : "Max level";
     document.getElementById("back-stage").innerHTML = `
       <article class="tc-bezel tc-rarity-${card.rarity} tc-theme-${card.theme} tc-font-${card.plateFont || "hero"}">
         <div class="tc-window tc-window-back">
-          <p class="tc-back-kicker">Character Details</p>
-          <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
-          <textarea class="tc-back-desc" rows="3" maxlength="160" placeholder="Add a short description…" aria-label="Short description">${esc(card.dossier || "")}</textarea>
-          <div class="tc-back-meta"><span>Lv ${card.level}</span><span>${card.xp} XP</span><span>${serial()}</span></div>
+          <div class="tc-back-top">
+            <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
+            <textarea class="tc-back-desc" rows="4" maxlength="160" placeholder="Add a short description…" aria-label="Short description">${esc(card.dossier || "")}</textarea>
+          </div>
           <ol class="tc-abilities">${abs}</ol>
-          <div class="tc-trophies"><span>Trophies</span><b>${card.wins}</b></div>
+          <div class="tc-back-foot"><span>Lv ${card.level}</span><span>${Number(card.xp || 0).toLocaleString()} XP</span><span>${card.wins} wins</span><span>${unlock}</span></div>
         </div>
       </article>`;
     // Type the description right on the back; the Bio box below stays in sync.
@@ -204,9 +212,17 @@
       .slice(0, 4)
       .map(
         (a, i) =>
-          `<div class="press-ab"><span>L${i + 1}</span><input data-ab-name="${i}" maxlength="28" value="${escAttr(a.name)}" placeholder="Ability" /><input data-ab-desc="${i}" maxlength="140" value="${escAttr(a.description)}" placeholder="What it does" /></div>`
+          `<div class="press-ab"><span>${i + 1}</span><input data-ab-desc="${i}" maxlength="180" value="${escAttr(a.description)}" placeholder="Blank until the AI writes it (or type your own)" /><p class="press-ab-rule">${esc(SKILL_RULES[i])}</p></div>`
       )
       .join("");
+    document.getElementById("abilities").insertAdjacentHTML(
+      "afterbegin",
+      `<div class="press-ab press-ab-head"><span>#</span><p>What the video shows</p><p>What happens in the battle</p></div>`
+    );
+    document.getElementById("abilities").insertAdjacentHTML(
+      "beforeend",
+      `<p class="press-dice">🎲 In battle each side rolls one die. <b>1–4</b>: use that level's skill (not unlocked yet? your highest unlocked one) · <b>5</b>: no skill this round · <b>6</b>: pick any unlocked skill · <b>all 4 unlocked + a 6</b>: automatic win, and you write how you win.</p>`
+    );
     document.getElementById("binder").innerHTML = binder.length
       ? binder
           .map(
@@ -258,7 +274,7 @@
     );
     document.querySelectorAll("[data-ab-desc]").forEach((el) =>
       el.addEventListener("input", () => {
-        card.abilities[Number(el.dataset.abDesc)].description = el.value.slice(0, 140);
+        card.abilities[Number(el.dataset.abDesc)].description = el.value.slice(0, 180);
       })
     );
     document.querySelectorAll("[data-load]").forEach((b) =>
@@ -503,12 +519,19 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ characterId: card.characterId, name, role: card.role, description: card.dossier || "" }),
+        body: JSON.stringify({
+          characterId: card.characterId,
+          name,
+          role: card.role,
+          description: card.dossier || "",
+          stats: card.stats,
+          idea: (document.getElementById("skill-idea") || {}).value || "",
+        }),
       });
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not write skills");
       card.abilities = body.skills.map((s) => ({ name: s.name, description: s.description }));
-      setStatus("");
+      setStatus(body.ai ? "" : "The AI skill writer is offline, so these are the standard four skills.");
       paint();
     } catch (err) {
       setStatus(err.message || "Could not write skills");

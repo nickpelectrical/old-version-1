@@ -104,9 +104,11 @@
       <div>
         <span class="press-lab">Bio · brief description on the back</span>
         <textarea id="dossier" rows="3" maxlength="160" placeholder="Who they are…"></textarea>
-        <span class="press-lab">Special skills · written by AI for this character (edit any line)
-          <button type="button" class="press-chip" id="btn-skills" style="margin-left:8px;height:26px">✍ Rewrite skills</button>
-        </span>
+        <span class="press-lab">Special skills · the 4 effects are the same on every card · you or the AI write how this character does them</span>
+        <div class="press-ai" style="margin-bottom:8px">
+          <input id="skill-idea" class="press-idea" maxlength="300" placeholder="Your idea for their powers (optional), e.g. brews potions, commands dragons" />
+          <button type="button" class="studio-btn primary" id="btn-skills">✍ Write skills with AI</button>
+        </div>
         <div id="abilities"></div>
       </div>
     </section>
