@@ -677,7 +677,13 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ character, scene: document.getElementById("scene-text").value.trim() }),
+        body: JSON.stringify({
+          character,
+          scene: document.getElementById("scene-text").value.trim(),
+          characterId: card.characterId,
+          name: isBlankName(card.name) ? "" : card.name,
+          details: card.dossier || "",
+        }),
       });
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not paint the poses");

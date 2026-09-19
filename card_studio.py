@@ -662,6 +662,31 @@ def pose_sheet():
         return jsonify({"ok": False, "error": "Drop a character on the card first."}), 400
     scene = (data.get("scene") or "").strip()[:80]
     steer = f" Theme: {scene}. Build every pose and background around this theme." if scene else ""
+    # Who they are drives the settings: the builder description (story, films) + the card bio.
+    who = [(data.get("name") or "").strip()[:40], (data.get("details") or "").strip()[:400]]
+    if data.get("characterId"):
+        import app as app_mod
+
+        try:
+            rows = (
+                app_mod.supabase.table("characters")
+                .select("name,prompt")
+                .eq("id", data.get("characterId"))
+                .eq("user_id", current_user.id)
+                .limit(1)
+                .execute()
+                .data
+            )
+            row = (rows or [{}])[0]
+            who = [who[0] or row.get("name") or "", str(row.get("prompt") or "").strip()[:500], who[1]]
+        except Exception:
+            log.exception("pose sheet: character lookup failed")
+    who_line = ". ".join(w for w in who if w)
+    if who_line:
+        steer += (
+            f" Who this character is: {who_line}. Every background must come from their world, their "
+            "story and the films or shows they are from."
+        )
     return _enqueue_card_image(POSE_SHEET_PROMPT.format(steer=steer), [_hosted_image(character)], "1:1")
 
 
