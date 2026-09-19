@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import re
 import uuid
 from typing import Any, Optional
 
@@ -57,7 +58,7 @@ POSE_SHEET_PROMPT = (
     "Create six 2:3 epic {x }themed character trading cards based on this charcter shown in image1 named, "
     "{y}, {z}. Six different epic style backgrounds, and poses for the character having them fill the hole "
     "frame in every card.No wording border or stats written on the card it should be just the background "
-    "and character to be prepared for my template to overlay it,"
+    "and character to be prepared for my template to overlay it, 2 rows 3 columns."
 )
 # Nick's "six more" prompt, word for word; sent with the old sheet as image2. {x} = what to change,
 # typed by the user; an empty box drops " (Make the next six more {x})".
