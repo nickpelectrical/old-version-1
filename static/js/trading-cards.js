@@ -168,6 +168,7 @@
           <div class="tc-back-top">
             <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
             <textarea class="tc-back-desc" rows="4" maxlength="160" placeholder="Add a short description…" aria-label="Short description">${esc(card.dossier || "")}</textarea>
+            ${card.craftedBy ? `<p class="tc-back-crafted">Crafted by ${esc(card.craftedBy)}</p>` : ""}
           </div>
           <ol class="tc-abilities">${abs}</ol>
           <div class="tc-back-foot"><span>Lv ${card.level}</span><span>${Number(card.xp || 0).toLocaleString()} XP</span><span>${card.wins} wins</span><span>${unlock}</span></div>
@@ -531,6 +532,8 @@
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not write skills");
       card.abilities = body.skills.map((s) => ({ name: s.name, description: s.description }));
+      if (body.description && !card.dossier) card.dossier = body.description; // never overwrite their own words
+      if (body.crafted_by) card.craftedBy = body.crafted_by;
       setStatus(body.ai ? "" : "The AI skill writer is offline, so these are the standard four skills.");
       paint();
     } catch (err) {
@@ -889,22 +892,23 @@
     spin.append(frontFace, backFace);
   }
 
+  // The card exactly as it looks on the page: same fonts, layout, border and art.
+  async function cardPng(face) {
+    const el = document.querySelector(`#${face}-stage .tc-bezel`);
+    if (!el || !window.htmlToImage) throw new Error("Could not capture the card");
+    return window.htmlToImage.toPng(el, { pixelRatio: 3, cacheBust: true });
+  }
+
   async function download(face) {
+    setStatus("Preparing your card…");
     try {
-      const res = await fetch(API + "/export-static", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ face, card }),
-      });
-      if (!res.ok) throw new Error("offline");
-      const blob = await res.blob();
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = serial() + "-" + face + ".jpg";
+      a.href = await cardPng(face);
+      a.download = serial() + "-" + face + ".png";
       a.click();
-      URL.revokeObjectURL(a.href);
+      setStatus("");
     } catch {
-      alert("Export needs the Flask route. The plate is still on screen — screenshot works as a fallback.");
+      setStatus("Could not capture the card. Try again, or take a screenshot.");
     }
   }
   document.getElementById("btn-dl-front").addEventListener("click", () => download("front"));
@@ -923,12 +927,16 @@
     btn.disabled = true;
     setStatus("Saving your card…");
     const payload = { ...card, id: card.id || crypto.randomUUID(), serial: serial() };
+    let frontPng = "";
+    try {
+      frontPng = await cardPng("front");
+    } catch {}
     try {
       const res = await fetch(API + "/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ card: payload }),
+        body: JSON.stringify({ card: payload, frontPng }),
       });
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Save failed");

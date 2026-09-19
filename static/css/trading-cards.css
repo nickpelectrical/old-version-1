@@ -140,6 +140,7 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   font: inherit; font-size: 2.8cqw; line-height: 1.35; color: var(--muted); overflow: hidden;
 }
 .tc-back-desc::placeholder { color: var(--subtle); }
+.tc-back-crafted { margin: 2px 0 0; font-size: 2.3cqw; font-style: italic; color: var(--subtle); }
 .tc-font-hero .tc-back-name { font-family: "Oswald", sans-serif; }
 .tc-font-gothic .tc-back-name { font-family: "Cinzel", serif; }
 .tc-font-script .tc-back-name { font-family: "Great Vibes", cursive; }

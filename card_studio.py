@@ -99,6 +99,42 @@ def _writer_key() -> str:
     return ""
 
 
+def _brain_json(system: str, user: str, xai_key: str = "") -> dict:
+    """The card 'AI brain': Gemini when GEMINI_API_KEY is set (Nick's pick), else the xAI chat key."""
+    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        model = os.getenv("GEMINI_MODEL") or "gemini-flash-latest"
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"X-goog-api-key": gemini_key, "Content-Type": "application/json"},
+            json={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": {"temperature": 0.9, "maxOutputTokens": 900, "responseMimeType": "application/json"},
+            },
+            timeout=60,
+        )
+        r.raise_for_status()
+        parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])
+        text = "".join(p.get("text") or "" for p in parts) or "{}"
+    else:
+        r = requests.post(
+            "https://api.x.ai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {xai_key}", "Content-Type": "application/json"},
+            json={
+                "model": WRITER_MODEL,
+                "temperature": 0.9,
+                "max_tokens": 700,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            },
+            timeout=60,
+        )
+        r.raise_for_status()
+        text = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "{}"
+    return json.loads(text[text.find("{"): text.rfind("}") + 1])
+
+
 # Every card has the same four skill mechanics (handoff Part 2). The xAI chat agent writes
 # how THIS character does each one, so the battle video can show it their way.
 # (label on the card, fixed game effect, what the story must show on screen)
@@ -130,8 +166,8 @@ def write_card_skills(name: str, gender: str, description: str, stats: list, ide
         for i, m in enumerate(SKILL_MECHANICS)
     ]
     api_key = _writer_key()
-    if not api_key:
-        log.warning("skills agent: no xAI chat key set")
+    if not api_key and not os.getenv("GEMINI_API_KEY"):
+        log.warning("skills agent: no GEMINI_API_KEY and no xAI chat key set")
         return fallback, False
     vals = {str(s.get("key")): int(s.get("value") or 0) for s in (stats or []) if isinstance(s, dict) and s.get("key")}
     ranked = sorted(vals, key=vals.get) if len(set(vals.values())) > 1 else []
@@ -142,7 +178,9 @@ def write_card_skills(name: str, gender: str, description: str, stats: list, ide
         "skills with FIXED game effects. Never change, soften or add to an effect. Your only job: invent "
         "how THIS character does each one, with their powers, gear, world and personality (a witch brews "
         "a potion, a knight raises a banner), so the battle video can show it happening. "
-        "Return ONLY JSON: {\"skills\": [{\"name\": str, \"story\": str}, exactly 4, in level order]}. "
+        "Return ONLY JSON: {\"description\": str, \"skills\": [{\"name\": str, \"story\": str}, exactly 4, "
+        "in level order]}. description: one or two sentences, at most 140 characters, introducing who "
+        "they are, for the back of their card. "
         "name: 2 to 4 punchy words, the move's name. story: one vivid sentence, at most 30 words, of "
         "exactly what happens on screen when the skill fires; it must clearly show that level's effect. "
         "No numbers and no stat names in the story. PG-13."
@@ -160,21 +198,9 @@ def write_card_skills(name: str, gender: str, description: str, stats: list, ide
         )
     )
     try:
-        r = requests.post(
-            "https://api.x.ai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": WRITER_MODEL,
-                "temperature": 0.9,
-                "max_tokens": 700,
-                "response_format": {"type": "json_object"},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            },
-            timeout=60,
-        )
-        r.raise_for_status()
-        text = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "{}"
-        raw = json.loads(text[text.find("{"): text.rfind("}") + 1]).get("skills") or []
+        parsed = _brain_json(system, user, api_key)
+        raw = parsed.get("skills") or []
+        write_card_skills.last_description = str(parsed.get("description") or "").strip()[:140]
     except Exception:
         log.exception("skills agent failed")
         return fallback, False
@@ -863,15 +889,28 @@ def save():
         return jsonify({"ok": False, "error": "Pick one of your characters for this card first: tap the card."}), 400
     card["id"] = card.get("id") or str(uuid.uuid4())
     card["serial"] = serial_of(card)
+    card["craftedBy"] = _crafted_by()  # set by the server, never trusted from the page
     # Keep the saved plate small: host pasted images instead of storing data URLs.
     for key in ("artUrl", "charUrl", "customBackdrop"):
         if str(card.get(key) or "").startswith("data:"):
             card[key] = _hosted_image(card[key])
-    try:
-        front = app_mod._persist_image_bytes(stamp_jpeg(card, "front"), ext="jpg", content_type="image/jpeg")
-    except Exception:
-        log.exception("card save: front stamp failed; keeping the character art")
-        front = card.get("artUrl")
+    # The saved card is the exact picture the creator sees on the page (captured in the browser).
+    # The server stamp is only a fallback: it uses different fonts and looks different.
+    front = None
+    shot = str(data.get("frontPng") or "")
+    if shot.startswith("data:image/png;base64,"):
+        try:
+            import base64
+
+            front = app_mod._persist_image_bytes(base64.b64decode(shot.split(",", 1)[1]), ext="png", content_type="image/png")
+        except Exception:
+            log.exception("card save: page capture upload failed")
+    if not front:
+        try:
+            front = app_mod._persist_image_bytes(stamp_jpeg(card, "front"), ext="jpg", content_type="image/jpeg")
+        except Exception:
+            log.exception("card save: front stamp failed; keeping the character art")
+            front = card.get("artUrl")
     res = app_mod.supabase.table("characters").update({
         "card_art_url": front,
         "card_serial": card["serial"],
@@ -923,6 +962,7 @@ def skills():
     stats = data.get("stats") if isinstance(data.get("stats"), list) else []
     stats = stats or [{"key": k, "value": 0} for k in STAT_KEYS[role]]
     idea = (data.get("idea") or "").strip()[:300]
+    write_card_skills.last_description = ""
     written, by_ai = write_card_skills(name, gender, description, stats, idea)
     if char_id and by_ai:
         try:
@@ -931,7 +971,18 @@ def skills():
             ).execute()
         except Exception:
             log.exception("skills: save failed")
-    return jsonify({"ok": True, "skills": written, "ai": by_ai})
+    return jsonify({
+        "ok": True,
+        "skills": written,
+        "ai": by_ai,
+        "description": write_card_skills.last_description if by_ai else "",
+        "crafted_by": _crafted_by(),
+    })
+
+
+def _crafted_by() -> str:
+    """Who crafted the card: 'Founder' for Nick (admin), else the username."""
+    return "Founder" if getattr(current_user, "is_admin", False) else (getattr(current_user, "username", "") or "a Percfect player")
 
 
 @bp.route("/studios/trading-cards/roster", methods=["GET"])
