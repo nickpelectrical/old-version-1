@@ -190,10 +190,12 @@
   }
 
   function renderChrome() {
-    document.getElementById("fonts").innerHTML = FONTS.map(
-      (f) =>
-        `<button type="button" class="studio-font${card.plateFont === f.id ? " is-on" : ""}" data-font="${f.id}">Aa<em>${f.label}</em></button>`
-    ).join("");
+    const fontSelect = document.getElementById("font-select");
+    if (fontSelect) {
+      fontSelect.innerHTML = FONTS.map(
+        (f) => `<option value="${f.id}"${card.plateFont === f.id ? " selected" : ""}>${f.label}</option>`
+      ).join("");
+    }
     document.getElementById("sliders").innerHTML = card.stats
       .slice(0, 4)
       .map((s, i) => {
@@ -828,6 +830,8 @@
       if (back) back.value = card.dossier;
     });
   }
+  document.getElementById("font-select").addEventListener("change", (e) => setFont(e.target.value, false));
+
   document.getElementById("btn-new").addEventListener("click", () => {
     card = blank();
     paint();
