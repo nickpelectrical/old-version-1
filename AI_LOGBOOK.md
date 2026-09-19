@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-19 · Claude · Card Studio (Nick's layout, exact prompts, capture, AI brain) · FINAL HANDOFF
+
+- Six poses: Nick's prompts verbatim (`POSE_SHEET_PROMPT`, `SIX_MORE_PROMPT`) sent with `exact_prompt` (no guard/reference line appended; `app.generate_image_xai(exact_prompt=)`, shared but default off). Tap position + `_sheet_layout` picks the right panel (AI returns 3×2 or 2×3). Six more + change box; Report → Supabase `card_reports` (migration run) + support inbox.
+- Download/Save/Preview capture the on-page card (html-to-image), so files match the screen. AI brain `_brain_json`: Gemini (`GEMINI_API_KEY`, Nick must set on Render) else xAI bridge key; AI description from the character's pictures + build description; "Crafted by <username>/Founder" stamped on save.
+- Nick's layout: one giant card (spin until Stop/touch, Flip, Preview), everything typed on the card (number too), font drop-down + stats left, 6 poses + background + border right, no page scroll ≥ 800px.
+- Commits `c36fcee` → `0c0e87c`. **Next AI: `HANDOFFS/2026-09-19_CARDS_HANDOFF.md`** (untested list + open question on his sheet prompt).
+
 ## 2026-09-19 · Claude · ⚠️ SHARED `app.py` · Battle economy + dice (handoff Parts 2–4) · HANDOFF WRITTEN
 
 - **Supabase (run live):** `migrations/20260918_battle_economy.sql` (users.tickets/tickets_daily_at/card_deck/battle_seconds + `ticket_ledger`). Non-admin battles failed before this.
