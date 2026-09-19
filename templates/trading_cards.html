@@ -66,18 +66,16 @@
           <input id="cut-bg" type="checkbox" checked />
           Cut out white background
         </label>
-        <p class="studio-col-label">Choose background</p>
-        <div class="studio-bg-grid" id="bgs"></div>
+        <p class="studio-col-label">Background</p>
         <label class="studio-file">
           <input id="file-bg" type="file" accept="image/*" />
           Use your own custom background
         </label>
         <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
-        <p class="studio-col-label">Scene shot · new pose</p>
+        <p class="studio-col-label">Poses · pick 1 of 6</p>
         <div class="studio-scene">
-          <input id="scene-text" maxlength="80" placeholder="Scene · Hogwarts" />
-          <input id="scene-pose" maxlength="40" placeholder="Pose · serious" />
-          <button type="button" class="studio-btn primary" id="btn-scene-auto">Auto-generate background · 2 credits</button>
+          <input id="scene-text" maxlength="80" placeholder="Optional: steer the backgrounds" />
+          <button type="button" class="studio-btn primary" id="btn-poses">Show 6 poses · 2 credits</button>
           <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
         </div>
       </aside>
@@ -94,7 +92,7 @@
 
     <section class="press-panel">
       <div>
-        <span class="press-lab">Theme · scene background + border</span>
+        <span class="press-lab">Theme · border + serial</span>
         <div class="press-chips" id="themes"></div>
       </div>
       <div>
@@ -109,20 +107,10 @@
       <div>
         <span class="press-lab">Bio · brief description on the back</span>
         <textarea id="dossier" rows="3" maxlength="160" placeholder="Who they are…"></textarea>
-        <span class="press-lab">Secrets · four abilities (half the back)</span>
+        <span class="press-lab">Special skills · written by AI for this character (edit any line)
+          <button type="button" class="press-chip" id="btn-skills" style="margin-left:8px;height:26px">✍ Rewrite skills</button>
+        </span>
         <div id="abilities"></div>
-      </div>
-      <div>
-        <span class="press-lab">Forge · prompt or restyle the character</span>
-        <div class="press-ai">
-          <textarea id="prompt" rows="1" placeholder="a rooftop acrobat in the rain, teal and copper suit…"></textarea>
-          <button type="button" class="studio-btn primary" id="btn-forge">Forge</button>
-        </div>
-        <div class="press-chips" id="chips"></div>
-        <label class="studio-cut" style="margin-top:8px">
-          <input id="restyle" type="checkbox" checked />
-          Restyle into a full-body plate (keeps likeness)
-        </label>
       </div>
     </section>
 

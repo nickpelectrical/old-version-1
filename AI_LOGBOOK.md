@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-18 · Claude · Card Studio: handoff (sept 18 8pm) Part 1
+
+- **Forge removed** (Nick: "nothing should say forge"): press panel block, chips, restyle checkbox, JS handler. `/forge` route left in place, unused.
+- **1.5 Skills agent:** `write_card_skills()` + `POST /studios/trading-cards/skills` (xAI chat writer key). Fixed mechanics (L1 weakest +50 · L2 opp best → 0 · L3 all +50 · L4 wins vs lower level), AI writes name + one on-screen line per character; saved to `characters.card_abilities` for Battle. Runs automatically when a character lands on the card; "✍ Rewrite skills" button. Back lists all four publicly (effect + lock level).
+- **1.4a Six poses:** `POST /pose-sheet` (Appendix A prompt, 1 ref, 1:1 3×2 sheet, 2 credits) → tap a panel → `POST /pose-pick` crops that panel only as a reference and re-renders full-res 2:3 (2 refs, 3 credits). Four cliché preset backgrounds removed from the UI; theme = border + serial only.
+- **1.2 Border:** card prompts now say edge-to-edge/no bars/no padding and include "never stretch", which stops `generate_image_xai` appending its "preserve exact proportions" guard (suspected cause: square ref + 2:3 → padded bars). 2:3 is the API `aspect_ratio`, never prompt text.
+- **1.3 Spin:** Auto spin is a real 360 (front + back faces, loops, on/off works). **Borders** now follow the theme on both faces.
+- **Not done (needs Nick):** holographic finish = design; he said no design work from Claude.
+- **Files:** `card_studio.py`, `templates/trading_cards.html`, `static/js/trading-cards.js`, `static/css/trading-cards.css`
+
 ## 2026-09-18 · Claude · Cards save for real + corner picker Cards section
 
 - **Supabase (run live):** `migrations/20260918_card_fields.sql` added the `card_*` fields + `card_plate` to `characters` (additive). This also switched on Battle Cards XP/levels (`_award_card_xp`) and the Library "cards" query, both silently failing before.

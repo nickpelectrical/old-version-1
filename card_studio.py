@@ -33,13 +33,45 @@ STAT_KEYS = {
     "women": ["Attack", "Defence", "Beauty", "Seduction"],
     "villains": ["Attack", "Defence", "Deviousness", "Swag"],
 }
+# Card art is full bleed. Saying "never stretch" also keeps generate_image_xai from appending its
+# "preserve exact proportions" guard, which padded square refs into 2:3 with bars (the border bug).
+EDGE_TO_EDGE = (
+    "Edge to edge: no border, no frame, no bars, no padding, no letterboxing. "
+    "Never stretch the character."
+)
+
 # Scene shot: the Photos generator run from the card page.
 SCENE_SHOT_PROMPT = (
     "Epic card-style shot of the character shown in <IMAGE_1>: full-body rendering, "
     "taking up the frame head to toe, {pose} pose, {where}. "
     "Same face, hair, outfit and style as <IMAGE_1>. "
     "NO wording, text, letters, logo, border or frame: the action trading card template "
-    "gets layered over this image."
+    "gets layered over this image. " + EDGE_TO_EDGE
+)
+
+# Six-pose sheet (handoff 1.4a, Appendix A): a cheap 3×2 preview; the picked panel is re-rendered
+# at full resolution, never cropped for final art.
+POSE_SHEET_PROMPT = (
+    "Keep this exact character from the reference <IMAGE_1> in EVERY panel: same face, hair, body, outfit, "
+    "colors, armor, and accessories. Do not invent a new person. Do not change the costume. "
+    "One image, 3×2 GRID, six equal vertical panels, no gaps, no labels, no numbers. Each panel is "
+    "its own cinematic full-body FRONT VIEW still, 2:3 trading-card crop, feet visible, character "
+    "filling the frame. Six completely different plates of this same person. For each panel, invent "
+    "a new pose and a new epic background that actually fit THIS character — whoever they are. Do "
+    "not reuse a pose. Do not reuse a setting. Mix energy: battle-ready, arms folded, mid-stride, "
+    "crouched, wind-hit, planted power stance — only if it suits them. Backgrounds should feel "
+    "random but right for them (war, city, throne, storm, ruin, night, ice, fire, forest, etc. — "
+    "pick what matches, not a fixed list).{steer} Photoreal, dramatic rim light. Character only in "
+    "each panel. No other people. No text, no letters, no watermark, no frame, no logo, no UI, no "
+    "stats, no title, no card chrome, no nameplate. No white studio. No collage borders thicker than "
+    "a hairline. Never stretch the character."
+)
+POSE_PICK_PROMPT = (
+    "Recreate the panel in <IMAGE_2> as one full-resolution image: the same pose, the same "
+    "background, the same lighting and camera angle. The character is exactly the one in <IMAGE_1>: "
+    "same face, hair, body, outfit, colors, armor and accessories. Cinematic full-body FRONT VIEW, "
+    "feet visible, character filling the frame head to toe. No text, no letters, no watermark, no "
+    "logo, no UI, no card chrome. " + EDGE_TO_EDGE
 )
 SCENE_BY_THEME = {
     "P": "fairytale castle", "D": "Gotham-style city at night", "M": "superhero city",
@@ -63,6 +95,73 @@ def _writer_key() -> str:
         if k and "," not in k:
             return k
     return ""
+
+
+# Every card has the same four skill mechanics (handoff Part 2). The xAI chat agent writes
+# how THIS character does each one, so the battle video can show it their way.
+SKILL_MECHANICS = (
+    ("Weakest stat +50", "their weakest stat goes up by 50 (never an automatic win)"),
+    ("Opponent's best stat → 0", "the opponent's strongest stat is knocked down to 0"),
+    ("All stats +50", "every one of their stats goes up by 50"),
+    ("Wins vs any lower level",
+     "automatic win against any opponent below level 4; against another level 4 they use their "
+     "strongest asset in the most tactical way to try to win"),
+)
+
+
+def write_card_skills(name: str, gender: str, description: str, stat_keys: list) -> list:
+    """xAI chat agent: four in-character skills (name + on-screen story) for the fixed mechanics."""
+    fallback = [
+        {"level": i + 1, "name": DEFAULT_ABS[i]["name"], "description": DEFAULT_ABS[i]["description"], "effect": m[0]}
+        for i, m in enumerate(SKILL_MECHANICS)
+    ]
+    api_key = _writer_key()
+    if not api_key:
+        return fallback
+    system = (
+        "You write the four special skills for a Percfect battle card. The mechanics are fixed and the "
+        "same for every card; your job is to make each one feel like it belongs to THIS character: how "
+        "they would do it, with their powers, gear, world and personality (a witch brews a potion, a "
+        "knight raises a banner). Return ONLY JSON: {\"skills\": [{\"name\": str, \"story\": str}, ...4]}. "
+        "name: 2 to 4 punchy words. story: one vivid sentence, at most 30 words, describing exactly what "
+        "happens on screen when the skill fires, so a video model can animate it. No numbers or stat "
+        "names in the story. Keep it PG-13."
+    )
+    user = (
+        f"Character: {name}\nGender: {gender or 'unspecified'}\n"
+        f"Who they are: {description or 'use the name for inspiration'}\n"
+        f"Their stats: {', '.join(stat_keys)}\n\nMechanics, in order:\n"
+        + "\n".join(f"Level {i + 1}: {m[1]}" for i, m in enumerate(SKILL_MECHANICS))
+    )
+    try:
+        r = requests.post(
+            "https://api.x.ai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": os.getenv("XAI_CARD_WRITER_MODEL") or "grok-3",
+                "temperature": 0.9,
+                "max_tokens": 700,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            },
+            timeout=60,
+        )
+        r.raise_for_status()
+        text = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "{}"
+        raw = json.loads(text[text.find("{"): text.rfind("}") + 1]).get("skills") or []
+    except Exception:
+        log.exception("skills agent failed")
+        return fallback
+    out = []
+    for i, m in enumerate(SKILL_MECHANICS):
+        s = raw[i] if i < len(raw) and isinstance(raw[i], dict) else {}
+        out.append({
+            "level": i + 1,
+            "name": str(s.get("name") or fallback[i]["name"])[:28],
+            "description": str(s.get("story") or fallback[i]["description"])[:180],
+            "effect": m[0],
+        })
+    return out
 
 
 def _role_from_gender(gender: str) -> str:
@@ -454,12 +553,9 @@ def _hosted_image(src: str) -> str:
 def scene_shot():
     """Character in a new pose on an epic scene, without leaving the card page.
 
-    Same "image" job as Photos, so it charges the same (1 + 1 per reference)
-    and lands in the Library. Auto = character only; mine = character + background.
+    Auto = character only; mine = character + background.
     """
     import app as app_mod
-    from credit_wallet import credit_balance, photo_generate_cost
-    from studio_enqueue import enqueue
 
     data = request.get_json(silent=True) or {}
     character = (data.get("character") or "").strip()
@@ -485,9 +581,59 @@ def scene_shot():
     else:
         scene = (data.get("scene") or "").strip()[:80] or SCENE_BY_THEME.get((data.get("theme") or "")[:1], "")
         where = f"with an epic {scene} background" if scene else "with an epic background"
-    prompt = SCENE_SHOT_PROMPT.format(pose=pose, where=where)
-    refs, full_prompt = app_mod._align_photo_prompt_and_refs(prompt, app_mod._rehost_ref_slots(refs))
+    return _enqueue_card_image(SCENE_SHOT_PROMPT.format(pose=pose, where=where), refs, "2:3")
 
+
+@bp.route("/studios/trading-cards/pose-sheet", methods=["POST"])
+@login_required
+def pose_sheet():
+    """Six poses and backgrounds of this character on one 3×2 preview sheet (handoff 1.4a)."""
+    data = request.get_json(silent=True) or {}
+    character = (data.get("character") or "").strip()
+    if not character:
+        return jsonify({"ok": False, "error": "Drop a character on the card first."}), 400
+    scene = (data.get("scene") or "").strip()[:80]
+    steer = f" Lean the backgrounds toward: {scene}." if scene else ""
+    return _enqueue_card_image(POSE_SHEET_PROMPT.format(steer=steer), [_hosted_image(character)], "1:1")
+
+
+@bp.route("/studios/trading-cards/pose-pick", methods=["POST"])
+@login_required
+def pose_pick():
+    """Re-render the picked panel as one full-resolution 2:3 image; the crop is only a reference."""
+    import app as app_mod
+
+    data = request.get_json(silent=True) or {}
+    character = (data.get("character") or "").strip()
+    sheet = (data.get("sheet") or "").strip()
+    try:
+        panel = int(data.get("panel"))
+    except (TypeError, ValueError):
+        panel = -1
+    if not character or not 0 <= panel <= 5:
+        return jsonify({"ok": False, "error": "Pick one of the six poses."}), 400
+    # Only our own storage: this URL is fetched server-side.
+    if not sheet.startswith(f"{app_mod.SUPABASE_URL}/storage/"):
+        return jsonify({"ok": False, "error": "Show the six poses again, then pick one."}), 400
+    im = _open_art(sheet)
+    if im is None:
+        return jsonify({"ok": False, "error": "Could not load the pose sheet."}), 400
+    w, h = im.size
+    col, row = panel % 3, panel // 3
+    cell = im.convert("RGB").crop((col * w // 3, row * h // 2, (col + 1) * w // 3, (row + 1) * h // 2))
+    buf = io.BytesIO()
+    cell.save(buf, "JPEG", quality=92)
+    crop_url = app_mod._persist_image_bytes(buf.getvalue(), ext="jpg", content_type="image/jpeg")
+    return _enqueue_card_image(POSE_PICK_PROMPT, [_hosted_image(character), crop_url], "2:3")
+
+
+def _enqueue_card_image(prompt: str, refs: list, aspect: str):
+    """Photos "image" job from the card page: same charge (1 + 1 per reference), lands in the Library."""
+    import app as app_mod
+    from credit_wallet import credit_balance, photo_generate_cost
+    from studio_enqueue import enqueue
+
+    refs, full_prompt = app_mod._align_photo_prompt_and_refs(prompt, app_mod._rehost_ref_slots(refs))
     app_mod.reset_daily_if_needed(current_user.id)
     u = (
         app_mod.supabase.table("users")
@@ -508,7 +654,7 @@ def scene_shot():
         "source_images": refs,
         "cost": cost,
         "is_admin": bool(current_user.is_admin),
-        "aspect_ratio": "2:3",
+        "aspect_ratio": aspect,
         "split_n": 0,
     }
     job_id = enqueue(app_mod.studio_jobs, int(current_user.id), "image", payload)
@@ -578,6 +724,48 @@ def save():
         return jsonify({"ok": False, "error": "Could not find that character on your account."}), 404
     card["cardUrl"] = front
     return jsonify({"ok": True, "card": card})
+
+
+@bp.route("/studios/trading-cards/skills", methods=["POST"])
+@login_required
+def skills():
+    """Skills agent: writes this character's four skills and saves them for Battle."""
+    import app as app_mod
+
+    data = request.get_json(silent=True) or {}
+    char_id = data.get("characterId")
+    name = (data.get("name") or "").strip()[:40]
+    description = (data.get("description") or "").strip()[:600]
+    gender = ""
+    if char_id:
+        try:
+            rows = (
+                app_mod.supabase.table("characters")
+                .select("name,gender,prompt")
+                .eq("id", char_id)
+                .eq("user_id", current_user.id)
+                .limit(1)
+                .execute()
+                .data
+            )
+            row = (rows or [{}])[0]
+            name = name or row.get("name") or ""
+            gender = row.get("gender") or ""
+            description = description or str(row.get("prompt") or "")[:600]
+        except Exception:
+            log.exception("skills: character lookup failed")
+    if not name:
+        return jsonify({"ok": False, "error": "Name the character first."}), 400
+    role = data.get("role") if data.get("role") in STAT_KEYS else _role_from_gender(gender)
+    written = write_card_skills(name, gender, description, STAT_KEYS[role])
+    if char_id:
+        try:
+            app_mod.supabase.table("characters").update({"card_abilities": written}).eq("id", char_id).eq(
+                "user_id", current_user.id
+            ).execute()
+        except Exception:
+            log.exception("skills: save failed")
+    return jsonify({"ok": True, "skills": written})
 
 
 @bp.route("/studios/trading-cards/roster", methods=["GET"])

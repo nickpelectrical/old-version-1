@@ -33,17 +33,13 @@
     { id: "got", label: "GOT", src: ASSET + "/cards/themes/got.jpg" },
     { id: "villain", label: "Villain", src: ASSET + "/cards/themes/villain.jpg" },
   ];
-  const CHIPS = [
-    "northern ranger on ice stairs, black fur cloak",
-    "silver-blonde queen, original dragon of fire",
-    "rooftop acrobat in night rain, teal copper suit",
-    "pale villainess in a flooded server cathedral",
-  ];
   const KEYS = {
     men: ["Attack", "Defence", "Speed", "Swag"],
     women: ["Attack", "Defence", "Beauty", "Seduction"],
     villains: ["Attack", "Defence", "Deviousness", "Swag"],
   };
+  // Same four mechanics on every card (handoff Part 2); the AI writes each character's version.
+  const SKILL_EFFECTS = ["Weakest stat +50", "Opponent's best stat → 0", "All stats +50", "Wins vs any lower level"];
   const CHARACTER_DRAG = "application/x-percfect-character";
   const LIBRARY_DRAG = "application/x-percfect-library";
   const rosterById = {};
@@ -156,19 +152,21 @@
   }
 
   function renderBack() {
+    // Skill lists are public: locked skills still show, marked with the level that unlocks them.
     const abs = card.abilities
       .slice(0, 4)
       .map((a, i) => {
         const on = card.level >= i + 1;
+        const lock = on ? "" : ` <span class="tc-ability-lock">🔒 Lv ${i + 1}</span>`;
         return `<li class="tc-ability${on ? "" : " is-locked"}">
           <div class="tc-ability-index">${String(i + 1).padStart(2, "0")}</div>
-          <div><p class="tc-ability-name">${esc(on ? a.name : "L" + (i + 1))}</p>
-          <p class="tc-ability-desc">${esc(on ? a.description : "Locked")}</p></div>
+          <div><p class="tc-ability-name">${esc(a.name)} <span class="tc-ability-effect">· ${esc(SKILL_EFFECTS[i])}</span>${lock}</p>
+          <p class="tc-ability-desc">${esc(a.description)}</p></div>
         </li>`;
       })
       .join("");
     document.getElementById("back-stage").innerHTML = `
-      <article class="tc-bezel tc-rarity-${card.rarity} tc-font-${card.plateFont || "hero"}">
+      <article class="tc-bezel tc-rarity-${card.rarity} tc-theme-${card.theme} tc-font-${card.plateFont || "hero"}">
         <div class="tc-window tc-window-back">
           <p class="tc-back-kicker">Character Details</p>
           <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
@@ -204,10 +202,6 @@
         return `<div class="studio-slider${tint}">${label}<input type="range" min="0" max="100" value="${s.value}" data-stat="${i}" aria-label="${escAttr(s.key)}" /><b>${s.value}</b></div>`;
       })
       .join("");
-    document.getElementById("bgs").innerHTML = BACKDROPS.map(
-      (b) =>
-        `<button type="button" class="studio-bg${!card.customBackdrop && card.backdrop === b.id ? " is-on" : ""}" data-bg="${b.id}"><img src="${b.src}" alt="" /><span>${b.label}</span></button>`
-    ).join("");
     document.getElementById("themes").innerHTML = THEMES.map(
       (t) =>
         `<button type="button" class="press-chip${card.theme === t.id ? " is-on" : ""}" data-theme="${t.id}">${t.label}</button>`
@@ -228,9 +222,6 @@
           `<div class="press-ab"><span>L${i + 1}</span><input data-ab-name="${i}" maxlength="28" value="${escAttr(a.name)}" placeholder="Ability" /><input data-ab-desc="${i}" maxlength="140" value="${escAttr(a.description)}" placeholder="What it does" /></div>`
       )
       .join("");
-    document.getElementById("chips").innerHTML = CHIPS.map(
-      (c) => `<button type="button" class="press-chip" data-chip="${escAttr(c)}">${esc(c.split(",")[0])}</button>`
-    ).join("");
     document.getElementById("binder").innerHTML = binder.length
       ? binder
           .map(
@@ -246,6 +237,7 @@
     renderBack();
     renderChrome();
     bind();
+    applySpin();
   }
 
   function bind() {
@@ -271,21 +263,9 @@
         paint();
       })
     );
-    document.querySelectorAll("[data-bg]").forEach((b) =>
-      b.addEventListener("click", () => {
-        card.backdrop = b.dataset.bg;
-        card.customBackdrop = null;
-        paint();
-      })
-    );
     document.querySelectorAll("[data-theme]").forEach((b) =>
       b.addEventListener("click", () => {
         card.theme = b.dataset.theme;
-        const map = { D: "dc", M: "marvel", V: "villain", G: "got" };
-        if (map[card.theme]) {
-          card.backdrop = map[card.theme];
-          card.customBackdrop = null;
-        }
         paint();
       })
     );
@@ -305,11 +285,6 @@
     document.querySelectorAll("[data-ab-desc]").forEach((el) =>
       el.addEventListener("input", () => {
         card.abilities[Number(el.dataset.abDesc)].description = el.value.slice(0, 140);
-      })
-    );
-    document.querySelectorAll("[data-chip]").forEach((b) =>
-      b.addEventListener("click", () => {
-        document.getElementById("prompt").value = b.dataset.chip;
       })
     );
     document.querySelectorAll("[data-load]").forEach((b) =>
@@ -431,6 +406,12 @@
       if (name && isBlankName(card.name)) card.name = String(name).slice(0, 22);
       setStatus("");
       paint();
+      // New character on the card: the skills agent writes their four skills.
+      const who = id || name || "";
+      if (who && card.skillsFor !== who) {
+        card.skillsFor = who;
+        writeSkills();
+      }
     } catch (err) {
       setStatus(err.message || "Could not place character");
     }
@@ -473,6 +454,32 @@
       box.innerHTML = signIn;
     }
   }
+  // Skills agent (xAI chat): four in-character skills for the fixed mechanics, saved for Battle.
+  async function writeSkills() {
+    const name = isBlankName(card.name) ? "" : card.name;
+    if (!card.characterId && !name) {
+      setStatus("Pick a character or name the card first.");
+      return;
+    }
+    setStatus("Writing their skills…");
+    try {
+      const res = await fetch(API + "/skills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ characterId: card.characterId, name, role: card.role, description: card.dossier || "" }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Could not write skills");
+      card.abilities = body.skills.map((s) => ({ name: s.name, description: s.description }));
+      setStatus("");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not write skills");
+    }
+  }
+  document.getElementById("btn-skills").addEventListener("click", writeSkills);
+
   // Everything the corner library hands us: characters go on the card,
   // photos become the background, saved cards reopen.
   function placeFromLibrary(p) {
@@ -564,7 +571,7 @@
       setStatus("Pick a background or upload your own first.");
       return;
     }
-    const btns = [document.getElementById("btn-scene-auto"), document.getElementById("btn-scene-mine")];
+    const btns = [document.getElementById("btn-poses"), document.getElementById("btn-scene-mine")];
     btns.forEach((b) => (b.disabled = true));
     setStatus(mine ? "Putting them in your background…" : "Painting an epic background…");
     try {
@@ -578,7 +585,6 @@
           background: mine ? card.customBackdrop || "" : "",
           backdrop: card.backdrop,
           scene: document.getElementById("scene-text").value.trim(),
-          pose: document.getElementById("scene-pose").value.trim(),
           theme: card.theme,
         }),
       });
@@ -595,8 +601,83 @@
       btns.forEach((b) => (b.disabled = false));
     }
   }
-  document.getElementById("btn-scene-auto").addEventListener("click", () => sceneShot(false));
   document.getElementById("btn-scene-mine").addEventListener("click", () => sceneShot(true));
+
+  // Six poses (handoff 1.4a): one cheap 3×2 preview sheet, then the picked panel re-rendered full size.
+  async function showPoses() {
+    const character = card.charUrl || card.artUrl;
+    if (!character) {
+      setStatus("Drop a character on the card first.");
+      return;
+    }
+    const btn = document.getElementById("btn-poses");
+    btn.disabled = true;
+    setStatus("Painting 6 poses…");
+    try {
+      const res = await fetch(API + "/pose-sheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ character, scene: document.getElementById("scene-text").value.trim() }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Could not paint the poses");
+      const done = await pollJob(body.job_id);
+      if (!done.url) throw new Error("No pose sheet came back");
+      setStatus("");
+      openPoseSheet(done.url, character);
+    } catch (err) {
+      setStatus(err.message || "Could not paint the poses");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  document.getElementById("btn-poses").addEventListener("click", showPoses);
+
+  function openPoseSheet(sheet, character) {
+    const wrap = document.createElement("div");
+    wrap.className = "pose-sheet";
+    wrap.innerHTML = `<div class="pose-sheet-box">
+        <p class="studio-col-label">Tap the pose you want · 3 credits for the full-size card art</p>
+        <div class="pose-sheet-grid" style="background-image:url('${escAttr(sheet)}')">
+          ${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" data-panel="${i}" aria-label="Pose ${i + 1}"></button>`).join("")}
+        </div>
+        <button type="button" class="studio-btn ghost" data-close>Close</button>
+      </div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", (e) => {
+      if (e.target === wrap || e.target.closest("[data-close]")) {
+        wrap.remove();
+        return;
+      }
+      const b = e.target.closest("[data-panel]");
+      if (b) {
+        wrap.remove();
+        pickPose(sheet, character, Number(b.dataset.panel));
+      }
+    });
+  }
+
+  async function pickPose(sheet, character, panel) {
+    setStatus("Rendering your pick full size…");
+    try {
+      const res = await fetch(API + "/pose-pick", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ character, sheet, panel }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Could not render that pose");
+      const done = await pollJob(body.job_id);
+      if (!done.url) throw new Error("No image came back");
+      card.artUrl = done.url;
+      setStatus("Saved to your Library.");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not render that pose");
+    }
+  }
 
   async function takeBg(file) {
     if (!file) return;
@@ -694,12 +775,25 @@
   document.getElementById("btn-spin").addEventListener("click", () => {
     spinning = !spinning;
     document.getElementById("btn-spin").textContent = "Auto spin · " + (spinning ? "on" : "off");
-    document.querySelectorAll(".tc-bezel").forEach((el) => {
-      el.style.transition = "transform 8s linear";
-      el.style.animation = spinning ? "none" : "none";
-      el.style.transform = spinning ? "rotateY(360deg)" : "none";
-    });
+    paint();
   });
+
+  // True 360: the front plate and a copy of the back on two faces of one card, turning until switched off.
+  function applySpin() {
+    const front = document.querySelector("#front-stage .tc-bezel");
+    if (!spinning || !front) return;
+    const back = document.querySelector("#back-stage .tc-bezel");
+    const spin = document.createElement("div");
+    spin.className = "tc-spin";
+    const frontFace = document.createElement("div");
+    frontFace.className = "tc-face";
+    const backFace = document.createElement("div");
+    backFace.className = "tc-face tc-face-back";
+    front.replaceWith(spin);
+    frontFace.appendChild(front);
+    if (back) backFace.appendChild(back.cloneNode(true));
+    spin.append(frontFace, backFace);
+  }
 
   async function download(face) {
     try {
@@ -755,49 +849,6 @@
       setStatus(err.message || "Save failed");
     } finally {
       btn.disabled = false;
-    }
-  });
-
-  document.getElementById("btn-forge").addEventListener("click", async () => {
-    const prompt = document.getElementById("prompt").value.trim();
-    if (!prompt && !card.artUrl) {
-      alert("Give the press a prompt or a character.");
-      return;
-    }
-    const btn = document.getElementById("btn-forge");
-    btn.disabled = true;
-    btn.textContent = "Pressing…";
-    try {
-      const res = await fetch(API + "/forge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt,
-          role: card.role,
-          theme: card.theme,
-          rarity: card.rarity,
-          name: isBlankName(card.name) ? "" : card.name,
-          number: card.number,
-          referenceImage: card.artUrl,
-          restyle: document.getElementById("restyle").checked,
-        }),
-      });
-      const body = await res.json();
-      if (!body.ok) throw new Error(body.error || "forge failed");
-      const s = body.spec;
-      if (isBlankName(card.name) && s.name) card.name = s.name;
-      if (isBlankAlias(card.tagline) && s.tagline) card.tagline = s.tagline;
-      if (s.stats) card.stats = s.stats;
-      if (s.abilities) card.abilities = s.abilities;
-      if (s.atmosphere) card.atmosphere = s.atmosphere;
-      if (body.artDataUrl) card.artUrl = body.artDataUrl;
-      if (body.artError) alert(body.artError);
-      paint();
-    } catch (err) {
-      alert(err.message || "Forge needs XAI_API_KEY on the server.");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Forge";
     }
   });
 

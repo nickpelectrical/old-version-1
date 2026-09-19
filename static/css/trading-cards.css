@@ -65,6 +65,21 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 }
 .tc-rarity-S { border-color: #d7dee8; }
 .tc-rarity-G { border-color: #e0c06a; box-shadow: 0 0 24px rgba(224, 192, 106, .25); }
+/* Border follows the theme (Hero keeps the silver default). */
+.tc-theme-P { border-color: #f2a7cc; }
+.tc-theme-D { border-color: #4f7fe0; }
+.tc-theme-M { border-color: #d8323a; }
+.tc-theme-V { border-color: #8b3fd1; }
+.tc-theme-N { border-color: #19b8d6; }
+.tc-theme-G { border-color: #b08d57; }
+.tc-theme-I { border-color: #c8a97e; }
+.tc-theme-F { border-color: #34c27f; }
+/* Auto spin: one card, front and back faces, full 360 turns. */
+.tc-stage { perspective: 1400px; }
+.tc-spin { position: relative; width: 100%; aspect-ratio: 2 / 3; transform-style: preserve-3d; animation: tc-spin 8s linear infinite; }
+.tc-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.tc-face-back { transform: rotateY(180deg); }
+@keyframes tc-spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
 .tc-window { position: absolute; inset: 0; }
 .tc-backdrop-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .tc-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
@@ -133,7 +148,9 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-ability.is-coming { border-style: dashed; opacity: .55; }
 .tc-ability-index { font-family: var(--mono); font-size: 2.3cqw; color: var(--subtle); }
 .tc-ability-name { margin: 0; font-size: 3cqw; font-weight: 600; }
-.tc-ability-desc { margin: 2px 0 0; font-size: 2.4cqw; color: var(--muted); }
+.tc-ability-desc { margin: 2px 0 0; font-size: 2.4cqw; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tc-ability-effect { font-weight: 400; font-size: 2.2cqw; color: var(--accent); }
+.tc-ability-lock { font-weight: 400; font-size: 2.1cqw; color: var(--subtle); }
 .tc-trophies { margin-top: 8px; display: flex; align-items: baseline; gap: 8px; }
 .tc-trophies b { font-family: var(--display); font-size: 6cqw; }
 .tc-trophies span { font-size: 2.4cqw; letter-spacing: 0.14em; text-transform: uppercase; color: var(--subtle); }
@@ -181,6 +198,11 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   background: var(--bg); color: var(--fg); font: inherit; font-size: 0.72rem;
 }
 .studio-scene .studio-btn { height: auto; min-height: 40px; padding: 6px 8px; font-size: 0.72rem; line-height: 1.25; }
+.pose-sheet { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.82); }
+.pose-sheet-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pose-sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); width: min(92vw, 640px); aspect-ratio: 1; background: center / 100% 100% no-repeat; border-radius: 10px; overflow: hidden; }
+.pose-sheet-grid button { border: 2px solid transparent; background: transparent; }
+.pose-sheet-grid button:hover, .pose-sheet-grid button:focus-visible { border-color: var(--crown); background: rgba(255,255,255,.06); }
 .studio-cut { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--muted); }
 
 .studio-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
