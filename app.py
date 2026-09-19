@@ -5061,6 +5061,101 @@ def _battle_winner_from_stats(stats_a: dict, stats_b: dict, name_a: str, name_b:
     return {"side": 1, "name": name_b, "total": tb, "tiebreak": "attack"}
 
 
+def _battle_resolve(a: dict, b: dict, finisher: str = "") -> dict:
+    """Dice + skills (handoff sept 18, Part 2). a/b: {name, level, stats{}, skills[4]{name, text}}.
+
+    Each side rolls one die. 1-4: that level's skill, or the highest unlocked one below it.
+    5: no skill. 6: pick any unlocked skill (the one that helps most). Level 4 + a 6: the
+    finisher, an automatic win. Effects: L1 weakest stat +50 (never wins on its own), L2 the
+    opponent's strongest stat -> 0, L3 all stats +50, L4 automatic win vs a lower level; vs
+    another level 4 it plays the strongest stat (+50) instead.
+    """
+    import random
+
+    def apply(sa, sb):
+        A, B = dict(a["stats"]), dict(b["stats"])
+        auto = [False, False]
+        for side, (me, skill, opp_level) in enumerate(((A, sa, b["level"]), (B, sb, a["level"]))):
+            if not me:
+                continue
+            if skill == 1:
+                me[min(me, key=me.get)] += 50
+            elif skill == 3:
+                for k in me:
+                    me[k] += 50
+            elif skill == 4:
+                if opp_level < 4:
+                    auto[side] = True
+                else:
+                    me[max(me, key=me.get)] += 50
+        # Shutdowns land after the boosts, on the other side's strongest stat.
+        if sa == 2 and B:
+            B[max(B, key=B.get)] = 0
+        if sb == 2 and A:
+            A[max(A, key=A.get)] = 0
+        return A, B, auto
+
+    def decide(sa, sb, fin):
+        A, B, auto = apply(sa, sb)
+        auto = [auto[0] or fin[0], auto[1] or fin[1]]
+        if auto[0] != auto[1]:
+            return (0 if auto[0] else 1), A, B
+        ta, tb = sum(A.values()), sum(B.values())
+        if ta != tb:
+            return (0 if ta > tb else 1), A, B
+        aa, ab = A.get("Attack", 0), B.get("Attack", 0)
+        if aa != ab:
+            return (0 if aa > ab else 1), A, B
+        return None, A, B
+
+    def best_pick(side, level, other, fin):
+        best, best_key = 1, None
+        for s in range(1, level + 1):
+            w, A, B = decide(*((s, other) if side == 0 else (other, s)), fin)
+            margin = sum(A.values()) - sum(B.values())
+            key = (w == side, margin if side == 0 else -margin)
+            if best_key is None or key > best_key:
+                best, best_key = s, key
+        return best
+
+    levels = [max(1, min(4, int(a["level"]))), max(1, min(4, int(b["level"])))]
+    rolls = [random.randint(1, 6), random.randint(1, 6)]
+    fin = [rolls[i] == 6 and levels[i] >= 4 for i in (0, 1)]
+    skills = [min(r, lv) if r <= 4 else 0 for r, lv in zip(rolls, levels)]
+    if rolls[0] == 6 and not fin[0]:
+        skills[0] = best_pick(0, levels[0], skills[1] or (levels[1] if rolls[1] == 6 and not fin[1] else 0), fin)
+    if rolls[1] == 6 and not fin[1]:
+        skills[1] = best_pick(1, levels[1], skills[0], fin)
+    side, A, B = decide(skills[0], skills[1], fin)
+    if side is None:
+        side = random.randint(0, 1)
+    winner = a if side == 0 else b
+
+    def beat(f, roll, skill, is_fin, custom):
+        if is_fin:
+            return f"{f['name']} rolls a 6 at max level and lands the finisher: {custom or f['skills'][3]['text']}"
+        if not skill:
+            return f"{f['name']} rolls a 5: no special skill this round."
+        s = f["skills"][skill - 1]
+        return f"{f['name']} rolls {roll} and uses {s['name']}: {s['text']}"
+
+    story = " ".join([
+        beat(a, rolls[0], skills[0], fin[0], finisher),
+        beat(b, rolls[1], skills[1], fin[1], ""),
+        f"{winner['name']} wins.",
+    ])
+    return {
+        "side": side,
+        "name": winner["name"],
+        "rolls": rolls,
+        "skills": skills,
+        "finisher": fin,
+        "totals": [sum(A.values()), sum(B.values())],
+        "story": story,
+        "dice_line": f"🎲 {a['name']} rolled {rolls[0]} · {b['name']} rolled {rolls[1]}",
+    }
+
+
 @app.route("/studios/battle-cards/generate", methods=["POST"])
 @login_required
 def battle_cards_generate():
@@ -5221,24 +5316,35 @@ def battle_cards_generate():
                 "tickets": _user_tickets(user_data),
             }), 402
 
-    winner = _battle_winner_from_stats(
-        ordered_meta[0]["stats"], ordered_meta[1]["stats"],
-        ordered_meta[0]["name"], ordered_meta[1]["name"],
-    )
-    # You win tickets only if your human card wins (side 0 always human in AI mode;
-    # in human mode both sides are yours — award win to "your" pot as winner card)
-    user_wins = True  # both cards yours, or human beat AI
-    if mode == "ai":
-        user_wins = winner.get("side") == 0
-
-    # Card levels drive XP and tickets (handoff sept 18, Parts 3-4). The AI fights at your level.
-    # TODO(next AI): winner is still stat totals; handoff Part 2.4 dice + skills not wired yet.
+    # Card levels first: dice, skills, XP and tickets all depend on them (handoff sept 18,
+    # Parts 2-4). The AI opponent fights at your level.
     levels = [
         None if m.get("is_ai") else character_card_progress(rows.get(str(m["id"])) or {}, gender=m.get("gender") or "")["level"]
         for m in ordered_meta
     ]
     if levels[1] is None:
         levels[1] = levels[0] or 1
+    fighters = [
+        {
+            "name": m["name"],
+            "level": lv,
+            "stats": {k: int(v) for k, v in (m.get("stats") or {}).items()},
+            "skills": _card_abilities_catalog(
+                m.get("gender") or "",
+                None if m.get("is_ai") else (rows.get(str(m["id"])) or {}).get("card_abilities"),
+            ),
+        }
+        for m, lv in zip(ordered_meta, levels)
+    ]
+    winner = _battle_resolve(fighters[0], fighters[1], (request.form.get("finisher") or "").strip()[:200])
+    # The video shows the dice beats and each skill the way that character does it.
+    prompt = f"{prompt} {winner['story']}"
+    # You win tickets only if your human card wins (side 0 always human in AI mode;
+    # in human mode both sides are yours — award win to "your" pot as winner card)
+    user_wins = True  # both cards yours, or human beat AI
+    if mode == "ai":
+        user_wins = winner.get("side") == 0
+
     wside = int(winner.get("side") or 0)
     lside = 1 - wside
     if mode == "ai":
@@ -5271,6 +5377,7 @@ def battle_cards_generate():
         "ticket_cost": tix_cost,
         "ticket_win": tix_win,
         "ticket_refund": tix_refund,
+        "dice_line": winner.get("dice_line"),
         "winner_name": winner.get("name"),
         "winner_side": winner.get("side"),
         "battle_mode": mode,

@@ -479,6 +479,8 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         except Exception:
             pass
         wname = payload.get("winner_name") or "card"
+        if payload.get("dice_line"):
+            wname = f"{wname} ({payload['dice_line']})"
         if msgs or progress_notes:
             out["message"] = f"Winner: {wname}" + (
                 " · " + " · ".join(msgs + progress_notes) if (msgs or progress_notes) else ""
