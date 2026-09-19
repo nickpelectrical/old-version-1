@@ -100,7 +100,7 @@ def _writer_key() -> str:
     return ""
 
 
-def _brain_json(system: str, user: str, xai_key: str = "", images: list | None = None) -> dict:
+def _brain_json(system: str, user: str, xai_key: str = "", images: list | None = None, max_tokens: int = 0) -> dict:
     """The card 'AI brain': Gemini when GEMINI_API_KEY is set (Nick's pick), else the xAI chat key.
 
     images: picture URLs the brain should look at (e.g. the character's front/back/side shots).
@@ -128,7 +128,7 @@ def _brain_json(system: str, user: str, xai_key: str = "", images: list | None =
             json={
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": parts}],
-                "generationConfig": {"temperature": 0.9, "maxOutputTokens": 900, "responseMimeType": "application/json"},
+                "generationConfig": {"temperature": 0.9, "maxOutputTokens": max_tokens or 900, "responseMimeType": "application/json"},
             },
             timeout=60,
         )
@@ -142,7 +142,7 @@ def _brain_json(system: str, user: str, xai_key: str = "", images: list | None =
             json={
                 "model": WRITER_MODEL,
                 "temperature": 0.9,
-                "max_tokens": 700,
+                "max_tokens": max_tokens or 700,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system},

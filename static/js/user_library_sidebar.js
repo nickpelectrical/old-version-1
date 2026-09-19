@@ -799,6 +799,8 @@
         list = []
           .concat(cache.videos || [])
           .concat(cache.characters || []);
+      } else if (kind === 'cards' || kind === 'card') {
+        list = cache.cards || [];
       } else {
         list = cache.characters || [];
       }
@@ -819,6 +821,9 @@
           active_version_id: x.active_version_id || 'v1',
           gender: x.gender,
           prompt: x.prompt,
+          level: x.level,
+          xp: x.xp,
+          serial: x.serial,
         }));
     }
     clearPickUi(true);
@@ -833,6 +838,7 @@
     if (kind === 'backgrounds') toast('Background selected');
     else if (kind === 'photos') toast(items.length === 1 ? 'Photo reference set' : 'Photo references set');
     else if (kind === 'videos' || kind === 'video') toast(items.length === 1 ? 'Video selected' : `${ids.length} videos selected`);
+    else if (kind === 'cards') toast('Card selected');
     else toast(ids.length === 1 ? 'Character selected' : `${ids.length} characters selected`);
   }
 
@@ -949,6 +955,7 @@
     const pk = pickMode.kind || pickMode.tab || 'characters';
     if (pk === 'characters' || pk === 'character') return itemKind === 'character';
     if (pk === 'backgrounds' || pk === 'background') return itemKind === 'background';
+    if (pk === 'cards' || pk === 'card') return itemKind === 'card';
     if (pk === 'photos' || pk === 'photo' || pk === 'images' || pk === 'image') {
       return itemKind === 'photo' || itemKind === 'image' || itemKind === 'background' || itemKind === 'character';
     }

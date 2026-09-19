@@ -42,6 +42,16 @@ Read `AI_START_HERE.md` first, then this. Source spec: Nick's "sept 18 8pm hando
 ## Battle (done, pushed)
 - `_battle_resolve` (dice + four skills; 0 rule violations in 20,000 sims), 4 levels (0/1,000/3,000/7,000 XP), `CARD_BATTLE_XP` grid, ticket payouts (base 8/12/24 × gap multiplier), half the entry back for losing upward, `ticket_ledger`. Video prompt gets the dice beats + each character's skill story.
 
+## Battle Cards page (built from Nick's "Build Spec 9-19 11am" PDF)
+- **Files:** `templates/battle_cards.html`, `static/js/battle-cards.js`, `static/css/battle-cards.css`; server: `battle_agent.py` (new), `battle_cards_generate` + `_battle_fighter_from_row` + `_battle_ai_fighter` in `app.py`, XP/refund in `studio_task_handlers.handle_arena`; Supabase `battle_log` (migration run).
+- **Flow:** pick cards from the corner library (Cards tab) → Battle → server rolls real dice (`secrets`), `_battle_resolve` rules, the AI agent narrates (its story = the video prompt, must agree with the ruling; else templated fallback), tickets spent, job enqueued (`arena`, `source=battle_cards`) → page rolls the dice, waits for the video, shows the result panel. Blue = left/first slot, red = right.
+- **Modes:** Human = 2 of your own cards; AI = your card vs a house card at your level with a stat total within ~8% of yours; Teams = 6 of your own cards (3 v 3), each side's order shuffled server-side, three duels, majority wins, one video.
+- **Decisions Claude made where the spec disagreed with itself (flag to Nick):** payouts follow the Sept 18 tables (8/12/24 × level gap), not "7/10/15"; own-card fights (Human/Teams) pay **no tickets** (XP only), or self-fights would print tickets and free videos; AI opponent is stat-matched for the same reason; the tested rules engine, not the LLM, decides the winner (the agent narrates); the spec's "first strike / iron guard / momentum" are the old placeholders, so each card's real four AI-written skills are used; ability stats come from Card Studio's saved `card_stats` (fallback: the old seeded stats); one dice roll per side per duel.
+- **Refund:** entry tickets go back if the fight video fails.
+- **Not seen:** the companion player-facing rulebook (the spec says its numbers are authoritative). If it differs from the Sept 18 tables, the source of truth is `credit_wallet.py` + `CARD_BATTLE_XP` / `CARD_LEVEL_XP` in `app.py`.
+- **Untested on live:** a real battle as a NON-admin (ticket spend/payout/refund, XP levels), Teams end to end, the result panel, the library Cards picker on this page. Admin tests skip tickets.
+- **Claude's wording (Nick may replace):** `AGENT_PROMPT` in `battle_agent.py`.
+
 ## Supabase (run live through the management API: `sbp_…` token in `HANDOFFS/keys.txt` → `POST https://api.supabase.com/v1/projects/biofeygmxomcpaxqkgfe/database/query`)
 - `20260918_card_fields.sql` (characters.card_* + card_plate), `20260918_battle_economy.sql` (users.tickets etc. + ticket_ledger), `20260919_card_reports.sql` (card_reports).
 - Not created: comics tables, post_history, ai_provider_keys (those products are Under Construction).
@@ -65,7 +75,7 @@ Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
 
 ## Still to do (Nick's order: make cards → shop → sell → battle)
 1. **Card Shop redo + admin "Publish to Shop"** (needs Nick's spec: credits/tickets/both).
-2. **Battle page UI:** show dice + skills; finisher text box (backend reads form `finisher`); increment `users.battle_seconds`.
+2. ~~Battle page UI~~ built (section below). Still open: increment `users.battle_seconds` per battle (Rewards ladder), real player-vs-player (no matchmaking exists).
 3. **New six-section menu** (Characters · Cards · Comics · Studios ▾ · Library · Credits) + banner pages (Nick sends photos); no "Homebase" wording for customers; Motion + THE DOME off `templates/hub_live.html`.
 4. **Earn credits** on `/buy-credits`: referral 50 + 25 on the friend's first purchase; reposts 10 credits, 5/week, Nick approves. Never say "free".
 5. Rewards (Part 5), packs with tickets (4.6), duplicate burn (3.3), Part 6 (needs Nick's decisions + ToS).

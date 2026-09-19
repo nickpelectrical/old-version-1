@@ -416,11 +416,20 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
-    video_url = (result.get("video") or {}).get("url") \
-        or result.get("url") \
-        or (result.get("data") or [{}])[0].get("url")
-    video_url = a._persist_video(video_url)
+    try:
+        result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
+        video_url = (result.get("video") or {}).get("url") \
+            or result.get("url") \
+            or (result.get("data") or [{}])[0].get("url")
+        video_url = a._persist_video(video_url)
+    except Exception:
+        # Battle entry tickets are charged up front: no fight video means they go back.
+        if is_battle and not is_admin:
+            try:
+                a._grant_tickets(user_id, int(payload.get("ticket_cost") or 0), "battle entry refunded (video failed)")
+            except Exception:
+                pass
+        raise
 
     if not is_admin and cost > 0:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
@@ -459,6 +468,14 @@ def handle_arena(user_id: int, payload: dict) -> dict:
                 pass
         # Card XP / levels — abilities unlock at 1, 2, 3, 4
         progress_notes = []
+        try:
+            for award in payload.get("xp_awards") or []:
+                prog = a._award_card_xp(user_id, award["char_id"], int(award["xp"]))
+                if prog:
+                    out.setdefault("progress", {})[str(award["char_id"])] = dict(prog, gained=int(award["xp"]))
+                    progress_notes.append(f"Lv{prog.get('level')} · +{int(award['xp'])} XP")
+        except Exception:
+            pass
         try:
             wcid = payload.get("winner_char_id")
             lcid = payload.get("loser_char_id")

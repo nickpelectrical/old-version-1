@@ -1,5 +1,14 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-19 · Claude (Sonnet 5) · ⚠️ SHARED `app.py` + corner library · Battle Cards page (Nick's 11am build spec)
+
+- **New page** `templates/battle_cards.html` + `static/js/battle-cards.js` + `static/css/battle-cards.css`: Colosseum (two stone gates, sand floor), modes Human / AI / Teams, ticket balance + daily-free indicator, slots filled from the **corner library (Cards tab)**, durations with live ticket cost, finisher box, big Battle button, result panel (video, dice, skill triggered, beats, XP, tickets, Rematch / Back to picks), blue + red dice. Card drop animation, teams shuffle animation (cosmetic).
+- **`battle_agent.py` (new):** real dice via `secrets`; `app._battle_resolve` rules on them (tickets + XP follow the ruling); the live AI brain (Gemini, else xAI chat key) narrates the fight and that story is the video prompt; must agree with the ruling (12/12 in tests, one retry then a templated fallback); everything logged to new Supabase table `battle_log` (`migrations/20260919_battle_log.sql`, run live). `AGENT_PROMPT` is Claude's wording.
+- **`app.py`:** `battle_cards_generate` rewritten (human / ai / teams, server-side team shuffle); `_battle_fighter_from_row` uses the **stats set in Card Studio** (`card_stats`), else the old seeded ones; `_battle_ai_fighter` = your level, stat total within ~8% of yours; `_battle_resolve(rolls=)` + `stats_after`; `composite_on_background` shrinks to fit 6 fighters; `/api/my-library` cards carry level/xp/gender.
+- **Money rules I added (told Nick):** two of YOUR cards fighting (Human/Teams) = XP only, no ticket winnings (otherwise every self-fight prints tickets + free videos); AI opponent is stat-matched to you (otherwise max stats beat it every time = ticket farm). Entry tickets are **refunded if the fight video fails** (`studio_task_handlers.handle_arena`). Plain loss = 0 tickets, XP still awarded.
+- **Corner library (SHARED):** Cards pick mode returns the card (art, level, xp) instead of the character.
+- **Not seen:** the companion player-facing rulebook the spec calls authoritative. Kept the Sept 18 tables (spec text said both 7/10/15 and "match the Sept 18 tables").
+
 ## 2026-09-19 · Claude (Sonnet 5) · ⚠️ SHARED `app.py` · Vercel cleanup (Nick approved)
 
 - `vercel.json` deleted (nothing reads it; percfectai.com points straight at Render).

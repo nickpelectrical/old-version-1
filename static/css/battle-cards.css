@@ -1,0 +1,121 @@
+/* Battle Cards: a Colosseum. Two stone gates, a sand floor, real dice. One screen, no page scroll on desktop. */
+:root {
+  --bg: #07060a; --ink: #f3ede0; --muted: rgba(243,237,224,.7); --dim: rgba(243,237,224,.42);
+  --gold: #ffc107; --line: rgba(255,193,7,.24); --ticket: #86efac;
+  --blue: #3b82f6; --red: #ef4444; --stone: #26221b; --stone-2: #14110d;
+  --card: "Bebas Neue", Impact, sans-serif; --body: "DM Sans", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: var(--body); }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+button:disabled { cursor: not-allowed; }
+a { color: inherit; text-decoration: none; }
+
+.bt-page { height: 100vh; display: flex; flex-direction: column; gap: 10px; padding: 10px clamp(12px, 2vw, 28px) 12px; overflow: hidden; }
+.bt-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.bt-brand { display: flex; align-items: center; gap: 9px; font-family: var(--card); font-size: 1.5rem; letter-spacing: .06em; }
+.bt-brand span { color: var(--gold); }
+.bt-brand img { width: 36px; height: 36px; border-radius: 8px; border: 2px solid var(--gold); object-fit: cover; }
+.bt-modes { display: flex; gap: 6px; }
+.bt-modes button { border: 1px solid var(--line); border-radius: 999px; padding: 7px 18px; font-weight: 800; font-size: .82rem; color: var(--muted); }
+.bt-modes button.on { border-color: var(--gold); color: var(--gold); background: rgba(255,193,7,.12); }
+.bt-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bt-pill, .bt-meta a, .bt-meta button { font-size: .76rem; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; color: var(--muted); }
+.bt-tix { color: var(--ticket); border-color: rgba(134,239,172,.4); background: rgba(134,239,172,.08); font-weight: 700; }
+.bt-tix b { font-size: .95rem; }
+.bt-meta button { color: var(--ticket); border-color: rgba(134,239,172,.4); font-weight: 700; }
+
+/* Colosseum */
+.bt-stage { flex: 1; min-height: 0; border-radius: 18px; border: 1px solid var(--line); position: relative; overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 62%, rgba(150,120,60,.32), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 2px, transparent 2px 84px),
+    linear-gradient(#0b0a09 0%, #1a150f 62%, #2c2314 100%); }
+.bt-arena { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr minmax(130px, 230px) 1fr; gap: clamp(8px, 1.4vw, 22px); padding: 14px clamp(10px, 2vw, 30px); align-items: stretch; }
+.bt-gate { min-height: 0; display: flex; flex-direction: column; gap: 8px; border-radius: 130px 130px 10px 10px / 90px 90px 10px 10px;
+  border: 3px solid #4a4335; background: linear-gradient(#1b1812, #0d0b08); padding: 12px 12px 14px; box-shadow: inset 0 0 50px #000; }
+.bt-gate.blue { box-shadow: inset 0 0 60px rgba(59,130,246,.22), 0 0 26px rgba(59,130,246,.12); }
+.bt-gate.red { box-shadow: inset 0 0 60px rgba(239,68,68,.22), 0 0 26px rgba(239,68,68,.12); }
+.bt-gate-label { text-align: center; font-family: var(--card); letter-spacing: .12em; font-size: .95rem; }
+.bt-gate.blue .bt-gate-label { color: #93c5fd; } .bt-gate.red .bt-gate-label { color: #fca5a5; }
+.bt-slots { flex: 1; min-height: 0; display: flex; align-items: stretch; justify-content: center; gap: 8px; }
+
+.bt-portal { position: relative; min-width: 0; height: 100%; max-height: 100%; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden;
+  border: 2px dashed rgba(255,255,255,.2); background: rgba(0,0,0,.35); display: grid; place-items: center; color: var(--dim); align-self: center; }
+.bt-slots.n3 .bt-portal { aspect-ratio: auto; flex: 1 1 0; height: 100%; }
+.bt-portal.blue { border-color: rgba(59,130,246,.55); } .bt-portal.red { border-color: rgba(239,68,68,.55); }
+.bt-portal:hover:not(:disabled) { background: rgba(255,255,255,.06); }
+.bt-portal.filled { border-style: solid; }
+.bt-portal.ai { cursor: default; }
+.bt-plus { font-family: var(--card); font-size: 3rem; line-height: 1; }
+.bt-hint { display: block; font-size: .68rem; letter-spacing: .06em; margin-top: 2px; }
+.bt-card { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.bt-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 4px 4px; font-size: .68rem; font-weight: 800; text-align: center;
+  background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a picked card drops into its portal, then wakes up */
+.bt-portal.dropping .bt-card { animation: bt-drop .75s cubic-bezier(.2,.9,.3,1.2) both, bt-wake 1.1s ease-out .55s both; }
+@keyframes bt-drop { 0% { transform: translateY(-130%) scale(.82); opacity: 0; } 65% { transform: translateY(5%); opacity: 1; } 100% { transform: none; } }
+@keyframes bt-wake { 0% { filter: brightness(.25) saturate(.3); } 100% { filter: none; } }
+.bt-page.fighting .bt-portal.filled { animation: bt-step 1.1s ease-in-out infinite alternate; }
+@keyframes bt-step { from { transform: translateY(0); } to { transform: translateY(-6px); box-shadow: 0 8px 26px rgba(255,193,7,.25); } }
+.bt-portal.win { box-shadow: 0 0 0 3px var(--gold), 0 0 34px rgba(255,193,7,.55); z-index: 2; }
+.bt-portal.lose { filter: grayscale(.85) brightness(.6); }
+.bt-shuffling .bt-portal { transition: transform .32s ease; }
+
+/* sand floor + dice */
+.bt-floor { min-height: 0; align-self: center; aspect-ratio: 1; width: 100%; max-height: 100%; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: radial-gradient(circle at 50% 42%, #7a6640 0%, #4a3d24 55%, #1a140b 100%); box-shadow: inset 0 0 60px #000, 0 0 40px rgba(0,0,0,.6); border: 3px solid #3a3122; }
+.bt-vs { font-family: var(--card); font-size: 2.6rem; color: var(--gold); text-shadow: 0 2px 8px #000; }
+.bt-dice { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.bt-pair { display: flex; gap: 8px; align-items: center; }
+.bt-die { width: 2.6rem; height: 2.6rem; border-radius: 10px; display: grid; place-items: center; font-family: var(--card); font-size: 1.7rem; color: #fff; border: 2px solid rgba(255,255,255,.55); box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+.bt-die.blue { background: linear-gradient(145deg, #60a5fa, #1d4ed8); } .bt-die.red { background: linear-gradient(145deg, #f87171, #b91c1c); }
+.bt-die.rolling { animation: bt-shake .12s linear infinite; }
+.bt-die.small { width: 1.7rem; height: 1.7rem; font-size: 1.05rem; border-radius: 7px; }
+@keyframes bt-shake { 0% { transform: rotate(-9deg); } 50% { transform: rotate(9deg) translateY(-2px); } 100% { transform: rotate(-9deg); } }
+.bt-teams .bt-die { width: 1.9rem; height: 1.9rem; font-size: 1.2rem; }
+
+/* controls */
+.bt-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.bt-dur { display: flex; gap: 6px; }
+.bt-dur button { border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; font-weight: 800; font-size: .8rem; color: var(--muted); text-align: center; }
+.bt-dur button small { display: block; color: var(--ticket); font-size: .66rem; }
+.bt-dur button.on { border-color: var(--gold); color: var(--gold); background: rgba(255,193,7,.12); }
+#finisher { flex: 1 1 260px; max-width: 520px; min-width: 200px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.4); color: var(--ink); padding: 0 14px; font: inherit; font-size: .84rem; }
+.bt-go { min-width: 280px; height: 48px; border-radius: 12px; background: var(--gold); color: #111; font-weight: 900; font-size: .95rem; padding: 0 22px; }
+.bt-go:disabled { opacity: .4; }
+.bt-status { min-height: 1.2em; text-align: center; font-size: .8rem; color: var(--dim); }
+.bt-status.err { color: #f87171; } .bt-status.ok { color: var(--ticket); }
+.bt-status a { color: var(--gold); text-decoration: underline; }
+.bt-note { text-align: center; font-size: .72rem; color: var(--dim); }
+
+/* result panel slides up */
+.bt-result { position: fixed; inset: 0; z-index: 1500; background: rgba(0,0,0,.72); display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.bt-result.open { opacity: 1; pointer-events: auto; }
+.bt-result-box { width: min(1180px, 100%); max-height: 92vh; overflow: auto; background: linear-gradient(#17130d, #0c0a07); border: 1px solid var(--line); border-radius: 20px 20px 0 0; padding: 16px;
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; transform: translateY(100%); transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+.bt-result.open .bt-result-box { transform: none; }
+.bt-vidwrap { position: relative; background: #000; border-radius: 12px; overflow: hidden; align-self: start; }
+.bt-vidwrap video { display: block; width: 100%; max-height: 62vh; }
+.bt-result h2 { font-family: var(--card); font-size: 2rem; letter-spacing: .04em; color: var(--gold); }
+.bt-result h2.blue { color: #93c5fd; } .bt-result h2.red { color: #fca5a5; }
+.bt-duel { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-top: 8px; font-size: .8rem; }
+.bt-drow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+.bt-duel p { margin-top: 4px; color: var(--muted); }
+.bt-duel p.blue b { color: #93c5fd; } .bt-duel p.red b { color: #fca5a5; }
+.bt-beats { margin: 10px 0 0 18px; font-size: .82rem; color: var(--muted); line-height: 1.45; }
+.bt-gains { list-style: none; margin-top: 10px; font-size: .84rem; }
+.bt-gains li { padding: 3px 0; } .bt-gains .tix { color: var(--ticket); font-weight: 800; }
+.bt-actions { display: flex; gap: 8px; margin-top: 12px; }
+.bt-actions button { border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; font-weight: 800; }
+.bt-actions .primary { background: var(--gold); color: #111; border-color: var(--gold); }
+.bt-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--muted); z-index: 3; background: rgba(0,0,0,.55); }
+.bt-empty a { color: var(--gold); text-decoration: underline; font-weight: 700; }
+
+@media (max-width: 799px) {
+  .bt-page { height: auto; min-height: 100vh; overflow: visible; }
+  .bt-stage { min-height: 560px; }
+  .bt-arena { position: relative; grid-template-columns: 1fr; min-height: 560px; }
+  .bt-floor { width: 140px; max-height: 140px; }
+  .bt-result-box { grid-template-columns: 1fr; }
+}
