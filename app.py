@@ -2761,8 +2761,11 @@ def generate_image_xai(
     image_urls: list = None,
     api_key: str = None,
     force_aspect: bool = False,
+    exact_prompt: bool = False,
 ) -> dict:
     """Generate or edit via Grok Imagine (fast path first, fail fast).
+
+    exact_prompt: send the prompt word for word (no "preserve proportions" guard); Card Studio uses it.
 
     api_key: optional explicit key (thread-safe for batch multi-key parallel).
       If omitted, uses the job context / round-robin pool.
@@ -2812,7 +2815,7 @@ def generate_image_xai(
             " Preserve exact proportions from the reference photo(s); do not stretch "
             "or squash the subject."
         )
-        if "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
+        if not exact_prompt and "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
             prompt = (prompt or "").rstrip() + guard
 
     models = image_model_ids()

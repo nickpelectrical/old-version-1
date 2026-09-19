@@ -51,28 +51,19 @@ SCENE_SHOT_PROMPT = (
 
 # Six-pose sheet (handoff 1.4a, Appendix A): a cheap 3×2 preview; the picked panel is re-rendered
 # at full resolution, never cropped for final art.
+# Nick's prompt, word for word; do not reword. {x } = theme, {y} = character name, {z} = description.
+# An empty theme drops "{x }", an empty description drops ", {z}". Sent with exact_prompt (nothing added).
 POSE_SHEET_PROMPT = (
-    "Keep this exact character from the reference <IMAGE_1> in EVERY panel: same face, hair, body, outfit, "
-    "colors, armor, and accessories. Do not invent a new person. Do not change the costume. "
-    "One image, 3×2 GRID (three panels across the top row and three across the bottom row: 3 columns, "
-    "2 rows), six equal vertical panels, no gaps, no labels, no numbers. Each panel is "
-    "its own cinematic full-body FRONT VIEW still, 2:3 trading-card crop, feet visible, character "
-    "filling the frame. Six completely different plates of this same person. For each panel, invent "
-    "a new pose and a new epic background that actually fit THIS character — whoever they are. Do "
-    "not reuse a pose. Do not reuse a setting. Mix energy: battle-ready, arms folded, mid-stride, "
-    "crouched, wind-hit, planted power stance — only if it suits them. Backgrounds should feel "
-    "random but right for them (war, city, throne, storm, ruin, night, ice, fire, forest, etc. — "
-    "pick what matches, not a fixed list).{steer} Photoreal, dramatic rim light. Character only in "
-    "each panel. No other people. No text, no letters, no watermark, no frame, no logo, no UI, no "
-    "stats, no title, no card chrome, no nameplate. No white studio. No collage borders thicker than "
-    "a hairline. Never stretch the character."
+    "Create six 2:3 epic {x }themed character trading cards based on this charcter shown in image1 named, "
+    "{y}, {z}. Six different epic style backgrounds, and poses for the character having them fill the hole "
+    "frame in every card.No wording border or stats written on the card it should be just the background "
+    "and character to be prepared for my template to overlay it,"
 )
 POSE_PICK_PROMPT = (
     "Recreate the panel in <IMAGE_2> as one full-resolution image: the same pose, the same "
-    "background, the same lighting and camera angle. The character is exactly the one in <IMAGE_1>: "
-    "same face, hair, body, outfit, colors, armor and accessories. Cinematic full-body FRONT VIEW, "
-    "feet visible, character filling the frame head to toe. No text, no letters, no watermark, no "
-    "logo, no UI, no card chrome. " + EDGE_TO_EDGE
+    "background, the same lighting, framing and camera angle. The character is exactly the one in "
+    "<IMAGE_1>: same face, hair, body, outfit, colors, armor and accessories. No text, no letters, no "
+    "watermark, no logo, no UI, no card chrome. " + EDGE_TO_EDGE
 )
 SCENE_BY_THEME = {
     "P": "fairytale castle", "D": "Gotham-style city at night", "M": "superhero city",
@@ -661,9 +652,9 @@ def pose_sheet():
     if not character:
         return jsonify({"ok": False, "error": "Drop a character on the card first."}), 400
     scene = (data.get("scene") or "").strip()[:80]
-    steer = f" Theme: {scene}. Build every pose and background around this theme." if scene else ""
-    # Who they are drives the settings: the builder description (story, films) + the card bio.
-    who = [(data.get("name") or "").strip()[:40], (data.get("details") or "").strip()[:400]]
+    # The character's description: the builder description (story, films) + the card bio.
+    name = (data.get("name") or "").strip()[:40]
+    details = [(data.get("details") or "").strip()[:400]]
     if data.get("characterId"):
         import app as app_mod
 
@@ -678,16 +669,17 @@ def pose_sheet():
                 .data
             )
             row = (rows or [{}])[0]
-            who = [who[0] or row.get("name") or "", str(row.get("prompt") or "").strip()[:500], who[1]]
+            name = name or row.get("name") or ""
+            details.insert(0, str(row.get("prompt") or "").strip()[:500])
         except Exception:
             log.exception("pose sheet: character lookup failed")
-    who_line = ". ".join(w for w in who if w)
-    if who_line:
-        steer += (
-            f" Who this character is: {who_line}. Every background must come from their world, their "
-            "story and the films or shows they are from."
-        )
-    return _enqueue_card_image(POSE_SHEET_PROMPT.format(steer=steer), [_hosted_image(character)], "1:1")
+    description = ". ".join(d for d in details if d)
+    prompt = (
+        POSE_SHEET_PROMPT.replace("{x }", f"{scene} " if scene else "")
+        .replace(", {z}", f", {description}" if description else "")
+        .replace("{y}", name)
+    )
+    return _enqueue_card_image(prompt, [_hosted_image(character)], "1:1", exact=True)
 
 
 @bp.route("/studios/trading-cards/pose-pick", methods=["POST"])
@@ -738,13 +730,19 @@ def _sheet_layout(im: Image.Image) -> tuple:
     return (3, 2) if three_by_two >= two_by_three else (2, 3)
 
 
-def _enqueue_card_image(prompt: str, refs: list, aspect: str):
-    """Photos "image" job from the card page: same charge (1 + 1 per reference), lands in the Library."""
+def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = False):
+    """Photos "image" job from the card page: same charge (1 + 1 per reference), lands in the Library.
+
+    exact: Nick's own prompt; nothing is added to it (no reference line, no proportions guard).
+    """
     import app as app_mod
     from credit_wallet import credit_balance, photo_generate_cost
     from studio_enqueue import enqueue
 
-    refs, full_prompt = app_mod._align_photo_prompt_and_refs(prompt, app_mod._rehost_ref_slots(refs))
+    if exact:
+        refs, full_prompt = [r for r in app_mod._rehost_ref_slots(refs) if r], prompt
+    else:
+        refs, full_prompt = app_mod._align_photo_prompt_and_refs(prompt, app_mod._rehost_ref_slots(refs))
     app_mod.reset_daily_if_needed(current_user.id)
     u = (
         app_mod.supabase.table("users")
@@ -767,6 +765,7 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str):
         "is_admin": bool(current_user.is_admin),
         "aspect_ratio": aspect,
         "split_n": 0,
+        "exact_prompt": exact,
     }
     job_id = enqueue(app_mod.studio_jobs, int(current_user.id), "image", payload)
     return jsonify({"ok": True, "job_id": job_id, "cost": cost})

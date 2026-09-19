@@ -117,10 +117,12 @@ def _photo_source_images(payload: dict) -> list:
     return source_images[:max_n]
 
 
-def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None):
+def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None, exact: bool = False):
     # Photos size chip → Imagine aspect_ratio field (not prompt text)
     ar = (aspect_ratio or "auto").strip() or "auto"
     kw = {"aspect_ratio": ar, "api_key": api_key}
+    if exact:
+        kw["exact_prompt"] = True  # Card Studio: Nick's prompt goes out word for word
     if not refs:
         return a.generate_image_xai(full_prompt, None, **kw)
     if len(refs) == 1:
@@ -145,7 +147,8 @@ def handle_image(user_id: int, payload: dict) -> dict:
     import time as _time
     t0 = _time.time()
     result = _generate_photo_xai(
-        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key()
+        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key(),
+        exact=bool(payload.get("exact_prompt")),
     )
     t_xai = _time.time() - t0
     data = (result or {}).get("data") or []
