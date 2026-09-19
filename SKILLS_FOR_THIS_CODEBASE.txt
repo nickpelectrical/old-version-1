@@ -100,7 +100,7 @@ PARALLEL AGENTS — DO NOT BREAK EACH OTHER
      base.html       → Frontend primary
      xai_keys.py     → Backend only
      studio_task_handlers → only your handle_* kinds
-4. Deploy LOCK in ACTIVE_AGENTS — only one Render or Vercel ship at a time
+4. Deploy LOCK in ACTIVE_AGENTS — only one Render ship at a time
 5. Prefer one merge then one push (not 5 restarts)
 6. Log every change at top of AI_LOGBOOK.md
 7. Check others: read their logbook entry + git show + smoke THEIR url only

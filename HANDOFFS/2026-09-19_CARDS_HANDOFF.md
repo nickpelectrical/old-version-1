@@ -25,7 +25,9 @@ Read `AI_START_HERE.md` first, then this. Source spec: Nick's "sept 18 8pm hando
 1. `POST /pose-sheet` → **Nick's prompt, verbatim** (`POSE_SHEET_PROMPT`: `{x }` theme, `{y}` name, `{z}` description = builder description (`characters.prompt`) + card bio; empty slots dropped). Aspect 1:1. Sent with `exact_prompt` (nothing appended; see below).
 2. The sheet opens full-screen. The **tap position** goes to `POST /pose-pick`; the server reads the real grid (3×2 or 2×3) from the panel seams (`_sheet_layout`), crops that panel **only as a reference**, and re-renders it full-res **2:3** (`POSE_PICK_PROMPT`, 2 refs, 3 credits).
 3. **🔁 Six more · 3 credits:** **Nick's `SIX_MORE_PROMPT` verbatim**, old sheet as image2, `{x}` = the user's change box ("more epic, more lewd, more seductive, more bright, more dark, more Gothic" as examples). **⚑ Report a problem:** Supabase `card_reports` + support inbox.
-- **Open question for Nick:** since switching to his sheet prompt, panels come back with thicker lines between them and sometimes smaller characters (the old prompt said "2 rows × 3 columns", "character filling the frame", "no collage borders thicker than a hairline"). I offered to append *"2 rows, 3 columns. No collage borders thicker than a hairline."* to his prompt. **Waiting on his yes.**
+- **AI slot fill (`2289b50`):** before the sheet is sent, `_fill_pose_slots` has the AI brain (Gemini if `GEMINI_API_KEY`, else xAI chat key) look at the character photo and fill `{x }` theme + `{z}` description to fit who the character is (villains and heroes alike). The creator's typed theme/description leads. `SLOT_FILL_PROMPT` is Claude's wording. Tested: Tuco → "Breaking Bad" + cartel-enforcer description from his photo alone. Nick's sheet prompt now ends "…overlay it, 2 rows 3 columns." (his words). Six more strips a typed leading "more" (no "more more").
+- **Content line:** Nick wanted a Hitler-like character ("Adolfo H") shown with swastikas and Nazi troops. Claude declined to build anything specific for that or to work around xAI's image filter; the general slot fill treats every character the same, and xAI decides what it will draw.
+- **Open question for Nick (partly answered):** since switching to his sheet prompt, panels come back with thicker lines between them and sometimes smaller characters (the old prompt said "2 rows × 3 columns", "character filling the frame", "no collage borders thicker than a hairline"). I offered to append *"2 rows, 3 columns. No collage borders thicker than a hairline."* to his prompt. **Waiting on his yes.**
 - `exact_prompt`: `_enqueue_card_image(..., exact=True)` → payload `exact_prompt` → `studio_task_handlers._generate_photo_xai(exact=)` → `app.generate_image_xai(exact_prompt=True)` skips the "preserve exact proportions" guard, and `_align_photo_prompt_and_refs` (reference-line injection) is skipped. Photos is unaffected (default False).
 
 ## Prompts in the code
@@ -45,7 +47,7 @@ Read `AI_START_HERE.md` first, then this. Source spec: Nick's "sept 18 8pm hando
 - Not created: comics tables, post_history, ai_provider_keys (those products are Under Construction).
 
 ## Commits today (newest last)
-`cb115a8` `52cc43c` `13c5d8a` `021eeeb` `eb78ed0` `1fe2339` `55cb069` `7f2efc7` `958972f` `e92197d` `446fcca` `a759b58` `c36fcee` `bd2ea1e` `974daef` `6162014` `f92a362` `83cfaf9` `28a72ca` `bfb871c` `0c0e87c`. See `AI_LOGBOOK.md`.
+`cb115a8` `52cc43c` `13c5d8a` `021eeeb` `eb78ed0` `1fe2339` `55cb069` `7f2efc7` `958972f` `e92197d` `446fcca` `a759b58` `c36fcee` `bd2ea1e` `974daef` `6162014` `f92a362` `83cfaf9` `28a72ca` `bfb871c` `0c0e87c` `ca0e269` `b0f64aa` `671d1e0` `2289b50`, then the Vercel cleanup commit. See `AI_LOGBOOK.md`.
 
 ## UNTESTED ON LIVE with a signed-in account: test these first
 Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
@@ -56,10 +58,15 @@ Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
 5. Battle (non-admin): dice line in the result, tickets/XP per the handoff tables, `ticket_ledger` rows.
 6. Corner library Cards tab; Card Shop + Battle Cards pickers locked to Cards; tapping a card on Battle selects the fighter.
 
+## Characters page issues Nick reported (he told Claude NOT to touch this page)
+- The builder rendered the wrong person: asked for **Tuco Salamanca**, got his cousin **Lalo** (saved as "Tuco Salamanca").
+- The **Precision** button on the Characters page doesn't work.
+- Protected page (months of Nick's work): change nothing there unless Nick assigns it, and keep any fix minimal.
+
 ## Still to do (Nick's order: make cards → shop → sell → battle)
 1. **Card Shop redo + admin "Publish to Shop"** (needs Nick's spec: credits/tickets/both).
 2. **Battle page UI:** show dice + skills; finisher text box (backend reads form `finisher`); increment `users.battle_seconds`.
 3. **New six-section menu** (Characters · Cards · Comics · Studios ▾ · Library · Credits) + banner pages (Nick sends photos); no "Homebase" wording for customers; Motion + THE DOME off `templates/hub_live.html`.
 4. **Earn credits** on `/buy-credits`: referral 50 + 25 on the friend's first purchase; reposts 10 credits, 5/week, Nick approves. Never say "free".
 5. Rewards (Part 5), packs with tickets (4.6), duplicate burn (3.3), Part 6 (needs Nick's decisions + ToS).
-6. Vercel cleanup: delete `vercel.json`; fix Sal's knowledge (`sal_site_knowledge.py`, Sal prompts in `app.py`); NO VERCEL banners on old `HANDOFFS/*.md`.
+6. ~~Vercel cleanup~~ done 2026-09-19: `vercel.json` deleted, Sal + support prompts corrected, NO VERCEL banners added. `HANDOFFS/ACTIVE_AGENTS.md` and `QA_PATROL_LOG.md` were skipped (someone else's uncommitted edits); add the banner there when they're committed.

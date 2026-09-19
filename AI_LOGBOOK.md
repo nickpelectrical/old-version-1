@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-19 · Claude (Sonnet 5) · ⚠️ SHARED `app.py` · Vercel cleanup (Nick approved)
+
+- `vercel.json` deleted (nothing reads it; percfectai.com points straight at Render).
+- Sal's knowledge (`sal_site_knowledge.py`) and the support/Vanessa prompts in `app.py` no longer say there is a Vercel marketing host, a "dual host", `deploy.py`, or that /support 404s at an edge. Comments/docstrings cleaned; also `telegram_voice_bot/architect.py`, `SKILLS_FOR_THIS_CODEBASE.txt`, `scripts/dbox_p0.py`.
+- Kept on purpose: the `.vercel.app` allowlist for THE DOME (an external Grok App Builder host, not the site) and the "Former Vercel-served pages" history comment.
+- NO VERCEL banner added to: README.md, HANDOFFS/00_COORDINATION.md, HANDOFFS/00_INDEX.md, HANDOFFS/04_MOTION_FRONTEND.md, HANDOFFS/07_SUPPORT_AGENCY.md, HANDOFFS/08_HOMEPAGE.md, HANDOFFS/08_HOMEPAGE_BACKEND.md, HANDOFFS/08_HOMEPAGE_FRONTEND.md, HANDOFFS/CODE_MAP.md, HANDOFFS/OPS_DEBUGGER.md, HANDOFFS/OPS_P0_INCIDENT.md, HANDOFFS/OPS_RENDER.md, HANDOFFS/OPS_SUPABASE_VERCEL.md, HANDOFFS/VP_STANDING_ORDERS.md. Skipped (someone else's uncommitted edits): HANDOFFS/ACTIVE_AGENTS.md.
+
 ## 2026-09-19 · Claude · Card Studio (Nick's layout, exact prompts, capture, AI brain) · FINAL HANDOFF
 
 - Six poses: Nick's prompts verbatim (`POSE_SHEET_PROMPT`, `SIX_MORE_PROMPT`) sent with `exact_prompt` (no guard/reference line appended; `app.generate_image_xai(exact_prompt=)`, shared but default off). Tap position + `_sheet_layout` picks the right panel (AI returns 3×2 or 2×3). Six more + change box; Report → Supabase `card_reports` (migration run) + support inbox.

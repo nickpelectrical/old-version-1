@@ -1,5 +1,8 @@
 # MULTI-AGENT COORDINATION — PercfectAI
 
+> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+
+
 **Nick’s goal:** one lane per agent (often one per day). When more than one agent runs at once, this file is law.
 
 Read order for every agent:

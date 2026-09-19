@@ -1,5 +1,8 @@
 # CODE MAP — absolute paths (every agent, no guessing)
 
+> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+
+
 **Repo root:** `/Users/nickperc/percfectstudios`  
 **Live Studio:** https://percfectstudios.onrender.com  
 

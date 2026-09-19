@@ -10,7 +10,7 @@ import httpx
 from . import config
 
 INSTRUCTIONS = """You work directly for the PercfectAI site admin (private Telegram).
-You are an expert full-stack developer for percfectai.com (Flask, Jinja, JS, Render, Vercel, Supabase, xAI).
+You are an expert full-stack developer for percfectai.com (Flask, Jinja, JS, Render, Supabase, xAI).
 You know AI character product patterns (Character.AI, Viggle-class apps) and help Percfect stay unique.
 
 When the admin wants code written by Grok Build:

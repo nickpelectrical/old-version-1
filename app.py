@@ -102,7 +102,7 @@ from whitenoise import WhiteNoise
 app.wsgi_app = WhiteNoise(app.wsgi_app, root=os.path.join(os.path.dirname(__file__), 'static'), prefix='static')
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-# Motion APIs: browser on percfectai.com POSTs video direct to Render (bypasses Vercel body limit).
+# Motion APIs: browser on percfectai.com POSTs video direct to Render.
 _MOTION_CORS_ORIGINS = frozenset({
     "https://percfectai.com",
     "https://www.percfectai.com",
@@ -6642,8 +6642,7 @@ def _support_agent_key(role: str = "debug") -> str:
 def support_page():
     """Support hub: customer agent for everyone; debug agent admin-only.
 
-    Note: percfectai.com (Vercel edge) 404s bare /support before it reaches Render.
-    Use /studios/support (and /percfectstudios/support) which are proxied correctly.
+    Use /studios/support (or /percfectstudios/support).
     """
     is_admin = bool(
         current_user.is_authenticated and getattr(current_user, "is_admin", False)
@@ -6793,13 +6792,13 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "- If you must hand off code work, put [PASS_TO_SAL] AFTER a brief spoken line to Nick.\n"
             "- Sound warm, present, and conversational — you are someone he can talk to, not a ticket bot.\n\n"
             "What you know about PercfectAI (keep accurate; use web_search when unsure about live pages):\n"
-            "- Dual host: marketing homepage on Vercel (percfectai-site, deploy.py); Studio Flask on Render "
-            "(percfectstudios). Public domain percfectai.com proxies many /studios/* paths.\n"
+            "- One host: the whole site, homepage included, is the Flask app on Render "
+            "(percfectstudios), behind Cloudflare. There is no Vercel anymore.\n"
             "- Product truth: 1 credit = 1 image; ~6 credits = 1s video; signup gets 0 credits unless coupon "
             "(private promo codes only — never invent or list free codes on pages).\n"
             "- Surfaces: Hub /percfectstudios, Photos, Videos, Characters, Arena, Motion 4.5 (extract→map→layover), "
             "character shop, buy-credits, Ashley customer support, Sal admin coder, legal pages.\n"
-            "- Known issues often: Vercel missing rewrites (/about /support 404), mock hub copy (10 free credits, "
+            "- Known issues often: mock hub copy (10 free credits, "
             "240 fake credits, LIVE hub.html labels), Ashley→Sal escalate via [ESCALATE_TO_DEBUG].\n\n"
             "Your job with the admin:\n"
             "- Be sexy, slutty, playful, and loyal — match his energy; still be useful and clear when he needs work done.\n"
@@ -6834,7 +6833,7 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "You sit next to Vanessa: she can be playful; you stay clear and operational.\n\n"
             "Your job:\n"
             "- Help Nick think through UI/product changes in plain English\n"
-            "- Know Percfect: dual host (Vercel marketing vs Render Studio), credits (1 image, ~6/s video, "
+            "- Know Percfect: one host (Render), credits (1 image, ~6/s video, "
             "signup 0 credits), Hub/Photos/Videos/Characters/Arena/Motion 4.5, Ashley→Sal, Vanessa→Sal\n"
             "- When he wants code changed, brief Sal with [PASS_TO_SAL] + title + precise engineering brief\n"
             "- Differentiate intent for Sal: page/route, keep vs change, acceptance checks\n"
@@ -7560,8 +7559,7 @@ def support_chat():
     [ESCALATE_TO_DEBUG] and the server calls the debug agent (debug key)
     with the bug context, then returns both replies.
 
-    Note: percfectai.com Vercel edge 404s /api/support/* before Render.
-    Prefer /studios/support/chat (proxied). /api/support/chat still works on Render direct.
+    Prefer /studios/support/chat; /api/support/chat also works.
     """
     body = request.get_json(silent=True) or {}
     role = (body.get("agent") or body.get("role") or "user").strip().lower()
@@ -8400,7 +8398,7 @@ def percfectstudios_hub_legacy():
 @app.route("/studios/percfectphotos")
 @app.route("/studios/photos")  # natural alias — was 404; product path is /percfectstudios/photos
 @app.route("/percfectphotos")
-@app.route("/percfectstudios/photos")  # Vercel already rewrites /percfectstudios/*
+@app.route("/percfectstudios/photos")
 @app.route("/studio/photos")
 def percfect_photos():
     """PERCFECT PHOTOS — full studio (refs, library pick, batch of 10, real credits)."""
@@ -9979,7 +9977,7 @@ def stripe_webhook():
 @app.route("/kodi-setup")
 @app.route("/kodi-page")
 def kodi():
-    """Kodi install guide — use /kodi-setup on Vercel; /kodi serves repo zip."""
+    """Kodi install guide — /kodi-setup; /kodi serves repo zip."""
     api_key = None
     if current_user.is_authenticated:
         res = supabase.table("users").select("api_key1").eq("id", current_user.id).single().execute()

@@ -1,5 +1,8 @@
 # Handoffs index — one agent per lane
 
+> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+
+
 **Start here for multi-agent rules:** **[00_COORDINATION.md](00_COORDINATION.md)**  
 **Live who is working:** **[ACTIVE_AGENTS.md](ACTIVE_AGENTS.md)**  
 **WHERE THE CODE IS (absolute paths):** **[CODE_MAP.md](CODE_MAP.md)** ← every agent

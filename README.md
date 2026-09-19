@@ -1,5 +1,8 @@
 # 🛑 STOP — IF YOU ARE AN AI, READ THIS BEFORE TOUCHING ANYTHING
 
+> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+
+
 **You are not the only AI working on this project. To stop breaking things:**
 
 1. **READ [`AI_START_HERE.md`](AI_START_HERE.md) IN FULL.** It is the rulebook — the ecosystem map, what lives in which repo, deploy process, ownership, and what's true (nothing on the site is "free").

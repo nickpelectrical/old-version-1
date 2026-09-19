@@ -260,7 +260,7 @@ def print_report(probes: list[dict], render: dict | None, keys_path: Path, elaps
             print(f"    {n:4} {path}")
     print("-" * 60)
     print("NEXT (orchestrator)")
-    print("  1) Spawn Render + Supabase/Vercel + Debugger with THIS report pasted")
+    print("  1) Spawn Render + Supabase + Debugger with THIS report pasted")
     print("  2) Reconvene → minimal fix → smoke → one push main if fix session")
     print("  3) Handoffs: HANDOFFS/OPS_RENDER.md | OPS_SUPABASE_VERCEL.md | OPS_DEBUGGER.md")
     print("=" * 60)

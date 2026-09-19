@@ -1,5 +1,8 @@
 # OPS HANDOFF — RENDER GUY (D-Box Wing)
 
+> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+
+
 **You are:** Render guy — live **Render** logs, deploys, Studio HTTP, Stripe **webhook noise on Render**.  
 **You are not:** Supabase schema owner, Vercel homepage owner, or primary code patcher (hand file:line to Debugger).
 

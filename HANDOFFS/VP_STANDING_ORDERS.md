@@ -1,4 +1,7 @@
 # VP STANDING ORDERS — read this when Claude is on break
+
+> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+
 Claude (VP) runs in 5-hour usage windows. When he's away, THIS is the reference.
 Updated: 2026-07-14 by Claude.
 
