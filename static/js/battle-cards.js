@@ -17,6 +17,8 @@
     busy: false,
     verdict: {}, // slot index → "win" | "lose", after a fight
     dice: null, // [{blue, red}] from the last roll, kept on the floor
+    aiCard: null, // the house card, revealed once the fight is rolled
+    aiVerdict: "",
     last: null, // { ack, job } of the latest fight
   };
 
@@ -62,7 +64,10 @@
     let red = "";
     for (let i = 0; i < per; i++) blue += portalHtml(i);
     if (state.mode === "ai") {
-      red = `<div class="bt-portal red ai" aria-label="House AI card"><span><span class="bt-plus">?</span><span class="bt-hint">House AI card,<br>revealed in the fight</span></span></div>`;
+      const a = state.aiCard;
+      red = a
+        ? `<div class="bt-portal red filled ai ${state.aiVerdict}"><img class="bt-card" src="${esc(a.url)}" alt="" /><span class="bt-cap">${esc(a.name)} · Lv ${a.level}</span></div>`
+        : `<div class="bt-portal red ai" aria-label="House AI card"><span><span class="bt-plus">?</span><span class="bt-hint">House AI card,<br>revealed in the fight</span></span></div>`;
     } else {
       for (let i = per; i < per * 2; i++) red += portalHtml(i);
     }
@@ -111,6 +116,8 @@
     };
     state.verdict = {};
     state.dice = null;
+    state.aiCard = null;
+    state.aiVerdict = "";
     setStatus("");
     render();
   }
@@ -154,6 +161,8 @@
     state.slots = new Array(NEED[m]).fill(null);
     state.verdict = {};
     state.dice = null;
+    state.aiCard = null;
+    state.aiVerdict = "";
     document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
     setStatus("");
     render();
@@ -200,7 +209,7 @@
 
   function fail(msg, ack) {
     let text = esc(msg || "The fight failed.");
-    if (ack && ack.needed_tickets) text += ` <a href="/buy-credits">Buy credits</a> or wait for your ${2} free daily tickets.`;
+    if (ack && ack.needed_tickets) text += ` <a href="/buy-credits">Buy credits</a> or come back for your free daily tickets.`;
     setStatus(text, "err");
   }
 
@@ -218,6 +227,8 @@
     state.busy = true;
     state.verdict = {};
     state.dice = null;
+    state.aiCard = null;
+    state.aiVerdict = "";
     render();
     $("page").classList.add("fighting");
     let charged = false;
@@ -245,6 +256,11 @@
         renderTickets();
       }
       if (state.mode === "teams") applyOrder(ack.order);
+      if (state.mode === "ai" && ack.duels && ack.duels[0]) {
+        const r = ack.duels[0].red_fighter;
+        state.aiCard = { name: r.name, url: r.art, level: r.level };
+        render();
+      }
       $("page").classList.add("fighting");
       await rollDice(ack.duels);
       setStatus("The fight is being filmed…");
@@ -278,7 +294,8 @@
     return `<p class="${color}"><b>${color === "blue" ? "Blue" : "Red"}</b> rolled a ${roll}: Level ${s.level} · <b>${esc(s.name)}</b> (${esc(s.effect)})</p>`;
   }
 
-  function showResult(ack, job) {
+  function showResult(ack, jobRaw) {
+    const job = Object.assign({}, jobRaw, (jobRaw && jobRaw.result) || {});
     const teams = state.mode === "teams";
     const duels = ack.duels || [];
     const blueWins = duels.filter((d) => d.winner_side === 0).length;
@@ -335,6 +352,7 @@
       renderTickets();
     }
 
+    state.aiVerdict = state.mode === "ai" ? (w.side === 1 ? "win" : "lose") : "";
     state.last = { ack, job };
     const v = $("vid");
     v.src = job.url || "";
@@ -381,6 +399,8 @@
     state.slots = new Array(NEED[state.mode]).fill(null);
     state.verdict = {};
     state.dice = null;
+    state.aiCard = null;
+    state.aiVerdict = "";
     render();
   });
   $("result").addEventListener("click", (e) => {
