@@ -59,6 +59,9 @@ POSE_SHEET_PROMPT = (
     "frame in every card.No wording border or stats written on the card it should be just the background "
     "and character to be prepared for my template to overlay it,"
 )
+# Nick writes this one: "six more" shots, with the old sheet as image2. Empty = the button stays hidden.
+SIX_MORE_PROMPT = ""
+
 POSE_PICK_PROMPT = (
     "Recreate the panel in <IMAGE_2> as one full-resolution image: the same pose, the same "
     "background, the same lighting, framing and camera angle. The character is exactly the one in "
@@ -674,12 +677,52 @@ def pose_sheet():
         except Exception:
             log.exception("pose sheet: character lookup failed")
     description = ". ".join(d for d in details if d)
+    refs = [_hosted_image(character)]
+    template = POSE_SHEET_PROMPT
+    previous = (data.get("previous") or "").strip()
+    if previous:
+        # "Six more": Nick's second prompt, with the old sheet as image2 (charged again).
+        if not SIX_MORE_PROMPT:
+            return jsonify({"ok": False, "error": "Six more isn't set up yet."}), 400
+        template = SIX_MORE_PROMPT
+        refs.append(_hosted_image(previous))
     prompt = (
-        POSE_SHEET_PROMPT.replace("{x }", f"{scene} " if scene else "")
+        template.replace("{x }", f"{scene} " if scene else "")
         .replace(", {z}", f", {description}" if description else "")
         .replace("{y}", name)
     )
-    return _enqueue_card_image(prompt, [_hosted_image(character)], "1:1", exact=True)
+    return _enqueue_card_image(prompt, refs, "1:1", exact=True)
+
+
+@bp.route("/studios/trading-cards/report", methods=["POST"])
+@login_required
+def report_sheet():
+    """Report a problem with a six-pose sheet: kept in Supabase + the support inbox."""
+    import app as app_mod
+
+    data = request.get_json(silent=True) or {}
+    sheet = (data.get("sheet") or "").strip()[:600]
+    note = (data.get("note") or "").strip()[:1000]
+    if not sheet:
+        return jsonify({"ok": False, "error": "Nothing to report."}), 400
+    try:
+        app_mod.supabase.table("card_reports").insert({
+            "user_id": current_user.id, "sheet_url": sheet, "note": note,
+        }).execute()
+    except Exception:
+        log.exception("card report insert failed")
+        return jsonify({"ok": False, "error": "Could not send the report. Try again."}), 500
+    try:
+        from support_escalations import record_escalation
+
+        record_escalation(
+            customer_message=note or "(no note)",
+            bug_summary=f"Card Studio six poses reported: {sheet}",
+            user_id=current_user.id,
+        )
+    except Exception:
+        log.exception("card report escalation failed")
+    return jsonify({"ok": True})
 
 
 @bp.route("/studios/trading-cards/pose-pick", methods=["POST"])
@@ -768,7 +811,7 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = Fals
         "exact_prompt": exact,
     }
     job_id = enqueue(app_mod.studio_jobs, int(current_user.id), "image", payload)
-    return jsonify({"ok": True, "job_id": job_id, "cost": cost})
+    return jsonify({"ok": True, "job_id": job_id, "cost": cost, "more": bool(SIX_MORE_PROMPT)})
 
 
 @bp.route("/studios/trading-cards/forge", methods=["POST"])

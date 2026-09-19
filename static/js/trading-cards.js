@@ -663,7 +663,7 @@
   document.getElementById("btn-scene-mine").addEventListener("click", () => sceneShot(true));
 
   // Six poses (handoff 1.4a): one cheap 3×2 preview sheet, then the picked panel re-rendered full size.
-  async function showPoses() {
+  async function showPoses(previous) {
     const character = card.charUrl || card.artUrl;
     if (!character) {
       setStatus("Drop a character on the card first.");
@@ -671,7 +671,7 @@
     }
     const btn = document.getElementById("btn-poses");
     btn.disabled = true;
-    setStatus("Painting 6 poses…");
+    setStatus(previous ? "Painting 6 more poses…" : "Painting 6 poses…");
     try {
       const res = await fetch(API + "/pose-sheet", {
         method: "POST",
@@ -683,6 +683,7 @@
           characterId: card.characterId,
           name: isBlankName(card.name) ? "" : card.name,
           details: card.dossier || "",
+          previous: typeof previous === "string" ? previous : "",
         }),
       });
       const body = await res.json();
@@ -690,27 +691,54 @@
       const done = await pollJob(body.job_id);
       if (!done.url) throw new Error("No pose sheet came back");
       setStatus("");
-      openPoseSheet(done.url, character);
+      openPoseSheet(done.url, character, !!body.more);
     } catch (err) {
       setStatus(err.message || "Could not paint the poses");
     } finally {
       btn.disabled = false;
     }
   }
-  document.getElementById("btn-poses").addEventListener("click", showPoses);
+  document.getElementById("btn-poses").addEventListener("click", () => showPoses());
 
-  function openPoseSheet(sheet, character) {
+  function openPoseSheet(sheet, character, more) {
     const wrap = document.createElement("div");
     wrap.className = "pose-sheet";
     wrap.innerHTML = `<div class="pose-sheet-box">
         <p class="studio-col-label">Tap the pose you want · 3 credits for the full-size card art</p>
         <img class="pose-sheet-img" src="${escAttr(sheet)}" alt="Six poses: tap the one you want" />
-        <button type="button" class="studio-btn ghost" data-close>Close</button>
+        <div class="studio-controls" style="margin-top:0">
+          ${more ? `<button type="button" class="studio-btn" data-more>🔁 Six more · 3 credits</button>` : ""}
+          <button type="button" class="studio-btn" data-report>⚑ Report a problem</button>
+          <button type="button" class="studio-btn ghost" data-close>Close</button>
+        </div>
       </div>`;
     document.body.appendChild(wrap);
-    wrap.addEventListener("click", (e) => {
+    wrap.addEventListener("click", async (e) => {
       if (e.target === wrap || e.target.closest("[data-close]")) {
         wrap.remove();
+        return;
+      }
+      if (e.target.closest("[data-more]")) {
+        wrap.remove();
+        showPoses(sheet);
+        return;
+      }
+      if (e.target.closest("[data-report]")) {
+        const note = window.prompt("What's wrong with these six shots?");
+        if (note === null) return;
+        try {
+          const res = await fetch(API + "/report", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ sheet, note }),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.ok) throw new Error(body.error || "Could not send the report");
+          setStatus("Reported. Thanks, we'll look at it.");
+        } catch (err) {
+          setStatus(err.message || "Could not send the report");
+        }
         return;
       }
       // Send where they tapped; the server finds which panel that is (the AI lays out 3×2 or 2×3).
