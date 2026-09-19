@@ -698,9 +698,7 @@
     wrap.className = "pose-sheet";
     wrap.innerHTML = `<div class="pose-sheet-box">
         <p class="studio-col-label">Tap the pose you want · 3 credits for the full-size card art</p>
-        <div class="pose-sheet-grid" style="background-image:url('${escAttr(sheet)}')">
-          ${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" data-panel="${i}" aria-label="Pose ${i + 1}"></button>`).join("")}
-        </div>
+        <img class="pose-sheet-img" src="${escAttr(sheet)}" alt="Six poses: tap the one you want" />
         <button type="button" class="studio-btn ghost" data-close>Close</button>
       </div>`;
     document.body.appendChild(wrap);
@@ -709,22 +707,23 @@
         wrap.remove();
         return;
       }
-      const b = e.target.closest("[data-panel]");
-      if (b) {
+      // Send where they tapped; the server finds which panel that is (the AI lays out 3×2 or 2×3).
+      if (e.target.classList.contains("pose-sheet-img")) {
+        const r = e.target.getBoundingClientRect();
         wrap.remove();
-        pickPose(sheet, character, Number(b.dataset.panel));
+        pickPose(sheet, character, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
       }
     });
   }
 
-  async function pickPose(sheet, character, panel) {
+  async function pickPose(sheet, character, x, y) {
     setStatus("Rendering your pick full size…");
     try {
       const res = await fetch(API + "/pose-pick", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ character, sheet, panel }),
+        body: JSON.stringify({ character, sheet, x, y }),
       });
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not render that pose");

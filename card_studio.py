@@ -54,7 +54,8 @@ SCENE_SHOT_PROMPT = (
 POSE_SHEET_PROMPT = (
     "Keep this exact character from the reference <IMAGE_1> in EVERY panel: same face, hair, body, outfit, "
     "colors, armor, and accessories. Do not invent a new person. Do not change the costume. "
-    "One image, 3×2 GRID, six equal vertical panels, no gaps, no labels, no numbers. Each panel is "
+    "One image, 3×2 GRID (three panels across the top row and three across the bottom row: 3 columns, "
+    "2 rows), six equal vertical panels, no gaps, no labels, no numbers. Each panel is "
     "its own cinematic full-body FRONT VIEW still, 2:3 trading-card crop, feet visible, character "
     "filling the frame. Six completely different plates of this same person. For each panel, invent "
     "a new pose and a new epic background that actually fit THIS character — whoever they are. Do "
@@ -674,11 +675,11 @@ def pose_pick():
     character = (data.get("character") or "").strip()
     sheet = (data.get("sheet") or "").strip()
     try:
-        panel = int(data.get("panel"))
+        x, y = float(data.get("x")), float(data.get("y"))
     except (TypeError, ValueError):
-        panel = -1
-    if not character or not 0 <= panel <= 5:
-        return jsonify({"ok": False, "error": "Pick one of the six poses."}), 400
+        x = y = -1.0
+    if not character or not (0 <= x <= 1 and 0 <= y <= 1):
+        return jsonify({"ok": False, "error": "Tap one of the six poses."}), 400
     # Only our own storage: this URL is fetched server-side.
     if not sheet.startswith(f"{app_mod.SUPABASE_URL}/storage/"):
         return jsonify({"ok": False, "error": "Show the six poses again, then pick one."}), 400
@@ -686,12 +687,30 @@ def pose_pick():
     if im is None:
         return jsonify({"ok": False, "error": "Could not load the pose sheet."}), 400
     w, h = im.size
-    col, row = panel % 3, panel // 3
-    cell = im.convert("RGB").crop((col * w // 3, row * h // 2, (col + 1) * w // 3, (row + 1) * h // 2))
+    cols, rows = _sheet_layout(im)
+    col, row = min(cols - 1, int(x * cols)), min(rows - 1, int(y * rows))
+    cell = im.convert("RGB").crop((col * w // cols, row * h // rows, (col + 1) * w // cols, (row + 1) * h // rows))
     buf = io.BytesIO()
     cell.save(buf, "JPEG", quality=92)
     crop_url = app_mod._persist_image_bytes(buf.getvalue(), ext="jpg", content_type="image/jpeg")
     return _enqueue_card_image(POSE_PICK_PROMPT, [_hosted_image(character), crop_url], "2:3")
+
+
+def _sheet_layout(im: Image.Image) -> tuple:
+    """(cols, rows) of a six-pose sheet. The AI returns 3×2 or 2×3; read it from where the panel seams are."""
+    import numpy as np
+
+    g = np.asarray(im.convert("L"), dtype=np.float32)
+    col_diff = np.abs(np.diff(g, axis=1)).mean(axis=0)
+    row_diff = np.abs(np.diff(g, axis=0)).mean(axis=1)
+
+    def seam(d, frac):
+        c, r = int(frac * len(d)), max(2, len(d) // 100)
+        return float(d[max(0, c - r): c + r].max())
+
+    three_by_two = (seam(col_diff, 1 / 3) + seam(col_diff, 2 / 3)) / 2 + seam(row_diff, 1 / 2)
+    two_by_three = seam(col_diff, 1 / 2) + (seam(row_diff, 1 / 3) + seam(row_diff, 2 / 3)) / 2
+    return (3, 2) if three_by_two >= two_by_three else (2, 3)
 
 
 def _enqueue_card_image(prompt: str, refs: list, aspect: str):
