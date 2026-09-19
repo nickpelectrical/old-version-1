@@ -70,7 +70,7 @@
 
   let card = blank();
   let flipped = false;
-  let spinning = false;
+  let spinning = true; // the card turns (front, back) until they hit Stop or touch it
   const binder = [];
 
   function serial() {
@@ -116,14 +116,14 @@
               ? `<img class="tc-art${scene ? " tc-art-on-backdrop" : ""}" src="${card.artUrl}" alt="" />`
               : scene
                 ? ""
-                : `<div class="tc-art-empty"><span>Drop your Character</span><small>Drag one in from Your characters</small></div>`
+                : `<div class="tc-art-empty"><span>Drop your Character</span><small>Tap here, or drag one in from your library (bottom-right)</small></div>`
           }
           <div class="tc-vignette"></div>
           <div class="tc-nameblock">
             <input class="tc-name-input ${nameScale(card.name)}" value="${escAttr(name)}" placeholder="Character name" maxlength="22" data-field="name" />
             <input class="tc-alias-input" value="${escAttr(alias)}" placeholder="ALIAS" maxlength="42" data-field="tagline" />
           </div>
-          <div class="tc-num">no. ${card.number ? String(card.number).padStart(3, "0") : "—"}</div>
+          <label class="tc-num">no. <input class="tc-num-input" data-field="number" inputmode="numeric" maxlength="3" value="${card.number ? String(card.number).padStart(3, "0") : ""}" placeholder="—" aria-label="Card number" /></label>
           <ul class="tc-stats">${stats}</ul>
           <div class="tc-logo">
             <img src="${ASSET}/brand/crowned-p.png" alt="" />
@@ -141,6 +141,11 @@
           if (backName) backName.textContent = isBlankName(card.name) ? "UNNAMED" : card.name;
         }
         if (el.dataset.field === "tagline") card.tagline = el.value || "ALIAS";
+        if (el.dataset.field === "number") {
+          const raw = el.value.replace(/[^\d]/g, "").slice(0, 3);
+          card.number = raw ? Number(raw) : 0;
+          document.querySelectorAll(".tc-serial").forEach((s) => (s.textContent = serial()));
+        }
       });
     });
   }
@@ -155,7 +160,7 @@
         return `<li class="tc-ability${on ? "" : " is-locked"}">
           <div class="tc-ability-index">${String(i + 1).padStart(2, "0")}</div>
           <div><p class="tc-ability-name">${esc(a.name || "Level " + (i + 1))} <span class="tc-ability-effect">· ${esc(SKILL_EFFECTS[i])}</span>${lock}</p>
-          <p class="tc-ability-desc">${esc(a.description)}</p></div>
+          <textarea class="tc-ability-desc" data-ab-desc="${i}" rows="2" maxlength="180" placeholder="What the video shows (AI writes this, or type your own)" aria-label="Level ${i + 1} skill">${esc(a.description)}</textarea></div>
         </li>`;
       })
       .join("");
@@ -167,7 +172,8 @@
         <div class="tc-window tc-window-back">
           <div class="tc-back-top">
             <h2 class="tc-back-name">${esc(isBlankName(card.name) ? "UNNAMED" : card.name)}</h2>
-            <textarea class="tc-back-desc" rows="4" maxlength="160" placeholder="Add a short description…" aria-label="Short description">${esc(card.dossier || "")}</textarea>
+            <textarea class="tc-back-desc" rows="5" maxlength="220" placeholder="Add a short description…" aria-label="Short description">${esc(card.dossier || "")}</textarea>
+            <button type="button" class="tc-ai-btn no-capture" data-describe>✍ AI description</button>
             ${card.craftedBy ? `<p class="tc-back-crafted">Crafted by ${esc(card.craftedBy)}</p>` : ""}
           </div>
           <ol class="tc-abilities">${abs}</ol>
@@ -177,7 +183,7 @@
     // Type the description right on the back; the Bio box below stays in sync.
     const desc = document.querySelector("#back-stage .tc-back-desc");
     desc.addEventListener("input", () => {
-      card.dossier = desc.value.slice(0, 160);
+      card.dossier = desc.value.slice(0, 220);
       const bio = document.getElementById("dossier");
       if (bio) bio.value = card.dossier;
     });
@@ -205,33 +211,6 @@
       (f) =>
         `<button type="button" class="press-chip${finish === f.id ? " is-on" : ""}" data-finish="${f.id}">${f.label}</button>`
     ).join("");
-    document.getElementById("card-number").value = card.number || "";
-    document.getElementById("serial-preview").textContent = serial();
-    const dos = document.getElementById("dossier");
-    if (dos && dos.value !== (card.dossier || "")) dos.value = card.dossier || "";
-    document.getElementById("abilities").innerHTML = card.abilities
-      .slice(0, 4)
-      .map(
-        (a, i) =>
-          `<div class="press-ab"><span>${i + 1}</span><input data-ab-desc="${i}" maxlength="180" value="${escAttr(a.description)}" placeholder="Blank until the AI writes it (or type your own)" /><p class="press-ab-rule">${esc(SKILL_RULES[i])}</p></div>`
-      )
-      .join("");
-    document.getElementById("abilities").insertAdjacentHTML(
-      "afterbegin",
-      `<div class="press-ab press-ab-head"><span>#</span><p>What the video shows</p><p>What happens in the battle</p></div>`
-    );
-    document.getElementById("abilities").insertAdjacentHTML(
-      "beforeend",
-      `<p class="press-dice">🎲 In battle each side rolls one die. <b>1–4</b>: use that level's skill (not unlocked yet? your highest unlocked one) · <b>5</b>: no skill this round · <b>6</b>: pick any unlocked skill · <b>all 4 unlocked + a 6</b>: automatic win, and you write how you win.</p>`
-    );
-    document.getElementById("binder").innerHTML = binder.length
-      ? binder
-          .map(
-            (c) =>
-              `<button type="button" data-load="${c.id}"><img src="${c.artUrl || ASSET + "/cards/themes/dc.jpg"}" alt="" /><b>${esc(c.name)}</b><i>${esc(c.tagline || "")}</i></button>`
-          )
-          .join("")
-      : `<p class="studio-lede">No saved plates yet. Stamp one and Save card.</p>`;
   }
 
   function paint() {
@@ -239,7 +218,6 @@
     renderBack();
     renderChrome();
     bind();
-    applySpin();
   }
 
   function bind() {
@@ -268,6 +246,7 @@
     document.querySelectorAll("[data-finish]").forEach((b) =>
       b.addEventListener("click", () => applyFinish(FINISHES.find((x) => x.id === b.dataset.finish)))
     );
+    document.querySelectorAll("[data-describe]").forEach((b) => b.addEventListener("click", describeWithAI));
     document.querySelectorAll("[data-ab-name]").forEach((el) =>
       el.addEventListener("input", () => {
         card.abilities[Number(el.dataset.abName)].name = el.value.slice(0, 28);
@@ -783,11 +762,6 @@
     paint();
   }
 
-  document.getElementById("file-art").addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (f) takeArt(f);
-  });
   document.getElementById("drop-art").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
@@ -804,6 +778,10 @@
     frontStage.classList.add("is-drop");
   });
   frontStage.addEventListener("click", (e) => {
+    if (stopClick) {
+      stopClick = false; // the touch that stopped the spin doesn't also open the library
+      return;
+    }
     if (e.target.closest(".tc-art-empty, .tc-art, .tc-backdrop-img")) pickCharacter();
   });
   frontStage.addEventListener("dragleave", (e) => {
@@ -850,53 +828,93 @@
       if (back) back.value = card.dossier;
     });
   }
-  document.getElementById("card-number").addEventListener("input", (e) => {
-    const raw = e.target.value.replace(/[^\d]/g, "");
-    card.number = raw ? Number(raw) : 0;
-    document.getElementById("serial-preview").textContent = serial();
-    paint();
-  });
-
   document.getElementById("btn-new").addEventListener("click", () => {
     card = blank();
     paint();
   });
-  document.getElementById("btn-flip").addEventListener("click", () => {
-    flipped = !flipped;
-    const faces = document.querySelector(".studio-faces");
-    faces.style.flexDirection = flipped ? "row-reverse" : "";
-    if (flipped) faces.style.direction = "rtl";
-    else faces.style.direction = "";
-    faces.querySelectorAll(".studio-face").forEach((n) => (n.style.direction = "ltr"));
-  });
-  document.getElementById("btn-spin").addEventListener("click", () => {
-    spinning = !spinning;
-    document.getElementById("btn-spin").textContent = "Auto spin · " + (spinning ? "on" : "off");
-    paint();
-  });
 
-  // True 360: the front plate and a copy of the back on two faces of one card, turning until switched off.
-  function applySpin() {
-    const front = document.querySelector("#front-stage .tc-bezel");
-    if (!spinning || !front) return;
-    const back = document.querySelector("#back-stage .tc-bezel");
-    const spin = document.createElement("div");
-    spin.className = "tc-spin";
-    const frontFace = document.createElement("div");
-    frontFace.className = "tc-face";
-    const backFace = document.createElement("div");
-    backFace.className = "tc-face tc-face-back";
-    front.replaceWith(spin);
-    frontFace.appendChild(front);
-    if (back) backFace.appendChild(back.cloneNode(true));
-    spin.append(frontFace, backFace);
+  // One card: it turns (front, back) until Stop or a touch; Flip shows the other side to type on.
+  const card3d = document.getElementById("card3d");
+  let stopClick = false;
+  function setSpin(on) {
+    spinning = on;
+    card3d.classList.toggle("is-spinning", on);
+    document.getElementById("btn-spin").textContent = on ? "Stop" : "Spin";
   }
+  document.getElementById("btn-spin").addEventListener("click", () => setSpin(!spinning));
+  document.getElementById("btn-flip").addEventListener("click", () => {
+    setSpin(false);
+    flipped = !flipped;
+    card3d.classList.toggle("is-flipped", flipped);
+    document.getElementById("btn-flip").textContent = flipped ? "Flip to front" : "Flip to back";
+  });
+  card3d.addEventListener("pointerdown", () => {
+    if (!spinning) return;
+    stopClick = true;
+    setTimeout(() => (stopClick = false), 400);
+    setSpin(false);
+  });
 
-  // The card exactly as it looks on the page: same fonts, layout, border and art.
+  // The card exactly as it looks on the page: same fonts, layout, border and art (no editing buttons).
   async function cardPng(face) {
     const el = document.querySelector(`#${face}-stage .tc-bezel`);
     if (!el || !window.htmlToImage) throw new Error("Could not capture the card");
-    return window.htmlToImage.toPng(el, { pixelRatio: 3, cacheBust: true });
+    return window.htmlToImage.toPng(el, {
+      pixelRatio: 3,
+      cacheBust: true,
+      filter: (node) => !(node.classList && node.classList.contains("no-capture")),
+    });
+  }
+
+  // Preview: the final front and back, exactly as they'll come out.
+  document.getElementById("btn-preview").addEventListener("click", async () => {
+    setStatus("Building the preview…");
+    try {
+      const [front, back] = await Promise.all([cardPng("front"), cardPng("back")]);
+      const wrap = document.createElement("div");
+      wrap.className = "pose-sheet";
+      wrap.innerHTML = `<div class="pose-sheet-box">
+          <p class="studio-col-label">This is exactly how your card comes out</p>
+          <div class="preview-pair"><img src="${front}" alt="Front" /><img src="${back}" alt="Back" /></div>
+          <button type="button" class="studio-btn ghost" data-close>Close</button>
+        </div>`;
+      document.body.appendChild(wrap);
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap || e.target.closest("[data-close]")) wrap.remove();
+      });
+      setStatus("");
+    } catch {
+      setStatus("Could not build the preview. Try again.");
+    }
+  });
+
+  // AI help for the back description: from the character's pictures and how they were built.
+  async function describeWithAI() {
+    if (!card.characterId && isBlankName(card.name)) {
+      setStatus("Pick a character first.");
+      return;
+    }
+    setStatus("Writing the description…");
+    try {
+      const res = await fetch(API + "/describe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          characterId: card.characterId,
+          name: isBlankName(card.name) ? "" : card.name,
+          image: card.charUrl || "",
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Could not write the description");
+      card.dossier = body.description;
+      if (body.crafted_by) card.craftedBy = body.crafted_by;
+      setStatus("");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not write the description");
+    }
   }
 
   async function download(face) {

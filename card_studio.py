@@ -99,17 +99,34 @@ def _writer_key() -> str:
     return ""
 
 
-def _brain_json(system: str, user: str, xai_key: str = "") -> dict:
-    """The card 'AI brain': Gemini when GEMINI_API_KEY is set (Nick's pick), else the xAI chat key."""
+def _brain_json(system: str, user: str, xai_key: str = "", images: list | None = None) -> dict:
+    """The card 'AI brain': Gemini when GEMINI_API_KEY is set (Nick's pick), else the xAI chat key.
+
+    images: picture URLs the brain should look at (e.g. the character's front/back/side shots).
+    """
+    import base64
+
+    images = [u for u in (images or []) if isinstance(u, str) and u.startswith("http")][:3]
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     if gemini_key:
         model = os.getenv("GEMINI_MODEL") or "gemini-flash-latest"
+        parts = [{"text": user}]
+        for u in images:
+            try:
+                img = requests.get(u, timeout=20)
+                img.raise_for_status()
+                parts.append({"inline_data": {
+                    "mime_type": img.headers.get("content-type", "image/jpeg").split(";")[0],
+                    "data": base64.b64encode(img.content).decode("ascii"),
+                }})
+            except Exception:
+                log.warning("brain: could not load picture %s", u[:80])
         r = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"X-goog-api-key": gemini_key, "Content-Type": "application/json"},
             json={
                 "systemInstruction": {"parts": [{"text": system}]},
-                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {"temperature": 0.9, "maxOutputTokens": 900, "responseMimeType": "application/json"},
             },
             timeout=60,
@@ -126,13 +143,28 @@ def _brain_json(system: str, user: str, xai_key: str = "") -> dict:
                 "temperature": 0.9,
                 "max_tokens": 700,
                 "response_format": {"type": "json_object"},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": [{"type": "text", "text": user}] + [
+                        {"type": "image_url", "image_url": {"url": u}} for u in images
+                    ]},
+                ],
             },
             timeout=60,
         )
         r.raise_for_status()
         text = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "{}"
     return json.loads(text[text.find("{"): text.rfind("}") + 1])
+
+
+# AI help for the back description. Claude's wording; Nick can replace it.
+DESCRIBE_PROMPT = (
+    "You write the short description on the back of a Percfect trading card. Look at the character's "
+    "pictures (front, back and side) and read how they were described when they were built. Say who "
+    "they are, what they look like and what they're from (film, show, anime, game), in a smart way "
+    "that fits this exact character. One or two sentences, at most 140 characters, no hashtags. "
+    "Return ONLY JSON: {\"description\": str}."
+)
 
 
 # Every card has the same four skill mechanics (handoff Part 2). The xAI chat agent writes
@@ -978,6 +1010,50 @@ def skills():
         "description": write_card_skills.last_description if by_ai else "",
         "crafted_by": _crafted_by(),
     })
+
+
+@bp.route("/studios/trading-cards/describe", methods=["POST"])
+@login_required
+def describe():
+    """✍ AI description on the back of the card: from the character's pictures + build description."""
+    import app as app_mod
+
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()[:40]
+    built = ""
+    pictures = []
+    if data.get("characterId"):
+        try:
+            rows = (
+                app_mod.supabase.table("characters")
+                .select("name,prompt,images,primary_image_url")
+                .eq("id", data.get("characterId"))
+                .eq("user_id", current_user.id)
+                .limit(1)
+                .execute()
+                .data
+            )
+            row = (rows or [{}])[0]
+            name = name or row.get("name") or ""
+            built = str(row.get("prompt") or "").strip()[:600]
+            shots, _versions, _active = app_mod._split_images_field(row.get("images"))
+            pictures = [u for u in [row.get("primary_image_url")] + shots if u]
+        except Exception:
+            log.exception("describe: character lookup failed")
+    if not pictures and (data.get("image") or "").startswith("http"):
+        pictures = [data["image"]]
+    if not name and not built and not pictures:
+        return jsonify({"ok": False, "error": "Pick a character first."}), 400
+    user = f"Character: {name or 'unnamed'}\nHow they were described when built: {built or '(nothing written)'}"
+    try:
+        text = str(_brain_json(DESCRIBE_PROMPT, user, _writer_key(), list(dict.fromkeys(pictures))).get("description") or "")
+    except Exception:
+        log.exception("describe: brain failed")
+        return jsonify({"ok": False, "error": "The AI couldn't write it right now. Try again."}), 502
+    text = text.strip()
+    if len(text) > 220:
+        text = text[:220].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return jsonify({"ok": True, "description": text, "crafted_by": _crafted_by()})
 
 
 def _crafted_by() -> str:

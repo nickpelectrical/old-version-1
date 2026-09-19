@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Black+Ops+One&family=Cinzel:wght@700&family=Great+Vibes&family=IBM+Plex+Mono:wght@500;600&family=Oswald:ital,wght@0,500;0,700;1,700&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet" crossorigin="anonymous" />
-  <!-- Download / Save capture the card exactly as it looks on the page. -->
+  <!-- Download / Save / Preview capture the card exactly as it looks on the page. -->
   <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
   <link rel="stylesheet" href="/static/css/trading-cards.css" />
 </head>
@@ -27,97 +27,63 @@
       </nav>
     </header>
 
-    <p class="studio-lede">
-      Pick a character, then pick 1 of 6 poses made for them. Name, number, stats, and logo sit <b>on top of the art</b>.
-      Silver Rare and Super Rare Hologram are rendered by AI from your finished card. Front and back stay on this page.
-    </p>
-
+    <!-- One giant card in the middle, a column each side, no page scrolling. Everything is typed on the card. -->
     <section class="studio-stage">
       <aside class="studio-rail">
         <p class="studio-col-label">Plate font</p>
         <div class="studio-fonts" id="fonts"></div>
         <p class="studio-col-label">Stats · 0–100</p>
         <div id="sliders"></div>
+        <p class="studio-col-label">Finish</p>
+        <div class="press-chips" id="finishes"></div>
+        <p class="studio-col-label">Special skills</p>
+        <input id="skill-idea" class="press-idea" maxlength="300" placeholder="Your idea for their powers (optional)" />
+        <button type="button" class="studio-btn" id="btn-skills">✍ Write skills with AI</button>
+        <p class="press-dice">🎲 In battle each side rolls one die. <b>1–4</b>: that level's skill (not unlocked yet? your highest unlocked one) · <b>5</b>: no skill · <b>6</b>: pick any unlocked skill · <b>all 4 unlocked + a 6</b>: automatic win, and you write how you win.</p>
       </aside>
 
-      <div class="studio-faces">
-        <div class="studio-face">
-          <p class="studio-face-lab">Front</p>
-          <div class="tc-stage" id="front-stage"></div>
-          <label class="studio-drop">
-            Drop a still — we run it through Characters first (3D animated, white studio)
-            <input id="drop-art" type="file" accept="image/*" hidden />
-          </label>
-          <p class="studio-status" id="card-status"></p>
+      <div class="studio-center">
+        <div class="tc-stage" id="card-stage">
+          <div class="tc-card3d is-spinning" id="card3d">
+            <div class="tc-face" id="front-stage"></div>
+            <div class="tc-face tc-face-back" id="back-stage"></div>
+          </div>
         </div>
-        <div class="studio-face">
-          <p class="studio-face-lab">Back · secrets</p>
-          <div class="tc-stage" id="back-stage"></div>
+        <div class="studio-card-controls">
+          <button type="button" class="studio-btn" id="btn-spin">Stop</button>
+          <button type="button" class="studio-btn" id="btn-flip">Flip to back</button>
+          <button type="button" class="studio-btn primary" id="btn-preview">Preview</button>
         </div>
+        <p class="studio-status" id="card-status"></p>
       </div>
 
       <aside class="studio-side">
-        <p class="studio-col-label">Your characters</p>
-        <div class="studio-roster" id="roster"></div>
-        <p class="studio-col-label">Upload (via Characters)</p>
+        <button type="button" class="studio-btn primary studio-big" id="btn-poses">Show 6 poses · 2 credits</button>
+        <input id="scene-text" class="press-idea" maxlength="80" placeholder="Theme (optional)" aria-describedby="theme-examples" />
+        <small class="studio-hint" id="theme-examples">e.g. Nintendo · Hogwarts · Avengers · dark Gothic · villain · princess</small>
+        <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
+        <p class="studio-col-label">Background</p>
         <label class="studio-file">
-          <input id="file-art" type="file" accept="image/*" />
-          Choose file — 3D animated white-studio rebuild
+          <input id="file-bg" type="file" accept="image/*" />
+          Upload your own background
         </label>
+        <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
         <label class="studio-cut">
           <input id="cut-bg" type="checkbox" checked />
           Cut out white background
         </label>
-        <p class="studio-col-label">Background</p>
-        <label class="studio-file">
-          <input id="file-bg" type="file" accept="image/*" />
-          Use your own custom background
-        </label>
-        <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
-        <p class="studio-col-label">6 poses · made for your character</p>
-        <div class="studio-scene">
-          <input id="scene-text" maxlength="80" placeholder="Theme (optional)" aria-describedby="theme-examples" />
-          <small class="studio-hint" id="theme-examples">e.g. Nintendo · Hogwarts · Avengers · dark Gothic · villain · princess</small>
-          <button type="button" class="studio-btn primary" id="btn-poses">Show 6 poses · 2 credits</button>
-          <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
+        <p class="studio-col-label">Finish up</p>
+        <button type="button" class="studio-btn primary" id="btn-save">Save card</button>
+        <div class="studio-row">
+          <button type="button" class="studio-btn" id="btn-dl-front">Download front</button>
+          <button type="button" class="studio-btn" id="btn-dl-back">Download back</button>
         </div>
+        <button type="button" class="studio-btn ghost" id="btn-new">New plate</button>
+        <label class="studio-drop">
+          Upload a still (runs through Characters first)
+          <input id="drop-art" type="file" accept="image/*" hidden />
+        </label>
       </aside>
-    </section>
-
-    <div class="studio-controls">
-      <button type="button" class="studio-btn" id="btn-flip">Snap Flip</button>
-      <button type="button" class="studio-btn" id="btn-spin">Auto spin · off</button>
-      <button type="button" class="studio-btn" id="btn-dl-front">Download front</button>
-      <button type="button" class="studio-btn" id="btn-dl-back">Download back</button>
-      <button type="button" class="studio-btn primary" id="btn-save">Save card</button>
-      <button type="button" class="studio-btn ghost" id="btn-new">New plate</button>
-    </div>
-
-    <section class="press-panel">
-      <div>
-        <span class="press-lab">Finish</span>
-        <div class="press-chips" id="finishes"></div>
-        <label style="display:inline-flex;align-items:center;gap:8px;margin-left:12px">
-          <span class="press-lab" style="margin:0">Card number</span>
-          <input class="press-num" id="card-number" inputmode="numeric" placeholder="7" />
-          <span class="press-serial" id="serial-preview">RH00</span>
-        </label>
-      </div>
-      <div>
-        <span class="press-lab">Bio · brief description on the back</span>
-        <textarea id="dossier" rows="3" maxlength="160" placeholder="Who they are…"></textarea>
-        <span class="press-lab">Special skills · the 4 effects are the same on every card · you or the AI write how this character does them</span>
-        <div class="press-ai" style="margin-bottom:8px">
-          <input id="skill-idea" class="press-idea" maxlength="300" placeholder="Your idea for their powers (optional), e.g. brews potions, commands dragons" />
-          <button type="button" class="studio-btn primary" id="btn-skills">✍ Write skills with AI</button>
-        </div>
-        <div id="abilities"></div>
-      </div>
-    </section>
-
-    <section>
-      <p class="studio-col-label" style="margin-top:20px">Binder</p>
-      <div class="binder" id="binder"></div>
     </section>
   </main>
   {% include 'partials/library_picker_standalone.html' %}
