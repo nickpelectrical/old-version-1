@@ -663,7 +663,7 @@
   document.getElementById("btn-scene-mine").addEventListener("click", () => sceneShot(true));
 
   // Six poses (handoff 1.4a): one cheap 3×2 preview sheet, then the picked panel re-rendered full size.
-  async function showPoses(previous) {
+  async function showPoses(previous, change) {
     const character = card.charUrl || card.artUrl;
     if (!character) {
       setStatus("Drop a character on the card first.");
@@ -684,6 +684,7 @@
           name: isBlankName(card.name) ? "" : card.name,
           details: card.dossier || "",
           previous: typeof previous === "string" ? previous : "",
+          change: change || "",
         }),
       });
       const body = await res.json();
@@ -707,7 +708,7 @@
         <p class="studio-col-label">Tap the pose you want · 3 credits for the full-size card art</p>
         <img class="pose-sheet-img" src="${escAttr(sheet)}" alt="Six poses: tap the one you want" />
         <div class="studio-controls" style="margin-top:0">
-          ${more ? `<button type="button" class="studio-btn" data-more>🔁 Six more · 3 credits</button>` : ""}
+          ${more ? `<input class="press-idea" data-change maxlength="120" placeholder="How should the next six change? e.g. more epic, more lewd, more seductive, more bright, more dark, more Gothic" style="min-width:min(92vw,420px)" /><button type="button" class="studio-btn" data-more>🔁 Six more · 3 credits</button>` : ""}
           <button type="button" class="studio-btn" data-report>⚑ Report a problem</button>
           <button type="button" class="studio-btn ghost" data-close>Close</button>
         </div>
@@ -719,8 +720,9 @@
         return;
       }
       if (e.target.closest("[data-more]")) {
+        const change = (wrap.querySelector("[data-change]") || {}).value || "";
         wrap.remove();
-        showPoses(sheet);
+        showPoses(sheet, change.trim());
         return;
       }
       if (e.target.closest("[data-report]")) {

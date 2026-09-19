@@ -59,8 +59,14 @@ POSE_SHEET_PROMPT = (
     "frame in every card.No wording border or stats written on the card it should be just the background "
     "and character to be prepared for my template to overlay it,"
 )
-# Nick writes this one: "six more" shots, with the old sheet as image2. Empty = the button stays hidden.
-SIX_MORE_PROMPT = ""
+# Nick's "six more" prompt, word for word; sent with the old sheet as image2. {x} = what to change,
+# typed by the user; an empty box drops " (Make the next six more {x})".
+SIX_MORE_PROMPT = (
+    "On the same layout of two rows, three columns, create Six more different style backgrounds, and poses "
+    "for the character, having them fill the frame, Head to toe in every card. No wording border or stats "
+    "written on the card it should be just the background and character to be prepared for my template to "
+    "overlay it. (Make the next six more {x})"
+)
 
 POSE_PICK_PROMPT = (
     "Recreate the panel in <IMAGE_2> as one full-resolution image: the same pose, the same "
@@ -684,8 +690,12 @@ def pose_sheet():
         # "Six more": Nick's second prompt, with the old sheet as image2 (charged again).
         if not SIX_MORE_PROMPT:
             return jsonify({"ok": False, "error": "Six more isn't set up yet."}), 400
-        template = SIX_MORE_PROMPT
         refs.append(_hosted_image(previous))
+        change = (data.get("change") or "").strip()[:120]
+        prompt = SIX_MORE_PROMPT.replace(
+            " (Make the next six more {x})", f" (Make the next six more {change})" if change else ""
+        )
+        return _enqueue_card_image(prompt, refs, "1:1", exact=True)
     prompt = (
         template.replace("{x }", f"{scene} " if scene else "")
         .replace(", {z}", f", {description}" if description else "")
