@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-19 · Claude · ⚠️ SHARED `app.py` · Battle economy + dice (handoff Parts 2–4) · HANDOFF WRITTEN
+
+- **Supabase (run live):** `migrations/20260918_battle_economy.sql` (users.tickets/tickets_daily_at/card_deck/battle_seconds + `ticket_ledger`). Non-admin battles failed before this.
+- **Levels/XP:** `CARD_LEVEL_XP = (0, 1000, 3000, 7000)`, 4 levels, `CARD_BATTLE_XP` grid (3.2). **Tickets:** base win 8/12/24 × gap multiplier, half entry back when losing upward, every change logged in `ticket_ledger`.
+- **Dice:** `_battle_resolve` (1–4 skill with unlock fallback · 5 none · 6 pick · L4+6 finisher). Effects per 2.2. The video prompt gets the dice beats + the character's skill stories. 20,000 simulated fights, 0 rule violations. Commits `e92197d`, `446fcca`.
+- **Next AI: read `HANDOFFS/2026-09-19_CARDS_HANDOFF.md`.** Everything from today is untested on live with a real account.
+
 ## 2026-09-18 · Claude · Card Studio: handoff (sept 18 8pm) Part 1
 
 - **Forge removed** (Nick: "nothing should say forge"): press panel block, chips, restyle checkbox, JS handler. `/forge` route left in place, unused.
