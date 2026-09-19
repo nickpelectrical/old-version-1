@@ -75,7 +75,9 @@ VIDEO_EXTEND_CREDITS_PER_SECOND = _video_extend_rate()
 
 # Battle Cards tickets (separate from credits)
 BATTLE_TICKET_COST = {6: 5, 10: 7, 15: 15}   # entry fee by duration
-BATTLE_TICKET_WIN = {6: 7, 10: 10, 15: 15}    # winner payout by duration
+BATTLE_TICKET_WIN = {6: 8, 10: 12, 15: 24}    # level-matched base win (handoff 4.2)
+# Gap = opponent level − your level. Farming down pays less than the entry (handoff 4.3).
+TICKET_GAP_MULT = {3: 3.0, 2: 2.0, 1: 1.5, 0: 1.0, -1: 0.6, -2: 0.4, -3: 0.25}
 DAILY_FREE_TICKETS = 2
 CREDITS_PER_TICKET = 5  # buy tickets with credits
 
@@ -96,6 +98,17 @@ def battle_ticket_win(duration: int) -> int:
     if d <= 10:
         return BATTLE_TICKET_WIN[10]
     return BATTLE_TICKET_WIN[15]
+
+
+def battle_ticket_payout(duration: int, my_level: int, opp_level: int) -> int:
+    """Win payout: base × gap multiplier, rounded (handoff 4.4 table)."""
+    gap = max(-3, min(3, int(opp_level) - int(my_level)))
+    return int(battle_ticket_win(duration) * TICKET_GAP_MULT[gap] + 0.5)
+
+
+def battle_loss_refund(duration: int, my_level: int, opp_level: int) -> int:
+    """Losing while fighting upward refunds half the entry, rounded down (handoff 4.5)."""
+    return battle_ticket_cost(duration) // 2 if int(opp_level) > int(my_level) else 0
 
 # Generate lengths only (never 5). Extend uses VIDEO_EXTEND_OPTIONS.
 VIDEO_DURATION_OPTIONS = (6, 10, 15)

@@ -59,6 +59,8 @@ from credit_wallet import (
     attach_stripe_price_ids,
     battle_ticket_cost,
     battle_ticket_win,
+    battle_ticket_payout,
+    battle_loss_refund,
     character_generate_cost,
     credit_balance,
     deduct_update,
@@ -1632,6 +1634,7 @@ def _grant_daily_free_tickets(user_id, row=None) -> int:
             "tickets": new,
             "tickets_daily_at": today,
         }).eq("id", user_id).execute()
+        _ticket_log(user_id, int(DAILY_FREE_TICKETS), "daily")
         return new
     except Exception as e:
         # Column may not exist until schema migration
@@ -1642,7 +1645,17 @@ def _grant_daily_free_tickets(user_id, row=None) -> int:
         return _user_tickets(row)
 
 
-def _spend_tickets(user_id, amount: int, row=None) -> bool:
+def _ticket_log(user_id, delta: int, reason: str) -> None:
+    """Net ticket flow per player (handoff 4.7). Never blocks the ticket change itself."""
+    try:
+        supabase.table("ticket_ledger").insert({
+            "user_id": user_id, "delta": int(delta), "reason": (reason or "")[:60],
+        }).execute()
+    except Exception:
+        app.logger.warning("ticket ledger insert failed for user %s", user_id)
+
+
+def _spend_tickets(user_id, amount: int, row=None, reason: str = "spend") -> bool:
     amount = int(amount or 0)
     if amount <= 0:
         return True
@@ -1657,12 +1670,13 @@ def _spend_tickets(user_id, amount: int, row=None) -> bool:
         return False
     try:
         supabase.table("users").update({"tickets": bal - amount}).eq("id", user_id).execute()
+        _ticket_log(user_id, -amount, reason)
         return True
     except Exception:
         return False
 
 
-def _grant_tickets(user_id, amount: int) -> int:
+def _grant_tickets(user_id, amount: int, reason: str = "grant") -> int:
     amount = int(amount or 0)
     if amount <= 0:
         return _user_tickets({})
@@ -1671,6 +1685,7 @@ def _grant_tickets(user_id, amount: int) -> int:
         row = res.data or {}
         new = _user_tickets(row) + amount
         supabase.table("users").update({"tickets": new}).eq("id", user_id).execute()
+        _ticket_log(user_id, amount, reason)
         return new
     except Exception:
         return 0
@@ -4966,7 +4981,7 @@ def battle_cards_buy_tickets():
     if not current_user.is_admin:
         if not _apply_spend(current_user.id, user_data, cost):
             return jsonify({"error": "Could not charge credits."}), 402
-    new_tix = _grant_tickets(current_user.id, n)
+    new_tix = _grant_tickets(current_user.id, n, "bought")
     return jsonify({
         "ok": True,
         "bought": n,
@@ -5200,7 +5215,7 @@ def battle_cards_generate():
 
     # Charge tickets up front (video job cost = 0 credits)
     if not current_user.is_admin:
-        if not _spend_tickets(current_user.id, tix_cost, user_data):
+        if not _spend_tickets(current_user.id, tix_cost, user_data, "battle entry"):
             return jsonify({
                 "error": f"Could not spend {tix_cost} tickets.",
                 "tickets": _user_tickets(user_data),
@@ -5216,9 +5231,24 @@ def battle_cards_generate():
     if mode == "ai":
         user_wins = winner.get("side") == 0
 
-    # XP for human-owned cards (winner + loser participation)
-    win_xp = int(CARD_BATTLE_XP_WIN.get(duration) or 15)
-    loss_xp = int(CARD_BATTLE_XP_LOSS.get(duration) or 5)
+    # Card levels drive XP and tickets (handoff sept 18, Parts 3-4). The AI fights at your level.
+    # TODO(next AI): winner is still stat totals; handoff Part 2.4 dice + skills not wired yet.
+    levels = [
+        None if m.get("is_ai") else character_card_progress(rows.get(str(m["id"])) or {}, gender=m.get("gender") or "")["level"]
+        for m in ordered_meta
+    ]
+    if levels[1] is None:
+        levels[1] = levels[0] or 1
+    wside = int(winner.get("side") or 0)
+    lside = 1 - wside
+    if mode == "ai":
+        tix_win = battle_ticket_payout(duration, levels[0], levels[1]) if user_wins else 0
+        tix_refund = 0 if user_wins else battle_loss_refund(duration, levels[0], levels[1])
+    else:
+        tix_win = battle_ticket_payout(duration, levels[wside], levels[lside])
+        tix_refund = 0
+    win_xp = CARD_BATTLE_XP[(levels[wside], levels[lside])][0]
+    loss_xp = CARD_BATTLE_XP[(levels[lside], levels[wside])][1]
     winner_char_id = None
     loser_char_id = None
     if mode == "human":
@@ -5239,14 +5269,15 @@ def battle_cards_generate():
         "is_admin": current_user.is_admin,
         "source": "battle_cards",
         "ticket_cost": tix_cost,
-        "ticket_win": tix_win if user_wins else 0,
+        "ticket_win": tix_win,
+        "ticket_refund": tix_refund,
         "winner_name": winner.get("name"),
         "winner_side": winner.get("side"),
         "battle_mode": mode,
         "winner_char_id": winner_char_id,
         "loser_char_id": loser_char_id,
         "card_xp_win": win_xp if winner_char_id else 0,
-        "card_xp_loss": loss_xp if loser_char_id and not user_wins else (loss_xp if loser_char_id and mode == "human" else 0),
+        "card_xp_loss": loss_xp if loser_char_id else 0,
     }
     job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
     resp = async_payload(job_id)
@@ -5937,11 +5968,24 @@ def character_card_stats(char_id, name: str, gender: str, theme_key: str = "") -
     )
 
 
-# Card evolve tiers 1–3 · XP to *reach* each level · chrome R→S→G (same card number)
-CARD_LEVEL_XP = (0, 50, 150)  # Lv1 / Lv2 / Lv3
-CARD_MAX_LEVEL = 3
-CARD_BATTLE_XP_WIN = {6: 15, 10: 25, 15: 40}
-CARD_BATTLE_XP_LOSS = {6: 5, 10: 8, 15: 12}
+# Four card levels, XP to *reach* each (handoff sept 18, Part 3.1).
+CARD_LEVEL_XP = (0, 1000, 3000, 7000)  # Lv1 / Lv2 / Lv3 / Lv4
+CARD_MAX_LEVEL = 4
+# (your level, opponent level) → (win XP, loss XP). Handoff Part 3.2.
+CARD_BATTLE_XP = {
+    (1, 1): (200, 50), (1, 2): (400, 25), (1, 3): (800, 25), (1, 4): (1600, 25),
+    (2, 1): (150, 75), (2, 2): (200, 50), (2, 3): (400, 25), (2, 4): (800, 25),
+    (3, 1): (100, 100), (3, 2): (150, 75), (3, 3): (200, 50), (3, 4): (400, 25),
+    (4, 1): (75, 125), (4, 2): (100, 100), (4, 3): (150, 75), (4, 4): (200, 50),
+}
+# Same four mechanics on every card (Part 2.2); the skills agent writes each character's version.
+CARD_SKILL_EFFECTS = (
+    "Weakest stat +50",
+    "Opponent's best stat → 0",
+    "All stats +50",
+    "Wins vs any lower level",
+)
+CARD_SKILL_DEFAULT_NAMES = ("Level 1", "Level 2", "Level 3", "Level 4")
 
 
 def _card_level_from_xp(xp: int) -> int:
@@ -5953,34 +5997,19 @@ def _card_level_from_xp(xp: int) -> int:
     return min(CARD_MAX_LEVEL, level)
 
 
-def _card_abilities_catalog(gender: str = "") -> list:
-    """Three abilities; unlock at levels 1–3. Lv3 is the finale (old Lv3+Lv4 merged)."""
-    g = (gender or "").strip().lower()
-    is_f = g in ("female", "f", "woman", "girl", "she")
-    return [
-        {
-            "id": "first_strike",
-            "level": 1,
-            "name": "⚔️ First Strike",
-            "text": "Opens the fight aggressive — pressure from the first clash.",
-        },
-        {
-            "id": "iron_guard",
-            "level": 2,
-            "name": "🛡️ Iron Guard",
-            "text": "Soaks a heavy hit mid-fight and keeps standing.",
-        },
-        {
-            "id": "finale",
-            "level": 3,
-            "name": "💋 Siren Finale" if is_f else "🔥 Overdrive Finale",
-            "text": (
-                "Ultimate presence — Beauty and Seduction dominate the closing beats."
-                if is_f
-                else "Ultimate push — Attack and Swag explode in the final exchange."
-            ),
-        },
-    ]
+def _card_abilities_catalog(gender: str = "", written=None) -> list:
+    """Four skills, one per level. Uses the character's AI-written skills when saved."""
+    out = []
+    for i, effect in enumerate(CARD_SKILL_EFFECTS):
+        w = written[i] if isinstance(written, list) and i < len(written) and isinstance(written[i], dict) else {}
+        out.append({
+            "id": f"skill_{i + 1}",
+            "level": i + 1,
+            "name": w.get("name") or CARD_SKILL_DEFAULT_NAMES[i],
+            "text": w.get("description") or effect,
+            "effect": effect,
+        })
+    return out
 
 
 def character_card_progress(char_row: dict = None, *, gender: str = "", name: str = "", char_id=None) -> dict:
@@ -6000,7 +6029,7 @@ def character_card_progress(char_row: dict = None, *, gender: str = "", name: st
     # Re-sync level from XP (XP is source of truth)
     level = _card_level_from_xp(xp)
     g = gender or row.get("gender") or ""
-    catalog = _card_abilities_catalog(g)
+    catalog = _card_abilities_catalog(g, row.get("card_abilities"))
     abilities = []
     for ab in catalog:
         unlocked = level >= int(ab["level"])

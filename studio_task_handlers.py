@@ -441,9 +441,17 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         msgs = []
         if win > 0 and not is_admin:
             try:
-                new_tix = a._grant_tickets(user_id, win)
+                new_tix = a._grant_tickets(user_id, win, "battle win")
                 out["tickets"] = new_tix
                 msgs.append(f"+{win} tickets")
+            except Exception:
+                pass
+        # Lost while fighting a higher level: half the entry back (handoff 4.5).
+        refund = int(payload.get("ticket_refund") or 0)
+        if refund > 0 and not is_admin:
+            try:
+                out["tickets"] = a._grant_tickets(user_id, refund, "battle refund (fought up)")
+                msgs.append(f"+{refund} tickets back for fighting up")
             except Exception:
                 pass
         # Card XP / levels — abilities unlock at 1, 2, 3, 4
