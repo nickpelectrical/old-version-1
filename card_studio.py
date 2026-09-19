@@ -750,6 +750,8 @@ def pose_sheet():
             return jsonify({"ok": False, "error": "Six more isn't set up yet."}), 400
         refs.append(_hosted_image(previous))
         change = (data.get("change") or "").strip()[:120]
+        # Nick's prompt already says "more"; a typed "more tanks" must not become "more more tanks".
+        change = re.sub(r"^\s*more\s+", "", change, flags=re.IGNORECASE)
         prompt = SIX_MORE_PROMPT.replace(
             " (Make the next six more {x})", f" (Make the next six more {change})" if change else ""
         )
