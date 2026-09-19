@@ -158,6 +158,36 @@ def _brain_json(system: str, user: str, xai_key: str = "", images: list | None =
     return json.loads(text[text.find("{"): text.rfind("}") + 1])
 
 
+# Gemini fills the theme + description slots of Nick's six-pose prompt from the character's photos.
+# Claude's wording; Nick can replace it. Nick's prompt itself is never changed.
+SLOT_FILL_PROMPT = (
+    "You fill in two blanks in a trading-card image prompt. Look at the character's pictures and read "
+    "what the creator wrote. Work out who the character is and which world, film, show, game or era they "
+    "come from. Return ONLY JSON: {\"theme\": str, \"description\": str}. theme: 1 to 4 words naming "
+    "their world (it is used as '<theme> themed'). description: one sentence on who they are and the "
+    "settings that fit them; it follows their name, so don't start with the name. Villains and heroes "
+    "alike: fit the character as they are. If the creator gave a theme or description, keep its meaning and make it "
+    "sharper; never contradict it."
+)
+
+
+def _fill_pose_slots(template: str, name: str, theme: str, description: str, pictures: list) -> tuple:
+    """(theme, description) for Nick's prompt, sharpened by the AI brain from the photos. Falls back to his input."""
+    user = (
+        f"Creator's name for the character: {name or '(none)'}\nCreator's theme: {theme or '(none)'}\n"
+        f"Creator's description: {description or '(none)'}\nThe prompt these fill in: {template}"
+    )
+    try:
+        out = _brain_json(SLOT_FILL_PROMPT, user, _writer_key(), pictures)
+        return (
+            str(out.get("theme") or theme or "").strip()[:60],
+            str(out.get("description") or description or "").strip()[:500],
+        )
+    except Exception:
+        log.exception("pose sheet: slot fill failed; using the creator's text")
+        return theme, description
+
+
 # AI help for the back description. Claude's wording; Nick can replace it.
 DESCRIBE_PROMPT = (
     "You write the short description on the back of a Percfect trading card. Look at the character's "
@@ -757,6 +787,9 @@ def pose_sheet():
             " (Make the next six more {x})", f" (Make the next six more {change})" if change else ""
         )
         return _enqueue_card_image(prompt, refs, "1:1", exact=True)
+    # The AI brain (Gemini when GEMINI_API_KEY is set) reads the photos and fills the theme +
+    # description slots so they fit who the character is. Nick's prompt text is untouched.
+    scene, description = _fill_pose_slots(template, name, scene, description, refs[:1])
     prompt = (
         template.replace("{x }", f"{scene} " if scene else "")
         .replace(", {z}", f", {description}" if description else "")
