@@ -4021,21 +4021,25 @@ def _premium_card_art_url(card_id: str) -> str:
 
 
 def _card_shop_listings() -> list:
-    """Public shop rows — only cards Nick has actually uploaded (premium/draft/image_url).
+    """Public shop — EMPTY until Nick sets shop_visible on a card he stamped.
 
-    Catalog names without art stay hidden. Shop is empty until he starts dropping cards.
+    Old agent drafts / catalog junk never show. No base-only auto-list either
+    (Maleficent base exists but Nick said nothing stamped by him is ready).
     """
     cat = _load_official_card_catalog()
     out = []
     for c in cat.get("characters") or []:
         if not isinstance(c, dict) or not c.get("id"):
             continue
+        # Hard gate: Nick must explicitly enable the card for shop
+        if c.get("shop_visible") is not True:
+            continue
         not_for_sale = bool(c.get("not_for_sale") or c.get("obtain") in (
             "packs_or_tournaments", "packs", "tournaments", "exclusive",
         ))
         price = int(c.get("price_credits") if c.get("price_credits") is not None else 25)
         if not_for_sale:
-            price = 0  # never buyable with credits
+            price = 0
         num = int(c.get("number") or 1)
         theme_key = (c.get("theme_key") or "princess").strip()
         theme_scene = c.get("theme_scene") or f"/static/assets/cards/themes/{theme_key}/scene.jpg"
@@ -4067,7 +4071,6 @@ def _card_shop_listings() -> list:
             "blurb": c.get("blurb") or (c.get("theme") or "Official Percfect card")[:90],
             "character_desc": c.get("character_desc") or "",
         })
-    # Free first, then exclusives, then paid by number
     out.sort(key=lambda x: (
         0 if x.get("free") else 1,
         0 if x.get("not_for_sale") else 1,
