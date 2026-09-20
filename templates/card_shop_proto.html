@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PERCFECT CARDS · Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --navy: #0a1220;
+      --ink: #f2f6ff;
+      --muted: rgba(200, 215, 240, 0.65);
+      --cyan: #5ee7ff;
+      --line: rgba(94, 231, 255, 0.18);
+      --font-display: "Bebas Neue", Impact, sans-serif;
+      --font-body: "Inter", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+    .proto-tag {
+      position: sticky; top: 0; z-index: 50;
+      display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+      padding: .55rem 1rem;
+      background: #1a0a00;
+      border-bottom: 1px solid rgba(255, 140, 0, .45);
+      font-size: .72rem; font-weight: 700; letter-spacing: .06em;
+      color: #ffb86b;
+    }
+    .proto-tag a {
+      border: 1px solid rgba(255,184,107,.4);
+      padding: .28rem .65rem; border-radius: 999px;
+    }
+    .top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 1rem; flex-wrap: wrap;
+      padding: .85rem clamp(1rem, 3vw, 2rem);
+      background: rgba(0,0,0,.35);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      display: flex; align-items: center; gap: .75rem;
+    }
+    .brand img.logo {
+      height: 52px; width: auto; max-width: min(280px, 55vw);
+      object-fit: contain; display: block;
+      filter: drop-shadow(0 0 12px rgba(255,40,40,.25));
+    }
+    .nav {
+      display: flex; gap: .45rem; flex-wrap: wrap;
+    }
+    .nav a {
+      font-size: .72rem; font-weight: 700; letter-spacing: .08em;
+      text-transform: uppercase;
+      padding: .4rem .75rem; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--muted);
+    }
+    .nav a:hover, .nav a.on {
+      color: var(--cyan); border-color: rgba(94,231,255,.45);
+      background: rgba(94,231,255,.08);
+    }
+
+    /* Three banners — exact Nick art */
+    .banners {
+      display: flex; flex-direction: column; gap: 0;
+      max-width: 1200px; margin: 0 auto;
+      padding: 0;
+    }
+    .banner {
+      display: block; width: 100%;
+      border-bottom: 1px solid rgba(0,0,0,.5);
+      overflow: hidden;
+      background: #05080f;
+    }
+    .banner img {
+      display: block; width: 100%; height: auto;
+      vertical-align: top;
+    }
+    .banner.hero img {
+      /* Cards banner leads */
+    }
+
+    .below {
+      max-width: 1200px; margin: 0 auto;
+      padding: 1.5rem clamp(1rem, 3vw, 2rem) 5rem;
+    }
+    .below h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 5vw, 3rem);
+      letter-spacing: .08em;
+      color: var(--cyan);
+      text-shadow: 0 0 24px rgba(94,231,255,.35);
+      margin-bottom: .35rem;
+    }
+    .below p {
+      color: var(--muted); font-size: .9rem; line-height: 1.5;
+      max-width: 36rem; margin-bottom: 1.25rem;
+    }
+    .placeholder-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: .85rem;
+    }
+    .ph {
+      aspect-ratio: 2.5 / 3.5;
+      border-radius: 12px;
+      border: 1px dashed rgba(94,231,255,.28);
+      background:
+        linear-gradient(160deg, rgba(94,231,255,.06), transparent 55%),
+        #0c121c;
+      display: grid; place-items: center;
+      color: rgba(200,215,240,.35);
+      font-size: .65rem; font-weight: 700; letter-spacing: .1em;
+      text-transform: uppercase; text-align: center; padding: .75rem;
+    }
+
+    /* Music — keep going */
+    .song-bar {
+      position: fixed; bottom: .85rem; left: 50%; transform: translateX(-50%);
+      z-index: 40; display: flex; align-items: center; gap: .55rem;
+      padding: .45rem .75rem; border-radius: 999px;
+      background: rgba(8,12,22,.94);
+      border: 1px solid rgba(94,231,255,.28);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 28px rgba(0,0,0,.5);
+      max-width: min(92vw, 420px);
+    }
+    .song-bar button {
+      width: 2rem; height: 2rem; border-radius: 50%;
+      background: rgba(94,231,255,.12);
+      border: 1px solid rgba(94,231,255,.4);
+      color: var(--cyan); font-size: .75rem;
+      display: grid; place-items: center; cursor: pointer;
+    }
+    .song-meta .song-title { font-size: .68rem; font-weight: 700; color: var(--ink); }
+    .song-meta .song-sub {
+      font-size: .55rem; color: var(--muted);
+      letter-spacing: .06em; text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-tag">
+    <span>PROTOTYPE · Cards page · 3 banners · live shop NOT replaced</span>
+    <span>
+      <a href="/studios/trading-cards">Card Studio</a>
+      <a href="/studios/battle-cards">Battle</a>
+      <a href="/studios/card-shop">Old shop</a>
+    </span>
+  </div>
+
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="/static/assets/cards/shop_proto_refs/logo_percfect_studios.jpg" alt="PERCFECT STUDIOS" />
+    </div>
+    <nav class="nav">
+      <a class="on" href="/proto/cards-page">Cards</a>
+      <a href="/studios/trading-cards">Studio</a>
+      <a href="/studios/battle-cards">Battle</a>
+      <a href="/">Home</a>
+    </nav>
+  </header>
+
+  <section class="banners" aria-label="Cards section banners">
+    <a class="banner hero" href="/studios/trading-cards" title="PERCFECT CARDS">
+      <img src="/static/assets/cards/shop_proto_refs/banner_cards.jpg" alt="PERCFECT CARDS — Limited Edition Collectibles" />
+    </a>
+    <a class="banner" href="/studios/percfectcharacter" title="PERCFECT CHARACTERS">
+      <img src="/static/assets/cards/shop_proto_refs/banner_characters.jpg" alt="PERCFECT CHARACTERS — Create Your Heroes" />
+    </a>
+    <a class="banner" href="/" title="PERCFECT STUDIOS">
+      <img src="/static/assets/cards/shop_proto_refs/banner_studios.jpg" alt="PERCFECT STUDIOS — Original Characters · Original Stories" />
+    </a>
+  </section>
+
+  <section class="below">
+    <h1>CARD SHOP</h1>
+    <p>
+      Prototype shell — your three banners + new logo. Shop grid / packs / buy UI
+      stays empty until you approve this look, then we replace the live page.
+      Homepage (Build · Create · Post · Play · Re-up) comes later.
+    </p>
+    <div class="placeholder-grid">
+      <div class="ph">Card slot</div>
+      <div class="ph">Card slot</div>
+      <div class="ph">Card slot</div>
+      <div class="ph">Card slot</div>
+      <div class="ph">Card slot</div>
+      <div class="ph">Card slot</div>
+    </div>
+  </section>
+
+  <div class="song-bar">
+    <audio id="heroSong" src="/static/assets/audio/perfect_ai_hero_cards.mp3" preload="metadata" loop></audio>
+    <button type="button" id="songToggle" aria-label="Play">▶</button>
+    <div class="song-meta">
+      <div class="song-title">Perfect AI · Hero Cards</div>
+      <div class="song-sub">Playlist · more tracks later</div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const audio = document.getElementById('heroSong');
+    const btn = document.getElementById('songToggle');
+    function sync() { btn.textContent = audio.paused ? '▶' : '❚❚'; }
+    btn.addEventListener('click', function () {
+      if (audio.paused) audio.play().catch(function () {});
+      else audio.pause();
+      sync();
+    });
+    audio.addEventListener('play', sync);
+    audio.addEventListener('pause', sync);
+    sync();
+  })();
+  </script>
+</body>
+</html>

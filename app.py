@@ -4122,6 +4122,13 @@ def _save_user_card_deck(user_id, deck: list) -> bool:
     return False
 
 
+@app.route("/proto/cards-page")
+@app.route("/prototype/cards-page")
+def card_shop_proto_page():
+    """Nick banner prototype — does NOT replace live Card Shop until approved."""
+    return render_template("card_shop_proto.html")
+
+
 @app.route("/studios/card-shop")
 @app.route("/studios/cards-shop")
 @app.route("/shop/cards")
