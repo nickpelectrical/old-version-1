@@ -187,7 +187,9 @@
 
   // Jukebox — drop your song files in PLAYLIST (title + src) and it plays across the site
   var PLAYLIST = [
-    { title: "Perfect AI · Hero Cards", src: "/static/assets/audio/perfect_ai_hero_cards.mp3" }
+    { title: "Perfect AI · Hero Cards", src: "/static/assets/audio/perfect_ai_hero_cards.mp3" },
+    { title: "Perfect AI Pop", src: "/static/assets/audio/perfect_ai_pop.mp3" },
+    { title: "Perfect AI Pop 2", src: "/static/assets/audio/perfect_ai_pop_2.mp3" }
   ];
   // Persist with site-wide player
   try {
@@ -197,17 +199,24 @@
   var jb=document.getElementById('jukebox'), audio=document.getElementById('jbAudio'),
       now=document.getElementById('jbNow'), icon=document.getElementById('jbIcon'), i=0;
   function load(){ var t=PLAYLIST[i]; now.innerHTML='<span class="faint">Track '+(i+1)+' —</span> '+t.title; if(t.src){ audio.src=t.src; } }
+  function syncSite(playing){
+    try {
+      localStorage.setItem('percfect_playlist_v1', JSON.stringify({
+        i: i, t: audio.currentTime||0, playing: !!playing, updated: Date.now()
+      }));
+    } catch(e) {}
+  }
   function playPause(){
     var t=PLAYLIST[i];
-    if(!t.src){ jb.classList.toggle('playing'); return; } // no file yet: just toggle the neon
-    if(audio.paused){ audio.play(); jb.classList.add('playing'); icon.innerHTML='<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'; }
-    else { audio.pause(); jb.classList.remove('playing'); icon.innerHTML='<path d="M8 5v14l11-7z"/>'; }
+    if(!t.src){ jb.classList.toggle('playing'); return; }
+    if(audio.paused){ audio.play(); jb.classList.add('playing'); icon.innerHTML='<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'; syncSite(true); }
+    else { audio.pause(); jb.classList.remove('playing'); icon.innerHTML='<path d="M8 5v14l11-7z"/>'; syncSite(false); }
   }
-  function step(d){ i=(i+d+PLAYLIST.length)%PLAYLIST.length; load(); if(!audio.paused && PLAYLIST[i].src){ audio.play(); } }
+  function step(d){ i=(i+d+PLAYLIST.length)%PLAYLIST.length; load(); if(!audio.paused && PLAYLIST[i].src){ audio.play(); syncSite(true); } else syncSite(!audio.paused); }
   document.getElementById('jbPlay').addEventListener('click', playPause);
   document.getElementById('jbPrev').addEventListener('click', function(){ step(-1); });
   document.getElementById('jbNext').addEventListener('click', function(){ step(1); });
   audio.addEventListener('ended', function(){ step(1); });
   load();
 </script>
-<script src="/static/js/percfect_playlist.js?v=playlist-1" defer></script>
+<script src="/static/js/percfect_playlist.js?v=playlist-3" defer></script>
