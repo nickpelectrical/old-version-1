@@ -156,6 +156,8 @@ UNDER_CONSTRUCTION = {
     "/studios/3d/field": "3D",
     "/studios/3d/rivals": "3D",
     "/studios/comics": "Percfect Comics",
+    "/studios/play": "Play",
+    "/play": "Play",
 }
 UNDER_CONSTRUCTION_PREFIXES = {"/studios/comics/": "Percfect Comics"}
 
@@ -4125,6 +4127,37 @@ def _save_user_card_deck(user_id, deck: list) -> bool:
 def card_shop_proto_page():
     """Nick banner prototype — does NOT replace live Card Shop until approved."""
     return render_template("card_shop_proto.html")
+
+
+@app.route("/proto/home")
+@app.route("/prototype/home")
+@app.route("/proto/")
+def proto_home_page():
+    """New diner homepage design (from percfect-site.zip). Preview only."""
+    return send_from_directory(
+        os.path.join(app.root_path, "static", "layouts", "percfect-site", "home"),
+        "index.html",
+    )
+
+
+@app.route("/proto/build")
+@app.route("/prototype/build")
+def proto_build_page():
+    """New Build hub: Character / Comic / Card banners."""
+    return send_from_directory(
+        os.path.join(app.root_path, "static", "layouts", "percfect-site", "build"),
+        "index.html",
+    )
+
+
+@app.route("/proto/create")
+@app.route("/prototype/create")
+def proto_create_page():
+    """New Create hub: Pictures / Productions / Videos banners."""
+    return send_from_directory(
+        os.path.join(app.root_path, "static", "layouts", "percfect-site", "create"),
+        "index.html",
+    )
 
 
 @app.route("/studios/card-shop")
