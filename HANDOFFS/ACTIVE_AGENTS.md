@@ -44,11 +44,23 @@ When smoke done:
 
 ## Current claims
 
-### DEPLOY LOCK · 2026-09-14 · Agent: Grok · Target: Render + Vercel
+### 2026-09-21 · Agent: Grok · Lane: Percfect Posts
+- Scope: Ship The Percfect Post SPA from Downloads onto percfectai.com/percfectposts
+- Will touch: `percfect-posts-app/`, `static/percfectposts/`, `percfect_posts_bp.py`, `percfect_posts_studio.py`, `app.py` (UNDER_CONSTRUCTION only)
+- Branch: main
+- Deploy: YES (Nick: "Push it to the website")
+- Status: IN PROGRESS · pushing origin/main
+
+### DEPLOY LOCK · 2026-09-21 · Agent: Grok · Target: Render (percfectstudios)
+- Nick approved: yes ("Push it to the website perfectai.com")
+- What shipping: Percfect Posts SPA at /percfectposts
+- Status: LOCKED
+
+### DEPLOY LOCK · 2026-09-14 · Agent: Grok · Target: Render (percfectstudios / app.py)
 - Nick approved: yes ("deploy")
 - What shipping: Percfect Discord `/discord` dashboard + bot APIs + API keys
-- Status: LOCKED
-- Does NOT touch: character prompts, image key pool
+- Status: UNLOCKED · smoke: pass · /discord 200 on Render + percfectai.com
+- Does NOT touch: character prompts, image key pool, Vercel
 
 ### 2026-08-28 · Agent: Grok · Lane: Frontend + 3D · THE DOME Homebase hook
 - Scope: Add THE DOME as a Homebase studio (`/studios/the-dome`) that embeds the published booth

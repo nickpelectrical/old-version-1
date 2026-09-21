@@ -10,8 +10,10 @@ import os
 import uuid
 import requests
 
-from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request
-from flask_login import current_user, login_required
+from flask import Blueprint, current_app, g, jsonify, redirect, request
+from flask_login import current_user
+
+from percfect_posts_studio import register_studio_routes, serve_spa
 
 from ai_key_crypto import decrypt_key, encrypt_key
 from ai_providers import PROVIDER_CALLERS, WAND_PRIORITY, test_key
@@ -77,9 +79,8 @@ def _get_uid():
 # ── Pages ─────────────────────────────────────────────────────────────
 
 @percfect_posts_bp.route("/percfectposts")
-@login_required
 def percfect_posts_page():
-    return render_template("percfect_posts.html")
+    return serve_spa()
 
 
 @percfect_posts_bp.route("/percfectpostss")
@@ -390,3 +391,6 @@ def percfect_posts_wand():
     return jsonify({
         "error": "No connected AI chat key worked. Connect one in AI chats first."
     }), 400
+
+
+register_studio_routes(percfect_posts_bp, login_or_api_key_required)

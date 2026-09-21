@@ -17,6 +17,10 @@ kodi_addon/
 HANDOFFS/keys.txt
 keys.txt
 
+# Percfect Posts SPA (built files live in static/percfectposts/)
+percfect-posts-app/node_modules/
+!percfect-posts-app/src/data/
+
 # 3D PRIVATE (Nick law: anything 3D is private — not a public dump)
 # Bodies / stages stay local or on private storage; code may still reference paths.
 assets_3d/

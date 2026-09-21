@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-21 · Grok · Percfect Posts SPA live at /percfectposts · ⚠️ SHARED `app.py`
+
+- Nick: put Downloads `the-percfect-post 2` on percfectai.com and push.
+- Built the AI Studio Vite/React app into `static/percfectposts/` (base `/percfectposts/`). Source in `percfect-posts-app/`. Flask serves the SPA at `/percfectposts`.
+- Ported the Express APIs the UI calls onto Flask (`percfect_posts_studio.py`): `/api/ai/chat`, `/api/gemini/chat`, `/api/gemini/generate-social-copy`, `/api/ai/tweak-image`, `/api/ai/lookup-network`, `/api/stripe/*`, `/api/extension/status`, `/api/percfectai/*`. Gemini first, xAI chat keys as fallback. Image-silo `XAI_API_KEY` not used.
+- **SHARED `app.py`:** removed Percfect Posts paths from `UNDER_CONSTRUCTION` so the real app is public. Motion / 3D / Dome / Comics still parked.
+- Hub tile `/percfectposts` already existed. Old Jinja `percfect_posts.html` is unused; existing `/api/percfectposts/*` library/history/wand routes kept.
+- Rebuild: `cd percfect-posts-app && npm install --legacy-peer-deps && npm run build`
+- Deploy: `git push origin main` (Nick asked to push)
+
 ## 2026-09-19 · Claude (Sonnet 5) · ⚠️ SHARED `app.py` + corner library · Battle Cards page (Nick's 11am build spec)
 
 - **New page** `templates/battle_cards.html` + `static/js/battle-cards.js` + `static/css/battle-cards.css`: Colosseum (two stone gates, sand floor), modes Human / AI / Teams, ticket balance + daily-free indicator, slots filled from the **corner library (Cards tab)**, durations with live ticket cost, finisher box, big Battle button, result panel (video, dice, skill triggered, beats, XP, tickets, Rematch / Back to picks), blue + red dice. Card drop animation, teams shuffle animation (cosmetic).
