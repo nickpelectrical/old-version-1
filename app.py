@@ -3859,10 +3859,66 @@ if os.environ.get("ENABLE_KEEPALIVE", "1") == "1":
 
 
 # ── Main Pages ────────────────────────────────────────────
+def _layout_page_html(folder: str) -> str:
+    """Load new diner/hub layout HTML and inject live credits/tickets when logged in."""
+    path = os.path.join(app.root_path, "static", "layouts", "percfect-site", folder, "index.html")
+    with open(path, "r", encoding="utf-8") as f:
+        html = f.read()
+    credits, tickets = 0, 0
+    if current_user.is_authenticated:
+        try:
+            reset_daily_if_needed(current_user.id)
+            row = (
+                supabase.table("users")
+                .select("picture_credits,video_credits,tickets")
+                .eq("id", current_user.id)
+                .limit(1)
+                .execute()
+            )
+            data = (row.data or [None])[0] or {}
+            credits = int(data.get("picture_credits") or 0) + int(data.get("video_credits") or 0)
+            tickets = int(data.get("tickets") or 0)
+        except Exception:
+            try:
+                u = _studio_user_credits() or {}
+                credits = int(u.get("picture_credits") or 0) + int(u.get("video_credits") or 0)
+            except Exception:
+                pass
+    # Sample chips in the design mock → live wallet
+    import re as _re
+    html = _re.sub(
+        r'(<span class="chip cr"><span class="dot cr"></span>)\d+(</span>)',
+        rf'\g<1>{credits}\g<2>',
+        html,
+        count=1,
+    )
+    html = _re.sub(
+        r'(<span class="chip tk"><span class="dot tk"></span>)\d+(</span>)',
+        rf'\g<1>{tickets}\g<2>',
+        html,
+        count=1,
+    )
+    return html
+
+
 @app.route("/")
 def index():
-    """Homepage = Studio Homebase (same as /percfectstudios). Marketing landing at /welcome."""
-    return render_template("hub_live.html", user=_studio_user_credits())
+    """Homepage = new Percfect World diner hub (from site layouts). Old hub at /homebase-legacy."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
+
+
+@app.route("/build")
+@app.route("/studios/build")
+def build_hub_page():
+    """Build hub: Comic · Character · Card."""
+    return Response(_layout_page_html("build"), mimetype="text/html")
+
+
+@app.route("/create")
+@app.route("/studios/create")
+def create_hub_page():
+    """Create hub: Pictures · Productions · Videos."""
+    return Response(_layout_page_html("create"), mimetype="text/html")
 
 
 @app.route("/welcome")
@@ -3876,8 +3932,10 @@ def marketing_landing():
 
 
 @app.route("/home-legacy")
+@app.route("/homebase-legacy")
 def home_legacy():
-    return render_template("index.html")
+    """Previous hub_live homebase (kept for rollback)."""
+    return render_template("hub_live.html", user=_studio_user_credits())
 
 
 # ── Former Vercel-served pages (percfectai.com now points straight at Render) ──
@@ -4133,31 +4191,22 @@ def card_shop_proto_page():
 @app.route("/prototype/home")
 @app.route("/proto/")
 def proto_home_page():
-    """New diner homepage design (from percfect-site.zip). Preview only."""
-    return send_from_directory(
-        os.path.join(app.root_path, "static", "layouts", "percfect-site", "home"),
-        "index.html",
-    )
+    """Alias → live home."""
+    return redirect("/")
 
 
 @app.route("/proto/build")
 @app.route("/prototype/build")
 def proto_build_page():
-    """New Build hub: Character / Comic / Card banners."""
-    return send_from_directory(
-        os.path.join(app.root_path, "static", "layouts", "percfect-site", "build"),
-        "index.html",
-    )
+    """Alias → live Build hub."""
+    return redirect("/build")
 
 
 @app.route("/proto/create")
 @app.route("/prototype/create")
 def proto_create_page():
-    """New Create hub: Pictures / Productions / Videos banners."""
-    return send_from_directory(
-        os.path.join(app.root_path, "static", "layouts", "percfect-site", "create"),
-        "index.html",
-    )
+    """Alias → live Create hub."""
+    return redirect("/create")
 
 
 @app.route("/studios/card-shop")
@@ -8378,8 +8427,8 @@ def _studio_user_credits():
 
 @app.route("/percfectstudios")
 def percfectstudios():
-    """Studio Homebase — same page as / (homepage). Photos · Videos · Characters · Cards · Arena · Motion · Shop."""
-    return render_template("hub_live.html", user=_studio_user_credits())
+    """Studio Homebase — same as / (new diner hub)."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
 
 
 @app.route("/studios")
@@ -8387,8 +8436,8 @@ def percfectstudios():
 @app.route("/home")
 @app.route("/homebase")
 def studios_hub_alias():
-    """Aliases for Studio Homebase (homepage)."""
-    return render_template("hub_live.html", user=_studio_user_credits())
+    """Aliases for homepage (new diner hub)."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
 
 
 @app.route("/percfectstudios/hub-legacy")
