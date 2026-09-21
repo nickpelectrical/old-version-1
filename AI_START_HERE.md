@@ -17,6 +17,7 @@ Vercel is gone. **All of percfectai.com, the homepage `/` included, is THIS repo
 | Thing | Repo / location | Host | Notes |
 |---|---|---|---|
 | **PercfectStudios app** (image/video/character/arena/buy-credits) | THIS repo `~/percfectstudios` | Render (auto-deploys `origin/main`) | Flask. Live at percfectai.com (Cloudflare → Render) + percfectstudios.onrender.com |
+| **Percfect Productions** (clip stitcher) | THIS repo `static/percfectproductions/` · `/percfectproductions` | Render | Client SPA. Fingerprint / group / stitch / export. No Vercel. |
 | **Homepage** (`/`, the landing page) | THIS repo | Render | Served by this Flask app. **No Vercel.** `~/percfectai-site` is retired. |
 | **Picture Percfect** (watermark/upscale/split) | in THIS repo, `/studios/picturepercfect` | Render | Distinct product, same app |
 | **Percfect Protect** (bot defense) | `~/PercfectShield` | NOT deployed yet | Standalone Flask; has a business plan + logo (typo'd "PERCPECT") |

@@ -13712,6 +13712,8 @@ def picture_percfect_generate_logo():
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
+from percfect_productions_bp import percfect_productions_bp
+app.register_blueprint(percfect_productions_bp)
 app.config["PLATFORM_XAI_KEY"] = os.environ.get("XAI_API_KEY") or os.environ.get("PLATFORM_XAI_KEY")
 
 

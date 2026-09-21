@@ -1,5 +1,14 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-21 · Grok · Percfect Productions live at /percfectproductions · ⚠️ SHARED `app.py`
+
+- Nick: post the stitcher at percfectai.com/percfectproductions.
+- New SPA in `static/percfectproductions/` (Vite client build, base `/percfectproductions/`). Fingerprint → group → keep/alteration/extension tree → timeline stitch → WebM export up to 5:00. No auth, no credits, no Vercel.
+- `percfect_productions_bp.py` serves the SPA at `/percfectproductions` and `/percfectproductions/<path>` (same pattern as Percfect Posts).
+- **SHARED `app.py`:** registered `percfect_productions_bp` next to Percfect Posts. Two lines only.
+- Homebase tile in `templates/hub_live.html`.
+- Deploy: `git push origin main`
+
 ## 2026-09-21 · Grok · Percfect Posts SPA live at /percfectposts · ⚠️ SHARED `app.py`
 
 - Nick: put Downloads `the-percfect-post 2` on percfectai.com and push.
