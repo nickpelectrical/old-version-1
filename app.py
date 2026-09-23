@@ -158,6 +158,9 @@ UNDER_CONSTRUCTION = {
     "/studios/comics": "Percfect Comics",
     "/studios/play/3d": "3-D",
     "/play/3d": "3-D",
+    "/re-up/tickets": "Hero Tickets",
+    "/re-up/api-keys": "API Keys",
+    "/re-up/settings-hub": "Settings",
 }
 UNDER_CONSTRUCTION_PREFIXES = {
     "/studios/comics/": "Percfect Comics",
@@ -3929,6 +3932,21 @@ def create_hub_page():
 def play_hub_page():
     """Play hub: Arena (live) · 3-D (under construction)."""
     return Response(_layout_page_html("play"), mimetype="text/html")
+
+
+@app.route("/re-up")
+@app.route("/reup")
+@app.route("/studios/re-up")
+def reup_hub_page():
+    """Re-Up hub: film-strip options — Credits / Account / Support live; rest UC."""
+    return Response(_layout_page_html("reup"), mimetype="text/html")
+
+
+@app.route("/credits")
+@login_required
+def credits_page():
+    """Credits purchase UI (was Re-Up /buy-credits)."""
+    return buy_credits()
 
 
 @app.route("/welcome")

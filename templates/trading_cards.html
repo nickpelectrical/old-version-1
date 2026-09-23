@@ -73,7 +73,7 @@
         <a href="/studios/card-shop">Card Shop</a>
         <a href="/studios/battle-cards">Battle</a>
         <div class="sep"></div>
-        <a href="/buy-credits">Re-Up · credits</a>
+        <a href="/re-up">Re-Up · credits</a>
         <a href="/settings">Settings</a>
       </div>
       <div class="studio-wallet">
@@ -82,7 +82,7 @@
         {% if tickets is defined and tickets is not none %}
         <span class="chip tk">{{ tickets }} tickets</span>
         {% endif %}
-        <a class="reup" href="/buy-credits">Re-Up</a>
+        <a class="reup" href="/re-up">Re-Up</a>
         {% else %}
         <a class="chip" href="/login?next=/studios/trading-cards">Log in</a>
         {% endif %}
