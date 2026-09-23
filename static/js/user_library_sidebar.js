@@ -311,6 +311,34 @@
 
     // —— Contextual CTAs (primary first) ——
     if (isVideo) {
+      // On Percfect Productions: drop this library video straight into the stitcher
+      if (/\/percfectproductions/.test(location.pathname)) {
+        actions.appendChild(mkBtn('＋ Add to this cut', 'lib-lb-btn', async () => {
+          const url = o.url || o.src || o.video_url || o.file_url || url;
+          if (!url) {
+            toast('No video URL');
+            return;
+          }
+          try {
+            const res = await fetch(url, { credentials: 'same-origin' });
+            if (!res.ok) throw new Error('Could not download video');
+            const blob = await res.blob();
+            let fname = o.name || o.fileName || 'library-clip.mp4';
+            if (!/\.(mp4|webm|mov|m4v|mkv)$/i.test(fname)) fname += '.mp4';
+            const file = new File([blob], fname, { type: blob.type || 'video/mp4' });
+            const root = document.querySelector('.flex.h-dvh') || document.getElementById('app');
+            if (!root) throw new Error('Productions page not ready');
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            root.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            toast('Added to Productions');
+            close();
+            setOpen(false);
+          } catch (err) {
+            toast((err && err.message) || 'Could not add video');
+          }
+        }));
+      }
       actions.appendChild(mkBtn('⤢ Extend', 'lib-lb-btn', goExtendVideo));
     } else if (o.kind === 'card') {
       actions.appendChild(mkBtn('⚔ Battle with this card', 'lib-lb-btn', goBattle));
