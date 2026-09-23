@@ -1,22 +1,34 @@
 {# User-only media library — characters, photos, videos, motion backgrounds, 3D GLBs #}
 {% if current_user.is_authenticated %}
 <style>
+  /* Match Home/Build/Create .libfab — spinning crown-P, bottom-right */
   .user-lib-fab {
-    /* BOTTOM-RIGHT only — Vanessa lives bottom-left, never here */
-    position: fixed; right: 1rem; bottom: 1.25rem; z-index: 1200;
-    width: 58px; height: 58px; border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: #fff; font-size: 1.25rem; cursor: pointer;
-    filter: drop-shadow(0 6px 16px rgba(0,0,0,.55));
-    display: flex; align-items: center; justify-content: center;
-    transition: transform .15s, box-shadow .15s;
+    position: fixed;
+    right: 22px;
+    bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+    z-index: 1200;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: 1px solid rgba(57, 192, 230, 0.35);
+    background: rgba(8, 12, 22, 0.92);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 0;
     overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 24px rgba(57, 192, 230, 0.25);
+    transition: border-color 0.15s, box-shadow 0.15s;
+    filter: none;
   }
-  .user-lib-fab:hover { transform: scale(1.06); }
-  .user-lib-fab.open { opacity: 0.85; }
-  /* Same logo look, not fixed — e.g. next to “References” — still opens this same panel */
+  .user-lib-fab:hover {
+    border-color: #39c0e6;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 36px rgba(57, 192, 230, 0.6);
+    transform: none;
+  }
+  .user-lib-fab.open { opacity: 0.9; }
   .user-lib-fab.user-lib-fab--inline {
     position: relative;
     right: auto;
@@ -24,8 +36,24 @@
     z-index: 1;
     flex: 0 0 auto;
   }
+  .user-lib-fab.user-lib-fab--inline img {
+    animation: none;
+    width: 100%;
+    height: 100%;
+    filter: none;
+  }
   .user-lib-fab img {
-    width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit;
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    display: block;
+    border-radius: 0;
+    animation: percfectLibSpinY 6s linear infinite;
+    filter: drop-shadow(0 0 8px rgba(57, 192, 230, 0.6));
+  }
+  @keyframes percfectLibSpinY {
+    from { transform: rotateY(0deg); }
+    to { transform: rotateY(360deg); }
   }
   .user-lib-scrim {
     position: fixed; inset: 0; z-index: 1205;
@@ -291,7 +319,7 @@
   }
 </style>
 
-<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library"><img src="/static/layouts/percfect-site/home/logo-clear.png" alt="Library" onerror="this.src='/static/assets/brand/logo_percfect_studios.jpg'" /></button>
+<button type="button" class="user-lib-fab" id="user-lib-fab" title="Your library" aria-label="Open your library"><img src="/static/layouts/percfect-site/home/crownp.png" alt="" onerror="this.src='/static/assets/brand/library_fab_crownp.png'" /></button>
 <div class="user-lib-scrim" id="user-lib-scrim" aria-hidden="true"></div>
 <aside class="user-lib-panel" id="user-lib-panel" aria-label="Your media library">
   <div class="lib-head">
