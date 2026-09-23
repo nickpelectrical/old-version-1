@@ -11440,8 +11440,21 @@ def character_list():
 @app.route("/studios/percfectcharacter/delete", methods=["POST"])
 @login_required
 def character_delete():
-    char_id = request.form.get("character_id", "").strip()
-    supabase.table("characters").delete().eq("id", char_id).eq("user_id", current_user.id).execute()
+    body = request.get_json(silent=True) or {}
+    char_id = (
+        request.form.get("character_id")
+        or body.get("character_id")
+        or body.get("id")
+        or ""
+    )
+    char_id = str(char_id).strip()
+    if not char_id:
+        return jsonify({"error": "character_id required"}), 400
+    try:
+        supabase.table("characters").delete().eq("id", char_id).eq("user_id", current_user.id).execute()
+    except Exception as e:
+        app.logger.exception("character_delete failed")
+        return jsonify({"error": str(e)[:200]}), 500
     return jsonify({"ok": True})
 
 

@@ -309,18 +309,61 @@
       }
     }
 
+    async function deleteLibraryItem() {
+      const id = o.id;
+      if (!id) {
+        toast('Nothing to delete');
+        return;
+      }
+      const label = name || (isVideo ? 'this video' : o.kind === 'character' ? 'this character' : 'this item');
+      if (!window.confirm('Delete ' + label + ' forever? This cannot be undone.')) return;
+      try {
+        let res;
+        if (o.kind === 'character') {
+          const fd = new FormData();
+          fd.append('character_id', String(id));
+          res = await fetch('/studios/percfectcharacter/delete', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+          });
+        } else {
+          res = await fetch('/percfectstudios/delete-generation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ id: String(id) }),
+          });
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Delete failed');
+        if (cache) {
+          ['characters', 'videos', 'photos', 'backgrounds', 'cards'].forEach((k) => {
+            if (Array.isArray(cache[k])) {
+              cache[k] = cache[k].filter((x) => String(x.id) !== String(id));
+            }
+          });
+        }
+        toast('Deleted');
+        close();
+        render();
+      } catch (err) {
+        toast((err && err.message) || 'Could not delete');
+      }
+    }
+
     // —— Contextual CTAs (primary first) ——
     if (isVideo) {
       // On Percfect Productions: drop this library video straight into the stitcher
       if (/\/percfectproductions/.test(location.pathname)) {
         actions.appendChild(mkBtn('＋ Add to this cut', 'lib-lb-btn', async () => {
-          const url = o.url || o.src || o.video_url || o.file_url || url;
-          if (!url) {
+          const vurl = o.url || o.src || o.video_url || o.file_url || url;
+          if (!vurl) {
             toast('No video URL');
             return;
           }
           try {
-            const res = await fetch(url, { credentials: 'same-origin' });
+            const res = await fetch(vurl, { credentials: 'same-origin' });
             if (!res.ok) throw new Error('Could not download video');
             const blob = await res.blob();
             let fname = o.name || o.fileName || 'library-clip.mp4';
@@ -344,6 +387,7 @@
         }));
       }
       actions.appendChild(mkBtn('⤢ Extend', 'lib-lb-btn', goExtendVideo));
+      if (o.id) actions.appendChild(mkBtn('🗑 Delete video', 'lib-lb-btn lib-lb-btn-ghost', deleteLibraryItem));
     } else if (o.kind === 'card') {
       actions.appendChild(mkBtn('⚔ Battle with this card', 'lib-lb-btn', goBattle));
       actions.appendChild(mkBtn('✎ Edit in Card Studio', 'lib-lb-btn', goCardStudio));
@@ -393,6 +437,7 @@
           }
         }));
       }
+      if (o.id) actions.appendChild(mkBtn('🗑 Delete character', 'lib-lb-btn lib-lb-btn-ghost', deleteLibraryItem));
     } else {
       // Photos, backgrounds, generic stills — make a video from this image
       actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
@@ -404,6 +449,7 @@
           || document.getElementById('img-ref-slots')) {
         actions.appendChild(mkBtn('Use as reference', 'lib-lb-btn', useAsReferenceOnce));
       }
+      if (o.id) actions.appendChild(mkBtn('🗑 Delete', 'lib-lb-btn lib-lb-btn-ghost', deleteLibraryItem));
     }
 
     // Always offer Save/download (forgot to keep a local copy)
