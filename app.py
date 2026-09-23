@@ -3996,20 +3996,30 @@ def proto_trading_cards():
     """
     user_data = None
     bal = 0
+    tickets = 0
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
         try:
             res = supabase.table("users").select(
-                "picture_credits,video_credits"
+                "picture_credits,video_credits,tickets"
             ).eq("id", current_user.id).single().execute()
             user_data = res.data
             bal = _user_credits(user_data)
+            tickets = int((user_data or {}).get("tickets") or 0)
         except Exception:
-            user_data = None
+            try:
+                res = supabase.table("users").select(
+                    "picture_credits,video_credits"
+                ).eq("id", current_user.id).single().execute()
+                user_data = res.data
+                bal = _user_credits(user_data)
+            except Exception:
+                user_data = None
     return render_template(
         "trading_cards.html",
         user=user_data,
         balance=bal,
+        tickets=tickets,
         logged_in=bool(current_user.is_authenticated),
         card_static_credits=CARD_STATIC_CREDITS,
         card_spin_credits=CARD_SPIN_CREDITS,
@@ -13797,6 +13807,14 @@ app.register_blueprint(percfect_posts_bp)
 from percfect_productions_bp import percfect_productions_bp
 app.register_blueprint(percfect_productions_bp)
 app.config["PLATFORM_XAI_KEY"] = os.environ.get("XAI_API_KEY") or os.environ.get("PLATFORM_XAI_KEY")
+
+# Card Press Studio API (skills / describe / save / poses…) — always register at boot
+try:
+    import card_studio as _card_studio_mod
+
+    _card_studio_mod.init_app(app)
+except Exception:
+    app.logger.exception("card_studio.init_app failed")
 
 
 if __name__ == "__main__":

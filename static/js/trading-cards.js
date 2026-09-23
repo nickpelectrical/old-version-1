@@ -495,11 +495,13 @@
       setStatus("Pick a character or name the card first.");
       return;
     }
+    const btn = document.getElementById("btn-skills");
+    if (btn) btn.disabled = true;
     setStatus("Writing their skills…");
     try {
       const res = await fetch(API + "/skills", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
           characterId: card.characterId,
@@ -510,15 +512,27 @@
           idea: (document.getElementById("skill-idea") || {}).value || "",
         }),
       });
-      const body = await res.json();
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) throw new Error("Log in to write skills with AI.");
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not write skills");
-      card.abilities = body.skills.map((s) => ({ name: s.name, description: s.description }));
-      if (body.description && !card.dossier) card.dossier = body.description; // never overwrite their own words
+      const skills = Array.isArray(body.skills) ? body.skills : [];
+      if (!skills.length) throw new Error("AI returned no skills — try again.");
+      card.abilities = skills.map((s) => ({
+        name: s.name || "Skill",
+        description: s.description || s.story || s.text || "",
+      }));
+      // Keep four slots for the back of the card
+      while (card.abilities.length < 4) {
+        card.abilities.push({ name: "Level " + (card.abilities.length + 1), description: "" });
+      }
+      if (body.description && !card.dossier) card.dossier = body.description;
       if (body.crafted_by) card.craftedBy = body.crafted_by;
-      setStatus(body.ai ? "" : "The AI skill writer is offline, so these are the standard four skills.");
+      setStatus(body.ai ? "Skills written." : "AI writer offline — using the standard four skills.");
       paint();
     } catch (err) {
       setStatus(err.message || "Could not write skills");
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
   document.getElementById("btn-skills").addEventListener("click", writeSkills);

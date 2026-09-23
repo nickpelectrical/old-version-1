@@ -59,16 +59,20 @@
       var css = document.createElement("style");
       css.id = "percfectSiteMusicCss";
       css.textContent =
-        ".percfect-site-music{position:fixed;bottom:.85rem;left:50%;transform:translateX(-50%);z-index:9998;" +
+        /* Bottom-left so it doesn't cover studio options / library (BR) */
+        ".percfect-site-music{position:fixed;bottom:1.25rem;left:1rem;right:auto;transform:none;z-index:1100;" +
         "display:flex;align-items:center;gap:.5rem;padding:.45rem .7rem;border-radius:999px;" +
         "background:rgba(8,12,22,.94);border:1px solid rgba(94,231,255,.28);backdrop-filter:blur(10px);" +
-        "box-shadow:0 8px 28px rgba(0,0,0,.5);max-width:min(94vw,440px);font-family:system-ui,sans-serif}" +
+        "box-shadow:0 8px 28px rgba(0,0,0,.5);max-width:min(72vw,380px);font-family:system-ui,sans-serif}" +
         ".percfect-site-music button{width:2rem;height:2rem;border-radius:50%;background:rgba(94,231,255,.12);" +
         "border:1px solid rgba(94,231,255,.4);color:#5ee7ff;font-size:.72rem;display:grid;place-items:center;cursor:pointer;flex-shrink:0}" +
         ".percfect-site-music-meta{min-width:0;flex:1}" +
         ".percfect-site-music-title{font-size:.68rem;font-weight:700;color:#f2f6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
         ".percfect-site-music-sub{font-size:.52rem;color:rgba(200,215,240,.55);letter-spacing:.06em;text-transform:uppercase}" +
-        "@media(max-width:420px){.percfect-site-music{bottom:.55rem;padding:.4rem .55rem}}";
+        /* Sit above Vanessa FAB when present (also bottom-left on some pages) */
+        "body:has(#vanessa-fab) .percfect-site-music,body:has(.vanessa-fab) .percfect-site-music{bottom:5.5rem}" +
+        "@media(max-width:420px){.percfect-site-music{bottom:1rem;left:.65rem;padding:.4rem .55rem;max-width:78vw}" +
+        "body:has(#vanessa-fab) .percfect-site-music{bottom:5.25rem}}";
       document.head.appendChild(css);
     }
     return bar;

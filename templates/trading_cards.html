@@ -3,31 +3,93 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Percfect · Card Studio</title>
+  <title>Percfect · Card Press Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Black+Ops+One&family=Cinzel:wght@700&family=Great+Vibes&family=IBM+Plex+Mono:wght@500;600&family=Oswald:ital,wght@0,500;0,700;1,700&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet" crossorigin="anonymous" />
-  <!-- Download / Save / Preview capture the card exactly as it looks on the page. -->
   <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
-  <link rel="stylesheet" href="/static/css/trading-cards.css" />
+  <link rel="stylesheet" href="/static/css/trading-cards.css?v=press-chrome-1" />
+  <style>
+    /* Match Home/Build chrome — logo left + wallet right, no toolbar */
+    .studio-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 10px 4px 14px; border-bottom: 1px solid rgba(94,231,255,.18);
+      position: relative; z-index: 20;
+    }
+    .studio-brand {
+      display: flex; align-items: center; gap: 0; text-decoration: none; color: inherit;
+      background: none; border: 0; padding: 0; cursor: pointer;
+    }
+    .studio-brand img.logo {
+      height: 48px; width: auto; max-width: min(240px, 52vw);
+      object-fit: contain; display: block;
+    }
+    .studio-wallet {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+    }
+    .studio-wallet .chip {
+      font-size: .72rem; font-weight: 700; letter-spacing: .04em;
+      padding: .3rem .65rem; border-radius: 999px;
+      border: 1px solid rgba(94,231,255,.35); color: #5ee7ff;
+      background: rgba(8,12,22,.7);
+    }
+    .studio-wallet .chip.tk { font-size: .65rem; color: rgba(200,215,240,.55); border-color: rgba(200,215,240,.2); }
+    .studio-wallet a.reup {
+      font-size: .62rem; color: rgba(200,215,240,.55); text-decoration: none;
+      letter-spacing: .08em; text-transform: uppercase;
+    }
+    .studio-wallet a.reup:hover { color: #5ee7ff; }
+    .studio-dd {
+      position: absolute; top: 100%; left: 0; margin-top: 6px;
+      min-width: 200px; padding: 8px; border-radius: 12px;
+      background: #0c1018; border: 1px solid rgba(94,231,255,.25);
+      box-shadow: 0 16px 40px rgba(0,0,0,.5); display: none; z-index: 50;
+    }
+    .studio-dd.open { display: block; }
+    .studio-dd a {
+      display: block; padding: .45rem .65rem; border-radius: 8px;
+      color: rgba(230,235,245,.85); text-decoration: none; font-size: .8rem; font-weight: 600;
+    }
+    .studio-dd a:hover, .studio-dd a.on { background: rgba(94,231,255,.1); color: #5ee7ff; }
+    .studio-dd .sep { height: 1px; margin: 6px 0; background: rgba(94,231,255,.15); }
+    /* Hide old nav toolbar if any CSS still expects it */
+    .studio-nav { display: none !important; }
+  </style>
 </head>
-<body>
+<body class="card-press-studio">
   <main class="studio-page">
     <header class="studio-top">
-      <a class="studio-brand" href="/">
-        <img src="/static/assets/brand/percfect_logo_crowned_p.png" alt="" />
-        PERCFECT <em>CARDS</em>
-      </a>
-      <nav class="studio-nav" aria-label="Studios">
-        <a class="is-on" href="/studios/trading-cards">Hero Cards</a>
-        <a href="/studios/card-shop">Shop</a>
-        <a href="/studios/percfectcharacter">Characters</a>
-        <a href="/studios/battle-cards">Battle</a>
+      <button type="button" class="studio-brand" id="logoMenuBtn" aria-haspopup="true" aria-expanded="false" title="Pages">
+        <img class="logo" src="/static/layouts/percfect-site/home/logo-clear.png" alt="PERCFECT STUDIOS"
+             onerror="this.src='/static/assets/brand/logo_percfect_studios.jpg'" />
+      </button>
+      <div class="studio-dd" id="pagesMenu" role="menu">
         <a href="/">Home</a>
-      </nav>
+        <a href="/build">Build</a>
+        <a href="/create">Create</a>
+        <a href="/percfectposts">Post</a>
+        <a href="/studios/play">Play</a>
+        <a class="on" href="/studios/trading-cards">Card Press</a>
+        <a href="/studios/card-shop">Card Shop</a>
+        <a href="/studios/battle-cards">Battle</a>
+        <div class="sep"></div>
+        <a href="/buy-credits">Re-Up · credits</a>
+        <a href="/settings">Settings</a>
+      </div>
+      <div class="studio-wallet">
+        {% if logged_in %}
+        <span class="chip"><span id="crBal">{{ balance|default(0) }}</span> credits</span>
+        {% if tickets is defined and tickets is not none %}
+        <span class="chip tk">{{ tickets }} tickets</span>
+        {% endif %}
+        <a class="reup" href="/buy-credits">Re-Up</a>
+        {% else %}
+        <a class="chip" href="/login?next=/studios/trading-cards">Log in</a>
+        {% endif %}
+      </div>
     </header>
 
-    <!-- One giant card in the middle, a column each side, no page scrolling. Everything is typed on the card. -->
+    <!-- Builder unchanged: rails + spinning card. Name stays on the card. -->
     <section class="studio-stage">
       <aside class="studio-rail">
         <p class="studio-col-label">Font</p>
@@ -87,7 +149,20 @@
     </section>
   </main>
   {% include 'partials/library_picker_standalone.html' %}
-  <script src="/static/js/trading-cards.js"></script>
+  <script>
+  (function () {
+    var btn = document.getElementById('logoMenuBtn');
+    var menu = document.getElementById('pagesMenu');
+    if (!btn || !menu) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = menu.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', function () { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); });
+  })();
+  </script>
+  <script src="/static/js/trading-cards.js?v=press-fix-1"></script>
 {% include 'partials/site_music.html' %}
 </body>
 </html>

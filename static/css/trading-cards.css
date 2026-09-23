@@ -77,8 +77,25 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 /* Auto spin: one card, front and back faces, full 360 turns. */
 .tc-stage { perspective: 1400px; }
 .tc-spin { position: relative; width: 100%; aspect-ratio: 2 / 3; transform-style: preserve-3d; animation: tc-spin 8s linear infinite; }
-.tc-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.tc-face-back { transform: rotateY(180deg); }
+/* Front chrome (name) must NOT bleed through to the back while spinning */
+.tc-face {
+  position: absolute; inset: 0;
+  transform: rotateY(0deg) translateZ(1px);
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: #07060c; /* solid — no see-through mid-spin */
+  overflow: hidden;
+  border-radius: inherit;
+}
+.tc-face * {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tc-face-back {
+  transform: rotateY(180deg) translateZ(1px);
+  background: #0c0a12;
+}
 @keyframes tc-spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
 .tc-window { position: absolute; inset: 0; }
 .tc-backdrop-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
@@ -256,9 +273,27 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .studio-rail, .studio-side { min-height: 0; overflow-y: auto; padding-right: 4px; }
 .studio-center { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .studio-center .tc-stage { flex: 1; min-height: 0; height: 100%; width: auto; max-width: 100%; aspect-ratio: 2 / 3; margin: 0; perspective: 1800px; }
-.tc-card3d { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s ease; }
+.tc-card3d {
+  position: relative; width: 100%; height: 100%;
+  transform-style: preserve-3d;
+  transition: transform .6s ease;
+  /* isolate 3D so name/input layers can't composite onto the opposite face */
+  isolation: isolate;
+}
 .tc-card3d.is-flipped { transform: rotateY(180deg); }
 .tc-card3d.is-spinning { animation: tc-spin 10s linear infinite; }
+/* Card Press Studio: music bottom-left; library stays bottom-right */
+body.card-press-studio .percfect-site-music {
+  left: 1rem !important;
+  right: auto !important;
+  bottom: 1.25rem !important;
+  transform: none !important;
+}
+body.card-press-studio #user-lib-fab {
+  right: 1rem !important;
+  bottom: 1.25rem !important;
+  left: auto !important;
+}
 .studio-card-controls { display: flex; gap: 8px; flex: none; }
 .studio-row { display: flex; gap: 6px; }
 .studio-row .studio-btn { flex: 1; }
