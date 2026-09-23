@@ -1,5 +1,5 @@
 /**
- * Percfect Productions chrome: site logo, playlist, library → drop videos in.
+ * Percfect Productions chrome: site logo, playlist, library → import videos.
  */
 (function () {
   function fixLogo() {
@@ -12,10 +12,11 @@
       '<img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PERCFECT STUDIOS" ' +
       'style="height:40px;width:auto;max-width:200px;object-fit:contain;display:block" ' +
       'onerror="this.src=\'/static/assets/brand/logo_percfect_studios.jpg\'" />';
+    if (link) link.setAttribute("href", "/");
     header.dataset.percfectLogo = "1";
   }
 
-  async function importVideosFromUrls(items) {
+  async function filesFromLibraryItems(items) {
     var files = [];
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
@@ -32,7 +33,16 @@
         console.warn("library video import failed", e);
       }
     }
+    return files;
+  }
+
+  async function importVideosFromItems(items) {
+    var files = await filesFromLibraryItems(items);
     if (!files.length) return false;
+    if (typeof window.__ppImportFiles === "function") {
+      await window.__ppImportFiles(files, "library");
+      return true;
+    }
     var root = document.querySelector(".flex.h-dvh") || document.getElementById("app");
     if (!root) return false;
     var dt = new DataTransfer();
@@ -46,7 +56,6 @@
   }
 
   function wireLibrary() {
-    // Ensure FAB exists (sidebar script creates it); swap icon to spinning crownp
     function styleFab() {
       var fab = document.getElementById("user-lib-fab");
       if (!fab) return;
@@ -59,40 +68,24 @@
       }
     }
     styleFab();
-    setInterval(styleFab, 1500);
+    setInterval(styleFab, 2000);
 
-    // When user picks a video in library, import into Productions
     window.addEventListener("percfect:library-use", function (ev) {
       var d = (ev && ev.detail) || {};
       var kind = d.kind || d.type || "";
       var url = d.url || d.src || d.video_url || d.file_url;
       if (!url) return;
       if (String(kind).indexOf("video") < 0 && !/\.(mp4|webm|mov)(\?|$)/i.test(url)) return;
-      importVideosFromUrls([d]).then(function (ok) {
-        if (!ok) console.warn("Could not import library video");
-      });
+      importVideosFromItems([d]);
     });
-
-    // Also hook common library select callbacks if exposed
-    var prev = window.percfectLibraryOnSelect;
-    window.percfectLibraryOnSelect = function (item) {
-      if (prev) try { prev(item); } catch (e) {}
-      if (!item) return;
-      var url = item.url || item.src || item.video_url;
-      var kind = item.kind || item.type || "";
-      if (url && (String(kind).indexOf("video") >= 0 || /\.(mp4|webm|mov)(\?|$)/i.test(url))) {
-        importVideosFromUrls([item]);
-      }
-    };
   }
 
   function boot() {
     fixLogo();
-    // Re-run logo fix after React paints header
     var n = 0;
     var t = setInterval(function () {
       fixLogo();
-      if (++n > 20) clearInterval(t);
+      if (++n > 24) clearInterval(t);
     }, 250);
     wireLibrary();
   }

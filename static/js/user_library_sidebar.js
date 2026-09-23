@@ -326,11 +326,15 @@
             let fname = o.name || o.fileName || 'library-clip.mp4';
             if (!/\.(mp4|webm|mov|m4v|mkv)$/i.test(fname)) fname += '.mp4';
             const file = new File([blob], fname, { type: blob.type || 'video/mp4' });
-            const root = document.querySelector('.flex.h-dvh') || document.getElementById('app');
-            if (!root) throw new Error('Productions page not ready');
-            const dt = new DataTransfer();
-            dt.items.add(file);
-            root.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            if (typeof window.__ppImportFiles === 'function') {
+              await window.__ppImportFiles([file], 'library');
+            } else {
+              const root = document.querySelector('.flex.h-dvh') || document.getElementById('app');
+              if (!root) throw new Error('Productions page not ready');
+              const dt = new DataTransfer();
+              dt.items.add(file);
+              root.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            }
             toast('Added to Productions');
             close();
             setOpen(false);
