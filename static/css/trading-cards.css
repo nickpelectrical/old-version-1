@@ -77,27 +77,55 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 /* Auto spin: one card, front and back faces, full 360 turns. */
 .tc-stage { perspective: 1400px; }
 .tc-spin { position: relative; width: 100%; aspect-ratio: 2 / 3; transform-style: preserve-3d; animation: tc-spin 8s linear infinite; }
-/* Front chrome (name) must NOT bleed through to the back while spinning */
+/*
+  Spin bleed fix: name was showing backwards through the back like glass/thin paper.
+  Faces must be FLAT + opaque + backface-hidden. Do NOT put preserve-3d on the face
+  itself — that lets text/inputs paint through the other side in WebKit/Chrome.
+*/
 .tc-face {
-  position: absolute; inset: 0;
-  transform: rotateY(0deg) translateZ(1px);
-  transform-style: preserve-3d;
+  position: absolute;
+  inset: 0;
+  transform: rotateY(0deg);
+  transform-style: flat;
+  -webkit-transform-style: flat;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  background: #07060c; /* solid — no see-through mid-spin */
+  background-color: #07060c;
+  background-image: none;
   overflow: hidden;
   border-radius: inherit;
+  /* Force a real paint layer so transparent inputs can't punch through */
+  -webkit-font-smoothing: antialiased;
+  isolation: isolate;
 }
-.tc-face * {
+.tc-face::before {
+  /* Opaque shield behind all chrome (name/stats sit above this) */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #07060c;
+  pointer-events: none;
+}
+.tc-face > * {
+  position: relative;
+  z-index: 1;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
 .tc-face-back {
-  transform: rotateY(180deg) translateZ(1px);
-  background: #0c0a12;
+  transform: rotateY(180deg);
+  background-color: #0b0d12;
+}
+.tc-face-back::before {
+  background: #0b0d12;
 }
 @keyframes tc-spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
-.tc-window { position: absolute; inset: 0; }
+.tc-window {
+  position: absolute; inset: 0;
+  /* opaque plate under art so the opposite face never shows through */
+  background: #07060c;
+}
 .tc-backdrop-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .tc-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 /* Same size and spot as without a scene; the cutout keeps the original frame. */
@@ -145,7 +173,16 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .tc-logo img { width: 100%; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.75)); }
 .tc-serial { margin-top: 2px; font-family: var(--mono); font-size: 2.1cqw; letter-spacing: 0.12em; color: #f4f7fb; text-shadow: 0 1px 2px #000; }
 
-.tc-window-back { background: linear-gradient(180deg, #161922, #0b0d12); color: var(--fg); padding: 5% 5% 4%; display: flex; flex-direction: column; }
+.tc-window-back {
+  background: linear-gradient(180deg, #161922, #0b0d12) !important;
+  color: var(--fg);
+  padding: 5% 5% 4%;
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* Back: name + description on top, four skills = bottom half, XP / wins / next unlock at the very bottom. */
 .tc-back-top { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .tc-back-foot { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; font-family: var(--mono); font-size: 2.2cqw; color: var(--accent); }
@@ -293,6 +330,16 @@ body.card-press-studio #user-lib-fab {
   right: 1rem !important;
   bottom: 1.25rem !important;
   left: auto !important;
+  /* New layout logo — not the old crown-P circle */
+  background: #0a0c12 !important;
+  border: 1.5px solid rgba(94, 231, 255, 0.35) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55) !important;
+  filter: none !important;
+}
+body.card-press-studio #user-lib-fab img {
+  object-fit: contain !important;
+  padding: 6px;
+  background: #0a0c12;
 }
 .studio-card-controls { display: flex; gap: 8px; flex: none; }
 .studio-row { display: flex; gap: 6px; }
