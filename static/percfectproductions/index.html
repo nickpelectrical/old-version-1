@@ -4,38 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Percfect Productions</title>
-    <meta
-      name="description"
-      content="Drop a folder of clips. Get one long cut — auto-grouped, de-duped, stitched up to 5:00."
-    />
+    <meta name="description" content="Drop a folder of clips. Get one long cut — auto-grouped, de-duped, stitched." />
     <meta name="theme-color" content="#09090b" />
     <meta property="og:title" content="Percfect Productions" />
-    <meta
-      property="og:description"
-      content="Drop a folder of clips. Get one long cut — auto-grouped, de-duped, stitched up to 5:00."
-    />
+    <meta property="og:description" content="Drop a folder of clips. Get one long cut — auto-grouped, de-duped, stitched." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/percfectproductions/og.jpg" />
-    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/percfectproductions/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Syne:wght@600;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <script type="module" crossorigin src="/percfectproductions/assets/productions-Dl0TdY3F.js?v=launch-2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+    <script type="module" crossorigin src="/percfectproductions/assets/productions-Dl0TdY3F.js?v=fix-3"></script>
     <link rel="stylesheet" crossorigin href="/percfectproductions/assets/productions-C9YhnH0p.css">
-  
-        <script src="/static/js/user_library_sidebar.js?v=prod-lib-1" defer></script>
+    <script src="/static/js/user_library_sidebar.js?v=prod-lib-3" defer></script>
+    <script src="/static/js/user_library_glb_drop.js?v=glb-drop-1" defer></script>
     <script src="/static/js/percfect_playlist.js?v=playlist-bl-1" defer></script>
-    <script src="/percfectproductions/percfect-chrome.js?v=launch-2" defer></script>
-
+    <script src="/percfectproductions/percfect-chrome.js?v=fix-3" defer></script>
   </head>
   <body class="bg-bg text-fg">
     <div id="app"></div>
-{# User-only media library — characters, photos, videos, motion backgrounds, 3D GLBs #}
-{% if current_user.is_authenticated %}
+
+
 <style>
   /* Match Home/Build/Create .libfab — spinning crown-P, bottom-right */
   .user-lib-fab {
@@ -389,8 +378,8 @@
   </div>
   <div class="lib-foot" id="lib-foot">Click to enlarge · drag onto Studio · 3D tab: drop .glb from your computer</div>
 </aside>
-<script src="/static/js/user_library_glb_drop.js?v=glb-drop-1" defer></script>
-{% endif %}
+<script src="?v=glb-drop-1" defer></script>
+
 
   </body>
 </html>
