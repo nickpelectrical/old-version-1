@@ -1,18 +1,21 @@
 /* Percfect Photos page polish — scoped to body.theme-photos only */
 
 body.theme-photos .studio-hero {
-  padding: 0.7rem 0 1rem;
+  padding: 0.55rem 0 0.85rem;
 }
-body.theme-photos .photos-page-title {
-  margin: 0;
-  line-height: 0;
-}
-body.theme-photos .photos-title-logo {
-  display: block;
-  width: min(560px, 86vw);
-  height: auto;
+body.theme-photos .studio-hero h1.hero-grad {
+  width: min(520px, 88vw);
+  height: clamp(120px, 22vw, 200px);
   margin: 0 auto;
-  filter: drop-shadow(0 0 18px rgba(56,189,248,.35)) drop-shadow(0 0 40px rgba(125,211,252,.18));
+  padding: 0;
+  font-size: 0 !important;
+  line-height: 0;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background: url("/static/assets/brand/percfect-pictures-title.jpg") center / contain no-repeat;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  filter: drop-shadow(0 0 16px rgba(56,189,248,.4));
 }
 
 body.theme-photos {
