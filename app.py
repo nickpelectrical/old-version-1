@@ -156,10 +156,13 @@ UNDER_CONSTRUCTION = {
     "/studios/3d/field": "3D",
     "/studios/3d/rivals": "3D",
     "/studios/comics": "Percfect Comics",
-    "/studios/play": "Play",
-    "/play": "Play",
+    "/studios/play/3d": "3-D",
+    "/play/3d": "3-D",
 }
-UNDER_CONSTRUCTION_PREFIXES = {"/studios/comics/": "Percfect Comics"}
+UNDER_CONSTRUCTION_PREFIXES = {
+    "/studios/comics/": "Percfect Comics",
+    "/studios/play/3d/": "3-D",
+}
 
 
 @app.before_request
@@ -3919,6 +3922,13 @@ def build_hub_page():
 def create_hub_page():
     """Create hub: Pictures · Productions · Videos."""
     return Response(_layout_page_html("create"), mimetype="text/html")
+
+
+@app.route("/play")
+@app.route("/studios/play")
+def play_hub_page():
+    """Play hub: Arena (live) · 3-D (under construction)."""
+    return Response(_layout_page_html("play"), mimetype="text/html")
 
 
 @app.route("/welcome")
