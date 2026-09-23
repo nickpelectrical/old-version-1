@@ -92,8 +92,20 @@ WRITER_MODEL = os.getenv("XAI_CARD_WRITER_MODEL") or "grok-4.20-0309-non-reasoni
 
 
 def _writer_key() -> str:
-    # Chat keys only. XAI_API_KEY / XAI_API_KEYS are image-only; ALL_MODELS / FULL sit on a blocked team.
-    for env in ("XAI_CARD_WRITER_API_KEY", "XAI_CHARACTER_CHAT_API_KEY", "XAI_BRIDGE_API_KEY", "XAI_DIRECTOR_API_KEY"):
+    # Chat keys only — never image pool (XAI_API_KEY / XAI_API_KEYS).
+    # Prefer dedicated card writer; fall back to other chat silos (Vanessa etc.) so
+    # "Write skills with AI" works when CARD_WRITER / CHARACTER_CHAT aren't set on Render.
+    for env in (
+        "XAI_CARD_WRITER_API_KEY",
+        "XAI_CHARACTER_CHAT_API_KEY",
+        "XAI_BRIDGE_API_KEY",
+        "XAI_DIRECTOR_API_KEY",
+        "XAI_VANESSA_API_KEY",
+        "XAI_MIRA_API_KEY",
+        "XAI_SAL_API_KEY",
+        "XAI_ASHLEY_API_KEY",
+        "XAI_DEBUG_API_KEY",
+    ):
         k = (os.getenv(env) or "").strip()
         if k and "," not in k:
             return k

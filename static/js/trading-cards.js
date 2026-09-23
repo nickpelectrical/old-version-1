@@ -492,7 +492,7 @@
   async function writeSkills() {
     const name = isBlankName(card.name) ? "" : card.name;
     if (!card.characterId && !name) {
-      setStatus("Pick a character or name the card first.");
+      setStatus("Type a character name on the card (or drop a character), then hit Write skills.");
       return;
     }
     const btn = document.getElementById("btn-skills");
