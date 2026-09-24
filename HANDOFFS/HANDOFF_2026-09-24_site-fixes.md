@@ -17,7 +17,7 @@ Read `claude/card-design-locked.md` and `claude/site-map.md` first. Do not relit
 
 - [ ] **[CODE] One sound at a time, site-wide.** Shared playback state: when any video or audio starts (top player, bottom/extend player, jukebox, music player), everything else pauses.
 - [ ] **[CODE] Music persists across navigation.** Player lives at the app-shell level, above routed pages. Changing pages must never pause or restart the song.
-- [ ] **[VISUAL] Correct logo on every page.** The approved PercfectAI logo already used on the newer pages (Build / Create) must replace the old logo on: Photos, Videos, Productions (check), Post. Use the same asset file — do not recreate it.
+- [x] **[VISUAL] Correct logo on every page.** The approved PercfectAI logo already used on the newer pages (Build / Create) must replace the old logo on: Photos, Videos, Productions (check), Post. Use the same asset file — do not recreate it.
 - [ ] **[CODE] Video thumbnails everywhere.** Videos show blank tiles in: the Library pop-up, the Library page, and the "my videos" list at the bottom of the Videos page. One shared fix: generate a poster frame when a video is saved (and backfill existing videos).
 - [ ] **[CODE] Drag from Library pop-up works.** The whole point of the pop-up is dragging items straight onto reference slots / drop zones. Currently broken. Fix for images AND videos.
 
@@ -29,10 +29,10 @@ Read `claude/card-design-locked.md` and `claude/site-map.md` first. Do not relit
 ## 2. PHOTOS PAGE
 
 - [ ] **[VISUAL] New look.** Photos and Videos pages share the same design feel. Keep the existing layout structure; update background/styling + correct logo.
-- [ ] **[CODE] Edit button on every photo** → lands on the reference page with that photo loaded as the reference. Verify it actually works.
+- [x] **[CODE] Edit button on every photo** → lands on the reference page with that photo loaded as the reference. Verify it actually works.
 - [ ] **[CODE] Reference check.** Confirm references are attached correctly to generations.
-- [ ] **[CODE] Split-screen buttons.** The 4-way / 6-way split-screen button stopped doing anything — Nick has to type "four-way/six-way split screen" into the prompt manually. Verify the button appends its instruction to the prompt before sending, and fix it.
-- [ ] **[CODE] Crop tool.** Add a manual crop (drag a box, save as new image) at the BOTTOM of the photos page. Do not touch the top of the page. (Auto 4/6-way splitter = maybe later, not now.)
+- [x] **[CODE] Split-screen buttons.** The 4-way / 6-way split-screen button stopped doing anything — Nick has to type "four-way/six-way split screen" into the prompt manually. Verify the button appends its instruction to the prompt before sending, and fix it.
+- [x] **[CODE] Crop tool.** Add a manual crop (drag a box, save as new image) at the BOTTOM of the photos page. Do not touch the top of the page. (Auto 4/6-way splitter = maybe later, not now.)
 
 ## 3. VIDEOS PAGE (Nick uses this most — be careful)
 

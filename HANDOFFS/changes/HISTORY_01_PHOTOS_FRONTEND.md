@@ -157,3 +157,5 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 **2026-06-24 · nickpelectrical · Studios open to all, auth modal replaces signup page ·** `templates/percfectstudios.html`
 
 **2026-06-24 · nickpelectrical · Initial PercfectStudios app — Flask, xAI, Supabase, Stripe ·** `templates/percfectstudios.html`
+
+**2026-09-24 · Grok-agent · Photos CODE: split chips append to prompt, Edit→ref slot 0, bottom crop tool, logo-clear ·** `templates/percfectstudios.html` `templates/base.html`

@@ -8738,10 +8738,19 @@ def my_library():
                 if gtype in ("video_pending", "video_failed") or url.startswith("xai-job://"):
                     continue
                 prompt = g.get("prompt") or ""
+                prev = (g.get("preview_url") or "").strip()
+                # Video posters must be a real still — never the mp4 URL itself
+                if gtype == "video":
+                    thumb = prev if (prev and prev != url and not any(
+                        ext in prev.lower() for ext in (".mp4", ".webm", ".mov")
+                    )) else ""
+                else:
+                    thumb = prev or url
                 item = {
                     "id": g.get("id"),
                     "url": url,
-                    "thumb": url if gtype != "video" else (g.get("preview_url") or ""),
+                    "thumb": thumb,
+                    "preview_url": thumb if gtype == "video" else (prev or url),
                     "name": (prompt[:60] if prompt else gtype) or "media",
                     "prompt": prompt,
                     "type": gtype,
@@ -8960,11 +8969,19 @@ def studio_library():
                 gtype = "video"
             else:
                 gtype = "image"
+        prev = (g.get("preview_url") or "").strip()
+        if gtype == "video":
+            # Only expose a still poster — not the mp4 itself
+            if prev == url or any(ext in prev.lower() for ext in (".mp4", ".webm", ".mov")):
+                prev = ""
+        else:
+            prev = prev or url
         out.append({
             "id": g.get("id"),
             "type": gtype,
             "output_url": url,
-            "preview_url": g.get("preview_url") or url,
+            "preview_url": prev,
+            "thumb": prev,
             "prompt": g.get("prompt") or "",
             "created_at": g.get("created_at"),
         })
