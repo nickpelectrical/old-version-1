@@ -112,6 +112,10 @@
         const el = $(id);
         if (el) el.classList.toggle('active', g === 'female');
       });
+      ['profile-gender-other', 'profile-celebrate-gender-other'].forEach(id => {
+        const el = $(id);
+        if (el) el.classList.toggle('active', g === 'other');
+      });
     },
 
     setProfileGender(g) {
@@ -410,7 +414,9 @@
       if ($('profile-adjust-input')) $('profile-adjust-input').value = '';
       if ($('profile-shot-fix')) $('profile-shot-fix').value = '';
 
-      const g = c.gender === 'female' ? 'female' : (c.gender === 'male' ? 'male' : 'female');
+      const g = (c.gender === 'female' || c.gender === 'male' || c.gender === 'other')
+        ? c.gender
+        : null;
       this.setProfileGenderUI(g);
 
       if (c.spin_video_url) {

@@ -872,10 +872,10 @@ def discord_api_build():
                 ext, ct = "jpg", "image/jpeg"
             image_url = app_mod._persist_image_bytes(raw, ext=ext, content_type=ct)
     if precision:
+        # Name is for Google portrait search only — emptied before xAI in character_one.
         description = name or description
         image_url = ""
-    elif not description and name:
-        description = name
+    # Never copy roster name into the image description (HARD RULE: no name in gen prompt).
     cost = character_generate_cost(1 if image_url else 0, super_accuracy=precision)
     if not current_user.is_admin and bal < cost:
         return jsonify({
@@ -897,7 +897,7 @@ def discord_api_build():
         "source_image": None if precision else (image_url or None),
         "source_images": [] if precision else ([image_url] if image_url else []),
         "description": description,
-        "name": name or description[:80],
+        "name": name or (description[:80] if precision else ""),
         "gender": gender,
         "is_admin": bool(current_user.is_admin),
         "super_accuracy": precision,
@@ -1360,10 +1360,10 @@ def api_discord_character_generate():
         except Exception:
             pass
     if precision:
+        # Name → Google search only; character_one never sends it to xAI.
         description = name or description
         image_url = ""
-    elif not description and name:
-        description = name
+    # Never copy roster name into the image description (HARD RULE: no name in gen prompt).
     cost = character_generate_cost(1 if image_url else 0, super_accuracy=precision)
     if not is_admin and bal < cost:
         return jsonify({
@@ -1379,7 +1379,7 @@ def api_discord_character_generate():
         "source_image": None if precision else (image_url or None),
         "source_images": [] if precision else ([image_url] if image_url else []),
         "description": description,
-        "name": name or description[:80],
+        "name": name or (description[:80] if precision else ""),
         "gender": gender,
         "is_admin": is_admin,
         "super_accuracy": precision,
@@ -1832,10 +1832,10 @@ def api_generate_character():
         except Exception:
             pass
     if precision:
+        # Name → Google search only; character_one never sends it to xAI.
         description = name or description
         image_url = ""
-    elif not description and name:
-        description = name
+    # Never copy roster name into the image description (HARD RULE: no name in gen prompt).
     cost = character_generate_cost(1 if image_url else 0, super_accuracy=precision)
     if not is_admin and bal < cost:
         return jsonify({
@@ -1851,7 +1851,7 @@ def api_generate_character():
         "source_image": None if precision else (image_url or None),
         "source_images": [] if precision else ([image_url] if image_url else []),
         "description": description,
-        "name": name or description[:80],
+        "name": name or (description[:80] if precision else ""),
         "gender": gender,
         "is_admin": is_admin,
         "super_accuracy": precision,

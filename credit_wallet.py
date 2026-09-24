@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional
 IMAGE_CREDIT_COST = 1
 # Photos still: each attached reference photo adds this on top of the base generate
 REFERENCE_PHOTO_CREDIT_COST = 1
-MAX_REFERENCE_PHOTOS = 3  # 1️⃣📸 2️⃣📸 3️⃣📸 — Characters + Percfect Pictures
+MAX_REFERENCE_PHOTOS = 3  # grok-imagine-image-2.0 hard cap (Photos 1️⃣📸2️⃣📸3️⃣📸)
 # Percfect Precision (character super-accuracy path) — flat 5, no per-ref surcharge
 PERCFECT_PRECISION_COST = 5
 MAX_VIDEO_REFERENCE_PHOTOS = 4

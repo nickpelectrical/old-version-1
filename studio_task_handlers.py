@@ -1607,9 +1607,9 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
                     "Try a clearer name, or use regular Generate with your own photo."
                 )
 
-        # Identity from seed photo only — NEVER inject the typed name into xAI.
+        # Identity from seed photo only — NEVER inject name or gender into xAI.
         prompt = getattr(a, "CHARACTER_SUPER_ACCURACY_PROMPT", None) or a.build_character_prompt(
-            "", gender, has_image=True, num_refs=1
+            "", "", has_image=True, num_refs=1
         )
 
         last_err = None
@@ -1655,7 +1655,8 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     else:
         has_img = bool(source_image or source_images)
         n = len(source_images) if source_images else (1 if source_image else 0)
-        prompt = a.build_character_prompt(description, gender, has_img, num_refs=n)
+        # gender stored on character later — never in the image prompt
+        prompt = a.build_character_prompt(description, "", has_img, num_refs=n)
         mk = _job_media_key()
         # Characters: one ref max; square via letterbox (no forced API stretch)
         r = _generate_character_xai(

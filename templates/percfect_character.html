@@ -20,14 +20,11 @@
     <!-- LEFT: name · sex · description · Start building -->
     <div class="chars-col chars-col-prompt">
       <label class="chars-label" for="char-name">Name</label>
-      <input class="form-control chars-input" id="char-name" placeholder="Character name" maxlength="80" autocomplete="off" />
+      <input class="form-control chars-input" id="char-name" placeholder="Character name (roster only — not sent to generate)" maxlength="80" autocomplete="off" />
 
-      <span class="chars-label">Sex</span>
-      <div class="chars-mf" role="group" aria-label="Sex">
-        <button type="button" class="chars-mf-btn" id="gender-male" onclick="setGender('male')">Male</button>
-        <button type="button" class="chars-mf-btn" id="gender-female" onclick="setGender('female')">Female</button>
-        <button type="button" class="chars-mf-btn" id="gender-other" onclick="setGender('other')">Other</button>
-      </div>
+      {# Sex/gender lives on the profile card after save — never before the prompt,
+         never injected into the xAI image prompt. "Other" previously broke gens when
+         older backends echoed it into the prompt. #}
 
       <label class="chars-label" for="desc">Description</label>
       <textarea class="form-control chars-prompt" id="desc" rows="5" placeholder="Face, outfit, vibe…" autocomplete="off"></textarea>
@@ -956,12 +953,9 @@ async function startEmbeddedCheckout(packageKey){
 }
 document.getElementById('creditPayModal')?.addEventListener('hidden.bs.modal',resetCreditPayModal);
 
-/* ── Gender ── */
+/* Gender is optional profile data — not required for generate, never in image prompt. */
 function setGender(g){
-  state.gender=g;
-  document.getElementById('gender-male')?.classList.toggle('active', g==='male');
-  document.getElementById('gender-female')?.classList.toggle('active', g==='female');
-  document.getElementById('gender-other')?.classList.toggle('active', g==='other');
+  state.gender = g || null;
 }
 
 /** Preview = few credits first shot; pack purchase = clean 4 + 360 (no WM). */
@@ -1354,7 +1348,6 @@ async function _superAccuracyRegen(){
   let d = (rp && rp.value.trim()) || descText();
   const errId = (document.getElementById('review-section')?.style.display !== 'none' && state.candidate)
     ? 'review-err' : 'gen-err';
-  if(!state.gender){ loudErr(errId,'Pick male or female first.'); return; }
   if(!d){
     loudErr(errId,'Type the character name first.');
     document.getElementById('desc')?.focus();
@@ -1438,7 +1431,6 @@ async function _generateOne(opts){
   opts = opts || {};
   const epoch = builderEpoch;
   const superAccuracy = !!opts.superAccuracy;
-  if(!state.gender){ loudErr(superAccuracy?'review-err':'gen-err','Pick male or female first.'); return; }
   const d = (opts.description != null ? String(opts.description) : descText()).trim();
   const photo = hasPhoto();
   if(superAccuracy){
@@ -1456,7 +1448,7 @@ async function _generateOne(opts){
     return;
   }
   const fd=new FormData();
-  fd.append('gender',state.gender);
+  // Do NOT send gender on generate — profile/pack only. Name field never goes here.
   if(superAccuracy){
     // Precision: prompt box was for Google only (seed step). xAI must NEVER see it.
     // Gen = default one-ref character prompt + Google seed photo only.

@@ -8651,7 +8651,7 @@ def my_library():
                 .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at,versions,active_version_id")
                 .eq("user_id", uid)
                 .order("created_at", desc=True)
-                .limit(80)
+                .limit(400)
                 .execute()
             )
         except Exception:
@@ -8660,7 +8660,7 @@ def my_library():
                 .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at")
                 .eq("user_id", uid)
                 .order("created_at", desc=True)
-                .limit(80)
+                .limit(400)
                 .execute()
             )
         for c in (cres.data or []):
@@ -8725,7 +8725,7 @@ def my_library():
             .select("id,type,prompt,output_url,preview_url,created_at")
             .eq("user_id", uid)
             .order("created_at", desc=True)
-            .limit(100)
+            .limit(400)
             .execute()
         )
         for g in (gres.data or []):
@@ -8775,7 +8775,7 @@ def my_library():
             .select("id,name,gender,card_art_url,card_serial,primary_image_url,card_level,card_xp")
             .eq("user_id", uid)
             .order("created_at", desc=True)
-            .limit(80)
+            .limit(400)
             .execute()
         )
         for c in cres.data or []:
@@ -8796,12 +8796,13 @@ def my_library():
     except Exception:
         app.logger.exception("my-library cards query failed for user %s", uid)
 
+    # Full lists — client paginates (library page + sidebar). Counts match lengths.
     return jsonify({
         "characters": characters,
-        "photos": photos[:60],
-        "videos": videos[:60],
-        "cards": cards[:60],
-        "backgrounds": backgrounds[:40],
+        "photos": photos,
+        "videos": videos,
+        "cards": cards,
+        "backgrounds": backgrounds,
         "counts": {
             "characters": len(characters),
             "photos": len(photos),
@@ -8881,20 +8882,29 @@ def library_download_selected():
     buf = _io.BytesIO()
     n = 0
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for i, u in enumerate(urls[:40]):
+        for i, u in enumerate(urls[:80]):
             if not isinstance(u, str) or not u.startswith(("http://", "https://")):
                 continue
             try:
-                r = requests.get(u, timeout=45)
+                r = requests.get(u, timeout=60)
                 r.raise_for_status()
                 ext = "jpg"
                 lu = u.lower().split("?")[0]
-                if lu.endswith(".png"):
+                ctype = (r.headers.get("Content-Type") or "").lower()
+                if lu.endswith(".png") or "image/png" in ctype:
                     ext = "png"
-                elif lu.endswith(".mp4"):
-                    ext = "mp4"
-                elif lu.endswith(".webp"):
+                elif lu.endswith(".webp") or "image/webp" in ctype:
                     ext = "webp"
+                elif lu.endswith(".gif") or "image/gif" in ctype:
+                    ext = "gif"
+                elif lu.endswith(".mp4") or "video/mp4" in ctype:
+                    ext = "mp4"
+                elif lu.endswith(".webm") or "video/webm" in ctype:
+                    ext = "webm"
+                elif lu.endswith(".mov") or "video/quicktime" in ctype:
+                    ext = "mov"
+                elif "video/" in ctype:
+                    ext = "mp4"
                 zf.writestr(f"percfect-{i + 1:02d}.{ext}", r.content)
                 n += 1
             except Exception:

@@ -87,3 +87,5 @@ fd.append('name', document.getElementById('char-name').value.trim());
 **2026-08-14 · Grok · Percfect Cards studio wired into trading-cards: frames/rarity/name/stats edit, save static 2cr + spin 5cr ·** `templates/trading_cards.html` `app.py` `124e7aa`
 
 **2026-08-15 · Coding Grok:** Phase 1 hero card CTA after character pack — `setHeroCardCta` + deep-link `/studios/trading-cards?char=` · Cards status when arriving from builder.
+
+**2026-09-24 · Coding Grok · Handoff §6: removed Male/Female/Other from before the prompt on Characters; gen no longer requires gender or sends it on generate-one; Name field labeled roster-only; profile card gained Other + no longer coerces unknown→female.**

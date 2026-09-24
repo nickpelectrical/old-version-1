@@ -106,5 +106,6 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 6. **FORBIDDEN:** showing Google ref in the UI, naming Google/search to the user, or editing CHARACTER_*.
 
 **CHANGE LOG**
+**2026-09-24 · Coding Grok · Handoff §6/§7: no name/gender in character xAI prompts (`build_character_prompt` ignores gender + strips echo phrases; `character_one` passes `""` gender); default image model `grok-imagine-image-2.0` (`xai_keys.image_model_ids`, max 3 refs enforced in `generate_image_xai`); Discord no longer copies roster name into gen description.**
 **2026-09-16 · grok · Precision Google query is exactly `A portrait of {name}`; first CSE image is the hidden seed. No CHARACTER_* text edited.**
 **2026-08-15 · grok · Precision is magic: hidden seed (user never sees Google). No CHARACTER_* text edited.**
