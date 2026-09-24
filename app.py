@@ -10065,27 +10065,76 @@ def _grant_credits_once(payment_id, user_id, credits: int, *, package_key: str =
         raise
 
 
-def _grant_purchase(session_id, user_id, package_key, meta=None) -> bool:
-    """One-time pack purchase."""
+def _stripe_session_paid_amount_cents(session_obj) -> int:
+    """Cents Stripe charged. Never trust the browser."""
+    if not session_obj:
+        return 0
+    try:
+        if isinstance(session_obj, dict):
+            return int(session_obj.get("amount_total") or 0)
+        return int(getattr(session_obj, "amount_total", None) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _credits_for_package(package_key: str, meta: dict = None) -> int:
+    """Pack credits capped to known package + bonus (blocks metadata inflate)."""
+    meta = meta or {}
+    pkg = CREDIT_PACKAGES.get(package_key or "")
+    if not pkg:
+        return 0
+    expected = topup_bonus_credits(pkg["credits"], int(meta.get("bonus_pct") or 0))
+    claimed = int(meta.get("credits") or 0)
+    if claimed <= 0:
+        return expected
+    return min(claimed, expected)
+
+
+def _credits_for_subscription(plan_key: str, meta: dict = None) -> int:
+    plan = SUBSCRIPTION_PLANS.get(plan_key or "")
+    if not plan:
+        return 0
+    expected = int(plan["credits_per_month"])
+    claimed = int((meta or {}).get("credits") or 0)
+    if claimed <= 0:
+        return expected
+    return min(claimed, expected)
+
+
+def _grant_purchase(session_id, user_id, package_key, meta=None, *, amount_total_cents: int = None) -> bool:
+    """One-time pack — refuse $0 sessions (no free credits via Stripe 100% off)."""
     if not session_id or user_id is None:
         return False
     meta = meta or {}
-    credits = int(meta.get("credits") or 0)
-    pkg = CREDIT_PACKAGES.get(package_key or "")
-    if credits <= 0 and pkg:
-        bonus_pct = int(meta.get("bonus_pct") or 0)
-        credits = topup_bonus_credits(pkg["credits"], bonus_pct)
+    if amount_total_cents is not None and int(amount_total_cents) <= 0:
+        app.logger.warning(
+            "stripe grant blocked: $0 session %s package=%s user=%s",
+            session_id, package_key, user_id,
+        )
+        return False
+    credits = _credits_for_package(package_key or "", meta)
     if credits <= 0:
         return False
     return _grant_credits_once(session_id, user_id, credits, package_key=package_key or "", meta=meta)
 
 
-def _grant_subscription(payment_id, user_id, plan_key, meta=None) -> bool:
+def _grant_subscription(payment_id, user_id, plan_key, meta=None, *, amount_total_cents: int = None) -> bool:
+    """Subscription grant — refuse $0 checkouts."""
     plan = SUBSCRIPTION_PLANS.get(plan_key or "")
     if not plan:
         return False
-    credits = int((meta or {}).get("credits") or plan["credits_per_month"])
-    return _grant_credits_once(payment_id, user_id, credits, package_key=f"sub:{plan_key}", meta={"subscription_plan": plan_key, **(meta or {})})
+    if amount_total_cents is not None and int(amount_total_cents) <= 0:
+        app.logger.warning(
+            "stripe sub grant blocked: $0 %s plan=%s user=%s",
+            payment_id, plan_key, user_id,
+        )
+        return False
+    credits = _credits_for_subscription(plan_key or "", meta)
+    return _grant_credits_once(
+        payment_id, user_id, credits,
+        package_key=f"sub:{plan_key}",
+        meta={"subscription_plan": plan_key, **(meta or {})},
+    )
 
 
 @app.route("/payment-success")
@@ -10103,23 +10152,30 @@ def payment_success():
     if session.customer:
         _safe_user_update(current_user.id, {"stripe_customer_id": session.customer})
 
+    amount_cents = _stripe_session_paid_amount_cents(session)
     granted = False
-    credits_added = int(meta.get("credits") or 0)
-    if session.mode == "subscription" and session.payment_status in ("paid", "no_payment_required"):
-        granted = _grant_subscription(session_id, current_user.id, meta.get("subscription_plan"), meta)
-        plan = SUBSCRIPTION_PLANS.get(meta.get("subscription_plan") or "")
-        if granted and plan:
-            credits_added = plan["credits_per_month"]
+    credits_added = 0
+    # Require real paid money — no no_payment_required / $0 grants
+    if session.mode == "subscription" and session.payment_status == "paid":
+        granted = _grant_subscription(
+            session_id, current_user.id, meta.get("subscription_plan"), meta,
+            amount_total_cents=amount_cents,
+        )
+        if granted:
+            credits_added = _credits_for_subscription(meta.get("subscription_plan") or "", meta)
     elif session.payment_status == "paid":
-        granted = _grant_purchase(session_id, current_user.id, meta.get("package"), meta)
-        if credits_added <= 0:
-            pkg = CREDIT_PACKAGES.get(meta.get("package") or "")
-            if pkg:
-                credits_added = topup_bonus_credits(pkg["credits"], int(meta.get("bonus_pct") or 0))
+        granted = _grant_purchase(
+            session_id, current_user.id, meta.get("package"), meta,
+            amount_total_cents=amount_cents,
+        )
+        if granted:
+            credits_added = _credits_for_package(meta.get("package") or "", meta)
 
     if granted and credits_added:
         flash(f"Payment successful! Added {credits_added} credits to your wallet.", "success")
-    elif credits_added or meta.get("package") or meta.get("subscription_plan"):
+    elif session.payment_status == "paid" and amount_cents <= 0:
+        flash("Checkout completed with $0 charged — no credits added. Contact support if this is wrong.", "warning")
+    elif meta.get("package") or meta.get("subscription_plan"):
         flash("Payment received — your credits are on your account.", "info")
 
     return redirect(url_for("account_settings") + "#billing")
@@ -10130,6 +10186,10 @@ def stripe_webhook():
     payload = request.get_data()
     sig_header = request.headers.get("Stripe-Signature", "")
 
+    if not (STRIPE_WEBHOOK_SECRET or "").strip():
+        app.logger.error("STRIPE_WEBHOOK_SECRET missing — refusing webhook")
+        return "", 500
+
     try:
         event = stripe.Webhook.construct_event(payload, sig_header, STRIPE_WEBHOOK_SECRET)
     except (ValueError, stripe.error.SignatureVerificationError):
@@ -10139,11 +10199,18 @@ def stripe_webhook():
         session = event["data"]["object"]
         meta = session.get("metadata", {}) or {}
         sid = session.get("id")
+        amount_cents = _stripe_session_paid_amount_cents(session)
         if session.get("mode") == "subscription":
-            if session.get("payment_status") in ("paid", "no_payment_required"):
-                _grant_subscription(sid, meta.get("user_id"), meta.get("subscription_plan"), meta)
+            if session.get("payment_status") == "paid":
+                _grant_subscription(
+                    sid, meta.get("user_id"), meta.get("subscription_plan"), meta,
+                    amount_total_cents=amount_cents,
+                )
         elif session.get("payment_status") == "paid":
-            _grant_purchase(sid, meta.get("user_id"), meta.get("package"), meta)
+            _grant_purchase(
+                sid, meta.get("user_id"), meta.get("package"), meta,
+                amount_total_cents=amount_cents,
+            )
 
     elif event["type"] == "invoice.payment_succeeded":
         inv = event["data"]["object"]
@@ -10170,9 +10237,22 @@ def stripe_webhook():
                 except Exception:
                     pass
             plan = SUBSCRIPTION_PLANS.get(plan_key or "")
-            if user_id and plan:
+            amount_paid = 0
+            try:
+                amount_paid = int(inv.get("amount_paid") or 0)
+            except (TypeError, ValueError):
+                amount_paid = 0
+            if user_id and plan and amount_paid > 0:
                 inv_meta = {"credits": str(plan["credits_per_month"]), "subscription_plan": plan_key}
-                _grant_subscription(inv.get("id"), user_id, plan_key, inv_meta)
+                _grant_subscription(
+                    inv.get("id"), user_id, plan_key, inv_meta,
+                    amount_total_cents=amount_paid,
+                )
+            elif user_id and plan and amount_paid <= 0:
+                app.logger.warning(
+                    "stripe renewal blocked: $0 invoice %s plan=%s user=%s",
+                    inv.get("id"), plan_key, user_id,
+                )
 
     return "", 200
 
