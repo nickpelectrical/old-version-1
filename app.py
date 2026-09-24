@@ -8722,7 +8722,7 @@ def my_library():
     try:
         gres = (
             supabase.table("generations")
-            .select("id,type,prompt,output_url,preview_url,created_at")
+            .select("id,type,prompt,output_url,preview_url,source_page,created_at")
             .eq("user_id", uid)
             .order("created_at", desc=True)
             .limit(400)
@@ -8746,6 +8746,8 @@ def my_library():
                     )) else ""
                 else:
                     thumb = prev or url
+                from video_chains import parse_video_chain_id
+                chain_id = parse_video_chain_id(g) or (str(g.get("id")) if gtype == "video" else "")
                 item = {
                     "id": g.get("id"),
                     "url": url,
@@ -8755,6 +8757,7 @@ def my_library():
                     "prompt": prompt,
                     "type": gtype,
                     "created_at": g.get("created_at"),
+                    "chain_id": chain_id or None,
                 }
                 if gtype == "image" and "motion filled background" in prompt.lower():
                     backgrounds.append({
@@ -8945,7 +8948,7 @@ def studio_library():
     try:
         res = (
             supabase.table("generations")
-            .select("id,type,prompt,output_url,preview_url,created_at")
+            .select("id,type,prompt,output_url,preview_url,source_page,created_at")
             .eq("user_id", current_user.id)
             .order("created_at", desc=True)
             .limit(120)
@@ -8956,6 +8959,7 @@ def studio_library():
         return jsonify({"error": str(e)[:200]}), 500
 
     out = []
+    from video_chains import parse_video_chain_id
     for g in res.data or []:
         url = g.get("output_url") or g.get("preview_url") or ""
         if not url:
@@ -8976,6 +8980,7 @@ def studio_library():
                 prev = ""
         else:
             prev = prev or url
+        chain_id = parse_video_chain_id(g) or (str(g.get("id")) if gtype == "video" else None)
         out.append({
             "id": g.get("id"),
             "type": gtype,
@@ -8984,6 +8989,7 @@ def studio_library():
             "thumb": prev,
             "prompt": g.get("prompt") or "",
             "created_at": g.get("created_at"),
+            "chain_id": chain_id,
         })
     return jsonify(out)
 
@@ -9296,6 +9302,11 @@ def generate_video():
     if not prompt:
         return jsonify({"error": "Prompt is required."}), 400
 
+    chain_id = (request.form.get("chain_id") or "").strip()
+    source_id = (request.form.get("source_id") or "").strip()
+    continue_chain = (request.form.get("continue_chain") or "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
     payload = {
         "prompt": prompt,
         "image_url": image_url if not reference_images else None,
@@ -9304,6 +9315,10 @@ def generate_video():
         "cost": cost,
         "is_admin": current_user.is_admin,
         "model": model,
+        "chain_id": chain_id or None,
+        "source_id": source_id or None,
+        "continue_chain": continue_chain,
+        "source_video_url": (request.form.get("source_video_url") or "").strip() or None,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 
@@ -9342,7 +9357,33 @@ def trim_video():
     except Exception as e:
         app.logger.exception("ffmpeg trim failed")
         return jsonify({"error": str(e) or "Trim failed."}), 500
-    return jsonify({"ok": True, "url": url})
+    # Save trimmed clip into library under the same chain (trim cut logic unchanged).
+    from video_chains import resolve_video_chain_id, insert_video_generation
+    chain_id = resolve_video_chain_id(
+        supabase,
+        current_user.id,
+        chain_id=(request.form.get("chain_id") or "").strip() or None,
+        source_id=(request.form.get("source_id") or "").strip() or None,
+        video_url=video_url if video_url.startswith(("http://", "https://")) else None,
+    )
+    prompt = (request.form.get("prompt") or "").strip() or (
+        f"[trim {start:.1f}s–{end:.1f}s]"
+    )
+    if not prompt.startswith("[trim"):
+        prompt = f"[trim {start:.1f}s–{end:.1f}s] {prompt}"
+    saved = {}
+    try:
+        saved = insert_video_generation(
+            supabase, current_user.id, prompt, url, chain_id=chain_id,
+        )
+    except Exception:
+        app.logger.exception("trim library save failed")
+    return jsonify({
+        "ok": True,
+        "url": url,
+        "chain_id": saved.get("chain_id") or chain_id,
+        "generation_id": saved.get("id"),
+    })
 
 
 def _read_posted_video_bytes():
@@ -9450,12 +9491,16 @@ def extend_video():
                                  f"({VIDEO_EXTEND_CREDITS_PER_SECOND}/sec) — you have {bal}. "
                                  f"Grab more credits or pick a shorter extend."}), 402
 
+    chain_id = (request.form.get("chain_id") or "").strip()
+    source_id = (request.form.get("source_id") or "").strip()
     payload = {
         "prompt": prompt,
         "video_url": video_url,
         "secs": secs,
         "cost": cost,
         "is_admin": current_user.is_admin,
+        "chain_id": chain_id or None,
+        "source_id": source_id or None,
     }
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "extend", payload)))
 
