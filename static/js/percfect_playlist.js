@@ -88,6 +88,44 @@
     var state = loadState();
     var idx = Math.max(0, Math.min(TRACKS.length - 1, parseInt(state.i, 10) || 0));
 
+    // Home page: jukebox skin only — hide the plain floating bar
+    var path = (location.pathname || "/").replace(/\/$/, "") || "/";
+    if (path === "/" || path === "/home" || path === "/homebase" || path === "/percfectstudios") {
+      var bar = document.getElementById("percfectSiteMusic");
+      if (bar) bar.style.display = "none";
+    }
+
+    // One sound at a time: any other media pauses site music; site music pauses other media
+    function pauseOthers(except) {
+      try {
+        document.querySelectorAll("audio, video").forEach(function (el) {
+          if (el === except) return;
+          if (!el.paused) el.pause();
+        });
+      } catch (e) {}
+    }
+    document.addEventListener(
+      "play",
+      function (e) {
+        var t = e.target;
+        if (!t || (t.tagName !== "AUDIO" && t.tagName !== "VIDEO")) return;
+        pauseOthers(t);
+        if (t !== audio && t.id !== "jbAudio") {
+          // Video/other audio started — mark music paused in shared state
+          saveState({ playing: false, t: audio.currentTime || 0, i: idx });
+        }
+      },
+      true
+    );
+    window.percfectPauseAllMedia = function () {
+      pauseOthers(null);
+    };
+    window.percfectPauseMusic = function () {
+      if (audio && !audio.paused) audio.pause();
+      var jb = document.getElementById("jbAudio");
+      if (jb && !jb.paused) jb.pause();
+    };
+
     function applyTrack(i, seek) {
       idx = i;
       var t = TRACKS[idx];

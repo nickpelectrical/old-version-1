@@ -219,4 +219,35 @@
   audio.addEventListener('ended', function(){ step(1); });
   load();
 </script>
-<script src="/static/js/percfect_playlist.js?v=playlist-3" defer></script>
+<style>
+  /* Home: jukebox only — hide plain site music bar (handoff §1) */
+  .percfect-site-music { display: none !important; }
+</style>
+<script src="/static/js/percfect_playlist.js?v=playlist-mutex-1" defer></script>
+<script>
+  // Resume jukebox from shared playlist state when returning to Home
+  (function () {
+    try {
+      var s = JSON.parse(localStorage.getItem("percfect_playlist_v1") || "{}");
+      var audio = document.getElementById("jbAudio");
+      var jb = document.getElementById("jukebox");
+      var icon = document.getElementById("jbIcon");
+      if (!audio || !PLAYLIST) return;
+      if (typeof i === "number" && s.i != null) {
+        i = Math.max(0, Math.min(PLAYLIST.length - 1, parseInt(s.i, 10) || 0));
+        if (typeof load === "function") load();
+      }
+      if (s.playing && PLAYLIST[i] && PLAYLIST[i].src) {
+        var seek = parseFloat(s.t) || 0;
+        var go = function () {
+          try { if (seek > 0) audio.currentTime = seek; } catch (e) {}
+          audio.play().catch(function () {});
+          if (jb) jb.classList.add("playing");
+          if (icon) icon.innerHTML = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+        };
+        if (audio.readyState >= 1) go();
+        else audio.addEventListener("loadedmetadata", go, { once: true });
+      }
+    } catch (e) {}
+  })();
+</script>
