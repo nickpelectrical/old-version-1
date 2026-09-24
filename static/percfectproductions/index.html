@@ -14,7 +14,7 @@
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
     <script type="module" crossorigin src="/percfectproductions/assets/productions-Dl0TdY3F.js?v=fix-4"></script>
     <link rel="stylesheet" crossorigin href="/percfectproductions/assets/productions-C9YhnH0p.css">
-    <script src="/static/js/user_library_sidebar.js?v=prod-lib-5" defer></script>
+    <script src="/static/js/user_library_sidebar.js?v=lib-pager-24-1" defer></script>
     <script src="/static/js/user_library_glb_drop.js?v=glb-drop-1" defer></script>
     <script src="/static/js/percfect_playlist.js?v=playlist-bl-1" defer></script>
     <script src="/percfectproductions/percfect-chrome.js?v=fix-4" defer></script>
@@ -228,6 +228,24 @@
     font-size: .68rem; color: var(--text-muted); text-transform: uppercase;
     letter-spacing: .06em; font-family: var(--font-mono); margin-top: .15rem;
   }
+  .lib-pager {
+    display: none; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: .4rem; padding: .45rem .65rem; border-top: 1px solid var(--border);
+    background: var(--bg-2);
+  }
+  .lib-pager-meta {
+    font-size: .68rem; color: var(--text-muted); font-family: var(--font-mono);
+  }
+  .lib-page-btns { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .lib-page-btn {
+    min-width: 28px; height: 28px; padding: 0 .45rem; border-radius: 8px;
+    border: 1px solid var(--border-2); background: var(--bg-3);
+    color: var(--text-muted); font-size: .72rem; font-weight: 700; cursor: pointer;
+  }
+  .lib-page-btn:hover { border-color: var(--accent); color: var(--accent-3); }
+  .lib-page-btn.active {
+    background: rgba(124,92,252,.2); border-color: rgba(124,92,252,.45); color: var(--accent-3);
+  }
   .lib-foot {
     padding: .55rem .85rem; border-top: 1px solid var(--border);
     font-size: .72rem; color: var(--text-muted); text-align: center;
@@ -370,6 +388,7 @@
   <div class="lib-body" id="lib-body" data-glb-drop="1">
     <p class="lib-empty">Open to load your media…</p>
   </div>
+  <div class="lib-pager" id="lib-pager" aria-label="Library pages"></div>
   <div class="lib-pick-actions" id="lib-pick-actions">
     <button type="button" class="lib-pick-cancel" id="lib-pick-cancel">Cancel</button>
     <button type="button" class="lib-pick-done" id="lib-pick-done" disabled>Use selected</button>

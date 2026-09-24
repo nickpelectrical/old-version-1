@@ -23,6 +23,8 @@
     .bar { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:1rem; }
     .bar button { border:1px solid var(--border); background:var(--bg-2); color:var(--text); border-radius:10px; padding:.4rem .8rem; font-weight:700; font-size:.82rem; cursor:pointer; }
     .bar button.pri { background:#7c3aed; border-color:#7c3aed; }
+    .bar button.danger { background:#7f1d1d; border-color:#b91c1c; color:#fecaca; }
+    .bar button:disabled { opacity:.45; cursor:not-allowed; }
     .bar .count { color:var(--muted); font-size:.82rem; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:0.8rem; }
     .cell { position:relative; border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,0.08); background:var(--bg-2); aspect-ratio:3/4; cursor:pointer; }
@@ -32,6 +34,12 @@
     .cell.is-on { border-color:var(--accent); box-shadow:0 0 0 2px rgba(192,132,252,.35); }
     .cell:hover { border-color:var(--accent); }
     .empty { color:var(--muted); font-size:0.9rem; padding:2.5rem 0; text-align:center; grid-column:1/-1; }
+    .pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; margin-top:1rem; }
+    .pager-meta { color:var(--muted); font-size:.82rem; }
+    .page-btns { display:flex; flex-wrap:wrap; gap:.3rem; }
+    .page-btn { min-width:34px; height:34px; border-radius:10px; border:1px solid var(--border); background:var(--bg-2); color:var(--muted); font-weight:700; font-size:.82rem; cursor:pointer; }
+    .page-btn:hover { color:var(--text); border-color:var(--accent); }
+    .page-btn.active { background:#7c3aed; border-color:#7c3aed; color:#fff; }
     .viewer { position:fixed; inset:0; background:rgba(4,3,10,0.94); display:none; align-items:center; justify-content:center; z-index:50; padding:1.5rem; }
     .viewer.open { display:flex; flex-direction:column; }
     .viewer img, .viewer video { max-width:92vw; max-height:78vh; border-radius:12px; }
@@ -46,13 +54,14 @@
     <nav>
       <a href="/">Homebase</a>
       <a class="is-on" href="/studios/library">Library</a>
+      <a href="/re-up">Re-Up</a>
       <a href="/percfectstudios">Studios</a>
       <a href="/settings">Settings</a>
     </nav>
   </header>
   <main>
     <h1>Library</h1>
-    <p class="sub">Photos, characters, cards, videos. Click for Quick Look. Check boxes to download.</p>
+    <p class="sub">Photos, characters, cards, videos. Click for Quick Look. Check boxes to download or delete.</p>
     <div class="lib-tabs" role="tablist">
       <button class="lib-tab active" data-tab="photos">Photos</button>
       <button class="lib-tab" data-tab="characters">Characters</button>
@@ -63,9 +72,11 @@
       <button type="button" id="btn-all">Select all</button>
       <button type="button" id="btn-none">Clear</button>
       <button type="button" class="pri" id="btn-dl">Download selected</button>
+      <button type="button" class="danger" id="btn-del">Delete selected</button>
       <span class="count" id="sel-count">0 selected</span>
     </div>
     <div class="grid" id="grid"><div class="empty">Loading…</div></div>
+    <div class="pager" id="pager" hidden></div>
   </main>
   <div class="viewer" id="viewer">
     <button class="x" id="viewerClose" type="button">✕</button>
@@ -77,30 +88,58 @@
     </div>
   </div>
   <script>
+    const PAGE_SIZE = 24;
     let data = { characters: [], photos: [], videos: [], cards: [] };
     let tab = 'photos';
+    let page = 1;
     let viewI = 0;
     const selected = new Set();
     const grid = document.getElementById('grid');
-    const ALLOWED = ['photos', 'characters', 'cards', 'videos'];
+    const pager = document.getElementById('pager');
 
     function items() { return data[tab] || []; }
     function itemUrl(it) {
       return it.url || it.primary_image_url || it.output_url || it.preview_url || it.thumb || '';
     }
     function isVid(it, url) {
-      return tab === 'videos' || it.kind === 'video' || /\.mp4($|\?)/i.test(url || '');
+      return tab === 'videos' || it.kind === 'video' || /\.(mp4|webm|mov)($|\?)/i.test(url || '');
     }
     function keyOf(it, i) { return String(it.id || itemUrl(it) || i); }
+    function pageSlice() {
+      const list = items();
+      const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+      if (page > pages) page = pages;
+      if (page < 1) page = 1;
+      const start = (page - 1) * PAGE_SIZE;
+      return { list, pages, start, pageItems: list.slice(start, start + PAGE_SIZE) };
+    }
+
+    function renderPager(total, pages) {
+      if (total < 1) {
+        pager.hidden = true;
+        pager.innerHTML = '';
+        return;
+      }
+      pager.hidden = false;
+      const btns = [];
+      for (let p = 1; p <= pages; p++) {
+        btns.push(`<button type="button" class="page-btn${p === page ? ' active' : ''}" data-page="${p}">${p}</button>`);
+      }
+      pager.innerHTML =
+        `<span class="pager-meta">${total} item${total === 1 ? '' : 's'} · page ${page}/${pages}</span>` +
+        (pages > 1 ? `<div class="page-btns">${btns.join('')}</div>` : '');
+    }
 
     function render() {
-      const list = items();
+      const { list, pages, start, pageItems } = pageSlice();
       document.getElementById('sel-count').textContent = selected.size + ' selected';
+      renderPager(list.length, pages);
       if (!list.length) {
         grid.innerHTML = '<div class="empty">Nothing here yet — go make something.</div>';
         return;
       }
-      grid.innerHTML = list.map((it, i) => {
+      grid.innerHTML = pageItems.map((it, localI) => {
+        const i = start + localI;
         const url = itemUrl(it);
         const name = it.name || '';
         const k = keyOf(it, i);
@@ -143,6 +182,12 @@
       e.target.closest('.cell').classList.toggle('is-on', e.target.checked);
       document.getElementById('sel-count').textContent = selected.size + ' selected';
     });
+    pager.addEventListener('click', e => {
+      const b = e.target.closest('[data-page]'); if (!b) return;
+      page = Number(b.dataset.page) || 1;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
     document.getElementById('viewerClose').onclick = closeLook;
     document.getElementById('viewer').addEventListener('click', e => { if (e.target.id === 'viewer') closeLook(); });
     document.addEventListener('keydown', e => {
@@ -160,30 +205,88 @@
     document.querySelector('.lib-tabs').addEventListener('click', e => {
       const b = e.target.closest('.lib-tab'); if (!b) return;
       tab = b.dataset.tab;
+      page = 1;
       selected.clear();
       document.querySelectorAll('.lib-tab').forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
       render();
     });
     document.getElementById('btn-all').onclick = () => {
-      items().forEach((it, i) => selected.add(keyOf(it, i)));
+      const { start, pageItems } = pageSlice();
+      pageItems.forEach((it, localI) => selected.add(keyOf(it, start + localI)));
       render();
     };
     document.getElementById('btn-none').onclick = () => { selected.clear(); render(); };
     document.getElementById('btn-dl').onclick = async () => {
       const urls = items().filter((it, i) => selected.has(keyOf(it, i))).map(itemUrl).filter(Boolean);
       if (!urls.length) { alert('Select items first.'); return; }
-      const res = await fetch('/api/my-library/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ urls }),
-      });
-      if (!res.ok) { alert('Download failed'); return; }
-      const blob = await res.blob();
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'percfect-library.zip';
-      a.click();
+      const btn = document.getElementById('btn-dl');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/my-library/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ urls }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          alert(err.error || 'Download failed');
+          return;
+        }
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'percfect-library.zip';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } catch (_e) {
+        alert('Download failed');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    document.getElementById('btn-del').onclick = async () => {
+      const chosen = items().map((it, i) => ({ it, i, k: keyOf(it, i) })).filter(x => selected.has(x.k));
+      if (!chosen.length) { alert('Select items first.'); return; }
+      const label = chosen.length === 1 ? 'this item' : (chosen.length + ' items');
+      if (!confirm('Delete ' + label + ' forever? This cannot be undone.')) return;
+      const btn = document.getElementById('btn-del');
+      btn.disabled = true;
+      let failed = 0;
+      for (const { it, k } of chosen) {
+        const id = it.id;
+        if (!id) { failed++; continue; }
+        try {
+          let res;
+          if (tab === 'characters' || tab === 'cards' || it.kind === 'character' || it.kind === 'card') {
+            const fd = new FormData();
+            fd.append('character_id', String(id));
+            res = await fetch('/studios/percfectcharacter/delete', {
+              method: 'POST',
+              body: fd,
+              credentials: 'same-origin',
+            });
+          } else {
+            res = await fetch('/percfectstudios/delete-generation', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ id: String(id) }),
+            });
+          }
+          if (!res.ok) { failed++; continue; }
+          selected.delete(k);
+          const bag = data[tab];
+          if (Array.isArray(bag)) {
+            data[tab] = bag.filter((x, idx) => keyOf(x, idx) !== k && String(x.id) !== String(id));
+          }
+        } catch (_e) {
+          failed++;
+        }
+      }
+      btn.disabled = false;
+      render();
+      if (failed) alert('Deleted some items, but ' + failed + ' failed.');
     };
 
     fetch('/api/my-library', { credentials: 'same-origin' })

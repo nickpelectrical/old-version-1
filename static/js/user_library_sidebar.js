@@ -5,6 +5,7 @@
  */
 (function (global) {
   const MIME = 'application/x-percfect-library';
+  const PAGE_SIZE = 24;
   let open = false;
   let tab = 'characters';
   // A page can lock the picker to one section (Card Shop / Battle Cards → cards).
@@ -12,6 +13,8 @@
   if (onlyTab) tab = onlyTab;
   let cache = null;
   let loading = false;
+  /** @type {Record<string, number>} */
+  let pageByTab = {};
   /** @type {null | { max: number, selected: string[], tab?: string, kind?: string, title?: string, autoDone?: boolean, onChange?: Function, onDone?: Function, onCancel?: Function }} */
   let pickMode = null;
 
@@ -635,6 +638,7 @@
     }
     if (onlyTab && name !== onlyTab) return;
     tab = name;
+    if (!pageByTab[tab]) pageByTab[tab] = 1;
     document.querySelectorAll('.lib-tab').forEach(el => {
       el.classList.toggle('active', el.dataset.tab === name);
       if (!pickMode) {
@@ -979,14 +983,22 @@
           chars3d = raw.map((c) => ({ kind: '3d', id: c.id, name: c.name || '3D body', url: c.glb_url || c.url || '', glb_url: c.glb_url || c.url || '', thumb: c.thumb || c.preview_url || '', type: '3d' }));
         }
       } catch (_e3) {}
+      const cards = (data.cards || []).map((c) => ({
+        ...c,
+        kind: 'card',
+        url: c.url || c.thumb || c.card_art_url || '',
+        thumb: c.thumb || c.url || '',
+      })).filter((c) => c.url);
       cache = {
         characters,
         photos,
         videos,
+        cards,
         backgrounds,
         characters3d: chars3d,
         counts: data.counts || {},
       };
+      pageByTab = {};
 
       render();
     } catch (e) {
@@ -1146,6 +1158,49 @@
     return photos;
   }
 
+  function ensurePagerEl() {
+    let pager = $('lib-pager');
+    if (pager) return pager;
+    const body = $('lib-body');
+    if (!body || !body.parentNode) return null;
+    pager = document.createElement('div');
+    pager.id = 'lib-pager';
+    pager.className = 'lib-pager';
+    body.insertAdjacentElement('afterend', pager);
+    return pager;
+  }
+
+  function renderPager(total, page, pages) {
+    const pager = ensurePagerEl();
+    if (!pager) return;
+    if (pages <= 1) {
+      pager.innerHTML = total
+        ? `<span class="lib-pager-meta">${total} item${total === 1 ? '' : 's'}</span>`
+        : '';
+      pager.style.display = total ? 'flex' : 'none';
+      return;
+    }
+    const btns = [];
+    for (let p = 1; p <= pages; p++) {
+      btns.push(
+        `<button type="button" class="lib-page-btn${p === page ? ' active' : ''}" data-lib-page="${p}">${p}</button>`
+      );
+    }
+    pager.style.display = 'flex';
+    pager.innerHTML =
+      `<span class="lib-pager-meta">${total} · page ${page}/${pages}</span>` +
+      `<div class="lib-page-btns">${btns.join('')}</div>`;
+    pager.querySelectorAll('[data-lib-page]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = Number(btn.getAttribute('data-lib-page')) || 1;
+        pageByTab[tab] = next;
+        render();
+        const body = $('lib-body');
+        if (body) body.scrollTop = 0;
+      });
+    });
+  }
+
   function render() {
     const body = $('lib-body');
     if (!body || !cache) return;
@@ -1159,7 +1214,15 @@
     else if (tab === 'backgrounds') items = cache.backgrounds || [];
     else if (tab === '3d') items = cache.characters3d || [];
 
-    if (!items.length) {
+    const total = items.length;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    let page = Math.max(1, Number(pageByTab[tab]) || 1);
+    if (page > pages) page = pages;
+    pageByTab[tab] = page;
+    const start = (page - 1) * PAGE_SIZE;
+    const pageItems = items.slice(start, start + PAGE_SIZE);
+
+    if (!total) {
       const hints = {
         characters: pickMode
           ? 'No characters yet — build one from extract (50-credit pack) or Character studio, then come back.'
@@ -1173,11 +1236,13 @@
         '3d': 'No 3D bodies yet — generate on /3d (Meshy) or upload a .glb here.',
       };
       body.innerHTML = `<p class="lib-empty">${hints[tab] || 'Nothing here yet.'}</p>`;
+      renderPager(0, 1, 1);
       if (pickMode) updatePickChrome();
       return;
     }
 
-    body.innerHTML = items.map(itemHtml).join('');
+    body.innerHTML = pageItems.map(itemHtml).join('');
+    renderPager(total, page, pages);
     if (!pickMode) {
       body.querySelectorAll('.lib-item').forEach(bindDrag);
     }

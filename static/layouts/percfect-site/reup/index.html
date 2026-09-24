@@ -40,6 +40,9 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 .banner.uc:hover{transform:none}
 .banner img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
 .banner .uc-tag{position:absolute;left:10px;top:10px;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:.25rem .5rem;border-radius:6px;background:rgba(0,0,0,.75);color:#ffb86b;border:1px solid rgba(255,184,107,.4)}
+.banner.lib-card{display:grid;place-items:center;aspect-ratio:2/3;background:radial-gradient(ellipse at 50% 30%,rgba(57,192,230,.22),transparent 55%),linear-gradient(165deg,#0c1524,#07080c 70%);text-decoration:none}
+.banner.lib-card img{width:42%;height:auto;aspect-ratio:auto;object-fit:contain;filter:drop-shadow(0 0 14px rgba(57,192,230,.55))}
+.banner.lib-card .lib-label{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-family:var(--font-display);letter-spacing:.14em;font-size:1.35rem;color:var(--gold)}
 .cap{font-size:.8rem;color:var(--muted);line-height:1.35;text-align:center}
 .libfab{position:fixed;right:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:30;width:60px;height:60px;border-radius:50%;border:1px solid rgba(57,192,230,.35);background:rgba(8,12,22,.92);display:grid;place-items:center;box-shadow:0 10px 28px rgba(0,0,0,.5)}
 .libfab img{width:40px;height:40px;animation:spinY 6s linear infinite;filter:drop-shadow(0 0 8px rgba(57,192,230,.6))}
@@ -58,6 +61,7 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
     <a href="/studios/trading-cards">Card Press</a>
     <div class="sep"></div>
     <a class="on" href="/re-up">Re-Up</a>
+    <a href="/studios/library">Library</a>
     <a href="/settings">Settings</a>
   </div>
   <div class="wallet">
@@ -83,6 +87,13 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
       <p class="cap">API Keys — coming soon</p>
     </div>
     <div class="cell">
+      <a class="banner lib-card" href="/studios/library" title="Your Library">
+        <img src="/static/layouts/percfect-site/reup/crownp.png" alt="" onerror="this.src='/static/assets/brand/library_fab_crownp.png'"/>
+        <span class="lib-label">LIBRARY</span>
+      </a>
+      <p class="cap">Library — photos · videos · characters</p>
+    </div>
+    <div class="cell">
       <a class="banner" href="/support"><img src="/static/layouts/percfect-site/reup/support.jpg" alt="Support"/></a>
       <p class="cap">Support — get help</p>
     </div>
@@ -97,7 +108,7 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
   </div>
 </main>
 
-<a class="libfab" href="#" id="libFab" title="Library"><img src="/static/layouts/percfect-site/reup/crownp.png" alt="" onerror="this.src='/static/layouts/percfect-site/home/crownp.png'"/></a>
+<a class="libfab" href="/studios/library" id="libFab" title="Open Library"><img src="/static/layouts/percfect-site/reup/crownp.png" alt="" onerror="this.src='/static/layouts/percfect-site/home/crownp.png'"/></a>
 <script src="/static/js/user_library_sidebar.js" defer></script>
 <script src="/static/js/percfect_playlist.js?v=playlist-bl-1" defer></script>
 <script>
