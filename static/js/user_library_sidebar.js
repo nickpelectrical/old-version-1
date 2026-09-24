@@ -26,6 +26,69 @@
     }[m]));
   }
 
+  function isProbablyVideoUrl(u) {
+    return /\.(mp4|webm|mov)($|\?)/i.test(String(u || ''));
+  }
+
+  /** Collapse extend/trim/re-roll clips into one library tile per chain_id. */
+  function groupVideosByChain(items) {
+    const sorted = (items || []).slice().sort((a, b) => {
+      const ta = Date.parse(a.created_at || 0) || 0;
+      const tb = Date.parse(b.created_at || 0) || 0;
+      if (tb !== ta) return tb - ta;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+    const map = new Map();
+    const order = [];
+    sorted.forEach((it) => {
+      const cid = String(it.chain_id || it.id || it.url || '');
+      if (!cid) return;
+      if (!map.has(cid)) {
+        map.set(cid, []);
+        order.push(cid);
+      }
+      map.get(cid).push(it);
+    });
+    return order.map((cid) => {
+      const clips = map.get(cid) || [];
+      const newest = clips[0] || {};
+      const oldestFirst = clips.slice().reverse();
+      return {
+        ...newest,
+        chain_id: cid,
+        chain_count: clips.length,
+        chain_clips: oldestFirst,
+        chain_prompts: oldestFirst.map((c) => c.prompt || '').filter(Boolean),
+        is_chain: clips.length > 1,
+        name: clips.length > 1
+          ? ((newest.prompt || newest.name || 'Video chain').slice(0, 40) + ' · ×' + clips.length)
+          : (newest.name || newest.prompt || 'Video'),
+      };
+    });
+  }
+
+  /** Show first frame for <video class="lib-vid-thumb"> tiles (no separate poster). */
+  function hydrateVideoThumbs(root) {
+    const scope = root || document;
+    scope.querySelectorAll('video.lib-vid-thumb').forEach((vid) => {
+      if (!vid || vid.dataset.posterReady === '1') return;
+      const seek = () => {
+        try {
+          const d = Number(vid.duration);
+          const t = (Number.isFinite(d) && d > 0) ? Math.min(0.1, d * 0.02) : 0.1;
+          if (vid.currentTime < 0.05) vid.currentTime = t;
+        } catch (_e) { /* ignore seek errors */ }
+      };
+      const mark = () => {
+        try { vid.pause(); } catch (_e) {}
+        vid.dataset.posterReady = '1';
+      };
+      vid.addEventListener('loadedmetadata', seek, { once: true });
+      vid.addEventListener('seeked', mark, { once: true });
+      if (vid.readyState >= 1) seek();
+    });
+  }
+
   function toast(msg) {
     let t = $('lib-toast');
     if (!t) {
@@ -443,6 +506,16 @@
       if (o.id) actions.appendChild(mkBtn('🗑 Delete character', 'lib-lb-btn lib-lb-btn-ghost', deleteLibraryItem));
     } else {
       // Photos, backgrounds, generic stills — make a video from this image
+      actions.appendChild(mkBtn('✎ Edit', 'lib-lb-btn', () => {
+        if (!url) return;
+        close();
+        if (typeof global.loadImageAsReference === 'function' && document.getElementById('img-ref-slots')) {
+          global.loadImageAsReference(url);
+          return;
+        }
+        try { sessionStorage.setItem('percfect_photo_ref', url); } catch (_e) {}
+        window.location.href = '/percfectstudios/photos';
+      }));
       actions.appendChild(mkBtn('▶ Animate', 'lib-lb-btn', goAnimateStill));
       if (typeof global.applyLibraryImage === 'function'
           || typeof global.applyLibraryVideoImage === 'function'
@@ -962,11 +1035,20 @@
         url: c.url || c.primary_image_url || c.thumb || '',
         thumb: c.thumb || c.url || c.primary_image_url || '',
       }));
-      const videos = (data.videos || []).map((v) => ({
-        ...v,
-        kind: 'video',
-        url: v.url || v.output_url || '',
-      })).filter((v) => v.url);
+      const videos = (data.videos || []).map((v) => {
+        const url = v.url || v.output_url || '';
+        const preview = v.preview_url || v.thumb || '';
+        const thumb = (preview && !isProbablyVideoUrl(preview)) ? preview : '';
+        return {
+          ...v,
+          kind: 'video',
+          type: 'video',
+          url,
+          preview_url: preview || '',
+          thumb,
+          chain_id: v.chain_id || v.id || null,
+        };
+      }).filter((v) => v.url);
       const backgrounds = (data.backgrounds || []).map((b) => ({
         ...b,
         kind: 'background',
@@ -1026,10 +1108,22 @@
     el.draggable = true;
     el.addEventListener('dragstart', (e) => {
       const p = payloadFromEl(el);
+      // Prefer still URL for image refs; keep video URL for extend / video drops
+      const dragUrl = (p.kind === 'video')
+        ? (p.url || '')
+        : (p.url || p.thumb || p.primary_image_url || '');
+      if (!p.url && dragUrl) p.url = dragUrl;
+      if (!p.primary_image_url) p.primary_image_url = p.url || p.thumb || '';
       const raw = JSON.stringify(p);
-      e.dataTransfer.setData(MIME, raw);
-      e.dataTransfer.setData('text/plain', p.url || p.name || '');
-      if (p.url) e.dataTransfer.setData('text/uri-list', p.url);
+      try {
+        e.dataTransfer.setData(MIME, raw);
+        e.dataTransfer.setData('text/plain', dragUrl || p.name || '');
+        if (dragUrl) e.dataTransfer.setData('text/uri-list', dragUrl);
+        // Helps some browsers accept the drag as a URL drop
+        if (dragUrl && p.kind !== 'video' && p.kind !== '3d') {
+          e.dataTransfer.setData('text/html', '<img src="' + String(dragUrl).replace(/"/g, '') + '" />');
+        }
+      } catch (_e) { /* IE / rare */ }
       e.dataTransfer.effectAllowed = 'copy';
       el.classList.add('dragging');
       document.body.classList.add('lib-dragging');
@@ -1059,7 +1153,8 @@
   function itemHtml(item) {
     const kind = item.kind;
     const url = item.url || item.primary_image_url || item.output_url || '';
-    const thumb = item.thumb || item.primary_image_url || (kind === 'video' ? '' : url);
+    const rawThumb = item.thumb || item.preview_url || item.primary_image_url || (kind === 'video' ? '' : url);
+    const thumb = (rawThumb && !isProbablyVideoUrl(rawThumb)) ? rawThumb : (kind === 'video' ? '' : url);
     const name = item.name || item.label || item.prompt || kind;
     const id = item.id != null ? String(item.id) : '';
     const type = item.type || kind;
@@ -1075,7 +1170,12 @@
     if (kind === 'video' || type === 'video') {
       media = thumb
         ? `<img src="${escapeHtml(thumb)}" alt="" loading="lazy" />`
-        : `<div class="lib-vid-ph">▶</div>`;
+        : (url
+          ? `<video class="lib-vid-thumb" src="${escapeHtml(url)}" muted playsinline preload="metadata"></video>`
+          : `<div class="lib-vid-ph">▶</div>`);
+      if (item.is_chain && item.chain_count > 1) {
+        media += `<span class="lib-badge">×${item.chain_count}</span>`;
+      }
     } else if (kind === '3d') {
       media = thumb ? `<img src=\"${escapeHtml(thumb)}\" alt=\"\" loading=\"lazy\" />` : `<div class=\"lib-vid-ph\">3D</div>`;
       media += '<span class=\"lib-badge\">GLB</span>';
@@ -1108,6 +1208,7 @@
       data-kind="${escapeHtml(kind)}"
       data-url="${escapeHtml(url)}"
       data-id="${escapeHtml(id)}"
+      data-chain-id="${escapeHtml(String(item.chain_id || id || ''))}"
       data-name="${escapeHtml(name)}"
       data-thumb="${escapeHtml(thumb || url)}"
       data-type="${escapeHtml(type)}"
@@ -1210,7 +1311,7 @@
     if (tab === 'characters') items = cache.characters || [];
     else if (tab === 'cards') items = cache.cards || [];
     else if (tab === 'photos') items = stillsForPhotosTab();
-    else if (tab === 'videos') items = cache.videos || [];
+    else if (tab === 'videos') items = groupVideosByChain(cache.videos || []);
     else if (tab === 'backgrounds') items = cache.backgrounds || [];
     else if (tab === '3d') items = cache.characters3d || [];
 
@@ -1243,6 +1344,7 @@
 
     body.innerHTML = pageItems.map(itemHtml).join('');
     renderPager(total, page, pages);
+    hydrateVideoThumbs(body);
     if (!pickMode) {
       body.querySelectorAll('.lib-item').forEach(bindDrag);
     }
@@ -1404,25 +1506,30 @@
         if (raw) p = JSON.parse(raw);
       } catch (_e) { /* ignore */ }
       if (!p) {
-        const url = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-        if (url && /^https?:\/\//i.test(url.trim())) {
-          p = { kind: 'image', url: url.trim(), name: 'Dropped media' };
+        const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '')
+          .trim().split('\n')[0].trim();
+        if (url && /^https?:\/\//i.test(url)) {
+          const kind = isProbablyVideoUrl(url) ? 'video' : 'image';
+          p = { kind, type: kind, url, primary_image_url: url, name: 'Dropped media' };
         }
       }
       if (!p) return;
       e.preventDefault();
       e.stopPropagation();
+      if (!p.url) p.url = p.thumb || p.primary_image_url || '';
+      if (!p.primary_image_url) p.primary_image_url = p.url || p.thumb || '';
 
       // Kind filter
       const accept = cfg.accept; // 'character' | 'image' | 'video' | 'background' | array
       if (accept) {
         const list = Array.isArray(accept) ? accept : [accept];
-        const k = p.kind;
+        const k = (p.kind || p.type || '').toLowerCase();
         const ok = list.some(a =>
           a === k ||
-          (a === 'image' && (k === 'photo' || k === 'background' || k === 'image')) ||
+          (a === 'image' && (k === 'photo' || k === 'background' || k === 'image' || k === 'character')) ||
+          (a === 'photo' && (k === 'photo' || k === 'image' || k === 'background' || k === 'character')) ||
           (a === 'background' && (k === 'background' || k === 'photo' || k === 'image')) ||
-          (a === 'video' && k === 'video') ||
+          (a === 'video' && (k === 'video' || k === 'character')) ||
           (a === 'character' && k === 'character')
         );
         if (!ok) {

@@ -348,6 +348,29 @@
   </div>
 </div>
 
+
+{% if mode == 'photos' %}
+<!-- ── Bottom crop tool (Photos only — keep above untouched) ─────────── -->
+<div class="container mb-6" id="photo-crop-section">
+  <p class="section-label">Crop tool</p>
+  <p class="library-hint">Load a photo, drag a box, save as a new image</p>
+  <div class="photo-crop-row">
+    <div class="photo-crop-controls">
+      <input type="file" id="photo-crop-file" accept="image/*" style="display:none" />
+      <button type="button" class="btn-outline-accent btn-sm" onclick="document.getElementById('photo-crop-file').click()">↑ Load image</button>
+      <button type="button" class="btn-outline-accent btn-sm" id="photo-crop-from-result" onclick="photoCropFromResult()">Use last result</button>
+      <button type="button" class="btn-accent btn-sm" id="photo-crop-save" onclick="photoCropSave()" disabled>↓ Save crop</button>
+      <button type="button" class="btn-outline-accent btn-sm" id="photo-crop-clear" onclick="photoCropClear()" disabled>Clear</button>
+      <span id="photo-crop-toast" class="batch-toast" style="display:none" role="status"></span>
+    </div>
+    <div class="photo-crop-stage" id="photo-crop-stage">
+      <canvas id="photo-crop-canvas" width="640" height="400" aria-label="Crop canvas"></canvas>
+      <p class="photo-crop-empty" id="photo-crop-empty">Load an image to crop</p>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 {% endblock %}
 
 {% block scripts %}
@@ -700,6 +723,11 @@ textarea.photos-prompt.form-control:focus {
   appearance: none;
   -webkit-appearance: none;
   font-family: inherit;
+  background: var(--bg-3);
+  border: 1px solid var(--border-2);
+  color: var(--text-muted);
+  border-radius: 99px;
+  line-height: 1.2;
 }
 .photos-split-chips .style-chip.active {
   background: var(--accent);
@@ -1817,17 +1845,43 @@ function appendPhotoAspect(fd) {
   for (let i = 0; i < PHOTO_MAX_REFS; i++) {
     const cell = document.getElementById('img-ref-' + i);
     if (!cell) continue;
-    cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('drag-over'); });
+    cell.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (_e) {}
+      cell.classList.add('drag-over');
+    });
     cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
     cell.addEventListener('drop', (e) => {
       e.preventDefault();
       cell.classList.remove('drag-over');
+      // Library popup drag (images / character stills / backgrounds)
+      try {
+        const raw = e.dataTransfer.getData('application/x-percfect-library');
+        if (raw) {
+          const p = JSON.parse(raw);
+          const kind = String((p && (p.kind || p.type)) || '').toLowerCase();
+          const url = (p && (p.url || p.thumb || p.primary_image_url)) || '';
+          if (url && kind !== 'video' && kind !== '3d') {
+            photoAddUrl(url, i);
+            e.stopPropagation();
+            return;
+          }
+        }
+      } catch (_e) { /* ignore */ }
+      const uri = ((e.dataTransfer && (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'))) || '')
+        .trim().split('\n')[0].trim();
+      if (uri && /^https?:\/\//i.test(uri) && !/\.(mp4|webm|mov)($|\?)/i.test(uri)) {
+        photoAddUrl(uri, i);
+        e.stopPropagation();
+        return;
+      }
       const f = e.dataTransfer.files && e.dataTransfer.files[0];
       if (f && f.type.startsWith('image/')) {
         photoPendingSlot = i;
         const r = new FileReader();
         r.onload = (ev) => photoPlaceRef({ kind: 'file', file: f, preview: ev.target.result }, i);
         r.readAsDataURL(f);
+        e.stopPropagation();
       }
     });
   }
@@ -1951,7 +2005,19 @@ function runPhotoBatch(n) {
   requireAuth(() => _generateBatch(count));
 }
 
-/** Split ×4 / ×6 / ×8 — one multi-panel image (prompt wrap). Off if none active. */
+/** Split ×4 / ×6 / ×8 — click appends phrase into the prompt box. */
+const PHOTO_SPLIT_WAY = { 4: 'four-way', 6: 'six-way', 8: 'eight-way' };
+function photoSplitPhrase(n) {
+  const way = PHOTO_SPLIT_WAY[n];
+  return way ? (way + ' split screen') : '';
+}
+function stripPhotoSplitPhrases(text) {
+  return String(text || '')
+    .replace(/,?\s*\(?\s*(four|six|eight)-way(?:\s+multi\s+panel)?\s+split\s+screen\s*\)?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^,\s*|,\s*$/g, '')
+    .trim();
+}
 function photoSplitN() {
   const a = document.querySelector('#img-split-chips .style-chip.active');
   if (!a) return 0;
@@ -1960,18 +2026,37 @@ function photoSplitN() {
 }
 function togglePhotoSplit(el) {
   if (!el) return;
-  if (el.classList.contains('active')) {
-    el.classList.remove('active');
-  } else {
-    document.querySelectorAll('#img-split-chips .style-chip').forEach((c) => c.classList.remove('active'));
+  const n = parseInt(el.getAttribute('data-split'), 10);
+  const ta = document.getElementById('img-prompt');
+  const turningOff = el.classList.contains('active');
+  document.querySelectorAll('#img-split-chips .style-chip').forEach((c) => c.classList.remove('active'));
+  let base = stripPhotoSplitPhrases(ta ? ta.value : '');
+  if (!turningOff && (n === 4 || n === 6 || n === 8)) {
     el.classList.add('active');
+    const phrase = photoSplitPhrase(n);
+    if (ta) {
+      ta.value = base ? (base + ', ' + phrase) : phrase;
+      try { ta.focus(); } catch (_e) {}
+    }
+  } else if (ta) {
+    ta.value = base;
   }
 }
 window.togglePhotoSplit = togglePhotoSplit;
 window.photoSplitN = photoSplitN;
-// Raw user prompt only — server applies split_n + style (no double-wrap)
+// Prompt box already gets the split phrase on chip click; keep a send-time backup too.
 function rawPhotoPrompt() {
-  return (document.getElementById('img-prompt')?.value || '').trim();
+  let p = (document.getElementById('img-prompt')?.value || '').trim();
+  const sn = photoSplitN();
+  if (sn) {
+    const way = PHOTO_SPLIT_WAY[sn];
+    const low = p.toLowerCase();
+    if (!low.includes('split screen') && !low.includes(way + ' split')) {
+      const phrase = photoSplitPhrase(sn);
+      p = p ? (p + ', ' + phrase) : phrase;
+    }
+  }
+  return p;
 }
 
 function showImgResult(url) {
@@ -2224,10 +2309,12 @@ function loadImageAsReference(url) {
     window.location.href = '/percfectstudios/photos';
     return;
   }
-  photoAddUrl(url, null);
+  // Edit = this photo becomes the primary reference (slot 0)
+  photoPlaceRef({ kind: 'url', url: url, preview: url }, 0);
   document.getElementById('img-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   document.getElementById('img-prompt')?.focus();
 }
+window.loadImageAsReference = loadImageAsReference;
 
 function sendToVideo(url) {
   const src = url || document.getElementById('img-result')?.src
@@ -2433,6 +2520,26 @@ function editImageFromResult() {
   if (url) loadImageAsReference(url);
 }
 
+function _isVideoMediaUrl(u) {
+  return /\.(mp4|webm|mov)($|\?)/i.test(String(u || ''));
+}
+function _hydrateGalleryVideoThumb(vid) {
+  if (!vid || vid.dataset.posterReady === '1') return;
+  const seek = () => {
+    try {
+      const d = Number(vid.duration);
+      const t = (Number.isFinite(d) && d > 0) ? Math.min(0.1, d * 0.02) : 0.1;
+      if (vid.currentTime < 0.05) vid.currentTime = t;
+    } catch (_e) { /* ignore */ }
+  };
+  const mark = () => {
+    try { vid.pause(); } catch (_e) {}
+    vid.dataset.posterReady = '1';
+  };
+  vid.addEventListener('loadedmetadata', seek, { once: true });
+  vid.addEventListener('seeked', mark, { once: true });
+  if (vid.readyState >= 1) seek();
+}
 function paintLibraryGrid(gridId, items, emptyId, isVideo) {
   const grid = document.getElementById(gridId);
   const empty = document.getElementById(emptyId);
@@ -2456,15 +2563,26 @@ function paintLibraryGrid(gridId, items, emptyId, isVideo) {
       toggleLibrarySelect(String(item.id), pick.checked);
     };
     if (isVideo) {
-      const vid = document.createElement('video');
-      vid.src = item.output_url;
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.preload = 'metadata';
+      const poster = item.preview_url || item.thumb || '';
       const badge = document.createElement('span');
       badge.className = 'library-type-badge';
       badge.textContent = item.is_chain ? ('▶ ×' + item.chain_count) : '▶';
-      tile.append(pick, badge, vid);
+      if (poster && !_isVideoMediaUrl(poster)) {
+        const im = document.createElement('img');
+        im.src = poster;
+        im.alt = '';
+        im.loading = 'lazy';
+        tile.append(pick, badge, im);
+      } else {
+        const vid = document.createElement('video');
+        vid.className = 'lib-vid-thumb';
+        vid.src = item.output_url;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'metadata';
+        tile.append(pick, badge, vid);
+        _hydrateGalleryVideoThumb(vid);
+      }
     } else {
       const im = document.createElement('img');
       im.src = item.output_url;
@@ -4224,7 +4342,9 @@ async function loadGallery() {
       .map((g) => ({
         ...g,
         type: 'video',
-        output_url: g.output_url || g.url || g.preview_url || '',
+        output_url: g.output_url || g.url || '',
+        preview_url: g.preview_url || g.thumb || '',
+        thumb: g.thumb || g.preview_url || '',
         chain_id: g.chain_id || g.id || null,
       }))
       .filter((g) => g.output_url);

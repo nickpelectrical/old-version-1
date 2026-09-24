@@ -120,6 +120,15 @@ a:hover { color: var(--accent-3); }
   font-size: 1.1rem; font-weight: 700;
   color: var(--text) !important;
   letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+}
+.navbar-brand img {
+  height: 36px;
+  width: auto;
+  display: block;
+  max-width: 180px;
+  object-fit: contain;
 }
 .brand-accent { color: var(--accent-2); }
 
@@ -352,7 +361,10 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 
 <nav class="navbar navbar-expand-lg">
   <div class="container">
-    <a class="navbar-brand" href="/">Percfect<span class="brand-accent">AI</span></a>
+    <a class="navbar-brand" href="/" title="PercfectAI">
+      <img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI"
+           onerror="this.onerror=null;this.src='/static/assets/brand/logo_percfect_studios.jpg'" />
+    </a>
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
       <span class="navbar-toggler-icon"></span>
@@ -862,7 +874,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 {% include 'partials/char_profile_modal.html' %}
 {% include 'partials/user_library_sidebar.html' %}
 <script src="{{ url_for('static', filename='js/character_profile.js') }}?v=no-prop-tier-1"></script>
-<script src="{{ url_for('static', filename='js/user_library_sidebar.js') }}?v=lib-pager-24-1"></script>
+<script src="{{ url_for('static', filename='js/user_library_sidebar.js') }}?v=lib-thumbs-drag-1"></script>
 <script src="{{ url_for('static', filename='js/paste_drop.js') }}?v=paste-image-tag-1"></script>
 <script src="{{ url_for('static', filename='js/extend_byo.js') }}"></script>
 <script src="{{ url_for('static', filename='js/video_extend.js') }}?v=arena-extend-2"></script>

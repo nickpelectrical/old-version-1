@@ -28,7 +28,8 @@
     .bar .count { color:var(--muted); font-size:.82rem; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:0.8rem; }
     .cell { position:relative; border-radius:14px; overflow:hidden; border:1px solid rgba(255,255,255,0.08); background:var(--bg-2); aspect-ratio:3/4; cursor:pointer; }
-    .cell img, .cell video { width:100%; height:100%; object-fit:cover; display:block; }
+    .cell img, .cell video { width:100%; height:100%; object-fit:cover; display:block; background:#0a0a12; }
+    .cell video { pointer-events:none; }
     .cell .nm { position:absolute; left:0; right:0; bottom:0; padding:0.45rem 0.55rem; font-size:0.72rem; font-weight:700; background:linear-gradient(180deg, transparent, rgba(5,4,14,0.9)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .cell .pick { position:absolute; top:.45rem; left:.45rem; width:1.15rem; height:1.15rem; accent-color:#7c3aed; z-index:2; }
     .cell.is-on { border-color:var(--accent); box-shadow:0 0 0 2px rgba(192,132,252,.35); }
@@ -50,7 +51,7 @@
 </head>
 <body>
   <header class="top">
-    <a class="logo" href="/"><img src="/static/assets/brand/logo-cut.png?v=crown1" alt="" style="height:44px;width:auto;" />Percfect<span>AI</span></a>
+    <a class="logo" href="/"><img src="/static/layouts/percfect-site/home/logo-clear.png" alt="" style="height:44px;width:auto;" onerror="this.onerror=null;this.src='/static/assets/brand/logo_percfect_studios.jpg'" />Percfect<span>AI</span></a>
     <nav>
       <a href="/">Homebase</a>
       <a class="is-on" href="/studios/library">Library</a>
@@ -82,6 +83,7 @@
     <button class="x" id="viewerClose" type="button">✕</button>
     <div id="viewerBody"></div>
     <div class="acts">
+      <button type="button" id="viewerEdit">✎ Edit</button>
       <button type="button" id="viewerDl">Download this</button>
       <button type="button" id="viewerPrev">← Prev</button>
       <button type="button" id="viewerNext">Next →</button>
@@ -97,12 +99,73 @@
     const grid = document.getElementById('grid');
     const pager = document.getElementById('pager');
 
-    function items() { return data[tab] || []; }
     function itemUrl(it) {
       return it.url || it.primary_image_url || it.output_url || it.preview_url || it.thumb || '';
     }
+    function groupVideosByChain(list) {
+      const sorted = (list || []).slice().sort((a, b) => {
+        const ta = Date.parse(a.created_at || 0) || 0;
+        const tb = Date.parse(b.created_at || 0) || 0;
+        if (tb !== ta) return tb - ta;
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+      const map = new Map();
+      const order = [];
+      sorted.forEach((it) => {
+        const cid = String(it.chain_id || it.id || itemUrl(it) || '');
+        if (!cid) return;
+        if (!map.has(cid)) { map.set(cid, []); order.push(cid); }
+        map.get(cid).push(it);
+      });
+      return order.map((cid) => {
+        const clips = map.get(cid) || [];
+        const newest = clips[0] || {};
+        const oldestFirst = clips.slice().reverse();
+        return {
+          ...newest,
+          chain_id: cid,
+          chain_count: clips.length,
+          chain_clips: oldestFirst,
+          chain_prompts: oldestFirst.map((c) => c.prompt || '').filter(Boolean),
+          is_chain: clips.length > 1,
+          name: clips.length > 1
+            ? ((newest.prompt || newest.name || 'Video chain').slice(0, 40) + ' · ×' + clips.length)
+            : (newest.name || newest.prompt || 'Video'),
+        };
+      });
+    }
+    function items() {
+      const raw = data[tab] || [];
+      return tab === 'videos' ? groupVideosByChain(raw) : raw;
+    }
+    function isVidUrl(u) {
+      return /\.(mp4|webm|mov)($|\?)/i.test(u || '');
+    }
     function isVid(it, url) {
-      return tab === 'videos' || it.kind === 'video' || /\.(mp4|webm|mov)($|\?)/i.test(url || '');
+      return tab === 'videos' || it.kind === 'video' || isVidUrl(url || '');
+    }
+    function posterUrl(it) {
+      const p = it.preview_url || it.thumb || '';
+      return (p && !isVidUrl(p)) ? p : '';
+    }
+    function hydrateVideoThumbs() {
+      grid.querySelectorAll('video.lib-vid-thumb').forEach((vid) => {
+        if (!vid || vid.dataset.posterReady === '1') return;
+        const seek = () => {
+          try {
+            const d = Number(vid.duration);
+            const t = (Number.isFinite(d) && d > 0) ? Math.min(0.1, d * 0.02) : 0.1;
+            if (vid.currentTime < 0.05) vid.currentTime = t;
+          } catch (_e) {}
+        };
+        const mark = () => {
+          try { vid.pause(); } catch (_e) {}
+          vid.dataset.posterReady = '1';
+        };
+        vid.addEventListener('loadedmetadata', seek, { once: true });
+        vid.addEventListener('seeked', mark, { once: true });
+        if (vid.readyState >= 1) seek();
+      });
     }
     function keyOf(it, i) { return String(it.id || itemUrl(it) || i); }
     function pageSlice() {
@@ -144,13 +207,23 @@
         const name = it.name || '';
         const k = keyOf(it, i);
         const on = selected.has(k);
-        const media = isVid(it, url)
-          ? `<video src="${url}" muted playsinline preload="metadata"></video>`
-          : `<img src="${url}" loading="lazy" alt="" />`;
+        let media;
+        if (isVid(it, url)) {
+          const poster = posterUrl(it);
+          media = poster
+            ? `<img src="${poster}" loading="lazy" alt="" />`
+            : `<video class="lib-vid-thumb" src="${url}" muted playsinline preload="metadata"></video>`;
+        } else {
+          media = `<img src="${url}" loading="lazy" alt="" />`;
+        }
+        const chainBadge = (it.is_chain && it.chain_count > 1)
+          ? `<span style="position:absolute;top:.45rem;right:.45rem;background:rgba(0,0,0,.72);color:#ffd78a;font-size:.68rem;font-weight:800;padding:.15rem .4rem;border-radius:999px">×${it.chain_count}</span>`
+          : '';
         return `<div class="cell${on ? ' is-on' : ''}" data-i="${i}">
           <input class="pick" type="checkbox" data-k="${k}" ${on ? 'checked' : ''} />
-          ${media}${name ? `<div class="nm">${name}</div>` : ''}</div>`;
+          ${media}${chainBadge}${name ? `<div class="nm">${name}</div>` : ''}</div>`;
       }).join('');
+      hydrateVideoThumbs();
     }
 
     function openLook(i) {
@@ -159,11 +232,27 @@
       viewI = i;
       const url = itemUrl(it);
       const vid = isVid(it, url);
-      document.getElementById('viewerBody').innerHTML = vid
-        ? `<video src="${url}" controls autoplay playsinline></video>`
+      let body = vid
+        ? `<video id="lookVid" src="${url}" controls autoplay playsinline></video>`
         : `<img src="${url}" alt="" />`;
+      if (vid && it.is_chain && Array.isArray(it.chain_clips) && it.chain_clips.length > 1) {
+        const prompts = (it.chain_prompts || []).map((p, idx) => `${idx + 1}. ${p}`).join('\n');
+        const clipBtns = it.chain_clips.map((c, idx) =>
+          `<button type="button" data-clip-url="${itemUrl(c)}" style="border:1px solid var(--border);background:var(--bg-2);color:#fff;border-radius:10px;padding:.35rem .7rem;font-weight:700;font-size:.8rem;cursor:pointer">Clip ${idx + 1}</button>`
+        ).join('');
+        body += `<div style="margin-top:.8rem;max-width:42rem;color:var(--muted);white-space:pre-wrap;font-size:.8rem;text-align:left">Prompts in order:\n${prompts || '(no prompts)'}</div>` +
+          `<div style="display:flex;flex-wrap:wrap;gap:.4rem;justify-content:center;margin-top:.55rem">${clipBtns}</div>`;
+      }
+      document.getElementById('viewerBody').innerHTML = body;
       document.getElementById('viewer').classList.add('open');
       document.getElementById('viewerDl').dataset.url = url;
+      document.getElementById('viewerBody').querySelectorAll('[data-clip-url]').forEach((btn) => {
+        btn.onclick = () => {
+          const u = btn.getAttribute('data-clip-url');
+          const v = document.getElementById('lookVid');
+          if (v && u) { v.src = u; v.play().catch(() => {}); document.getElementById('viewerDl').dataset.url = u; }
+        };
+      });
     }
     function closeLook() {
       document.getElementById('viewer').classList.remove('open');
@@ -201,6 +290,17 @@
     document.getElementById('viewerDl').onclick = () => {
       const u = document.getElementById('viewerDl').dataset.url;
       if (u) window.open(u, '_blank');
+    };
+    document.getElementById('viewerEdit').onclick = () => {
+      const u = document.getElementById('viewerDl').dataset.url;
+      if (!u) return;
+      if (tab === 'videos' || isVid(items()[viewI], u)) {
+        try { sessionStorage.setItem('percfect_extend_url', u); } catch (_e) {}
+        window.location.href = '/percfectstudios/videos';
+        return;
+      }
+      try { sessionStorage.setItem('percfect_photo_ref', u); } catch (_e) {}
+      window.location.href = '/percfectstudios/photos';
     };
     document.querySelector('.lib-tabs').addEventListener('click', e => {
       const b = e.target.closest('.lib-tab'); if (!b) return;
