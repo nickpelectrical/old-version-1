@@ -230,10 +230,14 @@
         </div>
 
         <div class="photos-col photos-col-mid">
-          <div id="extend-drop-zone" class="vid-start-frame extend-src-box" data-lib-drop="video" onclick="document.getElementById('extend-file-input').click()" role="button" tabindex="0" aria-label="Source video">
-            <span id="extend-drop-label" class="vid-start-hint">Source clip<br /><span style="font-size:.78rem;opacity:.85">result above · drop MP4 · library</span></span>
+          {# No zone onclick — file picker only via buttons below (loaded video must control playback) #}
+          <div id="extend-drop-zone" class="vid-start-frame extend-src-box" data-lib-drop="video" aria-label="Source video drop zone">
+            <span id="extend-drop-label" class="vid-start-hint">Source clip<br /><span style="font-size:.78rem;opacity:.85">result above · drop MP4 · or use buttons</span></span>
             <video id="extend-drop-preview" controls playsinline muted loop></video>
-            <button type="button" class="vid-start-lib" onclick="event.stopPropagation();openStudioExtendPicker()">📚</button>
+          </div>
+          <div class="extend-source-btns" id="extend-source-btns">
+            <button type="button" class="btn-outline-accent btn-sm" id="extend-upload-btn" onclick="document.getElementById('extend-file-input').click()">Upload from computer</button>
+            <button type="button" class="btn-outline-accent btn-sm" id="extend-library-btn" onclick="openStudioExtendPicker()">Choose from Library</button>
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
           <input type="hidden" id="extend-video-url" value="" />
@@ -837,33 +841,22 @@ textarea.photos-prompt.form-control:focus {
 }
 .vid-start-frame.has-video #extend-drop-preview { display: block !important; }
 .vid-start-frame.has-video .vid-start-hint { display: none; }
-.vid-start-lib {
-  position: absolute;
-  bottom: 0.55rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  border: 1px solid var(--border-2);
-  background: rgba(0,0,0,.55);
-  color: #fff;
-  border-radius: 10px;
-  padding: 0.3rem 0.65rem;
-  font-size: 0.95rem;
-  cursor: pointer;
+/* Loaded extend clip: zone is not a click target; video controls playback */
+#extend-drop-zone.has-video {
+  cursor: default;
+  pointer-events: none;
 }
-.vid-start-frame.has-image .vid-start-lib,
-.vid-start-frame.has-video .vid-start-lib {
-  top: 8px;
-  bottom: auto;
-  right: 8px;
-  left: auto;
-  transform: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 0.85rem;
+#extend-drop-zone.has-video #extend-drop-preview {
+  pointer-events: auto;
 }
+.extend-source-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: center;
+  margin: 0.55rem 0 0.35rem;
+}
+.extend-source-btns .btn-sm { min-width: 9.5rem; }
 .videos-result-one {
   display: none;
   width: 100%;
@@ -1057,13 +1050,41 @@ body.theme-videos .generate-btn-video {
 #drop-zone.has-image,#img-drop-zone.has-image,#extend-drop-zone.has-video { border-style:solid;border-color:var(--accent); }
 #extend-drop-zone {
   border:2px dashed var(--border-2);border-radius:12px;
-  padding:1.25rem;text-align:center;cursor:pointer;
+  padding:1.25rem;text-align:center;cursor:default;
   transition:all .2s;color:var(--text-muted);font-size:.85rem;
   background:var(--bg-3);
 }
-#extend-drop-zone:hover,#extend-drop-zone.drag-over {
+#extend-drop-zone:not(.has-video) { cursor: default; }
+#extend-drop-zone.drag-over {
   border-color:var(--accent);background:rgba(124,92,252,.06);color:var(--accent-2);
 }
+/* Videos page only: Library FAB bottom-LEFT (panel from left), music bottom-RIGHT */
+body.theme-videos .user-lib-fab:not(.user-lib-fab--inline) {
+  left: 22px;
+  right: auto;
+}
+body.theme-videos:has(#vanessa-fab) .user-lib-fab:not(.user-lib-fab--inline),
+body.theme-videos:has(.vanessa-fab) .user-lib-fab:not(.user-lib-fab--inline) {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+body.theme-videos .percfect-site-music {
+  left: auto !important;
+  right: 1rem !important;
+  bottom: 1.25rem !important;
+}
+body.theme-videos:has(#vanessa-fab) .percfect-site-music,
+body.theme-videos:has(.vanessa-fab) .percfect-site-music {
+  bottom: 1.25rem !important;
+}
+body.theme-videos .user-lib-panel {
+  left: 0;
+  right: auto;
+  border-left: none;
+  border-right: 1px solid var(--border);
+  box-shadow: 16px 0 48px rgba(0,0,0,.45);
+  transform: translateX(-105%);
+}
+body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 .extend-prompt-row { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.5rem; margin-bottom:.35rem; }
 .extend-prompt-prefix { font-family:var(--font-mono); font-size:.82rem; color:var(--accent-2); background:var(--bg-3); border:1px solid var(--border); border-radius:10px; padding:.55rem .75rem; white-space:nowrap; margin-top:.15rem; }
 .extend-prompt-extra { flex:1; min-width:200px; margin:0; }
@@ -3089,12 +3110,34 @@ function setExtendInput(src) {
     if (zone) zone.classList.add('has-video');
     if (lab) lab.style.display = 'none';
     wireExtendTrimFromPreview();
+  } else if (src && src.file) {
+    const zone = document.getElementById('extend-drop-zone');
+    if (zone) zone.classList.add('has-video');
   }
+}
+
+/** Extend output → bottom player only. Never touches #vid-result (top). */
+function showExtendResult(url) {
+  if (!url) return;
+  setExtendInput({ url });
+  const extUrl = document.getElementById('extend-video-url');
+  if (extUrl) extUrl.value = url;
+  const prev = document.getElementById('extend-drop-preview');
+  const zone = document.getElementById('extend-drop-zone');
+  const lab = document.getElementById('extend-drop-label');
+  if (prev) {
+    prev.src = url;
+    prev.style.display = 'block';
+    try { prev.load(); } catch (_e) {}
+  }
+  if (zone) zone.classList.add('has-video');
+  if (lab) lab.style.display = 'none';
+  wireExtendTrimFromPreview();
 }
 
 function getExtendSource() {
   return window.PercfectExtendByo
-    ? PercfectExtendByo.getSource({ videoId: 'vid-result', urlInputId: 'extend-video-url', downloadId: 'vid-download' })
+    ? PercfectExtendByo.getSource({ videoId: 'extend-drop-preview', urlInputId: 'extend-video-url', downloadId: 'vid-download' })
     : (window._extendInput || null);
 }
 
@@ -3467,10 +3510,7 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   progressWrap: 'extend-progress-wrap',
   progressBar: 'extend-progress-bar',
   progressElapsed: null, // no second counter
-  videoId: 'vid-result',
-  downloadId: 'vid-download',
-  placeholderId: 'vid-placeholder',
-  actionsId: 'vid-actions',
+  videoId: 'extend-drop-preview', // bottom/extend player only — never top
   creditsId: 'vid-credits',
   noSourceMsg: 'Generate a video above, or drop / paste your own MP4 below.',
   getSource: () => window._extendInput,
@@ -3479,8 +3519,7 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   onSuccess(data) {
     const url = data.url;
     if (url) {
-      showVidResult(url);
-      setExtendInput({ url });
+      showExtendResult(url);
       if (typeof rememberSessionVideo === 'function') rememberSessionVideo(url);
     }
     loadGallery();
@@ -3676,7 +3715,7 @@ async function extendVideo() {
         showExtendError(err);
       } else {
         if (stage && stage.done) stage.done('Done');
-        showVidResult(data.url);
+        showExtendResult(data.url); // bottom player only — never take over top
         const el = document.getElementById('vid-credits');
         if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged != null ? data.charged : extendCreditCost(_extendSec)));
         loadGallery();
@@ -3696,13 +3735,38 @@ if (window.PercfectExtendByo) {
     urlInputId: 'extend-video-url',
     previewId: 'extend-drop-preview',
     labelId: 'extend-drop-label',
-    videoId: 'vid-result',
-    placeholderId: 'vid-placeholder',
-    actionsId: 'vid-actions',
-    downloadId: 'vid-download',
+    // No videoId → BYO upload stays in bottom/extend player only
     setInput: setExtendInput,
   });
 }
+
+/** Top + bottom players independent; only one plays. Pause site music / jukebox when a video starts. */
+(function wireExclusiveVideoPlayers() {
+  if (typeof STUDIO_MODE === 'undefined' || STUDIO_MODE !== 'videos') return;
+  const ids = ['vid-result', 'extend-drop-preview', 'movie-result'];
+  function pauseSiteMusic() {
+    if (typeof window.percfectPauseMusic === 'function') {
+      try { window.percfectPauseMusic(); return; } catch (_e) {}
+    }
+    try {
+      document.querySelectorAll('.percfect-site-music audio, #percfectSiteAudio, #jbAudio').forEach((a) => {
+        if (a && !a.paused) a.pause();
+      });
+    } catch (_e) {}
+  }
+  ids.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('play', () => {
+      ids.forEach((oid) => {
+        if (oid === id) return;
+        const o = document.getElementById(oid);
+        if (o && !o.paused) o.pause();
+      });
+      pauseSiteMusic();
+    });
+  });
+})();
 
 /* ── Drag & drop ───────────────────────────────── */
 function setupDropZone(zoneId, previewId, labelId, urlInputId, fileVarSetter) {
