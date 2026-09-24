@@ -1218,6 +1218,8 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 .library-sub { font-size:.65rem; margin-bottom:.5rem; }
 .library-empty { font-size:.85rem; color:var(--text-muted); padding:1rem; border:1px dashed var(--border-2); border-radius:12px; margin-bottom:.75rem; }
 .library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:.55rem; margin-bottom:.5rem; }
+.library-tile-chain { box-shadow: 0 0 0 2px rgba(224,169,78,.45); }
+.library-tile-chain .library-type-badge { min-width: 2.4rem; text-align: center; }
 /* Videos page: last 6 + “All videos” tile → full library videos tab */
 .last6-head { margin-bottom: 0.55rem; }
 .last6-row {
@@ -1283,6 +1285,26 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 .library-tile img, .library-tile video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
 .library-pick { position:absolute; top:.35rem; left:.35rem; z-index:3; width:22px; height:22px; accent-color:var(--accent); cursor:pointer; }
 .library-type-badge { position:absolute; top:.35rem; right:.35rem; z-index:2; font-size:.62rem; font-family:var(--font-mono); background:rgba(0,0,0,.55); color:#fff; padding:2px 6px; border-radius:6px; pointer-events:none; }
+.library-tile-edit {
+  position:absolute; right:.35rem; bottom:.35rem; z-index:3;
+  border:1px solid rgba(255,255,255,.25); border-radius:8px;
+  background:rgba(8,8,16,.78); color:#fff;
+  font-size:.68rem; font-weight:700; padding:.28rem .5rem; cursor:pointer;
+}
+.library-tile-edit:hover { border-color:var(--accent-2); background:rgba(124,92,252,.55); }
+.photo-crop-row { display:flex; flex-direction:column; gap:.75rem; }
+.photo-crop-controls { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; }
+.photo-crop-stage {
+  position:relative; width:100%; max-width:720px;
+  border:1px solid var(--border-2); border-radius:14px; background:#0a0a12;
+  overflow:hidden; min-height:220px;
+}
+.photo-crop-stage canvas { display:block; width:100%; height:auto; max-height:70vh; cursor:crosshair; touch-action:none; }
+.photo-crop-empty {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  margin:0; color:var(--text-muted); font-size:.9rem; pointer-events:none;
+}
+.photo-crop-stage.has-image .photo-crop-empty { display:none; }
 .batch-toast { background:rgba(52,211,153,.12); border:1px solid rgba(52,211,153,.28); color:var(--success); border-radius:10px; padding:.65rem 1rem; font-size:.85rem; margin-top:.5rem; }
 .mb-6 { margin-bottom: 4rem; }
 .duration-chips { display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem; }
@@ -2310,6 +2332,7 @@ function sendToVideoFromUrl(url) {
 
 function openLibraryPreview(item, idx) {
   if (!item || !item.output_url) return;
+  setActiveVideoChain(item);
   const name = libraryItemName(item, idx || 0);
   const overlay = document.createElement('div');
   overlay.className = 'batch-lightbox';
@@ -2340,7 +2363,11 @@ function openLibraryPreview(item, idx) {
       mkBtn('▶ Animate', 'btn-outline-accent btn-sm', () => { close(); sendToVideo(item.output_url); }),
     );
   } else {
-    btns.push(mkBtn('⤢ Extend', 'btn-outline-accent btn-sm', () => { close(); sendToVideoFromUrl(item.output_url); }));
+    btns.push(mkBtn('⤢ Extend', 'btn-outline-accent btn-sm', () => {
+      close();
+      setActiveVideoChain(item);
+      sendToVideoFromUrl(item.output_url);
+    }));
   }
   if (item.id) btns.push(mkBtn('Delete', 'btn-outline-accent btn-sm', () => deleteLibraryItem(String(item.id), close)));
   btns.push(mkBtn('Close', 'btn-outline-accent btn-sm', close));
@@ -2348,9 +2375,40 @@ function openLibraryPreview(item, idx) {
   const hint = document.createElement('p');
   hint.className = 'batch-lightbox-hint';
   hint.textContent = item.type === 'video'
-    ? 'Extend loads this clip into the video panel'
+    ? (item.is_chain
+      ? ('Chain · ' + item.chain_count + ' clips — Extend continues this group')
+      : 'Extend loads this clip into the video panel')
     : 'Edit = use as reference · Animate = send to video panel';
   overlay.append(media, actions, hint);
+  if (item.type === 'video' && item.is_chain && Array.isArray(item.chain_clips)) {
+    const chainBox = document.createElement('div');
+    chainBox.className = 'batch-lightbox-hint';
+    chainBox.style.maxWidth = '42rem';
+    chainBox.style.textAlign = 'left';
+    chainBox.style.whiteSpace = 'pre-wrap';
+    const lines = (item.chain_prompts || []).map((p, i) => (i + 1) + '. ' + p);
+    chainBox.textContent = 'Prompts in order:\n' + (lines.join('\n') || '(no prompts)');
+    const clipRow = document.createElement('div');
+    clipRow.style.display = 'flex';
+    clipRow.style.flexWrap = 'wrap';
+    clipRow.style.gap = '0.4rem';
+    clipRow.style.justifyContent = 'center';
+    clipRow.style.marginTop = '0.55rem';
+    (item.chain_clips || []).forEach((clip, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn-outline-accent btn-sm';
+      b.textContent = 'Clip ' + (i + 1);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        media.src = clip.output_url || clip.url;
+        media.play().catch(() => {});
+        setActiveVideoChain(clip);
+      };
+      clipRow.appendChild(b);
+    });
+    overlay.append(chainBox, clipRow);
+  }
   const onEsc = (e) => { if (e.key === 'Escape') close(); };
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   media.onclick = (e) => e.stopPropagation();
@@ -2383,9 +2441,12 @@ function paintLibraryGrid(gridId, items, emptyId, isVideo) {
   if (empty) empty.style.display = items.length ? 'none' : 'block';
   items.forEach((item, idx) => {
     const tile = document.createElement('div');
-    tile.className = 'library-tile';
+    tile.className = 'library-tile' + (item.is_chain ? ' library-tile-chain' : '');
     tile.dataset.id = String(item.id);
-    tile.title = 'Click to preview';
+    tile.dataset.chainId = String(item.chain_id || item.id || '');
+    tile.title = item.is_chain
+      ? ('Chain · ' + item.chain_count + ' clips — click to preview')
+      : 'Click to preview';
     const pick = document.createElement('input');
     pick.type = 'checkbox';
     pick.className = 'library-pick';
@@ -2402,14 +2463,23 @@ function paintLibraryGrid(gridId, items, emptyId, isVideo) {
       vid.preload = 'metadata';
       const badge = document.createElement('span');
       badge.className = 'library-type-badge';
-      badge.textContent = '▶';
+      badge.textContent = item.is_chain ? ('▶ ×' + item.chain_count) : '▶';
       tile.append(pick, badge, vid);
     } else {
       const im = document.createElement('img');
       im.src = item.output_url;
       im.alt = '';
       im.loading = 'lazy';
-      tile.append(pick, im);
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'library-tile-edit';
+      editBtn.textContent = '✎ Edit';
+      editBtn.title = 'Load as reference on Photos';
+      editBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        loadImageAsReference(item.output_url);
+      };
+      tile.append(pick, im, editBtn);
     }
     tile.onclick = () => openLibraryPreview(item, idx);
     grid.appendChild(tile);
@@ -2430,6 +2500,45 @@ function sortLibraryNewest(items) {
   });
 }
 
+/** Collapse related clips (extend/trim/re-roll) into one tile per chain_id. */
+function groupVideosByChain(items) {
+  const sorted = sortLibraryNewest(items || []);
+  const map = new Map();
+  const order = [];
+  sorted.forEach((it) => {
+    const cid = String(it.chain_id || it.id || it.output_url || '');
+    if (!cid) return;
+    if (!map.has(cid)) {
+      map.set(cid, []);
+      order.push(cid);
+    }
+    map.get(cid).push(it);
+  });
+  return order.map((cid) => {
+    const clips = map.get(cid) || [];
+    const newest = clips[0] || {};
+    const oldestFirst = clips.slice().reverse();
+    return {
+      ...newest,
+      chain_id: cid,
+      chain_count: clips.length,
+      chain_clips: oldestFirst,
+      chain_prompts: oldestFirst.map((c) => c.prompt || '').filter(Boolean),
+      is_chain: clips.length > 1,
+    };
+  });
+}
+
+function setActiveVideoChain(meta) {
+  if (!meta) return;
+  if (meta.chain_id) window._videoChainId = String(meta.chain_id);
+  if (meta.id != null) window._videoSourceId = String(meta.id);
+  if (meta.output_url || meta.url) {
+    window._videoSourceUrl = meta.output_url || meta.url;
+  }
+}
+window.setActiveVideoChain = setActiveVideoChain;
+
 function paintLibrary() {
   const section = document.getElementById('gallery-section');
   if (!(LOGGED_IN || window.LOGGED_IN)) {
@@ -2438,20 +2547,18 @@ function paintLibrary() {
   }
   const mode = (typeof STUDIO_MODE !== 'undefined') ? STUDIO_MODE : 'photos';
   if (mode === 'videos') {
-    // Always show the bottom strip on Videos (under Extend) — last 6 only
+    // Always show the bottom strip on Videos (under Extend) — last 6 chains
     const all = sortLibraryNewest(_library.videos || []);
-    const last6 = all.slice(0, 6);
-    // Merge page-session recents (just generated this visit) that may not be in API yet
     const session = (window._sessionRecentVideos || []).filter((v) => v && v.output_url);
-    const seen = new Set(last6.map((v) => String(v.output_url || '')));
-    const merged = last6.slice();
+    const seen = new Set(all.map((v) => String(v.output_url || '')));
+    const merged = all.slice();
     session.forEach((v) => {
       if (!seen.has(String(v.output_url))) {
         seen.add(String(v.output_url));
         merged.unshift(v);
       }
     });
-    const items = sortLibraryNewest(merged).slice(0, 6);
+    const items = groupVideosByChain(merged).slice(0, 6);
     if (section) section.style.display = 'block';
     paintLibraryGrid('gallery-videos', items, 'gallery-videos-empty', true);
     updateLibraryToolbar();
@@ -2469,12 +2576,22 @@ function paintLibrary() {
 }
 
 /** Remember a just-finished video at the bottom (even before library refresh). */
-function rememberSessionVideo(url) {
+function rememberSessionVideo(url, meta) {
   if (!url) return;
+  const chainId = (meta && meta.chain_id) || window._videoChainId || null;
+  const genId = (meta && (meta.generation_id || meta.id)) || null;
   window._sessionRecentVideos = window._sessionRecentVideos || [];
   window._sessionRecentVideos = [
-    { id: 'session-' + Date.now(), type: 'video', output_url: url, created_at: new Date().toISOString() },
-  ].concat(window._sessionRecentVideos.filter((v) => v.output_url !== url)).slice(0, 6);
+    {
+      id: genId || ('session-' + Date.now()),
+      type: 'video',
+      output_url: url,
+      chain_id: chainId,
+      prompt: (meta && meta.prompt) || '',
+      created_at: new Date().toISOString(),
+    },
+  ].concat(window._sessionRecentVideos.filter((v) => v.output_url !== url)).slice(0, 12);
+  setActiveVideoChain({ chain_id: chainId, id: genId, output_url: url });
   if (typeof STUDIO_MODE !== 'undefined' && STUDIO_MODE === 'videos') paintLibrary();
 }
 window.rememberSessionVideo = rememberSessionVideo;
@@ -2901,6 +3018,14 @@ async function _generateVideo() {
   appendVideoRefs(fd);
   const saveLib = document.getElementById('vid-save-library');
   fd.append('save_to_library', (saveLib && saveLib.checked) ? '1' : '0');
+  // Re-roll / continue: keep the same chain_id so library collapses related clips
+  if (window._continueVideoChain && window._videoChainId) {
+    fd.append('continue_chain', '1');
+    fd.append('chain_id', String(window._videoChainId));
+    if (window._videoSourceId) fd.append('source_id', String(window._videoSourceId));
+    if (window._videoSourceUrl) fd.append('source_video_url', String(window._videoSourceUrl));
+  }
+  window._continueVideoChain = false;
 
   const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   let settled = false;
@@ -2979,7 +3104,11 @@ async function _generateVideo() {
     }
     stopVidStageProgress(true);
     showVidResult(url);
-    rememberSessionVideo(url);
+    rememberSessionVideo(url, {
+      chain_id: data.chain_id,
+      generation_id: data.generation_id || data.id,
+      prompt: prompt,
+    });
     if (data.download_only || data.ephemeral || data.saved_to_library === false) {
       const note = document.getElementById('vid-error');
       if (note) {
@@ -3015,13 +3144,21 @@ async function _generateVideo() {
 window._generateVideo = _generateVideo;
 
 function redoVideo() {
+  window._continueVideoChain = true;
   document.getElementById('vid-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   generateVideo();
 }
 function goExtendFromResult() {
   const vid = document.getElementById('vid-result');
   const url = (vid && vid.src) || document.getElementById('vid-download')?.dataset?.url || '';
-  if (url) setExtendInput({ url });
+  if (url) {
+    setExtendInput({ url });
+    setActiveVideoChain({
+      chain_id: window._videoChainId,
+      id: window._videoSourceId,
+      output_url: url,
+    });
+  }
   document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -3415,10 +3552,18 @@ async function applyTrimToSource() {
     } else {
       throw new Error('Need a generated or uploaded MP4 to trim.');
     }
+    if (window._videoChainId) fd.append('chain_id', String(window._videoChainId));
+    if (window._videoSourceId) fd.append('source_id', String(window._videoSourceId));
     const res = await fetch('/percfectstudios/trim-video', { method: 'POST', body: fd, credentials: 'same-origin' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.url) throw new Error(data.error || 'Trim failed.');
     window._extendInput = null;
+    rememberSessionVideo(data.url, {
+      chain_id: data.chain_id || window._videoChainId,
+      generation_id: data.generation_id,
+      prompt: '[trim]',
+    });
+    try { loadGallery(); } catch (_e) {}
     const extUrl = document.getElementById('extend-video-url');
     if (extUrl) extUrl.value = data.url;
     prev.src = data.url;
@@ -3688,6 +3833,8 @@ async function extendVideo() {
       fd.append('duration', String(_extendSec || 6));
       const extra = (document.getElementById('extend-prompt')?.value || '').trim();
       fd.append('prompt', extra ? ('extend this video ' + extra) : 'extend this video');
+      if (window._videoChainId) fd.append('chain_id', String(window._videoChainId));
+      if (window._videoSourceId) fd.append('source_id', String(window._videoSourceId));
       if (btn) { btn.disabled = true; btn.textContent = 'Extending…'; }
       const res = await fetch('/percfectstudios/extend-video', { method: 'POST', body: fd, credentials: 'same-origin' });
       let data;
@@ -3716,6 +3863,11 @@ async function extendVideo() {
       } else {
         if (stage && stage.done) stage.done('Done');
         showExtendResult(data.url); // bottom player only — never take over top
+        rememberSessionVideo(data.url, {
+          chain_id: data.chain_id || window._videoChainId,
+          generation_id: data.generation_id,
+          prompt: extra ? ('[+extend] ' + extra) : '[+extend]',
+        });
         const el = document.getElementById('vid-credits');
         if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged != null ? data.charged : extendCreditCost(_extendSec)));
         loadGallery();
@@ -4073,6 +4225,7 @@ async function loadGallery() {
         ...g,
         type: 'video',
         output_url: g.output_url || g.url || g.preview_url || '',
+        chain_id: g.chain_id || g.id || null,
       }))
       .filter((g) => g.output_url);
     paintLibrary();
