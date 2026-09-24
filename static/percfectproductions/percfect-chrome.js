@@ -42,14 +42,14 @@
       /* Music bottom-left clear of library */
       ".percfect-site-music{left:1rem !important;right:auto !important;bottom:1.25rem !important;",
       "  transform:none !important;z-index:1100 !important;}",
-      /* Empty / hero CTA strip */
-      "#pp-cta{display:none;gap:10px;flex-wrap:wrap;justify-content:center;padding:14px;",
+      /* Always-available Add videos strip (upload + library) */
+      "#pp-cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:14px;",
       "  border-bottom:1px solid rgba(224,169,78,.18);background:rgba(12,14,20,.9);}",
-      "#pp-cta.show{display:flex;}",
       "#pp-cta button,#pp-cta a.btn{font:700 12px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;",
       "  padding:10px 14px;border-radius:999px;border:1px solid rgba(224,169,78,.4);cursor:pointer;",
       "  background:rgba(224,169,78,.12);color:#f2efe8;text-decoration:none;}",
       "#pp-cta button.primary,#pp-cta a.primary{background:#e0a94e;color:#111;border-color:#e0a94e;}",
+      "#pp-cta .pp-note{font:500 11px/1.3 system-ui,sans-serif;color:rgba(200,210,230,.55);width:100%;text-align:center;}",
     ].join("");
     document.head.appendChild(css);
   }
@@ -102,37 +102,48 @@
     var cta = document.createElement("div");
     cta.id = "pp-cta";
     cta.innerHTML =
-      '<button type="button" class="primary" id="ppOpenFolder">Open folder</button>' +
+      '<button type="button" class="primary" id="ppAddVideos">Add videos</button>' +
+      '<button type="button" id="ppOpenFolder">Open folder</button>' +
       '<button type="button" id="ppOpenLib">Add from library</button>' +
-      '<a class="btn" href="/create">Back to Create</a>';
+      '<a class="btn" href="/create">Back to Create</a>' +
+      '<div class="pp-note">Add anytime — upload files or pull from Library. Drag works too.</div>' +
+      '<input type="file" id="ppAddVideosInput" accept="video/*,.mp4,.webm,.mov,.m4v,.mkv" multiple hidden />';
     var app = document.getElementById("app");
     if (app && app.parentNode) app.parentNode.insertBefore(cta, app);
     else document.body.insertBefore(cta, document.body.firstChild);
 
+    function importFileList(fileList) {
+      var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+        return f && (String(f.type || "").indexOf("video") === 0 || /\.(mp4|webm|mov|m4v|mkv)$/i.test(f.name || ""));
+      });
+      if (!files.length) {
+        alert("Pick one or more video files");
+        return;
+      }
+      if (typeof window.__ppImportFiles === "function") {
+        window.__ppImportFiles(files, "upload");
+      } else {
+        alert("Stitcher still loading — try again in a second");
+      }
+    }
+
+    document.getElementById("ppAddVideos").onclick = function () {
+      document.getElementById("ppAddVideosInput").click();
+    };
+    document.getElementById("ppAddVideosInput").onchange = function (ev) {
+      importFileList(ev.target.files);
+      ev.target.value = "";
+    };
     document.getElementById("ppOpenFolder").onclick = function () {
       var inp = document.querySelector('input[webkitdirectory], input[type="file"][multiple]');
       if (inp) inp.click();
+      else document.getElementById("ppAddVideosInput").click();
     };
     document.getElementById("ppOpenLib").onclick = function () {
       var fab = document.getElementById("user-lib-fab");
       if (fab) fab.click();
       else alert("Library loading — try again in a second");
     };
-
-    // Show CTA on empty status
-    var obs = new MutationObserver(function () {
-      var empty = document.body.innerText.indexOf("Drop clips") >= 0 ||
-        document.body.innerText.indexOf("Opening the suite") >= 0 ||
-        document.body.innerText.indexOf("Open a folder") >= 0;
-      // Also show when no data-track clips
-      var hasClips = document.querySelectorAll("[data-clip]").length > 0;
-      var hasFiles = document.body.innerText.indexOf(" files · ") >= 0;
-      cta.classList.toggle("show", !hasClips && !hasFiles);
-    });
-    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-    setTimeout(function () {
-      cta.classList.add("show");
-    }, 600);
   }
 
   async function filesFromLibraryItems(items) {

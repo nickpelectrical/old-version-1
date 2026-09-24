@@ -8988,6 +8988,47 @@ def studio_library():
     return jsonify(out)
 
 
+@app.route("/percfectstudios/save-image", methods=["POST"])
+@app.route("/studios/save-image", methods=["POST"])
+@login_required
+def studio_save_image():
+    """Persist an uploaded still (e.g. Photos crop) into the user library."""
+    f = request.files.get("image") or request.files.get("file")
+    if not f:
+        return jsonify({"error": "image required"}), 400
+    raw = f.read() or b""
+    if not raw:
+        return jsonify({"error": "empty image"}), 400
+    if len(raw) > 12 * 1024 * 1024:
+        return jsonify({"error": "image too large (12MB max)"}), 400
+    filename = (getattr(f, "filename", None) or "crop.jpg").lower()
+    if filename.endswith(".png"):
+        ext, ctype = "png", "image/png"
+    elif filename.endswith(".webp"):
+        ext, ctype = "webp", "image/webp"
+    else:
+        ext, ctype = "jpg", "image/jpeg"
+    try:
+        url = _persist_image_bytes(raw, ext=ext, content_type=ctype)
+    except Exception as e:
+        app.logger.exception("save-image persist failed")
+        return jsonify({"error": str(e)[:200]}), 500
+    prompt = (request.form.get("prompt") or "Cropped image").strip()[:500]
+    try:
+        row = supabase.table("generations").insert({
+            "user_id": current_user.id,
+            "type": "image",
+            "prompt": prompt,
+            "output_url": url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+        gen_id = (row.data or [{}])[0].get("id") if isinstance(row.data, list) else None
+    except Exception as e:
+        app.logger.exception("save-image insert failed")
+        return jsonify({"ok": True, "url": url, "warn": str(e)[:120]})
+    return jsonify({"ok": True, "url": url, "id": gen_id})
+
+
 @app.route("/percfectstudios/delete-generation", methods=["POST"])
 @login_required
 def studio_delete_generation():

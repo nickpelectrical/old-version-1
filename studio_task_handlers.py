@@ -351,15 +351,32 @@ def handle_video(user_id: int, payload: dict) -> dict:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits for this video length.")
 
-    a.supabase.table("generations").insert({
-        "user_id": user_id,
-        "type": "video",
-        "prompt": prompt,
-        "output_url": video_url,
-        "created_at": datetime.datetime.utcnow().isoformat(),
-    }).execute()
+    import video_chains as vc
 
-    return {"url": video_url, "type": "video", "charged": cost, "model": used_model}
+    # Fresh generate = new chain. Re-roll / last-frame pass chain_id or continue_chain.
+    if payload.get("chain_id") or payload.get("source_id") or payload.get("continue_chain"):
+        chain_id = vc.resolve_video_chain_id(
+            a.supabase,
+            user_id,
+            chain_id=payload.get("chain_id"),
+            source_id=payload.get("source_id"),
+            video_url=payload.get("source_video_url"),
+        )
+    else:
+        chain_id = vc.new_video_chain_id()
+    saved = vc.insert_video_generation(
+        a.supabase, user_id, prompt, video_url, chain_id=chain_id,
+    )
+
+    out = {
+        "url": video_url,
+        "type": "video",
+        "charged": cost,
+        "model": used_model,
+        "chain_id": saved.get("chain_id") or chain_id,
+        "generation_id": saved.get("id"),
+    }
+    return out
 
 
 @register("extend")
@@ -391,15 +408,31 @@ def handle_extend(user_id: int, payload: dict) -> dict:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits to extend this video.")
 
-    a.supabase.table("generations").insert({
-        "user_id": user_id,
-        "type": "video",
-        "prompt": f"[+{secs}s extend] {prompt}",
-        "output_url": new_url,
-        "created_at": datetime.datetime.utcnow().isoformat(),
-    }).execute()
+    import video_chains as vc
 
-    return {"url": new_url, "type": "video", "extended": True, "charged": cost}
+    chain_id = vc.resolve_video_chain_id(
+        a.supabase,
+        user_id,
+        chain_id=payload.get("chain_id"),
+        source_id=payload.get("source_id"),
+        video_url=video_url,
+    )
+    saved = vc.insert_video_generation(
+        a.supabase,
+        user_id,
+        f"[+{secs}s extend] {prompt}",
+        new_url,
+        chain_id=chain_id,
+    )
+
+    return {
+        "url": new_url,
+        "type": "video",
+        "extended": True,
+        "charged": cost,
+        "chain_id": saved.get("chain_id") or chain_id,
+        "generation_id": saved.get("id"),
+    }
 
 
 @register("arena")

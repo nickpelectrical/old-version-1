@@ -1,5 +1,14 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-24 · Grok · Videos auto-group chains + Productions Add videos · ⚠️ SHARED `app.py`
+
+- **Videos chains (HANDOFF §3):** extend / trim / re-roll share a `chain_id`. New module `video_chains.py` writes `source_page=chain:<id>` (and `chain_id` column when migration applied). `studio_task_handlers` video+extend inserts use it; `/percfectstudios/trim-video` saves trimmed clip into the same chain (trim cut logic untouched). `/api/my-library` + `/percfectstudios/library` return `chain_id`. Library UI (already on main) collapses by chain with ×N badge + prompt list.
+- **Migration:** `migrations/20260924_video_chain_id.sql` (optional native column + backfill). App works without it via `source_page`.
+- **Productions (HANDOFF §4 must-haves):** `percfect-chrome.js` always-on **Add videos** (upload) + Open folder + Add from library. Timeline Zoom+/−/Fit already in minified bundle — left alone. **Not done without React source:** multi-track timeline, mute-original-audio on export, watermark, text presets.
+- **Did not** remove Videos-page stitcher (Nick unconfirmed).
+- Files: `video_chains.py`, `app.py`, `studio_task_handlers.py`, `static/percfectproductions/percfect-chrome.js`, `static/percfectproductions/index.html`, `templates/base.html`, migration.
+- Deploy: `git push origin main`
+
 ## 2026-09-21 · Grok · Percfect Productions live at /percfectproductions · ⚠️ SHARED `app.py`
 
 - Nick: post the stitcher at percfectai.com/percfectproductions.
