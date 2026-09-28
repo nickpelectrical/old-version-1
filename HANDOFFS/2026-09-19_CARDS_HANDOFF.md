@@ -80,3 +80,9 @@ Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
 4. **Earn credits** on `/buy-credits`: referral 50 + 25 on the friend's first purchase; reposts 10 credits, 5/week, Nick approves. Never say "free".
 5. Rewards (Part 5), packs with tickets (4.6), duplicate burn (3.3), Part 6 (needs Nick's decisions + ToS).
 6. ~~Vercel cleanup~~ done 2026-09-19: `vercel.json` deleted, Sal + support prompts corrected, NO VERCEL banners added. `HANDOFFS/ACTIVE_AGENTS.md` and `QA_PATROL_LOG.md` were skipped (someone else's uncommitted edits); add the banner there when they're committed.
+
+## 2026-09-27: Battle Cards redone as 5 steps (`46db3d5`), from Nick's design PDFs
+- Steps: 01 Pick (deck + Human 1v1 / AI vs Bot / Teams 3v3) · 02 Lobby · 03 Sync · 04 Director · 05 Result. Same files as before (`templates/battle_cards.html`, `static/js/battle-cards.js`, `static/css/battle-cards.css`).
+- **Nick's rule: the dice do NOT pick the length. The player picks the length (6/10/15s); the dice pick which skill each fighter lands** (same `_battle_resolve` rules).
+- Arenas: `_BATTLE_ARENA_BGS` in `app.py` (Neon Rooftop, Throne Hall, Storm Coast, Ice Citadel, Circuit Void; scene wording is Claude's), kept off the Arena page's list. Upload-your-own sends `bg_file`. The chosen scene goes into Leera's story (`resolve_battle(arena=)`; `AGENT_PROMPT` no longer says "Colosseum").
+- **No live matchmaking yet:** the lobby lists the house challenger (AI) or your own cards; lobby chat is a disabled placeholder. Leera's avatar is a placeholder (no animation asset yet). Trophies aren't tracked, so that row isn't shown. Battle videos already save to Library, so "Save to Library" is an "In your Library" link.
