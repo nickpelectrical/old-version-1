@@ -3746,8 +3746,8 @@ def login():
             flash(err, "danger")
         else:
             login_user(user, remember=True)
-            return redirect(url_for("percfectstudios"))
-    return render_template("login.html")
+            return redirect(next_url or url_for("percfectstudios"))
+    return render_template("login.html", next_url=next_url)
 
 
 @app.route("/auth/register", methods=["POST"])
