@@ -3728,8 +3728,15 @@ def register():
     return render_template("register.html")
 
 
+def _safe_next(url: str) -> str:
+    """Only same-site paths ("/studios/battle-cards"), never another host."""
+    url = (url or "").strip()
+    return url if url.startswith("/") and not url.startswith("//") and "\\" not in url else ""
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    next_url = _safe_next(request.values.get("next", ""))
     if request.method == "POST":
         user, err = _do_login(
             request.form.get("username", "").strip(),
