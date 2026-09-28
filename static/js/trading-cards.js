@@ -100,12 +100,16 @@
     const scene = sceneSrc();
     const name = isBlankName(card.name) ? "" : card.name;
     const alias = isBlankAlias(card.tagline) ? "" : card.tagline.replace(/^["“”']+|["“”']+$/g, "");
+    // Nick 2026-09-28: stats are typed right on the card; tap the 4th label to switch Swag / Seduction.
     const stats = card.stats
       .slice(0, 4)
-      .map(
-        (s) =>
-          `<li class="tc-stat"><span class="tc-stat-key">${esc(s.key)}</span><span class="tc-stat-cut"></span><span class="tc-stat-val">${s.value}</span></li>`
-      )
+      .map((s, i) => {
+        const key =
+          i === 3
+            ? `<button type="button" class="tc-stat-key tc-stat-toggle" data-role-toggle title="Tap to switch Swag / Seduction">${esc(s.key)}</button>`
+            : `<span class="tc-stat-key">${esc(s.key)}</span>`;
+        return `<li class="tc-stat">${key}<span class="tc-stat-cut"></span><input class="tc-stat-val tc-stat-input" data-statv="${i}" inputmode="numeric" maxlength="3" value="${s.value}" aria-label="${escAttr(s.key)}" /></li>`;
+      })
       .join("");
     document.getElementById("front-stage").innerHTML = `
       <article class="tc-bezel tc-rarity-${card.rarity} tc-theme-${card.theme} tc-font-${card.plateFont || "hero"}">
@@ -119,6 +123,7 @@
                 : `<div class="tc-art-empty"><span>Drop your Character</span><small>Tap here, or drag one in from your library (bottom-right)</small></div>`
           }
           <div class="tc-vignette"></div>
+          <button type="button" class="tc-font-chip no-capture" data-cycle-font title="Change the font">Aa · ${esc((FONTS.find((f) => f.id === (card.plateFont || "hero")) || FONTS[0]).label)}</button>
           <div class="tc-nameblock">
             <input class="tc-name-input ${nameScale(card.name)}" value="${escAttr(name)}" placeholder="Character name" maxlength="22" data-field="name" />
             <input class="tc-alias-input" value="${escAttr(alias)}" placeholder="ALIAS" maxlength="42" data-field="tagline" />
@@ -126,7 +131,7 @@
           <label class="tc-num">no. <input class="tc-num-input" data-field="number" inputmode="numeric" maxlength="3" value="${card.number ? String(card.number).padStart(3, "0") : ""}" placeholder="—" aria-label="Card number" /></label>
           <ul class="tc-stats">${stats}</ul>
           <div class="tc-logo">
-            <img src="${ASSET}/brand/crowned-p.png" alt="" />
+            <img src="${ASSET}/brand/card_logo_blue_p.png" alt="" />
             <span class="tc-serial">${serial()}</span>
           </div>
         </div>
@@ -220,9 +225,74 @@
     renderBack();
     renderChrome();
     bind();
+    syncPreview();
   }
 
+  // Center card = a live copy of both sides, spinning, look only (Nick 2026-09-28).
+  let syncQueued = false;
+  function syncPreview() {
+    if (syncQueued) return;
+    syncQueued = true;
+    requestAnimationFrame(() => {
+      syncQueued = false;
+      [["front-stage", "front-preview"], ["back-stage", "back-preview"]].forEach(([from, to]) => {
+        const src = document.getElementById(from);
+        const dst = document.getElementById(to);
+        if (!src || !dst) return;
+        const copy = src.cloneNode(true);
+        const a = src.querySelectorAll("input, textarea, select");
+        copy.querySelectorAll("input, textarea, select").forEach((el, i) => {
+          el.value = a[i].value;
+          if (el.tagName === "TEXTAREA") el.textContent = a[i].value;
+          else el.setAttribute("value", a[i].value);
+          el.readOnly = true;
+          el.tabIndex = -1;
+        });
+        copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+        copy.querySelectorAll(".no-capture").forEach((el) => el.remove());
+        dst.replaceChildren(...copy.childNodes);
+        dst.inert = true;
+      });
+    });
+  }
+  ["front-stage", "back-stage"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("input", syncPreview);
+      el.addEventListener("change", syncPreview);
+    }
+  });
+
   function bind() {
+    document.querySelectorAll("[data-statv]").forEach((el) =>
+      el.addEventListener("input", () => {
+        const i = Number(el.dataset.statv);
+        const digits = el.value.replace(/\D/g, "").slice(0, 3);
+        const v = Math.max(0, Math.min(100, Number(digits) || 0));
+        if (el.value !== digits) el.value = digits;
+        card.stats[i].value = v;
+      })
+    );
+    document.querySelectorAll("[data-statv]").forEach((el) =>
+      el.addEventListener("blur", () => {
+        el.value = String(card.stats[Number(el.dataset.statv)].value);
+        syncPreview();
+      })
+    );
+    document.querySelectorAll("[data-role-toggle]").forEach((b) =>
+      b.addEventListener("click", () => {
+        setRole(card.role === "women" ? "men" : "women");
+        paint();
+      })
+    );
+    document.querySelectorAll("[data-cycle-font]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const i = FONTS.findIndex((f) => f.id === (card.plateFont || "hero"));
+        setFont(FONTS[(i + 1) % FONTS.length].id, false);
+        b.textContent = "Aa · " + FONTS[(i + 1) % FONTS.length].label;
+        syncPreview();
+      })
+    );
     document.querySelectorAll("[data-font]").forEach((b) => {
       // Keep the caret in the name while switching fonts.
       b.addEventListener("mousedown", (e) => e.preventDefault());
@@ -669,7 +739,7 @@
     }
     const btn = document.getElementById("btn-poses");
     btn.disabled = true;
-    setStatus(previous ? "Painting 6 more poses…" : "Painting 6 poses…");
+    setStatus(previous ? "Generating 6 more styles…" : "Generating 6 styles…");
     try {
       const res = await fetch(API + "/pose-sheet", {
         method: "POST",
@@ -704,7 +774,7 @@
     wrap.className = "pose-sheet";
     wrap.innerHTML = `<div class="pose-sheet-box">
         <p class="studio-col-label">Tap the pose you want · 3 credits for the full-size card art</p>
-        <img class="pose-sheet-img" src="${escAttr(sheet)}" alt="Six poses: tap the one you want" />
+        <img class="pose-sheet-img" src="${escAttr(sheet)}" alt="Six styles: tap the one you want" />
         <div class="studio-controls" style="margin-top:0">
           ${more ? `<input class="press-idea" data-change maxlength="120" placeholder="How should the next six change? e.g. more epic, more lewd, more seductive, more bright, more dark, more Gothic" style="min-width:min(92vw,420px)" /><button type="button" class="studio-btn" data-more>🔁 Six more · 3 credits</button>` : ""}
           <button type="button" class="studio-btn" data-report>⚑ Report a problem</button>
@@ -897,12 +967,7 @@
     card3d.classList.toggle("is-flipped", flipped);
     document.getElementById("btn-flip").textContent = flipped ? "Flip to front" : "Flip to back";
   });
-  card3d.addEventListener("pointerdown", () => {
-    if (!spinning) return;
-    stopClick = true;
-    setTimeout(() => (stopClick = false), 400);
-    setSpin(false);
-  });
+  // The center card is the preview: it keeps spinning (no touch-to-stop, nothing to edit on it).
 
   // The card exactly as it looks on the page: same fonts, layout, border and art (no editing buttons).
   async function cardPng(face) {

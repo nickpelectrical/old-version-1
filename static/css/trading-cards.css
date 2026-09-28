@@ -355,3 +355,36 @@ textarea.tc-ability-desc { display: block; width: 100%; border: 0; padding: 0; b
   .press-ab input:last-child { grid-column: 1 / -1; }
   .press-ai { flex-direction: column; }
 }
+
+/* Nick 2026-09-28: three cards, no toolbars. FRONT (edit) · final card spinning · BACK (edit). */
+.studio-page > .studio-stage.studio-three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vw, 32px); align-items: stretch; }
+.studio-three .studio-col { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.studio-three .studio-col-label { margin: 0; align-self: center; }
+.studio-three .tc-flat, .studio-three .tc-stage { flex: 1 1 0; min-height: 0; width: auto; max-width: 100%; aspect-ratio: 2 / 3; margin: 0; }
+.studio-three .tc-flat { position: relative; }
+.studio-three .tc-flat > .tc-bezel { height: 100%; width: 100%; }
+.studio-three .studio-center .tc-stage { perspective: 1800px; height: auto; }
+.studio-three .tc-face > .tc-bezel { height: 100%; width: 100%; }
+.studio-under { flex: none; width: 100%; max-width: 420px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.studio-under .press-idea { flex: 1 1 100%; }
+.studio-under .studio-btn { flex: 1 1 auto; }
+.studio-three .studio-drop { flex: none; width: 100%; max-width: 420px; text-align: center; }
+/* on-card editing */
+.tc-stat-input { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: center; outline: none; padding: 0; min-width: 0; }
+.tc-stat-input:focus { background: rgba(94,231,255,.15); }
+.tc-stat-toggle { border: 0; background: transparent; color: inherit; font: inherit; font-size: 2.7cqw; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,.35); text-underline-offset: 3px; }
+.tc-font-chip { position: absolute; left: 50%; top: 1.2%; transform: translateX(-50%); z-index: 6; border: 1px solid rgba(94,231,255,.45); background: rgba(8,12,22,.75); color: #cfe9ff; border-radius: 999px; padding: 1px 10px; font-size: 2.3cqw; cursor: pointer; }
+#card3d .tc-font-chip, #card3d .tc-ai-btn { display: none; }
+#card3d input, #card3d textarea, #card3d button { pointer-events: none; }
+@media (max-width: 900px) {
+  .studio-page { height: auto; overflow: visible; }
+  .studio-page > .studio-stage.studio-three { grid-template-columns: 1fr; }
+  .studio-three .tc-flat, .studio-three .tc-stage { flex: none; width: min(92vw, 420px); }
+}
+.studio-page > .studio-stage.studio-three { padding-bottom: 64px; } /* clear the music player (bottom-left) */
+.studio-three .studio-center .tc-stage { margin: 14px 0 22px; } /* the turning card swings wider than its box */
+/* Size the three cards by the screen height so the buttons under them always fit (no page scroll). */
+.studio-three .tc-flat, .studio-three .tc-stage { flex: none; height: calc(100vh - 330px); width: auto; max-width: 100%; }
+@media (max-width: 900px) { .studio-three .tc-flat, .studio-three .tc-stage { height: auto; width: min(92vw, 420px); } }
+.studio-three .studio-center .tc-stage { height: calc(100vh - 360px); width: auto; aspect-ratio: 2 / 3; }
+@media (max-width: 900px) { .studio-three .studio-center .tc-stage { height: auto; width: min(92vw, 420px); } }
