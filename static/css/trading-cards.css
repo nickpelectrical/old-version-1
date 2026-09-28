@@ -314,8 +314,8 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   position: relative; width: 100%; height: 100%;
   transform-style: preserve-3d;
   transition: transform .6s ease;
-  /* isolate 3D so name/input layers can't composite onto the opposite face */
-  isolation: isolate;
+  /* NO isolation/filter/opacity/overflow here: any of them flattens the 3D in Chrome,
+     backface-visibility stops working, and the front name shows backwards through the back. */
 }
 .tc-card3d.is-flipped { transform: rotateY(180deg); }
 .tc-card3d.is-spinning { animation: tc-spin 10s linear infinite; }
