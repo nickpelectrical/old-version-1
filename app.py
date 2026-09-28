@@ -365,7 +365,16 @@ ARENA_BACKGROUNDS = [
     {"key": "club",   "label": "Night Club",         "scene": "in a dark nightclub with colorful lights and a dance floor"},
     {"key": "rooftop","label": "City Rooftop",       "scene": "on a city rooftop at night with the skyline glowing behind"},
 ]
-ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS}
+# Battle Cards arenas (Sync chamber), kept off the Arena page's list.
+_BATTLE_ARENA_BGS = [  # scene wording is Claude's; Nick may replace it
+    {"key": "neon_rooftop", "label": "Neon Rooftop", "scene": "on a rain-slick rooftop high above a neon city at night, glowing signs and skyscrapers all around"},
+    {"key": "throne_hall",  "label": "Throne Hall",  "scene": "in a vast stone throne hall lit by torches, banners on the pillars and a towering throne behind"},
+    {"key": "storm_coast",  "label": "Storm Coast",  "scene": "on black rocks at a stormy coastline, huge waves crashing, lightning across a dark sky"},
+    {"key": "ice_citadel",  "label": "Ice Citadel",  "scene": "inside a glittering ice citadel, frozen pillars and blue light, snow drifting through the air"},
+    {"key": "circuit_void", "label": "Circuit Void", "scene": "in a dark digital void with glowing cyan circuit lines racing across the floor and sky"},
+]
+BATTLE_ARENAS = [b["key"] for b in _BATTLE_ARENA_BGS]
+ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS + _BATTLE_ARENA_BGS}
 ARENA_ACTIONS_MAIN = {
     "fight":    {"label": "Fight",      "emoji": "🥊", "bg": "arena",
                  "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
@@ -5068,9 +5077,7 @@ def battle_cards_page():
                 bal = _user_credits(user_data)
             except Exception:
                 user_data = None
-    backgrounds = []
-    for b in ARENA_BACKGROUNDS:
-        backgrounds.append({"key": b["key"], "label": b["label"]})
+    backgrounds = [{"key": k, "label": ARENA_BG_BY_KEY[k]["label"]} for k in BATTLE_ARENAS]
     return render_template(
         "battle_cards.html",
         user=user_data,
@@ -5388,6 +5395,14 @@ def battle_cards_generate():
     bg_key = (request.form.get("bg_preset") or "arena").strip()
     preset = ARENA_BG_BY_KEY.get(bg_key) or ARENA_BG_BY_KEY.get("arena") or {}
     bg_image = _load_background_image(preset["key"]) if preset.get("key") else None
+    arena_label, arena_scene = preset.get("label") or "Arena", preset.get("scene") or ""
+    upload = request.files.get("bg_file")
+    if upload and upload.filename:
+        try:
+            bg_image = Image.open(upload.stream).convert("RGB")
+        except Exception:
+            return jsonify({"error": "That arena picture could not be opened. Try a JPG or PNG."}), 400
+        arena_label, arena_scene = "Your arena", "in the setting shown in the background image"
 
     try:
         duration = int(request.form.get("duration", 6))
@@ -5447,7 +5462,7 @@ def battle_cards_generate():
         return jsonify({"error": str(e)}), 500
 
     finisher = (request.form.get("finisher") or "").strip()[:200]
-    outcome = battle_agent.resolve_battle(duels, duration, finisher, mode)
+    outcome = battle_agent.resolve_battle(duels, duration, finisher, mode, arena=arena_scene)
     winner_side = outcome["winner_side"]
     if mode == "teams":
         winner_name = "Blue team" if winner_side == 0 else "Red team"
@@ -5513,6 +5528,8 @@ def battle_cards_generate():
     resp.update({
         "mode": "battle_cards",
         "battle_mode": mode,
+        "duration": duration,
+        "arena": arena_label,
         "ticket_cost": tix_cost,
         "ticket_win": tix_win,
         "ticket_refund": tix_refund,

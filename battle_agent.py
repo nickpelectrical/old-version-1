@@ -26,7 +26,7 @@ BEATS = {6: "2", 10: "3", 15: "4 to 5"}
 AGENT_PROMPT = (
     "You are the referee and storyteller for Percfect Battle Cards. Real dice were already rolled in code "
     "and the rulebook has already ruled on them, so the winner is decided. Your job is to narrate the fight "
-    "moment by moment as a short cinematic video: a stone Colosseum, the BLUE-side fighter on the left "
+    "moment by moment as a short cinematic video set in the arena given in the facts, the BLUE-side fighter on the left "
     "against the RED-side fighter on the right. You are given both fighters (level, stats, unlocked skills), "
     "the dice each side rolled, which skill each side triggered, who was favored and by how much, the ruled "
     "winner, and the video length. "
@@ -167,19 +167,19 @@ def _narrate(facts: dict, want: str, images: list) -> Optional[dict]:
     return None
 
 
-def _fallback(duels: list, records: list, duration: int) -> dict:
+def _fallback(duels: list, records: list, duration: int, arena: str = "inside a stone Roman Colosseum") -> dict:
     names = ", ".join(f"{b['name']} (blue, left) vs {r['name']} (red, right)" for b, r in duels)
     story = " ".join(rec["story"] for rec in records)
     return {
         "video_prompt": (
-            f"A cinematic {duration}-second duel in a stone Roman Colosseum: {names}. {story} "
+            f"A cinematic {duration}-second duel {arena}: {names}. {story} "
             "Dramatic lighting, no on-screen text, no gore."
         )[:1200],
         "beats": [rec["story"] for rec in records],
     }
 
 
-def resolve_battle(duels: list, duration: int, finisher: str = "", mode: str = "human") -> dict:
+def resolve_battle(duels: list, duration: int, finisher: str = "", mode: str = "human", arena: str = "") -> dict:
     """Roll, rule, narrate. duels = [(blue_fighter, red_fighter), ...] (one duel, or three for teams)."""
     records = [_duel(b, r, finisher) for b, r in duels]
     if len(records) == 1:
@@ -189,10 +189,13 @@ def resolve_battle(duels: list, duration: int, finisher: str = "", mode: str = "
     images = []
     if len(duels) == 1:
         images = [f["portrait"] for f in duels[0] if f.get("portrait", "").startswith("http")]
-    story = _narrate(_facts(duels, records, duration, finisher, mode), COLORS[winner_side], images)
+    arena = arena or "inside a stone Roman Colosseum"
+    facts = _facts(duels, records, duration, finisher, mode)
+    facts["arena"] = arena
+    story = _narrate(facts, COLORS[winner_side], images)
     agent_ok = story is not None
     if story is None:
-        story = _fallback(duels, records, duration)
+        story = _fallback(duels, records, duration, arena)
     return {
         "duels": records,
         "winner_side": winner_side,
