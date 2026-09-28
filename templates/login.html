@@ -164,7 +164,7 @@
           <button type="submit" class="go" id="lg-btn">Log in →</button>
         </form>
         <div class="or">New to PercfectAI?</div>
-        <a href="/register" class="signup">Create your account</a>
+        <a href="/register{% if next_url %}?next={{ next_url|urlencode }}{% endif %}" class="signup">Create your account</a>
         <p class="help">Trouble logging in? <a href="mailto:support@percfectai.com">support@percfectai.com</a></p>
       </section>
     </div>
