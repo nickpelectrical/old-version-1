@@ -49,14 +49,24 @@ def resolve_video_chain_id(
         return cid
     if source_id not in (None, ""):
         try:
-            res = (
-                supabase.table("generations")
-                .select("id,source_page")
-                .eq("user_id", user_id)
-                .eq("id", source_id)
-                .limit(1)
-                .execute()
-            )
+            try:
+                res = (
+                    supabase.table("generations")
+                    .select("id,source_page,chain_id")
+                    .eq("user_id", user_id)
+                    .eq("id", source_id)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception:
+                res = (
+                    supabase.table("generations")
+                    .select("id")
+                    .eq("user_id", user_id)
+                    .eq("id", source_id)
+                    .limit(1)
+                    .execute()
+                )
             row = (res.data or [None])[0]
             got = parse_video_chain_id(row)
             if got:
@@ -68,15 +78,26 @@ def resolve_video_chain_id(
     url = (video_url or "").strip()
     if url.startswith(("http://", "https://")):
         try:
-            res = (
-                supabase.table("generations")
-                .select("id,source_page")
-                .eq("user_id", user_id)
-                .eq("output_url", url)
-                .order("created_at", desc=True)
-                .limit(1)
-                .execute()
-            )
+            try:
+                res = (
+                    supabase.table("generations")
+                    .select("id,source_page,chain_id")
+                    .eq("user_id", user_id)
+                    .eq("output_url", url)
+                    .order("created_at", desc=True)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception:
+                res = (
+                    supabase.table("generations")
+                    .select("id")
+                    .eq("user_id", user_id)
+                    .eq("output_url", url)
+                    .order("created_at", desc=True)
+                    .limit(1)
+                    .execute()
+                )
             row = (res.data or [None])[0]
             got = parse_video_chain_id(row)
             if got:
@@ -117,8 +138,22 @@ def insert_video_generation(
         inserted = (res.data or [{}])[0] or {}
     except Exception as e:
         msg = str(e).lower()
-        if "chain_id" in msg or "column" in msg:
-            res = supabase.table("generations").insert(row).execute()
+        # Live DB may lack chain_id and/or source_page until migrations run.
+        if "column" in msg or "chain_id" in msg or "source_page" in msg:
+            slim = {k: v for k, v in row.items() if k != "source_page"}
+            try:
+                res = supabase.table("generations").insert(slim).execute()
+            except Exception:
+                base = {
+                    "user_id": user_id,
+                    "type": "video",
+                    "prompt": prompt or "",
+                    "output_url": output_url,
+                    "created_at": now,
+                }
+                if preview_url:
+                    base["preview_url"] = preview_url
+                res = supabase.table("generations").insert(base).execute()
             inserted = (res.data or [{}])[0] or {}
         else:
             raise

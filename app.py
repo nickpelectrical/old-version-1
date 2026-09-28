@@ -8737,14 +8737,25 @@ def my_library():
     except Exception:
         app.logger.exception("my-library pending-video reclaim failed for user %s", uid)
     try:
-        gres = (
-            supabase.table("generations")
-            .select("id,type,prompt,output_url,preview_url,source_page,created_at")
-            .eq("user_id", uid)
-            .order("created_at", desc=True)
-            .limit(400)
-            .execute()
-        )
+        # source_page / chain_id may be missing until migrations run — fall back.
+        try:
+            gres = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,source_page,chain_id,created_at")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(400)
+                .execute()
+            )
+        except Exception:
+            gres = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,created_at")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(400)
+                .execute()
+            )
         for g in (gres.data or []):
             try:
                 gtype = (g.get("type") or "").lower()
@@ -8963,14 +8974,25 @@ def studio_library():
     except Exception:
         app.logger.exception("studio_library pending-video reclaim failed")
     try:
-        res = (
-            supabase.table("generations")
-            .select("id,type,prompt,output_url,preview_url,source_page,created_at")
-            .eq("user_id", current_user.id)
-            .order("created_at", desc=True)
-            .limit(120)
-            .execute()
-        )
+        try:
+            res = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,source_page,chain_id,created_at")
+                .eq("user_id", current_user.id)
+                .order("created_at", desc=True)
+                .limit(120)
+                .execute()
+            )
+        except Exception:
+            # Live DB may lack source_page / chain_id until migration runs.
+            res = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,created_at")
+                .eq("user_id", current_user.id)
+                .order("created_at", desc=True)
+                .limit(120)
+                .execute()
+            )
     except Exception as e:
         app.logger.exception("studio_library query failed")
         return jsonify({"error": str(e)[:200]}), 500

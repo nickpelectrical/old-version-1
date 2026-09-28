@@ -151,15 +151,16 @@ def xai_headers() -> dict:
 
 
 def image_model_ids() -> List[str]:
-    """Fast path first. Default ``grok-imagine-image-2.0`` (max 3 refs per request).
+    """Fast path first. Default ``grok-imagine-image`` (working live model).
 
-    Quality / legacy only if explicitly set via env — never auto-chain after a
-    timeout (that was adding 60–75s and making one photo feel like 1–3 minutes).
+    Do not default to ``grok-imagine-image-2.0`` — that broke Photos gens on
+    2026-09-24. Opt in via ``XAI_IMAGE_MODEL`` only after Nick confirms 2.0 works.
+    Quality only if ``XAI_IMAGE_MODEL_QUALITY`` is set — never auto-chain after timeout.
     """
     models: List[str] = []
     for m in (
         (os.getenv("XAI_IMAGE_MODEL") or "").strip(),
-        "grok-imagine-image-2.0",
+        "grok-imagine-image",
         # Optional only — set XAI_IMAGE_MODEL_QUALITY on Render if you want a 2nd model
         (os.getenv("XAI_IMAGE_MODEL_QUALITY") or "").strip(),
     ):
