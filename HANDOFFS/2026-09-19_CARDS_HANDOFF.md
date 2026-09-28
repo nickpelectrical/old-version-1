@@ -86,3 +86,6 @@ Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
 - **Nick's rule: the dice do NOT pick the length. The player picks the length (6/10/15s); the dice pick which skill each fighter lands** (same `_battle_resolve` rules).
 - Arenas: `_BATTLE_ARENA_BGS` in `app.py` (Neon Rooftop, Throne Hall, Storm Coast, Ice Citadel, Circuit Void; scene wording is Claude's), kept off the Arena page's list. Upload-your-own sends `bg_file`. The chosen scene goes into Leera's story (`resolve_battle(arena=)`; `AGENT_PROMPT` no longer says "Colosseum").
 - **No live matchmaking yet:** the lobby lists the house challenger (AI) or your own cards; lobby chat is a disabled placeholder. Leera's avatar is a placeholder (no animation asset yet). Trophies aren't tracked, so that row isn't shown. Battle videos already save to Library, so "Save to Library" is an "In your Library" link.
+
+## v0.1 (2026-09-28), git tag `cards-v0.1`
+- Nick calls this **v0.1**: the `/cards` hub (Card Studio · Battle Cards · Card Shop banners, `d4860f2`) plus the 5-step Battle Cards page (`46db3d5`). Live and working; Nick will redesign later. The Battle banner is a placeholder until he sends photos. Other pages' logo menus still say "Card Press" → Card Studio (not changed; waiting on Nick).
