@@ -123,13 +123,12 @@
         <button type="button" class="studio-btn primary studio-big" id="btn-poses">Show 6 poses · 2 credits</button>
         <input id="scene-text" class="press-idea" maxlength="80" placeholder="Theme (optional)" aria-describedby="theme-examples" />
         <small class="studio-hint" id="theme-examples">e.g. Nintendo · Hogwarts · Avengers · dark Gothic · villain · princess</small>
-        <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
-        <p class="studio-col-label">Background</p>
-        <label class="studio-file">
+        <!-- Background tools hidden (Nick 2026-09-28: Show 6 poses is the only picture button). Kept in the page because trading-cards.js wires them. -->
+        <div hidden>
+          <button type="button" class="studio-btn" id="btn-scene-mine">Use my background · 3 credits</button>
           <input id="file-bg" type="file" accept="image/*" />
-          Upload your own background
-        </label>
-        <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
+          <button type="button" class="studio-file" id="btn-bg-photos">Pick a background from your Photos</button>
+        </div>
         <label class="studio-cut">
           <input id="cut-bg" type="checkbox" checked />
           Cut out white background
@@ -143,10 +142,14 @@
           <button type="button" class="studio-btn" id="btn-dl-back">Download back</button>
         </div>
         <button type="button" class="studio-btn ghost" id="btn-new">New plate</button>
+        {% if current_user.is_authenticated and current_user.is_admin %}
         <label class="studio-drop">
-          Upload a still (runs through Characters first)
+          Admin quick card: upload a picture straight onto the card (no AI, no credits)
           <input id="drop-art" type="file" accept="image/*" hidden />
         </label>
+        {% else %}
+        <a class="studio-drop" href="/studios/percfectcharacter">Build a character first →</a>
+        {% endif %}
       </aside>
     </section>
   </main>
@@ -164,7 +167,8 @@
     document.addEventListener('click', function () { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); });
   })();
   </script>
-  <script src="/static/js/trading-cards.js?v=press-ai-2"></script>
+  <script>window.CARD_STUDIO_ADMIN = {{ 'true' if (current_user.is_authenticated and current_user.is_admin) else 'false' }};</script>
+  <script src="/static/js/trading-cards.js?v=quick-card-1"></script>
 {% include 'partials/site_music.html' %}
 </body>
 </html>

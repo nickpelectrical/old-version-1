@@ -778,11 +778,42 @@
     paint();
   }
 
-  document.getElementById("drop-art").addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (f) takeArt(f);
-  });
+  // Admin quick card: the picture goes straight onto the card (no Characters run, no AI, no credits).
+  // Saving it creates the character on the admin's account (card_studio.save). Customers build first.
+  async function quickArt(file) {
+    setStatus("Placing your picture…");
+    try {
+      let url = await new Promise((ok, bad) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result);
+        r.onerror = () => bad(new Error("Could not read that file"));
+        r.readAsDataURL(file);
+      });
+      const cut = document.getElementById("cut-bg");
+      if (cut && cut.checked) {
+        setStatus("Cutting white background…");
+        url = await cutoutUrl(url);
+      }
+      setArt(url);
+      card.charUrl = url;
+      card.characterId = null;
+      if (isBlankName(card.name)) {
+        const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+        if (base) card.name = base.slice(0, 22);
+      }
+      setStatus("Name it, set the stats, then Save card.");
+      paint();
+    } catch (err) {
+      setStatus(err.message || "Could not place that picture");
+    }
+  }
+  const dropArt = document.getElementById("drop-art");
+  if (dropArt)
+    dropArt.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (f) (window.CARD_STUDIO_ADMIN ? quickArt : takeArt)(f);
+    });
   document.getElementById("file-bg").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
@@ -955,8 +986,8 @@
       setStatus("Name it and drop a character first.");
       return;
     }
-    if (!card.characterId) {
-      setStatus("Pick one of your characters for this card first: tap the card.");
+    if (!card.characterId && !window.CARD_STUDIO_ADMIN) {
+      setStatus("Build a character first, then tap the card to pick them.");
       return;
     }
     const btn = document.getElementById("btn-save");

@@ -965,8 +965,32 @@ def save():
     char_id = card.get("characterId") or card.get("character_id") or card.get("char_id")
     if not card.get("name") or not (card.get("artUrl") or card.get("art_url")):
         return jsonify({"ok": False, "error": "Name it and drop a character first."}), 400
+    if not char_id and current_user.is_admin:
+        # Admin quick card (stocking the shop): make the character from the card art, no build step.
+        art = card.get("artUrl") or card.get("art_url") or ""
+        if art.startswith("data:"):
+            art = _hosted_image(art)
+            card["artUrl"] = art
+        gender = {"women": "female", "men": "male"}.get(str(card.get("role") or ""), "")
+        try:
+            row = app_mod.supabase.table("characters").insert({
+                "user_id": current_user.id,
+                "name": str(card.get("name"))[:80],
+                "gender": gender,
+                "images": [art],
+                "primary_image_url": art,
+                "spin_video_url": None,
+                "prompt": "",
+                "source_mode": "admin_quick_card",
+            }).execute()
+            char_id = (row.data or [{}])[0].get("id")
+        except Exception:
+            log.exception("admin quick card: character insert failed")
+        if not char_id:
+            return jsonify({"ok": False, "error": "Could not create the character for this card."}), 500
+        card["characterId"] = char_id
     if not char_id:
-        return jsonify({"ok": False, "error": "Pick one of your characters for this card first: tap the card."}), 400
+        return jsonify({"ok": False, "error": "Build a character first, then tap the card to pick them."}), 400
     card["id"] = card.get("id") or str(uuid.uuid4())
     card["serial"] = serial_of(card)
     card["craftedBy"] = _crafted_by()  # set by the server, never trusted from the page
