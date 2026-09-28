@@ -308,6 +308,7 @@ button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
 .studio-top { flex: none; padding: 2px 0 10px; }
 .studio-page > .studio-stage { flex: 1; min-height: 0; margin-top: 12px; grid-template-columns: clamp(190px, 20vw, 260px) minmax(0, 1fr) clamp(210px, 22vw, 290px); align-items: stretch; }
 .studio-rail, .studio-side { min-height: 0; overflow-y: auto; padding-right: 4px; }
+.studio-rail > *, .studio-side > * { flex-shrink: 0; }
 .studio-center { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .studio-center .tc-stage { flex: 1; min-height: 0; height: 100%; width: auto; max-width: 100%; aspect-ratio: 2 / 3; margin: 0; perspective: 1800px; }
 .tc-card3d {

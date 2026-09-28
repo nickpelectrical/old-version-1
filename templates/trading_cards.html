@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Black+Ops+One&family=Cinzel:wght@700&family=Great+Vibes&family=IBM+Plex+Mono:wght@500;600&family=Oswald:ital,wght@0,500;0,700;1,700&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet" crossorigin="anonymous" />
   <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
-  <link rel="stylesheet" href="/static/css/trading-cards.css?v=spin-3d-3" />
+  <link rel="stylesheet" href="/static/css/trading-cards.css?v=logo-88-1" />
   <style>
     /* Match Home/Build chrome — logo left + wallet right, no toolbar */
     .studio-top {
@@ -21,9 +21,11 @@
       background: none; border: 0; padding: 0; cursor: pointer;
     }
     .studio-brand img.logo {
-      height: 48px; width: auto; max-width: min(240px, 52vw);
+      height: 88px; width: auto; max-width: min(320px, 60vw);
       object-fit: contain; display: block;
+      filter: drop-shadow(0 0 16px rgba(43,127,212,.5));
     }
+    @media (max-width: 700px) { .studio-brand img.logo { height: 64px; } }
     .studio-wallet {
       display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
     }
