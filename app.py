@@ -3943,6 +3943,13 @@ def play_hub_page():
     return Response(_layout_page_html("play"), mimetype="text/html")
 
 
+@app.route("/cards")
+@app.route("/studios/cards")
+def cards_hub_page():
+    """Cards hub: Card Studio · Battle Cards · Card Shop."""
+    return Response(_layout_page_html("cards"), mimetype="text/html")
+
+
 @app.route("/re-up")
 @app.route("/reup")
 @app.route("/studios/re-up")
@@ -4022,7 +4029,6 @@ def kodi_zip_aliases():
     return send_from_directory("static/kodi", name)
 
 
-@app.route("/cards")
 @app.route("/proto/cards")
 @app.route("/prototype/cards")
 @app.route("/studios/trading-cards")
