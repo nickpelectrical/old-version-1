@@ -8548,9 +8548,16 @@ def _render_videos_product():
 @app.route("/percfectstudios/videos")
 @app.route("/studio/videos")
 def percfect_videos():
-    """PERCFECT VIDEOS product page."""
-    return _render_videos_product()
+    """PERCFECT VIDEOS — full studio (animate, extend, library). Hardwired board.
 
+    Product path = percfectstudios.html videos mode (July 16 Claude test state).
+    Not the thin videos_live mock.
+    """
+    return render_template(
+        "percfectstudios.html",
+        user=_studio_user_credits(),
+        studio_mode="videos",
+    )
 
 @app.route("/percfectstudios/videos-legacy")
 def percfect_videos_legacy():
