@@ -2801,7 +2801,9 @@ async function _generateBatch(batchN) {
 
 // Once rendering starts, xAI can take several minutes. Hard stop only after that.
 const VID_JOB_DEADLINE_MS = 480000;
-// If we never leave Starting/Queued → fail fast (don't make Nick wait 2+ min for a dead job)
+// Fail-fast ONLY if the server never accepts the job (no job_id / still <12%).
+// Multi-ref often sits in Queued longer than 45s — aborting then shows a fake
+// Error 69069 while the clip still finishes in the library.
 const VID_START_STUCK_MS = 45000;
 const VID_ERR_OUR_SIDE = '69069';
 let _vidJobStartedAt = 0;
@@ -2812,6 +2814,7 @@ let _vidAbortAll = null; // cancel timers (poll is not aborted)
 let _vidLastPct = 0;
 let _vidGenActive = false;
 let _vidReachedProcessing = false;
+let _vidJobAccepted = false; // true once POST returns job_id
 let _vidStageProg = null;
 let _vidStatusLabel = 'Starting…';
 
@@ -2972,6 +2975,7 @@ function startVidStageProgress() {
   _vidLastPct = 0;
   _vidGenActive = true;
   _vidReachedProcessing = false;
+  _vidJobAccepted = false;
   _vidStatusLabel = 'Starting…';
   if (_vidStatusTimer) { clearInterval(_vidStatusTimer); _vidStatusTimer = null; }
   if (_vidHardTimer) { clearTimeout(_vidHardTimer); _vidHardTimer = null; }
@@ -3009,9 +3013,10 @@ function startVidStageProgress() {
     refreshVidStatusSub();
   }, 1000);
 
-  // Fail FAST if never reaches rendering — Nick should not wait 2 min on a dead job
+  // Fail FAST only if POST never returns a job_id (still on Starting <12%).
+  // Once Queued (12%+), wait the full render deadline — multi-ref often queues >45s.
   _vidStartStuckTimer = setTimeout(() => {
-    if (!_vidGenActive || _vidReachedProcessing) return;
+    if (!_vidGenActive || _vidJobAccepted || _vidReachedProcessing || _vidLastPct >= 12) return;
     if (_vidAbortAll) {
       try { _vidAbortAll('never_started'); } catch (_e) {}
     }
@@ -3202,7 +3207,9 @@ async function _generateVideo() {
         try { errBody = await res.json(); } catch (_e) {}
         throw new Error(errBody.error || ('Generate failed (' + res.status + ').'));
       }
-      // Job accepted by us → 12% stage (queued). NOT a timer.
+      // Job accepted by us → 12% stage (queued). Clear fail-fast — queue can sit >45s.
+      _vidJobAccepted = true;
+      if (_vidStartStuckTimer) { clearTimeout(_vidStartStuckTimer); _vidStartStuckTimer = null; }
       paintVidPct(12, 'Queued…');
       if (_vidStageProg) _vidStageProg({ status: 'queued' }, 'Queued…');
       return PercfectStudioJobs.resolveGenerationResponse(res, {
