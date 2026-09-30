@@ -12,6 +12,7 @@ import {
   Bot,
   Chrome,
   Check,
+  Home,
 } from 'lucide-react';
 import { UserSubscription } from '../types.ts';
 import { PerfectPostsLogo } from './PerfectPostsLogo.tsx';
@@ -32,6 +33,13 @@ interface HeaderProps {
   onChangeTab: (tab: ActiveTab) => void;
   onOpenUpgrade: () => void;
 }
+
+const SITE_LINKS = [
+  { label: 'Home', href: '/' },
+  { label: 'Studio', href: '/percfectstudios' },
+  { label: 'Library', href: '/studios/library' },
+  { label: 'Settings (your socials)', href: '/settings#social' },
+];
 
 const PAGE_TITLES: Record<ActiveTab, { title: string; subtitle?: string }> = {
   media: { title: 'Media Center', subtitle: 'Photo & Video Workspace' },
@@ -92,7 +100,7 @@ export const Header: React.FC<HeaderProps> = ({
   const currentInfo = PAGE_TITLES[activeTab] || { title: 'Media Center' };
 
   return (
-    <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md sticky top-0 z-50 px-4 lg:px-8 py-3.5">
+    <header data-pp-logo="1" className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md sticky top-0 z-50 px-4 lg:px-8 py-3.5">
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         {/* ========================================================
             LEFT CORNER:
@@ -176,6 +184,23 @@ export const Header: React.FC<HeaderProps> = ({
                 })}
               </div>
 
+              <div className="px-3 py-2 border-t border-slate-800 bg-slate-950/50">
+                <span className="text-[10px] font-black tracking-wider uppercase text-slate-400">
+                  Percfect website
+                </span>
+              </div>
+              <div className="p-1 space-y-0.5">
+                {SITE_LINKS.map((l) => (
+                  <a
+                    key={l.href}
+                    href={l.href}
+                    className="w-full flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
+                  >
+                    {l.label}
+                  </a>
+                ))}
+              </div>
+
               <div className="p-2 border-t border-slate-800 bg-slate-950/50 flex items-center justify-between text-[11px] text-slate-400">
                 <span>The Percfect Post</span>
                 <span className="font-bold text-amber-400 capitalize">
@@ -191,6 +216,13 @@ export const Header: React.FC<HeaderProps> = ({
             "Upgrade" (if Free), "PRO" (if Pro), or "PREMIUM" (if Premium)
         ======================================================== */}
         <div className="flex items-center gap-3">
+          <a
+            href="/"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 text-xs font-bold transition"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Website</span>
+          </a>
           {isFree ? (
             <button
               onClick={onOpenUpgrade}

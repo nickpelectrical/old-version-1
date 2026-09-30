@@ -124,6 +124,60 @@ export default function App() {
     }
   };
 
+  // Pull the user's socials (Settings) and library from percfectai.com.
+  useEffect(() => {
+    const handleOf = (raw: string) => {
+      const v = raw.trim().replace(/\/+$/, '');
+      if (!v.startsWith('http')) return v.startsWith('@') ? v : `@${v}`;
+      const last = v.split('/').pop() || v;
+      return last.startsWith('@') ? last : `@${last}`;
+    };
+    fetch('/api/percfectposts/site-profile', { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((data) => {
+        const socials: Record<string, string> = data?.socials || {};
+        setPlatforms((prev) =>
+          prev.map((p) => {
+            const raw = socials[p.id];
+            return raw ? { ...p, accountHandle: handleOf(raw), connected: true } : p;
+          })
+        );
+      })
+      .catch(() => {});
+
+    fetch('/api/my-library', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        const now = new Date().toISOString();
+        const toItem = (x: any, kind: string, type: 'image' | 'video'): MediaItem | null => {
+          const url = x.url || x.primary_image_url;
+          if (!url) return null;
+          return {
+            id: `${kind}-${x.id}`,
+            name: x.name || kind,
+            url,
+            type,
+            dimensions: { width: 1024, height: 1024 },
+            size: '',
+            timestamp: x.created_at || now,
+            postedNetworks: [],
+          };
+        };
+        const items = [
+          ...(data.characters || []).map((x: any) => toItem(x, 'character', 'image')),
+          ...(data.photos || []).map((x: any) => toItem(x, 'photo', 'image')),
+          ...(data.videos || []).map((x: any) => toItem(x, 'video', 'video')),
+          ...(data.backgrounds || []).map((x: any) => toItem(x, 'background', 'image')),
+        ].filter(Boolean) as MediaItem[];
+        if (!items.length) return;
+        setMediaList(items);
+        setActiveMedia(items[0]);
+        setSelectedMediaUrl(items[0].url);
+      })
+      .catch(() => {});
+  }, []);
+
   // Deep-link handler from Chrome Extension
   useEffect(() => {
     try {

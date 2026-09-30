@@ -197,7 +197,7 @@
           <div class="err" id="rerr-password"></div>
           <div class="err" id="rerr-confirm"></div>
           <div class="field" style="margin-top:14px">
-            <label for="r-birthday">Date of birth <span class="note">· you must be 13 or older</span></label>
+            <label for="r-birthday">Date of birth <span class="note">· you must be 16 or older</span></label>
             <input type="date" id="r-birthday" />
             <div class="err" id="rerr-birthday"></div>
           </div>
@@ -278,7 +278,7 @@
           err("confirm", "Passwords don't match."); valid = false;
         }
         if (!dob) { err("birthday", "Enter your date of birth."); valid = false; }
-        else if ((Date.now() - new Date(dob)) / (365.25 * 24 * 3600 * 1000) < 13) { err("birthday", "You must be at least 13."); valid = false; }
+        else if ((Date.now() - new Date(dob)) / (365.25 * 24 * 3600 * 1000) < 16) { err("birthday", "You must be at least 16."); valid = false; }
         if (!valid) return;
 
         btn.disabled = true;

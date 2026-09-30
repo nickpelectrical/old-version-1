@@ -50,7 +50,6 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
         body: JSON.stringify({
           plan,
           interval: billingCycle === 'annual' ? 'year' : 'month',
-          customerEmail: 'NickPerciballi@gmail.com',
         }),
       });
 

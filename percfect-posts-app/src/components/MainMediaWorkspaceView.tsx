@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Sparkles,
   Bot,
@@ -120,6 +120,13 @@ export const MainMediaWorkspaceView: React.FC<MainMediaWorkspaceViewProps> = ({
   onUpdateWatermark,
 }) => {
   // Center Column Filter: 'all' | 'photos' | 'videos'
+  const [siteUser, setSiteUser] = useState<string>('');
+  useEffect(() => {
+    fetch('/api/percfectposts/site-profile', { credentials: 'same-origin' })
+      .then((r) => r.json())
+      .then((d) => setSiteUser(d?.logged_in ? d.username || '' : ''))
+      .catch(() => {});
+  }, []);
   const [centerTab, setCenterTab] = useState<'all' | 'photos' | 'videos'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [quickFilter, setQuickFilter] = useState<'all' | 'posted' | 'unposted'>('all');
@@ -145,7 +152,7 @@ export const MainMediaWorkspaceView: React.FC<MainMediaWorkspaceViewProps> = ({
   const [tags, setTags] = useState<string[]>([
     'PercfectPost',
     'CreatorEconomy',
-    'TechPulse',
+    'PercfectAI',
     'VisualArt',
   ]);
   const [newTagInput, setNewTagInput] = useState('');
@@ -816,16 +823,18 @@ Instructions: Enhance the flow, vocabulary, rhythm, and punchiness. Keep the ori
             <div className="flex items-center gap-3">
               <div className="relative">
                 <img
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
-                  alt="Nick Perciballi"
+                  src="/static/assets/brand/favicon-64.png"
+                  alt=""
                   className="w-11 h-11 rounded-full object-cover ring-2 ring-indigo-500/50"
                 />
                 <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-400 border-2 border-slate-900 rounded-full"></span>
               </div>
 
               <div className="flex-1 min-w-0">
-                <h4 className="font-bold text-sm text-white truncate">Nick Perciballi</h4>
-                <p className="text-[11px] text-slate-400 truncate">NickPerciballi@gmail.com</p>
+                <h4 className="font-bold text-sm text-white truncate">{siteUser ? `@${siteUser}` : 'Not logged in'}</h4>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {siteUser ? 'percfectai.com account' : <a href="/login?next=/percfectposts" className="text-indigo-400 hover:underline">Log in to percfectai.com</a>}
+                </p>
                 <div className="flex items-center gap-1.5 mt-1">
                   <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-500 to-pink-500 text-slate-950 uppercase tracking-wide">
                     {subscription.plan === 'premium'
@@ -1874,7 +1883,7 @@ Instructions: Enhance the flow, vocabulary, rhythm, and punchiness. Keep the ori
                             )}
                           </div>
                           <div className="text-[10px] text-slate-400 truncate">
-                            {p.accountHandle || `@${platformKey}`}
+                            {p.accountHandle || 'Not linked'}
                           </div>
                         </div>
                       </div>

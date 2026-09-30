@@ -1,5 +1,5 @@
 // The Percfect Post Progressive Web App Service Worker
-const CACHE_NAME = 'percfect-post-v2';
+const CACHE_NAME = 'percfect-post-v3';
 const STATIC_ASSETS = ['/percfectposts/', '/percfectposts/index.html', '/percfectposts/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -25,6 +25,14 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   // Only cache GET requests, skip /api/ routes
   if (event.request.method !== 'GET' || event.request.url.includes('/api/')) {
+    return;
+  }
+
+  // Pages: network first so a new build shows up right away; cache only when offline.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match('/percfectposts/'))
+    );
     return;
   }
 

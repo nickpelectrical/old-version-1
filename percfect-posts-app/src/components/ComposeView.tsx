@@ -60,7 +60,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
   const [tone, setTone] = useState<string>('engaging');
   const [titleStamp, setTitleStamp] = useState('MAJOR ANNOUNCEMENT');
   const [disclaimerStamp, setDisclaimerStamp] = useState(
-    '© 2026 Tech Pulse Studio • #Sponsored #Ad'
+    '© 2026 • #Sponsored #Ad'
   );
   const [selectedPlatformIds, setSelectedPlatformIds] = useState<SocialPlatform[]>([
     'twitter',
@@ -519,7 +519,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <img
-                      src={activeConfig.avatar}
+                      src={activeConfig.avatar || '/static/assets/brand/favicon-64.png'}
                       alt="Avatar"
                       className="w-8 h-8 rounded-full object-cover border border-slate-700"
                     />
@@ -574,7 +574,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                   )}
                   {watermarkSettings.enabled && (
                     <div className="absolute bottom-2 right-2 px-2 py-0.5 bg-slate-900/80 backdrop-blur rounded text-[9px] font-bold text-indigo-300 border border-white/10">
-                      {watermarkSettings.watermarkText || '@TechPulse'}
+                      {watermarkSettings.watermarkText || 'PercfectAI'}
                     </div>
                   )}
                   {disclaimerStamp && (

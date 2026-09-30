@@ -178,6 +178,27 @@ def percfect_posts_upload():
 
 # ── Publishing & History ──────────────────────────────────────────────
 
+@percfect_posts_bp.route("/api/percfectposts/site-profile", methods=["GET"])
+def percfect_posts_site_profile():
+    """Socials the user typed in Settings, so the Posts app shows the same handles."""
+    if not getattr(current_user, "is_authenticated", False):
+        return jsonify({"logged_in": False, "socials": {}})
+    socials = {}
+    try:
+        row = (
+            _supabase().table("users")
+            .select("username,social_twitter,social_instagram,social_tiktok,social_youtube,social_website")
+            .eq("id", current_user.id).single().execute()
+        ).data or {}
+        for key in ("twitter", "instagram", "tiktok", "youtube", "website"):
+            val = (row.get(f"social_{key}") or "").strip()
+            if val:
+                socials[key] = val
+    except Exception:
+        current_app.logger.exception("Posts site-profile lookup failed")
+    return jsonify({"logged_in": True, "username": current_user.username, "socials": socials})
+
+
 @percfect_posts_bp.route("/api/percfectposts/history", methods=["GET"])
 @login_or_api_key_required
 def percfect_posts_history():

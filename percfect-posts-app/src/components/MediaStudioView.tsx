@@ -73,7 +73,7 @@ export const MediaStudioView: React.FC<MediaStudioViewProps> = ({
   );
   const [customTitle, setCustomTitle] = useState(watermarkSettings.titleText || 'STUDIO EXCLUSIVE');
   const [customDisclaimer, setCustomDisclaimer] = useState(
-    watermarkSettings.disclaimerText || '© 2026 TECH PULSE • ALL RIGHTS RESERVED'
+    watermarkSettings.disclaimerText || '© 2026 • ALL RIGHTS RESERVED'
   );
 
   const [processedUrl, setProcessedUrl] = useState<string>('');
