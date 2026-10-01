@@ -21,6 +21,9 @@ keys.txt
 percfect-posts-app/node_modules/
 !percfect-posts-app/src/data/
 
+# Perfect Comics SPA (built files live in static/comics/)
+perfect-comics-app/node_modules/
+
 # 3D PRIVATE (Nick law: anything 3D is private — not a public dump)
 # Bodies / stages stay local or on private storage; code may still reference paths.
 assets_3d/

@@ -1,5 +1,14 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-01 · Grok · Perfect Comics (GitHub Sept 25) is the /comics page
+
+- Nick: the Flask generator was the wrong page. Put the GitHub repo (`nickpelectrical/perfect-comics`, 2026-09-25) on percfectai.com. One page. Do not touch anything else.
+- `/comics` (and `/studios/comics`) now serve that studio SPA: Settings / Character Reference / Summary / Cover / Beginning / Middle / Ending / Final Review. Same localStorage `perfect-comics-v1` product.
+- Source: `perfect-comics-app/` (Vite React). Built files: `static/comics/`. Flask APIs: `/comics/api/rewrite`, `/ink`, `/plan`. Writer = chat silo. Images = `xai_keys.next_key()` with `grok-imagine-image-2.0` (fallback `grok-imagine-image`).
+- Did not edit homepage, photos, videos, hub, or other pages.
+- Rebuild: `cd perfect-comics-app && npm install && npm run build`
+- Deploy: `git push origin main`
+
 ## 2026-09-30 · Grok · Percfect Comics live on Render · ⚠️ SHARED `app.py`
 
 - Nick: deploy comics on Render + Supabase + git. Vercel is gone.
