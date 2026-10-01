@@ -103,16 +103,17 @@ def resolve_render_mode(n_characters: int, sharp_faces: bool) -> str:
 # ── xAI text model (beat planning, suggestions, prompt-bar assist) ────────────
 
 def _text_key() -> str:
-    for env in ("XAI_COMIC_WRITER_API_KEY", "XAI_CARD_WRITER_API_KEY", "XAI_API_KEY"):
+    # Chat silo only. Never fall through to the image pool (XAI_API_KEY / xai_keys).
+    for env in (
+        "XAI_COMIC_WRITER_API_KEY",
+        "XAI_CARD_WRITER_API_KEY",
+        "XAI_CHARACTER_CHAT_API_KEY",
+        "XAI_BRIDGE_API_KEY",
+    ):
         k = (os.getenv(env) or "").strip()
         if k and "," not in k:
             return k
-    try:
-        from xai_keys import get_api_key
-
-        return (get_api_key() or "").strip()
-    except Exception:
-        return ""
+    return ""
 
 
 def _xai_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bool = True) -> str:
@@ -388,11 +389,103 @@ def _render_separate(
     return app_module.composite_characters(panels)
 
 
+# Live Supabase table is comic_issues (20260917). The 20260916 `comics` table was dropped.
+COMIC_TABLE = "comic_issues"
+_STATUS_TO_DB = {
+    "pending": "draft",
+    "processing": "generating",
+    "done": "complete",
+    "failed": "error",
+}
+_STATUS_FROM_DB = {v: k for k, v in _STATUS_TO_DB.items()}
+_STATUS_FROM_DB.update({"draft": "pending", "generating": "processing", "complete": "done", "error": "failed"})
+
+
+def _coerce_issue_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Map comic_issues columns onto the generator's comic dict."""
+    if not row:
+        return {}
+    chars = row.get("characters") or []
+    ids: List[str] = []
+    for c in chars:
+        if isinstance(c, dict) and c.get("id"):
+            ids.append(str(c["id"]))
+        elif c:
+            ids.append(str(c))
+    beats = row.get("beats")
+    if not isinstance(beats, list):
+        raw = row.get("summary") or ""
+        try:
+            parsed = json.loads(raw) if isinstance(raw, str) and raw.startswith("[") else []
+            beats = parsed if isinstance(parsed, list) else []
+        except Exception:
+            beats = []
+    status = str(row.get("status") or "")
+    return {
+        "id": row.get("id"),
+        "user_id": row.get("user_id"),
+        "title": row.get("title"),
+        "style": row.get("style_id") or row.get("style"),
+        "plot": row.get("synopsis") or row.get("plot") or "",
+        "start_beat": row.get("beginning") or row.get("start_beat") or "",
+        "end_beat": row.get("ending") or row.get("end_beat") or "",
+        "page_count": row.get("page_count"),
+        "character_ids": ids or row.get("character_ids") or [],
+        "render_mode": row.get("step") or row.get("render_mode") or "stacked",
+        "status": _STATUS_FROM_DB.get(status, status),
+        "beats": beats,
+        "sheets": (
+            [{"sheet_url": row["sheet_url"]}]
+            if row.get("sheet_url")
+            else (row.get("sheets") or [])
+        ),
+        "pages": row.get("pages") or [],
+        "error": row.get("error"),
+        "created_at": row.get("created_at"),
+    }
+
+
+def _issue_patch(patch: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    if "title" in patch:
+        out["title"] = patch["title"]
+    if "style" in patch:
+        out["style_id"] = patch["style"]
+    if "plot" in patch:
+        out["synopsis"] = patch["plot"]
+    if "start_beat" in patch:
+        out["beginning"] = patch["start_beat"]
+    if "end_beat" in patch:
+        out["ending"] = patch["end_beat"]
+    if "page_count" in patch:
+        out["page_count"] = patch["page_count"]
+    if "character_ids" in patch:
+        out["characters"] = [{"id": str(cid)} for cid in (patch["character_ids"] or [])]
+    if "render_mode" in patch:
+        out["step"] = patch["render_mode"]
+    if "status" in patch:
+        out["status"] = _STATUS_TO_DB.get(str(patch["status"]), patch["status"])
+    if "beats" in patch:
+        out["summary"] = json.dumps(patch["beats"])
+    if "sheets" in patch:
+        sheets = patch["sheets"] or []
+        url = ""
+        if sheets and isinstance(sheets[0], dict):
+            url = str(sheets[0].get("sheet_url") or "")
+        if url:
+            out["sheet_url"] = url
+    if "pages" in patch:
+        out["pages"] = patch["pages"]
+    if "error" in patch:
+        out["error"] = patch["error"]
+    return out
+
+
 def _update_comic(comic_id: str, patch: Dict[str, Any]) -> None:
     import app as app_module
 
     try:
-        app_module.supabase.table("comics").update(patch).eq("id", comic_id).execute()
+        app_module.supabase.table(COMIC_TABLE).update(_issue_patch(patch)).eq("id", comic_id).execute()
     except Exception:
         log.exception("comic %s: state update failed", comic_id)
 
@@ -405,8 +498,8 @@ def run_comic_build(user_id: int, payload: dict) -> dict:
     comic_id = payload["comic_id"]
     is_admin = bool(payload.get("is_admin"))
 
-    res = app_module.supabase.table("comics").select("*").eq("id", comic_id).single().execute()
-    comic = res.data or {}
+    res = app_module.supabase.table(COMIC_TABLE).select("*").eq("id", comic_id).single().execute()
+    comic = _coerce_issue_row(res.data or {})
     if not comic:
         raise RuntimeError("Comic not found.")
 
@@ -531,6 +624,8 @@ def _register_task() -> None:
 
 # ── Routes ───────────────────────────────────────────────────────────────────
 
+@bp.route("/comics")
+@bp.route("/comics/")
 @bp.route("/studios/comics")
 def comics_page():
     import app as app_module
@@ -568,14 +663,14 @@ def comics_page():
             log.exception("comics: roster load failed")
         try:
             mres = (
-                app_module.supabase.table("comics")
-                .select("id,title,style,status,page_count,pages,created_at")
+                app_module.supabase.table(COMIC_TABLE)
+                .select("id,title,style_id,status,page_count,pages,created_at")
                 .eq("user_id", current_user.id)
                 .order("created_at", desc=True)
                 .limit(30)
                 .execute()
             )
-            comics = mres.data or []
+            comics = [_coerce_issue_row(r) for r in (mres.data or [])]
         except Exception:
             log.exception("comics: shelf load failed")
 
@@ -593,6 +688,7 @@ def comics_page():
     )
 
 
+@bp.route("/comics/create", methods=["POST"])
 @bp.route("/studios/comics/create", methods=["POST"])
 @login_required
 def comics_create():
@@ -656,17 +752,18 @@ def comics_create():
     row = {
         "user_id": current_user.id,
         "title": (str(body.get("title") or "").strip() or None),
-        "style": style_id,
-        "plot": str(body.get("plot") or "").strip(),
-        "start_beat": str(body.get("start_beat") or "").strip(),
-        "end_beat": str(body.get("end_beat") or "").strip(),
+        "style_id": style_id,
+        "synopsis": str(body.get("plot") or "").strip(),
+        "beginning": str(body.get("start_beat") or "").strip(),
+        "ending": str(body.get("end_beat") or "").strip(),
         "page_count": page_count,
-        "character_ids": char_ids,
-        "render_mode": render_mode,
-        "status": "pending",
+        "characters": [{"id": cid} for cid in char_ids],
+        "status": "draft",
+        "step": render_mode,
+        "pages": [],
     }
     try:
-        ins = app_module.supabase.table("comics").insert(row).execute()
+        ins = app_module.supabase.table(COMIC_TABLE).insert(row).execute()
         comic_id = str((ins.data or [{}])[0].get("id"))
     except Exception:
         log.exception("comics: insert failed")
@@ -687,6 +784,7 @@ def comics_create():
     })
 
 
+@bp.route("/comics/<comic_id>", methods=["GET"])
 @bp.route("/studios/comics/<comic_id>", methods=["GET"])
 @login_required
 def comics_state(comic_id: str):
@@ -695,7 +793,7 @@ def comics_state(comic_id: str):
 
     try:
         res = (
-            app_module.supabase.table("comics")
+            app_module.supabase.table(COMIC_TABLE)
             .select("*")
             .eq("id", comic_id)
             .eq("user_id", current_user.id)
@@ -704,7 +802,7 @@ def comics_state(comic_id: str):
         )
     except Exception:
         return jsonify({"error": "Comic not found."}), 404
-    comic = res.data or {}
+    comic = _coerce_issue_row(res.data or {})
     if not comic:
         return jsonify({"error": "Comic not found."}), 404
 
@@ -725,6 +823,7 @@ def comics_state(comic_id: str):
     })
 
 
+@bp.route("/comics/suggest", methods=["POST"])
 @bp.route("/studios/comics/suggest", methods=["POST"])
 @login_required
 def comics_suggest():
@@ -758,6 +857,7 @@ def comics_suggest():
     return jsonify({"suggestions": out})
 
 
+@bp.route("/comics/assist", methods=["POST"])
 @bp.route("/studios/comics/assist", methods=["POST"])
 @login_required
 def comics_assist():

@@ -194,7 +194,6 @@ UNDER_CONSTRUCTION = {
     "/studios/3d/crew": "3D",
     "/studios/3d/field": "3D",
     "/studios/3d/rivals": "3D",
-    "/studios/comics": "Percfect Comics",
     "/studios/play/3d": "3-D",
     "/play/3d": "3-D",
     "/re-up/tickets": "Hero Tickets",
@@ -202,7 +201,6 @@ UNDER_CONSTRUCTION = {
     "/re-up/settings-hub": "Settings",
 }
 UNDER_CONSTRUCTION_PREFIXES = {
-    "/studios/comics/": "Percfect Comics",
     "/studios/play/3d/": "3-D",
 }
 
@@ -14148,4 +14146,4 @@ except Exception:
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)

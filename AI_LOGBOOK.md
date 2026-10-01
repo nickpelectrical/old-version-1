@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-09-30 · Grok · Percfect Comics live on Render · ⚠️ SHARED `app.py`
+
+- Nick: deploy comics on Render + Supabase + git. Vercel is gone.
+- Took `/studios/comics` off Under Construction. Same page also at `/comics`.
+- Live DB has `comic_issues` (the `comics` table was dropped). Generator now reads/writes `comic_issues` with a column map (style_id, synopsis, beginning/ending, characters, step, summary JSON beats).
+- Writer keys stay on the chat silo. Image pages still go through `generate_image_xai`.
+- Homebase nav + tile → `/comics`.
+- Files: `app.py`, `percfect_comics.py`, `templates/hub_live.html`.
+- Deploy: `git push origin main`
+
 ## 2026-09-24 · Grok · Videos auto-group chains + Productions Add videos · ⚠️ SHARED `app.py`
 
 - **Videos chains (HANDOFF §3):** extend / trim / re-roll share a `chain_id`. New module `video_chains.py` writes `source_page=chain:<id>` (and `chain_id` column when migration applied). `studio_task_handlers` video+extend inserts use it; `/percfectstudios/trim-video` saves trimmed clip into the same chain (trim cut logic untouched). `/api/my-library` + `/percfectstudios/library` return `chain_id`. Library UI (already on main) collapses by chain with ×N badge + prompt list.
