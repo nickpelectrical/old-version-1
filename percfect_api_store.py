@@ -169,6 +169,6 @@ def active_job_count(user_id) -> int:
     n = 0
     for job_id in _list(f"users/{int(user_id)}/jobs")[-50:]:
         job, _ = _job_state(job_id)
-        if job and job.get("stage") != "done":
+        if job and job.get("stage") not in ("done", "preview"):  # preview = paid, idle
             n += 1
     return n

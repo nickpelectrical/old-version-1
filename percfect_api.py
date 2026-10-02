@@ -41,6 +41,13 @@ MAX_ACTIVE_JOBS = 3
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
 STALE_STAGE_SECONDS = 5 * 60
+MAX_PROMPT_CHARS = 1000
+
+# Nick's edit wording, word for word (2026-10-02). Their change fills the blank.
+PREVIEW_EDIT_PROMPT = (
+    "Keep the same exact white. back ground character position with a head to toe "
+    "depiction filling the frame only change {change}"
+)
 
 # The 360 spin's direction varies per video (some turn clockwise, some
 # counter-clockwise), so fixed timestamps can't say which side is which.
@@ -85,10 +92,24 @@ def get_balance(user_id) -> int:
     return credit_balance(_user_row(user_id))
 
 
-def credits_for_character() -> int:
-    """Front shot (1 photo) + full pack — both read from the live pricing code."""
+def front_cost() -> int:
     from credit_wallet import character_generate_cost
-    return int(character_generate_cost(1)) + int(_app().character_pack_credit_cost())
+    return int(character_generate_cost(1))
+
+
+def pack_cost() -> int:
+    return int(_app().character_pack_credit_cost())
+
+
+def edit_cost() -> int:
+    """One preview edit = one image, same as the front shot."""
+    from credit_wallet import IMAGE_CREDIT_COST
+    return int(IMAGE_CREDIT_COST)
+
+
+def credits_for_character() -> int:
+    """Front shot + full pack — both read from the live pricing code."""
+    return front_cost() + pack_cost()
 
 
 def _wallet_cas(user_id, change) -> bool:
@@ -184,6 +205,23 @@ def revoke_key(key_id):
     return jsonify({"revoked": key_id})
 
 
+# ---------------------------- client scripts ----------------------------
+
+CLIENT_SCRIPTS = ("percfect_character.py", "percfect_character_preview.py", "tripo_multiview.py")
+
+
+@api_bp.get("/api/v1/scripts/<name>")
+def download_script(name):
+    """The Python scripts shown on the API Keys page."""
+    import os
+    from flask import send_from_directory
+
+    if name not in CLIENT_SCRIPTS:
+        return _err("not found", 404)
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "api_client")
+    return send_from_directory(folder, name, as_attachment=True, mimetype="text/x-python")
+
+
 # ---------------------------- key check ----------------------------
 
 def require_api_key(fn):
@@ -226,19 +264,20 @@ def _to_jpeg(data: bytes) -> bytes:
 BILLING_OFF = {"is_admin": True}
 
 
-def _start_front(user_id, image_url) -> str:
-    """Same payload the Build-a-Character 'Generate' button sends (one ref photo)."""
+def _start_front(user_id, image_url, description="") -> str:
+    """Same payload the Build-a-Character 'Generate' button sends: one photo
+    (typed words ignored) or, with no photo, the typed description."""
     from credit_wallet import character_generate_cost
     from studio_enqueue import enqueue
 
     payload = {
         "source_image": image_url,
-        "source_images": [image_url],
-        "description": "",
+        "source_images": [image_url] if image_url else [],
+        "description": "" if image_url else description,
         "gender": "",
         "super_accuracy": False,
-        "cost": character_generate_cost(1),
-        "ref_count": 1,
+        "cost": character_generate_cost(1 if image_url else 0),
+        "ref_count": 1 if image_url else 0,
         "seed_image_url": "",
         "search_query": "",
         "source_page_image": "",
@@ -409,17 +448,23 @@ def _claim(job_id, from_stage, update) -> bool:
     return store.job_claim(job_id, from_stage, update)
 
 
+# Billing: "held" = credits taken for the step in flight, refunded if it fails;
+# "spent" = credits for steps that delivered.
+#   fast job:   hold front+pack at start
+#   preview:    hold front at start → each edit holds edit_cost → approve holds pack
+
 def _fail(job, msg):
-    """Mark failed once and refund the full hold."""
-    if not _claim(job["id"], job["stage"], {"status": "failed", "stage": "done", "error": msg}):
+    """Mark failed once and refund whatever is held."""
+    if not _claim(job["id"], job["stage"], {"status": "failed", "stage": "done",
+                                            "error": msg, "held": 0}):
         return
-    held = int(job.get("credits_charged") or 0)
+    held = int(job.get("held") or 0)
     if held > 0:
         try:
             refund_credits(job["user_id"], held)
         except Exception as e:
             _app().app.logger.error("api refund failed job=%s amount=%s: %s", job["id"], held, e)
-    job.update({"status": "failed", "stage": "done", "error": msg})
+    job.update({"status": "failed", "stage": "done", "error": msg, "held": 0})
 
 
 def _is_stale(job) -> bool:
@@ -430,16 +475,38 @@ def _is_stale(job) -> bool:
     return datetime.now(timezone.utc) - t > timedelta(seconds=STALE_STAGE_SECONDS)
 
 
+def _spent(job) -> int:
+    return int(job.get("spent") or 0) + int(job.get("held") or 0)
+
+
+def _launch_pack(job):
+    """pack_starting → pack: start the 360 from the approved front."""
+    try:
+        pack_id = _start_pack(int(job["user_id"]), job["front_url"], job.get("front_prompt"))
+    except Exception as e:
+        _fail(job, f"could not start the 360 step: {e}")
+        return
+    _claim(job["id"], "pack_starting", {"stage": "pack", "internal_job_id": pack_id})
+    job.update({"stage": "pack", "internal_job_id": pack_id})
+
+
 def _advance(job):
     """Poll the current internal job and move the API job forward one step."""
     a = _app()
     uid = int(job["user_id"])
     stage = job["stage"]
 
-    if stage in ("pack_starting", "angles"):
-        if _is_stale(job):  # a poll died mid-step — let the next poll redo it
-            back = "front" if stage == "pack_starting" else "pack"
-            store.job_retry_stage(job["id"], stage, back)
+    if stage == "preview":
+        return  # waiting for the user to edit or approve
+    if stage in ("pack_starting", "angles", "editing"):
+        if _is_stale(job):  # a poll or thread died mid-step
+            if stage == "editing":
+                held = int(job.get("held") or 0)
+                if _claim(job["id"], "editing", {"stage": "preview", "held": 0,
+                                                 "edit_error": "edit timed out, credits refunded"}) and held:
+                    refund_credits(uid, held)
+            else:
+                store.job_retry_stage(job["id"], stage, "front" if stage == "pack_starting" else "pack")
         return
 
     live = a.studio_jobs.status(job["internal_job_id"], uid) or {}
@@ -457,17 +524,19 @@ def _advance(job):
         if not front_url:
             _fail(job, "no front shot was returned")
             return
-        if not _claim(job["id"], "front", {"stage": "pack_starting", "status": "running",
-                                           "front_url": front_url}):
+        if job.get("preview"):
+            # Front delivered: its credits are spent; wait for edit / approve.
+            update = {"stage": "preview", "status": "preview", "front_url": front_url,
+                      "front_prompt": live.get("prompt"), "spent": _spent(job), "held": 0}
+            if _claim(job["id"], "front", update):
+                job.update(update)
             return
-        job.update({"front_url": front_url, "stage": "pack_starting"})
-        try:
-            pack_id = _start_pack(uid, front_url, live.get("prompt"))
-        except Exception as e:
-            _fail(job, f"could not start the 360 step: {e}")
+        update = {"stage": "pack_starting", "status": "running", "front_url": front_url,
+                  "front_prompt": live.get("prompt")}
+        if not _claim(job["id"], "front", update):
             return
-        _claim(job["id"], "pack_starting", {"stage": "pack", "internal_job_id": pack_id})
-        job.update({"stage": "pack", "internal_job_id": pack_id})
+        job.update(update)
+        _launch_pack(job)
         return
 
     if stage == "pack":
@@ -493,79 +562,173 @@ def _finish_angles(job, spin):
         return
     if job.get("include_360"):
         views["spin_360"] = spin
-    _claim(job["id"], "angles", {"stage": "done", "status": "success", "outputs": views})
+    _claim(job["id"], "angles", {"stage": "done", "status": "success", "outputs": views,
+                                 "spent": _spent(job), "held": 0})
+
+
+def _run_edit(job, change):
+    """Preview edit: Nick's edit wording on the current front, then back to preview."""
+    from studio_task_handlers import _fresh_media_key, _generate_character_xai
+
+    a = _app()
+    try:
+        r = _generate_character_xai(a, PREVIEW_EDIT_PROMPT.format(change=change),
+                                    image_url=job["front_url"], api_key=_fresh_media_key())
+        data = (r or {}).get("data") or []
+        if not data or not data[0].get("url"):
+            raise ValueError("no image came back (the change may have been filtered)")
+        url = a._persist_image(data[0]["url"])
+    except Exception as e:
+        held = int(job.get("held") or 0)
+        if _claim(job["id"], "editing", {"stage": "preview", "held": 0,
+                                         "edit_error": f"edit failed, credits refunded: {e}"}) and held:
+            refund_credits(job["user_id"], held)
+        return
+    _claim(job["id"], "editing", {"stage": "preview", "front_url": url, "edit_error": None,
+                                  "spent": _spent(job), "held": 0})
 
 
 # ---------------------------- public API ----------------------------
+
+def _is_admin(uid) -> bool:
+    return bool(_user_row(uid, "is_admin").get("is_admin"))
+
+
+def _job_or_404(job_id):
+    job = store.job_get(job_id, g.api_user_id)
+    if not job:
+        return None, _err("job not found", 404)
+    return job, None
+
 
 @api_bp.get("/api/v1/me")
 @require_api_key
 def me():
     return jsonify({"credits": get_balance(g.api_user_id),
-                    "character_credits": credits_for_character()})
+                    "character_credits": credits_for_character(),
+                    "preview_credits": front_cost(), "edit_credits": edit_cost(),
+                    "approve_credits": pack_cost()})
 
 
 @api_bp.post("/api/v1/characters")
 @require_api_key
 def create_character():
+    """One photo (field 'image') OR a typed description (field 'prompt').
+    With a photo, typed words are ignored. preview=true stops after the front."""
     f = request.files.get("image")
-    if not f:
-        return _err("send one image as multipart field 'image'", 400)
-    if f.mimetype not in ALLOWED_TYPES:
-        return _err("image must be PNG, JPEG, or WEBP", 400)
-    data = f.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        return _err("image too large (15 MB max)", 413)
-    try:
-        data = _to_jpeg(data)
-    except Exception:
-        return _err("could not read that image", 400)
+    description = (request.form.get("prompt") or "").strip()[:MAX_PROMPT_CHARS]
+    data = None
+    if f:
+        if f.mimetype not in ALLOWED_TYPES:
+            return _err("image must be PNG, JPEG, or WEBP", 400)
+        data = f.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            return _err("image too large (15 MB max)", 413)
+        try:
+            data = _to_jpeg(data)
+        except Exception:
+            return _err("could not read that image", 400)
+    elif not description:
+        return _err("send one image (field 'image') or a description (field 'prompt')", 400)
 
     include_360 = request.form.get("include_360", "false").lower() == "true"
+    preview = request.form.get("preview", "false").lower() == "true"
     uid = g.api_user_id
-    is_admin = bool(_user_row(uid, "is_admin").get("is_admin"))
-    cost = 0 if is_admin else credits_for_character()
+    admin = _is_admin(uid)
+    cost = 0 if admin else (front_cost() if preview else credits_for_character())
 
     if store.active_job_count(uid) >= MAX_ACTIVE_JOBS:
         return _err(f"max {MAX_ACTIVE_JOBS} characters building at once, wait for one to finish", 429)
 
-    # Hold the full price now; refunded in full if any step fails.
+    # Hold the price of this step now; refunded in full if it fails.
     if cost and not hold_credits(uid, cost):
         return _err(f"not enough credits (needs {cost})", 402)
 
     a = _app()
     job = None
     try:
-        image_url = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
-        internal_id = _start_front(uid, image_url)
+        image_url = (a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
+                     if data else None)
+        internal_id = _start_front(uid, image_url, description)
         job = store.job_insert({
             "user_id": uid,
             "api_key_id": g.api_key_id,
             "status": "queued",
             "stage": "front",
+            "preview": preview,
             "include_360": include_360,
             "internal_job_id": internal_id,
-            "credits_charged": cost,
+            "held": cost,
+            "spent": 0,
         })
     except Exception as e:
         a.app.logger.error("api character start failed: %s", e)
         if job:  # don't leave a half-made job counting against the limit
             store.job_claim(job["id"], "front", {"stage": "done", "status": "failed",
-                                                 "error": "could not start"})
+                                                 "error": "could not start", "held": 0})
         if cost:
             refund_credits(uid, cost)
         return _err("could not start the character, you were not charged", 500)
 
-    return jsonify({"job_id": job["id"], "status": "queued",
-                    "credits_charged": cost}), 202
+    return jsonify({"job_id": job["id"], "status": "queued", "credits_charged": cost}), 202
+
+
+@api_bp.post("/api/v1/characters/<job_id>/edit")
+@require_api_key
+def edit_character(job_id):
+    """Preview only: change the front ('put her in a red shirt')."""
+    job, err = _job_or_404(job_id)
+    if err:
+        return err
+    body = request.get_json(silent=True) or request.form
+    change = str(body.get("change") or "").strip()[:MAX_PROMPT_CHARS]
+    if not change:
+        return _err("say what to change (field 'change')", 400)
+    if job["stage"] != "preview":
+        return _err("this character isn't waiting for edits", 409)
+    uid = g.api_user_id
+    cost = 0 if _is_admin(uid) else edit_cost()
+    if cost and not hold_credits(uid, cost):
+        return _err(f"not enough credits (needs {cost})", 402)
+    if not _claim(job_id, "preview", {"stage": "editing", "held": cost, "edit_error": None}):
+        if cost:
+            refund_credits(uid, cost)
+        return _err("this character is busy, try again", 409)
+    job.update({"stage": "editing", "held": cost})
+    import threading
+    threading.Thread(target=_run_edit, args=(dict(job), change), daemon=True).start()
+    return jsonify({"job_id": job_id, "status": "editing", "credits_charged": cost}), 202
+
+
+@api_bp.post("/api/v1/characters/<job_id>/approve")
+@require_api_key
+def approve_character(job_id):
+    """Preview only: front looks right → make the 360 and the 4 shots."""
+    job, err = _job_or_404(job_id)
+    if err:
+        return err
+    if job["stage"] != "preview":
+        return _err("this character isn't waiting for approval", 409)
+    uid = g.api_user_id
+    cost = 0 if _is_admin(uid) else pack_cost()
+    if cost and not hold_credits(uid, cost):
+        return _err(f"not enough credits (needs {cost})", 402)
+    update = {"stage": "pack_starting", "status": "running", "held": cost}
+    if not _claim(job_id, "preview", update):
+        if cost:
+            refund_credits(uid, cost)
+        return _err("this character is busy, try again", 409)
+    job.update(update)
+    _launch_pack(job)
+    return jsonify({"job_id": job_id, "status": "running", "credits_charged": cost}), 202
 
 
 @api_bp.get("/api/v1/characters/<job_id>")
 @require_api_key
 def get_character(job_id):
-    job = store.job_get(job_id, g.api_user_id)
-    if not job:
-        return _err("job not found", 404)
+    job, err = _job_or_404(job_id)
+    if err:
+        return err
 
     if job["stage"] != "done":
         try:
@@ -573,8 +736,17 @@ def get_character(job_id):
         except Exception as e:
             _app().app.logger.error("api advance failed job=%s: %s", job_id, e)
 
-    status = job["status"] if job["status"] in ("success", "failed") else (
-        "running" if job["status"] == "running" or job["stage"] != "front" else "queued")
-    return jsonify({"job_id": job_id, "status": status,
-                    "outputs": job.get("outputs") if status == "success" else None,
-                    "error": job.get("error")})
+    stage = job["stage"]
+    if job["status"] in ("success", "failed"):
+        status = job["status"]
+    elif stage in ("preview", "editing"):
+        status = stage
+    else:
+        status = "running" if job["status"] == "running" or stage != "front" else "queued"
+    outputs = None
+    if status == "success":
+        outputs = job.get("outputs")
+    elif status in ("preview", "editing"):
+        outputs = {"front": job.get("front_url")}
+    return jsonify({"job_id": job_id, "status": status, "outputs": outputs,
+                    "error": job.get("error"), "edit_error": job.get("edit_error")})

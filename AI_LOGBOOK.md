@@ -1,5 +1,13 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · API: two scripts (fast + preview), typed-prompt input, preview/edit/approve
+
+- `POST /api/v1/characters` takes `image` OR `prompt` (photo wins; typed words ignored with a photo, per Nick). `preview=true` stops after the front.
+- `POST /api/v1/characters/<id>/edit {change}` → Nick's edit wording verbatim: "Keep the same exact white. back ground character position with a head to toe depiction filling the frame only change {change}". 1 credit (IMAGE_CREDIT_COST) — Nick hasn't picked 1 vs 10 yet.
+- `POST /api/v1/characters/<id>/approve` → 360 + 4 shots (pack cost).
+- Billing per step: held → refunded on failure, spent on delivery. Preview jobs waiting don't count toward the 3-at-once limit.
+- Scripts: `percfect_character.py` (fast, no questions) and `percfect_character_preview.py` (asks "Want to preview your front image first before rendering your 4 shots?"), both with `API_KEY = ""` at the top. Downloads at `/api/v1/scripts/<name>`, buttons on Re-Up → API Keys.
+
 ## 2026-10-02 · Claude · Nick's new character prompt (Nick wrote it, Nick approved)
 
 - Nick's words, verbatim, in `CHARACTER_PROMPT` (app.py): "Ultra realistic 3D animation. On a clean white background show this exact replicated  Character's identical portrait, ... head to toe Image filling the frame in a  highly detailed, 8K, iconic depiction."

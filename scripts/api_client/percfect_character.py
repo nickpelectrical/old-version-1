@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """
-Percfect character: send ONE picture, get back four reference shots
-(front, left, back, right on white) and optionally a 360 spin.
+Percfect character, FAST: one picture (or a description) in, 3D-ready shots out.
+No questions asked: front, left, back, right on white + the 360 spin.
+
+Setup (once):
+    pip install requests pillow
+    Paste your API key below (Percfect → Re-Up → API Keys).
 
 Usage:
-    pip install requests pillow
-    export PERCFECT_API_KEY="pk_live_..."
     python percfect_character.py me.jpg
-    python percfect_character.py me.jpg --spin           # also get the 360 video
-    python percfect_character.py me.jpg --tripo          # then send the 4 shots to Tripo -> GLB
+    python percfect_character.py "a pirate princess in a red coat"
+    python percfect_character.py me.jpg --tripo     # then send the 4 shots to Tripo -> GLB
 """
+
+# ▼▼▼ PASTE YOUR PERCFECT API KEY HERE ▼▼▼
+API_KEY = ""
+# ▲▲▲ (or set the PERCFECT_API_KEY environment variable) ▲▲▲
+
 import argparse
 import getpass
 import mimetypes
@@ -36,6 +43,11 @@ def fail(msg, resp=None):
     sys.exit(1)
 
 
+def api_key():
+    key = (API_KEY or os.environ.get("PERCFECT_API_KEY") or "").strip()
+    return key or getpass.getpass("Paste your Percfect API key: ").strip()
+
+
 def save(url, path):
     r = requests.get(url, timeout=300)
     if not r.ok:
@@ -53,41 +65,35 @@ def save(url, path):
     print(f"  saved {path}")
 
 
-def main():
-    ap = argparse.ArgumentParser(description="One picture -> Percfect four-shot character")
-    ap.add_argument("image")
-    ap.add_argument("--spin", action="store_true", help="also return the 360 video")
-    ap.add_argument("--out", default="percfect_out", help="output folder")
-    ap.add_argument("--tripo", action="store_true", help="send the four shots to Tripo for a GLB")
-    args = ap.parse_args()
-
-    if not os.path.isfile(args.image):
-        fail(f"file not found: {args.image}")
-    mime = mimetypes.guess_type(args.image)[0] or ""
-    if mime not in ("image/png", "image/jpeg", "image/webp"):
-        fail("image must be PNG, JPEG, or WEBP")
-
-    key = os.environ.get("PERCFECT_API_KEY") or getpass.getpass("Paste your Percfect API key: ").strip()
-    headers = {"Authorization": f"Bearer {key}"}
-
-    print("1/3  Sending your picture to Percfect...")
-    with open(args.image, "rb") as f:
+def start(source, headers, preview=False):
+    """source = image path, or a description if it isn't a file."""
+    form = {"include_360": "true", "preview": str(preview).lower()}
+    if os.path.isfile(source):
+        mime = mimetypes.guess_type(source)[0] or ""
+        if mime not in ("image/png", "image/jpeg", "image/webp"):
+            fail("image must be PNG, JPEG, or WEBP")
+        with open(source, "rb") as f:
+            r = requests.post(f"{BASE_URL}/api/v1/characters", headers=headers,
+                              files={"image": (os.path.basename(source), f, mime)},
+                              data=form, timeout=120)
+    else:
         r = requests.post(f"{BASE_URL}/api/v1/characters", headers=headers,
-                          files={"image": (os.path.basename(args.image), f, mime)},
-                          data={"include_360": str(args.spin).lower()}, timeout=120)
+                          data={**form, "prompt": source}, timeout=120)
     if r.status_code != 202:
         fail("could not start the character", r)
     job = r.json()
     print(f"  job {job['job_id']} started ({job['credits_charged']} credits)")
+    return job["job_id"]
 
-    print("2/3  Building your character...")
-    start = time.time()
+
+def wait(job_id, headers, until=("success",)):
+    """Poll until the job reaches a status in `until` (or fails)."""
+    start_t = time.time()
     while True:
-        if time.time() - start > TIMEOUT_SECONDS:
+        if time.time() - start_t > TIMEOUT_SECONDS:
             fail("timed out")
         try:
-            r = requests.get(f"{BASE_URL}/api/v1/characters/{job['job_id']}",
-                             headers=headers, timeout=60)
+            r = requests.get(f"{BASE_URL}/api/v1/characters/{job_id}", headers=headers, timeout=60)
         except requests.RequestException:
             time.sleep(POLL_SECONDS)  # slow answer or network blip: just ask again
             continue
@@ -98,33 +104,54 @@ def main():
             fail("status check failed", r)
         data = r.json()
         print(f"  status: {data['status']}   ", end="\r")
-        if data["status"] == "success":
+        if data["status"] in until:
             print()
-            break
+            return data
         if data["status"] == "failed":
             print()
             fail(f"generation failed (credits refunded): {data.get('error')}")
         time.sleep(POLL_SECONDS)
 
-    print("3/3  Downloading...")
-    os.makedirs(args.out, exist_ok=True)
+
+def download_all(data, out):
+    os.makedirs(out, exist_ok=True)
     outs = data["outputs"]
     paths = {}
     for v in VIEWS:
-        paths[v] = os.path.join(args.out, f"{v}.png")
+        paths[v] = os.path.join(out, f"{v}.png")
         save(outs[v], paths[v])
-    if args.spin and outs.get("spin_360"):
-        save(outs["spin_360"], os.path.join(args.out, "spin_360.mp4"))
+    if outs.get("spin_360"):
+        save(outs["spin_360"], os.path.join(out, "spin_360.mp4"))
+    print(f"\nDone -> {os.path.abspath(out)}")
+    return paths
 
-    print(f"\nDone -> {os.path.abspath(args.out)}")
 
+def to_tripo(paths, out):
+    print("\nHanding the four shots to Tripo...")
+    tripo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tripo_multiview.py")
+    subprocess.run([sys.executable, tripo,
+                    "--front", paths["front"], "--left", paths["left"],
+                    "--back", paths["back"], "--right", paths["right"],
+                    "--out", os.path.join(out, "character.glb")], check=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="One picture or description -> Percfect 3D-ready shots")
+    ap.add_argument("source", help="an image file, or a description in quotes")
+    ap.add_argument("--out", default="percfect_out", help="output folder")
+    ap.add_argument("--tripo", action="store_true", help="send the four shots to Tripo for a GLB")
+    ap.add_argument("--spin", action="store_true", help=argparse.SUPPRESS)  # always included now
+    args = ap.parse_args()
+
+    headers = {"Authorization": f"Bearer {api_key()}"}
+    print("1/3  Sending to Percfect...")
+    job_id = start(args.source, headers)
+    print("2/3  Building your character...")
+    data = wait(job_id, headers)
+    print("3/3  Downloading...")
+    paths = download_all(data, args.out)
     if args.tripo:
-        print("\nHanding the four shots to Tripo...")
-        tripo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tripo_multiview.py")
-        subprocess.run([sys.executable, tripo,
-                        "--front", paths["front"], "--left", paths["left"],
-                        "--back", paths["back"], "--right", paths["right"],
-                        "--out", os.path.join(args.out, "character.glb")], check=True)
+        to_tripo(paths, args.out)
 
 
 if __name__ == "__main__":

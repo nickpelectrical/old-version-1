@@ -49,9 +49,27 @@
   </div>
 
   <div class="ak-card">
-    <h2>Use it</h2>
-<pre>export PERCFECT_API_KEY="pk_live_..."
-python percfect_character.py me.jpg --spin</pre>
+    <h2>Fast: one command, straight to your 4 shots</h2>
+    <p class="ak-sub" style="margin-bottom:.5rem">Send a picture or a description and get front, left, back, right + the 360. No questions asked.</p>
+    <a class="btn btn-primary btn-sm" href="/api/v1/scripts/percfect_character.py">Download percfect_character.py</a>
+<pre>pip install requests pillow
+# open the file, paste your key into API_KEY = "", then:
+python percfect_character.py me.jpg
+python percfect_character.py "a pirate princess in a red coat"</pre>
+  </div>
+
+  <div class="ak-card">
+    <h2>Preview: see your front image first</h2>
+    <p class="ak-sub" style="margin-bottom:.5rem">Check the front image, type changes like "put her in a red shirt" (looks and clothing only, not names), then make your 4 shots. Keep it in the same folder as percfect_character.py.</p>
+    <a class="btn btn-primary btn-sm" href="/api/v1/scripts/percfect_character_preview.py">Download percfect_character_preview.py</a>
+<pre>python percfect_character_preview.py me.jpg
+Want to preview your front image first before rendering your 4 shots? (y/n)</pre>
+  </div>
+
+  <div class="ak-card">
+    <h2>Optional: straight to a 3D model</h2>
+    <p class="ak-sub" style="margin-bottom:.5rem">Add <code>--tripo</code> to either command to send your 4 shots to Tripo (needs your own Tripo key).</p>
+    <a class="btn btn-outline-light btn-sm" href="/api/v1/scripts/tripo_multiview.py">Download tripo_multiview.py</a>
   </div>
 </div>
 
