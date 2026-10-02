@@ -42,26 +42,26 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
 STALE_STAGE_SECONDS = 5 * 60
 
-# The 360 spin's direction and speed vary per video (some turn clockwise,
-# some don't turn evenly), so fixed timestamps can't be trusted. We sample
-# frames across the spin and an AI vision check labels which way each one
-# faces; we keep the cleanest left profile, back and right profile.
+# The 360 spin's direction varies per video (some turn clockwise, some
+# counter-clockwise), so fixed timestamps can't say which side is which.
+# We sample frames across the spin; an AI vision check finds which frames
+# are clean side / back views (it's reliable at that, NOT at which way a
+# figure faces), and optical flow across the spin gives the turn
+# direction, which decides which side is left and which is right.
 # Front is always the generated still, never a frame.
-# "left" = the character's own left side toward the camera (they face
-# image-left), which is the order Tripo wants: front, left, back, right.
+# "left" = the figure faces image-left (its own left side toward the camera);
+# Tripo wants front, left, back, right.
 SPIN_SECONDS = 6.0
 SPIN_SECONDS_TOLERANCE = 1.0
 SPIN_SAMPLE_FRAMES = 24
-VIEW_LABELS = ("front", "front-left", "left", "back-left", "back",
-               "back-right", "right", "front-right", "unclear")
+MIN_TURN_FLOW = 0.15  # px/frame; weaker than this = can't tell the direction
+VIEW_LABELS = ("front", "front-quarter", "side", "back-quarter", "back", "unclear")
 FRAME_LABEL_PROMPT = (
     "You get numbered frames from a turntable video of one character on a white "
-    "background. For EACH frame say which way the character's face/nose points, "
-    "judged in the image (not the character's own left/right): "
-    "front = facing the camera; left = full side profile facing the image's LEFT edge; "
-    "right = full side profile facing the image's RIGHT edge; back = facing directly away; "
-    "front-left / front-right / back-left / back-right = in between (three-quarter); "
-    "unclear = can't tell. Only use left/right/back for clean, full views. "
+    "background. For EACH frame give the view angle only, ignoring which way they face: "
+    "front = facing the camera; side = full side profile (either side); "
+    "back = facing directly away; front-quarter / back-quarter = in between; "
+    "unclear = can't tell. Only use side/back for clean, full views. "
     'Return ONLY JSON: {"frames": ["<label>", ...]} with one label per frame, in order.'
 )
 
@@ -347,11 +347,12 @@ def _label_frames(frames) -> list:
     return [x if x in VIEW_LABELS else "unclear" for x in labels]
 
 
-def _pick(labels, want):
-    """Middle frame of the longest run labelled `want` (the cleanest view)."""
+def _middle_of_longest_run(labels, want, lo=0, hi=None):
+    """Middle frame of the longest run labelled `want` within [lo, hi)."""
+    hi = len(labels) if hi is None else hi
     best, run = [], []
-    for i, lab in enumerate(labels + [None]):
-        if lab == want:
+    for i in range(lo, hi + 1):
+        if i < hi and labels[i] == want:
             run.append(i)
         else:
             if len(run) > len(best):
@@ -360,15 +361,45 @@ def _pick(labels, want):
     return best[len(best) // 2] if best else None
 
 
+def _turn_flow(frames) -> float:
+    """Median sideways motion of the figure's middle band over every pair of
+    consecutive frames. The surface nearest the camera moves the way the figure
+    turns, so > 0 means the first side view faces image-right. Per-step values
+    are noisy (hair, props swing), so we take the median over the whole spin."""
+    import cv2
+    import numpy as np
+
+    grays = [cv2.cvtColor(cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_COLOR),
+                          cv2.COLOR_BGR2GRAY) for d in frames]
+    vals = []
+    for a, b in zip(grays, grays[1:]):
+        flow = cv2.calcOpticalFlowFarneback(a, b, None, 0.5, 3, 25, 3, 5, 1.2, 0)
+        h = a.shape[0]
+        band = np.zeros(a.shape, bool)
+        band[int(h * 0.2):int(h * 0.6), :] = True
+        dx = flow[..., 0][band & (a < 235)]  # figure pixels only, not the white backdrop
+        if dx.size:
+            vals.append(float(np.median(dx)))
+    return float(np.median(vals)) if vals else 0.0
+
+
 def _snap_sides(spin_url) -> dict:
-    """left/back/right picked from the spin by the angle check.
-    Raises a clear error rather than returning a wrong or duplicate angle."""
+    """left/back/right from the spin. Raises a clear error rather than
+    returning a wrong, mirrored or duplicate angle."""
     frames = _spin_frames(spin_url)
     labels = _label_frames(frames)
-    picks = {v: _pick(labels, v) for v in ("left", "back", "right")}
-    missing = [v for v, i in picks.items() if i is None]
-    if missing:
-        raise ValueError("the 360 spin has no clean " + " / ".join(missing) + " view")
+    back = _middle_of_longest_run(labels, "back")
+    if back is None:
+        raise ValueError("the 360 spin has no clean back view")
+    first = _middle_of_longest_run(labels, "side", 0, back)
+    second = _middle_of_longest_run(labels, "side", back + 1)
+    if first is None or second is None:
+        raise ValueError("the 360 spin has no clean side view on both sides")
+    turn = _turn_flow(frames)
+    if abs(turn) < MIN_TURN_FLOW:
+        raise ValueError("couldn't tell which way the 360 spin turns")
+    right, left = (first, second) if turn > 0 else (second, first)
+    picks = {"left": left, "back": back, "right": right}
     return {v: _app()._persist_image_bytes(frames[i], ext="jpg", content_type="image/jpeg")
             for v, i in picks.items()}
 
@@ -450,7 +481,7 @@ def _advance(job):
         try:
             views = {"front": job.get("front_url"), **_snap_sides(spin)}
         except Exception as e:
-            _fail(job, f"{e} (credits refunded)")
+            _fail(job, str(e))
             return
         if job.get("include_360"):
             views["spin_360"] = spin

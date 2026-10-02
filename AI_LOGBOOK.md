@@ -1,5 +1,10 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · API angles: AI finds side/back, motion decides left vs right
+
+- Live test (Belle cutout) failed: the vision model labelled the two sides backwards and run to run differently. It's reliable at "side / back / front", not at which way a figure faces.
+- Now: labels are direction-free (front, front-quarter, side, back-quarter, back). Back = middle of the longest back run; sides = middle of the longest side run before and after it. Optical-flow median across the whole spin gives the turn direction → which side is left/right. Checked by eye on 7 live spins: 6 clearly correct, 1 wobbly old spin (#61) doubtful.
+
 ## 2026-10-02 · Claude · Percfect API v1 runs on Storage (no new tables)
 
 - The api_keys / api_jobs migration can't run: the site's Supabase project (`biofeygmxomcpaxqkgfe`) is owned by a login we can't get into (likely founder@percfectproposal.com, mail lapsed at Namecheap). Vercel's Supabase vars all point at a different, EMPTY project (`lqcfozfoxdxfwbjdcevt`) — not the site.
