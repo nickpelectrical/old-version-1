@@ -164,6 +164,10 @@
           </a>
         </div>
 
+        {# Make character 3D — only after pack saves character id #}
+        <button type="button" id="make3d-btn" class="btn-accent w-100 mt-3" style="display:none"
+                onclick="window.Stage3D && Stage3D.make(this.dataset.charId)">🧊 Make character 3D</button>
+
         <button type="button" class="btn-outline-accent w-100 mt-3" onclick="resetBuilder()">＋ Create another character</button>
         <a href="/studios/percfectcharacter/arena" class="btn-outline-accent w-100 mt-2 d-block" style="text-align:center">⚔ Enter PERCFECT ARENA →</a>
       </div>
@@ -190,6 +194,7 @@
 </div>
 
 {% include 'partials/credit_pay_modal.html' %}
+{% include 'partials/stage_3d.html' %}
 
 {% endblock %}
 
@@ -1675,6 +1680,8 @@ function setHeroCardCta(character) {
   const id = character && (character.id != null ? character.id : null);
   if (id == null || id === '') {
     wrap.style.display = 'none';
+    const b3d = document.getElementById('make3d-btn');
+    if (b3d) b3d.style.display = 'none';
     return;
   }
   const nm = (character && character.name)
@@ -1684,6 +1691,8 @@ function setHeroCardCta(character) {
   btn.href = '/studios/trading-cards?char=' + encodeURIComponent(String(id));
   btn.setAttribute('aria-label', 'Build hero card for ' + nm);
   wrap.style.display = 'block';
+  const b3d = document.getElementById('make3d-btn');
+  if (b3d) { b3d.dataset.charId = String(id); b3d.style.display = 'block'; }
 }
 
 /* ── 4 ortho angles + 360° spin (one character pack) ── */
@@ -2025,6 +2034,8 @@ function resetBuilder(){
   hide('refine-err');
   const heroCta = document.getElementById('hero-card-cta');
   if (heroCta) heroCta.style.display = 'none';
+  const b3d = document.getElementById('make3d-btn');
+  if (b3d) b3d.style.display = 'none';
   const heroBtn = document.getElementById('hero-card-btn');
   if (heroBtn) {
     heroBtn.href = '/studios/trading-cards';

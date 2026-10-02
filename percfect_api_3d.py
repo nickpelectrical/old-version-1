@@ -146,13 +146,13 @@ def create_3d():
                     "credits_charged": cost}), 202
 
 
-@api.api_bp.get("/api/v1/3d/<job_id>")
-@api.require_api_key
-def get_3d(job_id):
-    job = store.job_get(job_id, g.api_user_id)
-    if not job or job.get("kind") != "3d":
-        return api._err("job not found", 404)
-
+def _advance_3d(job):
+    """Poll the provider and move a 3D job forward one step (poll-safe)."""
+    job_id = job["id"]
+    if job["stage"] == "views":
+        if api._is_stale(job):  # angle thread died before the provider started
+            _fail(job, "could not prepare the character's angles")
+        return
     if job["stage"] == "modeling":
         try:
             st, glb, err = _provider_poll(job["internal_job_id"])
@@ -167,7 +167,78 @@ def get_3d(job_id):
     elif job["stage"] == "saving" and api._is_stale(job):
         store.job_retry_stage(job_id, "saving", "modeling")
 
+
+def _status_body(job):
     status = job["status"] if job["stage"] == "done" else "running"
-    return jsonify({"job_id": job_id, "model": api.MODEL_NAME, "status": status,
-                    "outputs": job.get("outputs") if status == "success" else None,
-                    "error": api.public_error(job.get("error"))})
+    return {"job_id": job["id"], "model": api.MODEL_NAME, "status": status,
+            "outputs": job.get("outputs") if status == "success" else None,
+            "error": api.public_error(job.get("error"))}
+
+
+@api.api_bp.get("/api/v1/3d/<job_id>")
+@api.require_api_key
+def get_3d(job_id):
+    job = store.job_get(job_id, g.api_user_id)
+    if not job or job.get("kind") != "3d":
+        return api._err("job not found", 404)
+    _advance_3d(job)
+    return jsonify(_status_body(job))
+
+
+# ---------------------------- Characters page button ----------------------------
+# "Make character 3D" on /studios/percfectcharacter (logged-in session, not an API key).
+
+def _views_then_start(job, primary, spin):
+    """Background: proper left/back/right from the character's 360, then start the
+    3D provider. The roster's saved angles are 0/120/240° frames — wrong for 3D."""
+    try:
+        views = {"front": primary, **api._snap_sides(spin)}
+        task_id = _provider_start(views)
+    except Exception as e:
+        api._app().app.logger.error("character 3d start failed: %s", e)
+        _fail(job, "could not start the 3D model, credits refunded")
+        return
+    store.job_claim(job["id"], "views", {"stage": "modeling", "views": views,
+                                         "internal_job_id": task_id})
+
+
+@api.api_bp.post("/studios/percfectcharacter/make-3d")
+def site_make_3d():
+    uid = api._site_uid()
+    if not uid:
+        return api._err("log in first", 401)
+    if not enabled():
+        return api._err("3D models are coming soon", 503)
+    char_id = (request.get_json(silent=True) or {}).get("character_id")
+    rows = (api.db().table("characters").select("id,primary_image_url,spin_video_url")
+            .eq("id", char_id).eq("user_id", uid).limit(1).execute().data)
+    if not rows:
+        return api._err("character not found", 404)
+    char = rows[0]
+    if not char.get("spin_video_url") or not char.get("primary_image_url"):
+        return api._err("finish this character's 360 first", 400)
+
+    if store.active_job_count(uid) >= api.MAX_ACTIVE_JOBS:
+        return api._err(f"max {api.MAX_ACTIVE_JOBS} jobs at once, wait for one to finish", 429)
+    cost = 0 if api._is_admin(uid) else MODEL_3D_CREDITS
+    if cost and not api.hold_credits(uid, cost):
+        return api._err(f"3D needs {cost} credits", 402)
+
+    job = store.job_insert({"user_id": uid, "kind": "3d", "stage": "views", "status": "running",
+                            "character_id": char["id"], "held": cost, "spent": 0})
+    threading.Thread(target=_views_then_start,
+                     args=(dict(job), char["primary_image_url"], char["spin_video_url"]),
+                     daemon=True).start()
+    return jsonify({"job_id": job["id"], "status": "running", "credits_charged": cost}), 202
+
+
+@api.api_bp.get("/studios/percfectcharacter/make-3d/<job_id>")
+def site_make_3d_status(job_id):
+    uid = api._site_uid()
+    if not uid:
+        return api._err("log in first", 401)
+    job = store.job_get(job_id, uid)
+    if not job or job.get("kind") != "3d":
+        return api._err("job not found", 404)
+    _advance_3d(job)
+    return jsonify(_status_body(job))

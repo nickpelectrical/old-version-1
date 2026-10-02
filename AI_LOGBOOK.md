@@ -1,5 +1,10 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · Characters page: "Make character 3D" + revolving 3D stage
+
+- Button under the Hero card CTA after a character is finished (`#make3d-btn`). Opens `templates/partials/stage_3d.html`: dark revolving stage (three.js 0.160 from unpkg), GLB lands on it, drag to spin / scroll to zoom, Download .glb.
+- Routes `POST /studios/percfectcharacter/make-3d {character_id}` + `GET …/make-3d/<job_id>` (session login) in `percfect_api_3d.py`. Angles: front = primary still; left/back/right snapped from the character's 360 via the API's `_snap_sides` (roster's saved angles are 0/120/240° — wrong for 3D). Same provider/billing/off-switch as the API.
+
 ## 2026-10-02 · Claude · API 3D script (provider hidden) + job-queue "Job not found" fix · ⚠️ SHARED `studio_jobs.py`
 
 - Nick: customers never see which AI services Percfect uses. Model name shown everywhere = "PercfectAI v1". Removed Tripo from customer scripts/page (tripo_multiview.py deleted); API errors naming any provider are replaced with a generic message (`public_error`).
