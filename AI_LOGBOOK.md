@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · API v1 live test passed + fixes
+
+- Live test (Belle cutout, admin key): success. front = generated still; left faces image-left, back, right faces image-right; 360 mp4. All correct by eye.
+- The client crashed on a 30s poll timeout because the angle step (~1 min) ran inside the poll. Now it runs in a background thread; polls return at once (stale-stage check retries if the thread dies).
+- Client: retries on timeouts/5xx, 60s poll timeout, overall timeout checked first; saves shots as real PNGs (Tripo is told PNG).
+- A start that fails after the job file exists now marks the job failed so it doesn't count toward the 3-at-once limit; job file writes that error after landing count as written.
+
 ## 2026-10-02 · Claude · API angles: AI finds side/back, motion decides left vs right
 
 - Live test (Belle cutout) failed: the vision model labelled the two sides backwards and run to run differently. It's reliable at "side / back / front", not at which way a figure faces.

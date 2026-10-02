@@ -111,11 +111,21 @@ def key_revoke(user_id, key_id):
 
 # ---------------------------- jobs ----------------------------
 
+def _write_new(path, data):
+    """Create a file at a fresh unique path. Storage sometimes errors after the
+    write has landed, so a file that now exists counts as written."""
+    try:
+        _write(path, data)
+    except Exception:
+        if _read(path) is None:
+            raise
+
+
 def job_insert(fields) -> dict:
     job = {"id": str(uuid.uuid4()), "outputs": None, "error": None,
            "front_url": None, "created_at": _now(), "updated_at": _now(), **fields}
-    _write(f"jobs/{job['id']}.json", job)
-    _write(f"users/{int(job['user_id'])}/jobs/{job['id']}.json", {})
+    _write_new(f"jobs/{job['id']}.json", job)
+    _write_new(f"users/{int(job['user_id'])}/jobs/{job['id']}.json", {})
     return job
 
 
