@@ -1,0 +1,563 @@
+"""
+Percfect API v1: key generator + protected character endpoint.
+
+Endpoints
+  Account (logged-in website user):
+    POST   /account/api-keys          -> create a key (full key shown ONCE)
+    GET    /account/api-keys          -> list keys (prefix only)
+    DELETE /account/api-keys/<id>     -> revoke a key
+  Public API (Bearer pk_live_... key):
+    POST   /api/v1/characters         -> one image in, starts the character job
+    GET    /api/v1/characters/<id>    -> status + four shots (+ 360 if asked)
+    GET    /api/v1/me                 -> credit balance check
+
+One API job runs the SAME two jobs the Build-a-Character page runs:
+  1. character_one  (photo → front shot still)
+  2. character_pack (front → 360 spin)
+Then left/back/right are snapped from the spin at 90/180/270°; front stays
+the generated still. Billing: the full price (character_generate_cost +
+character_pack_credit_cost) is HELD from the wallet when the job starts,
+with a compare-and-swap so parallel requests can't spend the same credits.
+The handlers then run with billing off (their is_admin flag only gates
+billing), and the hold is refunded in full if any step fails.
+Nothing here touches the character prompt or credit pricing.
+"""
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+from functools import wraps
+from io import BytesIO
+
+from flask import Blueprint, g, jsonify, request
+from flask_login import current_user
+
+api_bp = Blueprint("percfect_api", __name__)
+
+KEY_PREFIX = "pk_live_"
+MAX_KEYS_PER_USER = 5
+MAX_ACTIVE_JOBS = 3
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
+STALE_STAGE_SECONDS = 5 * 60
+
+# The 360 spin's direction and speed vary per video (some turn clockwise,
+# some don't turn evenly), so fixed timestamps can't be trusted. We sample
+# frames across the spin and an AI vision check labels which way each one
+# faces; we keep the cleanest left profile, back and right profile.
+# Front is always the generated still, never a frame.
+# "left" = the character's own left side toward the camera (they face
+# image-left), which is the order Tripo wants: front, left, back, right.
+SPIN_SECONDS = 6.0
+SPIN_SECONDS_TOLERANCE = 1.0
+SPIN_SAMPLE_FRAMES = 24
+VIEW_LABELS = ("front", "front-left", "left", "back-left", "back",
+               "back-right", "right", "front-right", "unclear")
+FRAME_LABEL_PROMPT = (
+    "You get numbered frames from a turntable video of one character on a white "
+    "background. For EACH frame say which way the character's face/nose points, "
+    "judged in the image (not the character's own left/right): "
+    "front = facing the camera; left = full side profile facing the image's LEFT edge; "
+    "right = full side profile facing the image's RIGHT edge; back = facing directly away; "
+    "front-left / front-right / back-left / back-right = in between (three-quarter); "
+    "unclear = can't tell. Only use left/right/back for clean, full views. "
+    'Return ONLY JSON: {"frames": ["<label>", ...]} with one label per frame, in order.'
+)
+
+
+def _app():
+    import app as app_module
+    return app_module
+
+
+def db():
+    return _app().supabase
+
+
+def _user_row(user_id, cols="picture_credits,video_credits,is_admin"):
+    res = db().table("users").select(cols).eq("id", user_id).limit(1).execute()
+    return (res.data or [None])[0] or {}
+
+
+def get_balance(user_id) -> int:
+    from credit_wallet import credit_balance
+    return credit_balance(_user_row(user_id))
+
+
+def credits_for_character() -> int:
+    """Front shot (1 photo) + full pack — both read from the live pricing code."""
+    from credit_wallet import character_generate_cost
+    return int(character_generate_cost(1)) + int(_app().character_pack_credit_cost())
+
+
+def _wallet_cas(user_id, change) -> bool:
+    """Apply change(row) -> new credit columns (or None) with compare-and-swap,
+    so two requests can't both spend the same credits."""
+    for _ in range(5):
+        row = _user_row(user_id, "picture_credits,video_credits")
+        new_vals = change(row)
+        if new_vals is None:
+            return False
+        res = (db().table("users").update(new_vals).eq("id", user_id)
+               .eq("picture_credits", int(row.get("picture_credits") or 0))
+               .eq("video_credits", int(row.get("video_credits") or 0))
+               .execute())
+        if res.data:
+            return True
+    raise RuntimeError("wallet busy, try again")
+
+
+def hold_credits(user_id, amount) -> bool:
+    from credit_wallet import deduct_update
+    return _wallet_cas(user_id, lambda row: deduct_update(row, amount))
+
+
+def refund_credits(user_id, amount):
+    from credit_wallet import add_credits_update
+    _wallet_cas(user_id, lambda row: add_credits_update(row, amount))
+
+
+# ===================== helpers =====================
+
+def _hash(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _err(msg, code):
+    return jsonify({"error": msg}), code
+
+
+def _site_uid():
+    """Logged-in site user, only for requests from our own pages.
+    The site has no CSRF tokens; JSON / DELETE + SameSite=Lax already block
+    cross-site use, and this Origin check is a second lock."""
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return None
+    if current_user and current_user.is_authenticated:
+        return int(current_user.id)
+    return None
+
+
+# ---------------------------- key generator ----------------------------
+
+@api_bp.post("/account/api-keys")
+def create_key():
+    uid = _site_uid()
+    if not uid:
+        return _err("login required", 401)
+    if not request.is_json:
+        return _err("send JSON", 400)
+
+    active = (db().table("api_keys").select("id")
+              .eq("user_id", uid).is_("revoked_at", "null").execute().data)
+    if len(active) >= MAX_KEYS_PER_USER:
+        return _err(f"max {MAX_KEYS_PER_USER} active keys, revoke one first", 400)
+
+    raw = KEY_PREFIX + secrets.token_urlsafe(32)
+    name = str((request.get_json(silent=True) or {}).get("name") or "default").strip()[:40] or "default"
+    row = db().table("api_keys").insert({
+        "user_id": uid,
+        "name": name,
+        "key_prefix": raw[:14],
+        "key_hash": _hash(raw),
+    }).execute().data[0]
+
+    # The only time the full key is ever returned.
+    return jsonify({"id": row["id"], "name": name, "key": raw,
+                    "key_prefix": raw[:14],
+                    "note": "Copy this now. It will not be shown again."}), 201
+
+
+@api_bp.get("/account/api-keys")
+def list_keys():
+    uid = _site_uid()
+    if not uid:
+        return _err("login required", 401)
+    rows = (db().table("api_keys")
+            .select("id,name,key_prefix,created_at,last_used_at,revoked_at")
+            .eq("user_id", uid).order("created_at", desc=True).execute().data)
+    return jsonify({"keys": rows, "character_credits": credits_for_character()})
+
+
+@api_bp.delete("/account/api-keys/<key_id>")
+def revoke_key(key_id):
+    uid = _site_uid()
+    if not uid:
+        return _err("login required", 401)
+    db().table("api_keys").update({"revoked_at": _now()}) \
+        .eq("id", key_id).eq("user_id", uid).is_("revoked_at", "null").execute()
+    return jsonify({"revoked": key_id})
+
+
+# ---------------------------- key check ----------------------------
+
+def require_api_key(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        auth = request.headers.get("Authorization", "")
+        if not auth.startswith("Bearer " + KEY_PREFIX):
+            return _err("missing or malformed API key", 401)
+        raw = auth.split(" ", 1)[1].strip()
+        rows = (db().table("api_keys").select("id,user_id,revoked_at")
+                .eq("key_hash", _hash(raw)).limit(1).execute().data)
+        if not rows or rows[0]["revoked_at"]:
+            return _err("invalid or revoked API key", 401)
+        g.api_key_id = rows[0]["id"]
+        g.api_user_id = int(rows[0]["user_id"])
+        try:
+            db().table("api_keys").update({"last_used_at": _now()}) \
+                .eq("id", g.api_key_id).execute()
+        except Exception:
+            pass
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+# ---------------------------- pipeline stages ----------------------------
+
+def _to_jpeg(data: bytes) -> bytes:
+    """Validate the upload is a real image and normalize it (WEBP → JPEG for xAI)."""
+    from PIL import Image, ImageOps
+
+    im = Image.open(BytesIO(data))
+    im = ImageOps.exif_transpose(im)
+    if im.mode not in ("RGB", "L"):
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        rgba = im.convert("RGBA")
+        bg.paste(rgba, mask=rgba.split()[-1])
+        im = bg
+    out = BytesIO()
+    im.convert("RGB").save(out, format="JPEG", quality=92)
+    return out.getvalue()
+
+
+# Credits are held up front, so the handlers run with billing off. In both
+# character handlers is_admin only gates the balance check and the charge.
+BILLING_OFF = {"is_admin": True}
+
+
+def _start_front(user_id, image_url) -> str:
+    """Same payload the Build-a-Character 'Generate' button sends (one ref photo)."""
+    from credit_wallet import character_generate_cost
+    from studio_enqueue import enqueue
+
+    payload = {
+        "source_image": image_url,
+        "source_images": [image_url],
+        "description": "",
+        "gender": "",
+        "super_accuracy": False,
+        "cost": character_generate_cost(1),
+        "ref_count": 1,
+        "seed_image_url": "",
+        "search_query": "",
+        "source_page_image": "",
+        **BILLING_OFF,
+    }
+    return enqueue(_app().studio_jobs, user_id, "character_one", payload)
+
+
+def _start_pack(user_id, front_url, prompt) -> str:
+    """Same payload the character page's pack step sends after approve."""
+    from studio_enqueue import enqueue
+
+    a = _app()
+    payload = {
+        "primary_image_url": front_url,
+        "prompt": prompt or "",
+        "gender": "",
+        "name": "API Character",
+        "source_mode": "upload",
+        "pack_cost": a.character_pack_credit_cost(),
+        **BILLING_OFF,
+    }
+    return enqueue(a.studio_jobs, user_id, "character_pack", payload)
+
+
+def _spin_frames(spin_url) -> list:
+    """SPIN_SAMPLE_FRAMES evenly spaced JPEG frames; raises if the spin isn't ~6s."""
+    import os
+    import tempfile
+
+    import cv2
+    import requests
+
+    r = requests.get(spin_url, timeout=120)
+    r.raise_for_status()
+    fd, path = tempfile.mkstemp(suffix=".mp4")
+    try:
+        os.write(fd, r.content)
+        os.close(fd)
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            raise ValueError("could not open the 360 spin video")
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+        seconds = total / fps if fps > 0 else 0
+        if abs(seconds - SPIN_SECONDS) > SPIN_SECONDS_TOLERANCE:
+            raise ValueError(
+                f"the 360 spin came back {seconds:.1f}s long instead of {SPIN_SECONDS:.0f}s")
+        frames = []
+        for i in range(SPIN_SAMPLE_FRAMES):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(i * (total - 1) / (SPIN_SAMPLE_FRAMES - 1)))
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            if ok:
+                frames.append(jpg.tobytes())
+        cap.release()
+        if len(frames) < SPIN_SAMPLE_FRAMES // 2:
+            raise ValueError("could not read enough frames from the 360 spin")
+        return frames
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _label_frames(frames) -> list:
+    """One VIEW_LABELS entry per frame, from the xAI vision chat model."""
+    import base64
+    import json
+
+    import requests
+    from PIL import Image
+
+    import card_studio
+
+    content = [{"type": "text", "text": f"{len(frames)} frames:"}]
+    for i, data in enumerate(frames):
+        im = Image.open(BytesIO(data))
+        im.thumbnail((320, 320))
+        buf = BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=80)
+        content.append({"type": "text", "text": f"Frame {i}:"})
+        content.append({"type": "image_url", "image_url": {
+            "url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}})
+    r = requests.post(
+        "https://api.x.ai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {card_studio._writer_key()}"},
+        json={
+            "model": card_studio.WRITER_MODEL,
+            "temperature": 0,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": FRAME_LABEL_PROMPT},
+                         {"role": "user", "content": content}],
+        },
+        timeout=120,
+    )
+    r.raise_for_status()
+    text = r.json()["choices"][0]["message"]["content"]
+    labels = json.loads(text[text.find("{"): text.rfind("}") + 1]).get("frames") or []
+    labels = [str(x).strip().lower() for x in labels]
+    if len(labels) != len(frames):
+        raise ValueError("the angle check didn't label every frame")
+    return [x if x in VIEW_LABELS else "unclear" for x in labels]
+
+
+def _pick(labels, want):
+    """Middle frame of the longest run labelled `want` (the cleanest view)."""
+    best, run = [], []
+    for i, lab in enumerate(labels + [None]):
+        if lab == want:
+            run.append(i)
+        else:
+            if len(run) > len(best):
+                best = run
+            run = []
+    return best[len(best) // 2] if best else None
+
+
+def _snap_sides(spin_url) -> dict:
+    """left/back/right picked from the spin by the angle check.
+    Raises a clear error rather than returning a wrong or duplicate angle."""
+    frames = _spin_frames(spin_url)
+    labels = _label_frames(frames)
+    picks = {v: _pick(labels, v) for v in ("left", "back", "right")}
+    missing = [v for v, i in picks.items() if i is None]
+    if missing:
+        raise ValueError("the 360 spin has no clean " + " / ".join(missing) + " view")
+    return {v: _app()._persist_image_bytes(frames[i], ext="jpg", content_type="image/jpeg")
+            for v, i in picks.items()}
+
+
+def _claim(job_id, from_stage, update) -> bool:
+    """Move a job to its next stage only if no other poll already did (poll-safe)."""
+    update = {**update, "updated_at": _now()}
+    res = (db().table("api_jobs").update(update)
+           .eq("id", job_id).eq("stage", from_stage).execute())
+    return bool(res.data)
+
+
+def _fail(job, msg):
+    """Mark failed once and refund the full hold."""
+    if not _claim(job["id"], job["stage"], {"status": "failed", "stage": "done", "error": msg}):
+        return
+    held = int(job.get("credits_charged") or 0)
+    if held > 0:
+        try:
+            refund_credits(job["user_id"], held)
+        except Exception as e:
+            _app().app.logger.error("api refund failed job=%s amount=%s: %s", job["id"], held, e)
+    job.update({"status": "failed", "stage": "done", "error": msg})
+
+
+def _is_stale(job) -> bool:
+    try:
+        t = datetime.fromisoformat(str(job.get("updated_at")).replace("Z", "+00:00"))
+    except Exception:
+        return False
+    return datetime.now(timezone.utc) - t > timedelta(seconds=STALE_STAGE_SECONDS)
+
+
+def _advance(job):
+    """Poll the current internal job and move the API job forward one step."""
+    a = _app()
+    uid = int(job["user_id"])
+    stage = job["stage"]
+
+    if stage in ("pack_starting", "angles"):
+        if _is_stale(job):  # a poll died mid-step — let the next poll redo it
+            back = "front" if stage == "pack_starting" else "pack"
+            _claim(job["id"], stage, {"stage": back})
+        return
+
+    live = a.studio_jobs.status(job["internal_job_id"], uid) or {}
+    st = live.get("status")
+    if st == "failed" or live.get("error"):
+        _fail(job, live.get("error") or "generation failed")
+        return
+    if st != "done":
+        if job["status"] != "running" and st == "processing":
+            _claim(job["id"], stage, {"status": "running"})
+            job["status"] = "running"
+        return
+
+    if stage == "front":
+        front_url = live.get("url")
+        if not front_url:
+            _fail(job, "no front shot was returned")
+            return
+        if not _claim(job["id"], "front", {"stage": "pack_starting", "status": "running",
+                                           "front_url": front_url}):
+            return
+        job.update({"front_url": front_url, "stage": "pack_starting"})
+        try:
+            pack_id = _start_pack(uid, front_url, live.get("prompt"))
+        except Exception as e:
+            _fail(job, f"could not start the 360 step: {e}")
+            return
+        _claim(job["id"], "pack_starting", {"stage": "pack", "internal_job_id": pack_id})
+        job.update({"stage": "pack", "internal_job_id": pack_id})
+        return
+
+    if stage == "pack":
+        spin = live.get("spin_video_url") or live.get("url")
+        if not spin:
+            _fail(job, "no 360 spin was returned")
+            return
+        if not _claim(job["id"], "pack", {"stage": "angles"}):
+            return
+        job["stage"] = "angles"
+        try:
+            views = {"front": job.get("front_url"), **_snap_sides(spin)}
+        except Exception as e:
+            _fail(job, f"{e} (credits refunded)")
+            return
+        if job.get("include_360"):
+            views["spin_360"] = spin
+        _claim(job["id"], "angles", {"stage": "done", "status": "success", "outputs": views})
+        job.update({"stage": "done", "status": "success", "outputs": views})
+
+
+# ---------------------------- public API ----------------------------
+
+@api_bp.get("/api/v1/me")
+@require_api_key
+def me():
+    return jsonify({"credits": get_balance(g.api_user_id),
+                    "character_credits": credits_for_character()})
+
+
+@api_bp.post("/api/v1/characters")
+@require_api_key
+def create_character():
+    f = request.files.get("image")
+    if not f:
+        return _err("send one image as multipart field 'image'", 400)
+    if f.mimetype not in ALLOWED_TYPES:
+        return _err("image must be PNG, JPEG, or WEBP", 400)
+    data = f.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        return _err("image too large (15 MB max)", 413)
+    try:
+        data = _to_jpeg(data)
+    except Exception:
+        return _err("could not read that image", 400)
+
+    include_360 = request.form.get("include_360", "false").lower() == "true"
+    uid = g.api_user_id
+    is_admin = bool(_user_row(uid, "is_admin").get("is_admin"))
+    cost = 0 if is_admin else credits_for_character()
+
+    active = (db().table("api_jobs").select("id").eq("user_id", uid)
+              .neq("stage", "done").execute().data)
+    if len(active) >= MAX_ACTIVE_JOBS:
+        return _err(f"max {MAX_ACTIVE_JOBS} characters building at once, wait for one to finish", 429)
+
+    # Hold the full price now; refunded in full if any step fails.
+    if cost and not hold_credits(uid, cost):
+        return _err(f"not enough credits (needs {cost})", 402)
+
+    a = _app()
+    try:
+        image_url = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
+        internal_id = _start_front(uid, image_url)
+        job = db().table("api_jobs").insert({
+            "user_id": uid,
+            "api_key_id": g.api_key_id,
+            "status": "queued",
+            "stage": "front",
+            "include_360": include_360,
+            "internal_job_id": internal_id,
+            "credits_charged": cost,
+        }).execute().data[0]
+    except Exception as e:
+        a.app.logger.error("api character start failed: %s", e)
+        if cost:
+            refund_credits(uid, cost)
+        return _err("could not start the character, you were not charged", 500)
+
+    return jsonify({"job_id": job["id"], "status": "queued",
+                    "credits_charged": cost}), 202
+
+
+@api_bp.get("/api/v1/characters/<job_id>")
+@require_api_key
+def get_character(job_id):
+    try:
+        rows = (db().table("api_jobs").select("*").eq("id", job_id)
+                .eq("user_id", g.api_user_id).limit(1).execute().data)
+    except Exception:
+        rows = []
+    if not rows:
+        return _err("job not found", 404)
+    job = rows[0]
+
+    if job["stage"] != "done":
+        try:
+            _advance(job)
+        except Exception as e:
+            _app().app.logger.error("api advance failed job=%s: %s", job_id, e)
+
+    status = job["status"] if job["status"] in ("success", "failed") else (
+        "running" if job["status"] == "running" or job["stage"] != "front" else "queued")
+    return jsonify({"job_id": job_id, "status": status,
+                    "outputs": job.get("outputs") if status == "success" else None,
+                    "error": job.get("error")})
