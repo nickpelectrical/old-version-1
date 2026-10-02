@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · Percfect API v1 runs on Storage (no new tables)
+
+- The api_keys / api_jobs migration can't run: the site's Supabase project (`biofeygmxomcpaxqkgfe`) is owned by a login we can't get into (likely founder@percfectproposal.com, mail lapsed at Namecheap). Vercel's Supabase vars all point at a different, EMPTY project (`lqcfozfoxdxfwbjdcevt`) — not the site.
+- New `percfect_api_store.py`: keys + jobs as append-only JSON in the private `originals` bucket under `api/` (site key can create files but not overwrite/delete them). Job changes are numbered step files; creating step N is create-if-absent, so only one poll wins each transition.
+- `percfect_api.py` calls only the store module. Once the account is recovered, run `migrations/20261001_api_keys.sql` and swap the store functions for table queries.
+- Dropped "last used" on keys (would need overwrites).
+
 ## 2026-10-01 · Claude · Percfect API v1: keys + /api/v1/characters · ⚠️ SHARED `app.py`
 
 - Handoff `HANDOFF_PERCFECT_API.md`. One photo + Bearer key → front/left/back/right on white + optional 360.

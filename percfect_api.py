@@ -31,6 +31,8 @@ from io import BytesIO
 from flask import Blueprint, g, jsonify, request
 from flask_login import current_user
 
+import percfect_api_store as store
+
 api_bp = Blueprint("percfect_api", __name__)
 
 KEY_PREFIX = "pk_live_"
@@ -152,19 +154,12 @@ def create_key():
     if not request.is_json:
         return _err("send JSON", 400)
 
-    active = (db().table("api_keys").select("id")
-              .eq("user_id", uid).is_("revoked_at", "null").execute().data)
-    if len(active) >= MAX_KEYS_PER_USER:
+    if store.key_active_count(uid) >= MAX_KEYS_PER_USER:
         return _err(f"max {MAX_KEYS_PER_USER} active keys, revoke one first", 400)
 
     raw = KEY_PREFIX + secrets.token_urlsafe(32)
     name = str((request.get_json(silent=True) or {}).get("name") or "default").strip()[:40] or "default"
-    row = db().table("api_keys").insert({
-        "user_id": uid,
-        "name": name,
-        "key_prefix": raw[:14],
-        "key_hash": _hash(raw),
-    }).execute().data[0]
+    row = store.key_insert(uid, name, raw[:14], _hash(raw))
 
     # The only time the full key is ever returned.
     return jsonify({"id": row["id"], "name": name, "key": raw,
@@ -177,10 +172,7 @@ def list_keys():
     uid = _site_uid()
     if not uid:
         return _err("login required", 401)
-    rows = (db().table("api_keys")
-            .select("id,name,key_prefix,created_at,last_used_at,revoked_at")
-            .eq("user_id", uid).order("created_at", desc=True).execute().data)
-    return jsonify({"keys": rows, "character_credits": credits_for_character()})
+    return jsonify({"keys": store.key_list(uid), "character_credits": credits_for_character()})
 
 
 @api_bp.delete("/account/api-keys/<key_id>")
@@ -188,8 +180,7 @@ def revoke_key(key_id):
     uid = _site_uid()
     if not uid:
         return _err("login required", 401)
-    db().table("api_keys").update({"revoked_at": _now()}) \
-        .eq("id", key_id).eq("user_id", uid).is_("revoked_at", "null").execute()
+    store.key_revoke(uid, key_id)
     return jsonify({"revoked": key_id})
 
 
@@ -202,17 +193,12 @@ def require_api_key(fn):
         if not auth.startswith("Bearer " + KEY_PREFIX):
             return _err("missing or malformed API key", 401)
         raw = auth.split(" ", 1)[1].strip()
-        rows = (db().table("api_keys").select("id,user_id,revoked_at")
-                .eq("key_hash", _hash(raw)).limit(1).execute().data)
-        if not rows or rows[0]["revoked_at"]:
+        h = _hash(raw)
+        rec = store.key_by_hash(h)
+        if not rec or rec.get("revoked_at"):
             return _err("invalid or revoked API key", 401)
-        g.api_key_id = rows[0]["id"]
-        g.api_user_id = int(rows[0]["user_id"])
-        try:
-            db().table("api_keys").update({"last_used_at": _now()}) \
-                .eq("id", g.api_key_id).execute()
-        except Exception:
-            pass
+        g.api_key_id = rec["id"]
+        g.api_user_id = int(rec["user_id"])
         return fn(*args, **kwargs)
     return wrapper
 
@@ -389,10 +375,7 @@ def _snap_sides(spin_url) -> dict:
 
 def _claim(job_id, from_stage, update) -> bool:
     """Move a job to its next stage only if no other poll already did (poll-safe)."""
-    update = {**update, "updated_at": _now()}
-    res = (db().table("api_jobs").update(update)
-           .eq("id", job_id).eq("stage", from_stage).execute())
-    return bool(res.data)
+    return store.job_claim(job_id, from_stage, update)
 
 
 def _fail(job, msg):
@@ -425,7 +408,7 @@ def _advance(job):
     if stage in ("pack_starting", "angles"):
         if _is_stale(job):  # a poll died mid-step — let the next poll redo it
             back = "front" if stage == "pack_starting" else "pack"
-            _claim(job["id"], stage, {"stage": back})
+            store.job_retry_stage(job["id"], stage, back)
         return
 
     live = a.studio_jobs.status(job["internal_job_id"], uid) or {}
@@ -434,9 +417,8 @@ def _advance(job):
         _fail(job, live.get("error") or "generation failed")
         return
     if st != "done":
-        if job["status"] != "running" and st == "processing":
-            _claim(job["id"], stage, {"status": "running"})
-            job["status"] = "running"
+        if st == "processing":
+            job["status"] = "running"  # shown to the client only, not saved
         return
 
     if stage == "front":
@@ -506,9 +488,7 @@ def create_character():
     is_admin = bool(_user_row(uid, "is_admin").get("is_admin"))
     cost = 0 if is_admin else credits_for_character()
 
-    active = (db().table("api_jobs").select("id").eq("user_id", uid)
-              .neq("stage", "done").execute().data)
-    if len(active) >= MAX_ACTIVE_JOBS:
+    if store.active_job_count(uid) >= MAX_ACTIVE_JOBS:
         return _err(f"max {MAX_ACTIVE_JOBS} characters building at once, wait for one to finish", 429)
 
     # Hold the full price now; refunded in full if any step fails.
@@ -519,7 +499,7 @@ def create_character():
     try:
         image_url = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
         internal_id = _start_front(uid, image_url)
-        job = db().table("api_jobs").insert({
+        job = store.job_insert({
             "user_id": uid,
             "api_key_id": g.api_key_id,
             "status": "queued",
@@ -527,7 +507,7 @@ def create_character():
             "include_360": include_360,
             "internal_job_id": internal_id,
             "credits_charged": cost,
-        }).execute().data[0]
+        })
     except Exception as e:
         a.app.logger.error("api character start failed: %s", e)
         if cost:
@@ -541,14 +521,9 @@ def create_character():
 @api_bp.get("/api/v1/characters/<job_id>")
 @require_api_key
 def get_character(job_id):
-    try:
-        rows = (db().table("api_jobs").select("*").eq("id", job_id)
-                .eq("user_id", g.api_user_id).limit(1).execute().data)
-    except Exception:
-        rows = []
-    if not rows:
+    job = store.job_get(job_id, g.api_user_id)
+    if not job:
         return _err("job not found", 404)
-    job = rows[0]
 
     if job["stage"] != "done":
         try:
