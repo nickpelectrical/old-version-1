@@ -4,7 +4,7 @@ Percfect character: send ONE picture, get back four reference shots
 (front, left, back, right on white) and optionally a 360 spin.
 
 Usage:
-    pip install requests
+    pip install requests pillow
     export PERCFECT_API_KEY="pk_live_..."
     python percfect_character.py me.jpg
     python percfect_character.py me.jpg --spin           # also get the 360 video
@@ -40,8 +40,16 @@ def save(url, path):
     r = requests.get(url, timeout=300)
     if not r.ok:
         fail(f"download failed: {url}", r)
+    data = r.content
+    if path.endswith(".png") and not data.startswith(b"\x89PNG"):
+        # Shots come back as JPEG; Tripo is told these are PNGs, so make them real PNGs.
+        from io import BytesIO
+        from PIL import Image
+        buf = BytesIO()
+        Image.open(BytesIO(data)).convert("RGB").save(buf, format="PNG")
+        data = buf.getvalue()
     with open(path, "wb") as f:
-        f.write(r.content)
+        f.write(data)
     print(f"  saved {path}")
 
 
@@ -75,8 +83,17 @@ def main():
     print("2/3  Building your character...")
     start = time.time()
     while True:
-        r = requests.get(f"{BASE_URL}/api/v1/characters/{job['job_id']}",
-                         headers=headers, timeout=30)
+        if time.time() - start > TIMEOUT_SECONDS:
+            fail("timed out")
+        try:
+            r = requests.get(f"{BASE_URL}/api/v1/characters/{job['job_id']}",
+                             headers=headers, timeout=60)
+        except requests.RequestException:
+            time.sleep(POLL_SECONDS)  # slow answer or network blip: just ask again
+            continue
+        if r.status_code >= 500:
+            time.sleep(POLL_SECONDS)
+            continue
         if not r.ok:
             fail("status check failed", r)
         data = r.json()
@@ -87,8 +104,6 @@ def main():
         if data["status"] == "failed":
             print()
             fail(f"generation failed (credits refunded): {data.get('error')}")
-        if time.time() - start > TIMEOUT_SECONDS:
-            fail("timed out")
         time.sleep(POLL_SECONDS)
 
     print("3/3  Downloading...")

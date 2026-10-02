@@ -478,15 +478,22 @@ def _advance(job):
         if not _claim(job["id"], "pack", {"stage": "angles"}):
             return
         job["stage"] = "angles"
-        try:
-            views = {"front": job.get("front_url"), **_snap_sides(spin)}
-        except Exception as e:
-            _fail(job, str(e))
-            return
-        if job.get("include_360"):
-            views["spin_360"] = spin
-        _claim(job["id"], "angles", {"stage": "done", "status": "success", "outputs": views})
-        job.update({"stage": "done", "status": "success", "outputs": views})
+        # The angle step takes a minute or more (video download, vision check,
+        # frame uploads), so it runs in the background and polls return at once.
+        # If this thread dies, the stale-stage check sends the job back to "pack".
+        import threading
+        threading.Thread(target=_finish_angles, args=(dict(job), spin), daemon=True).start()
+
+
+def _finish_angles(job, spin):
+    try:
+        views = {"front": job.get("front_url"), **_snap_sides(spin)}
+    except Exception as e:
+        _fail(job, str(e))
+        return
+    if job.get("include_360"):
+        views["spin_360"] = spin
+    _claim(job["id"], "angles", {"stage": "done", "status": "success", "outputs": views})
 
 
 # ---------------------------- public API ----------------------------
@@ -527,6 +534,7 @@ def create_character():
         return _err(f"not enough credits (needs {cost})", 402)
 
     a = _app()
+    job = None
     try:
         image_url = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
         internal_id = _start_front(uid, image_url)
@@ -541,6 +549,9 @@ def create_character():
         })
     except Exception as e:
         a.app.logger.error("api character start failed: %s", e)
+        if job:  # don't leave a half-made job counting against the limit
+            store.job_claim(job["id"], "front", {"stage": "done", "status": "failed",
+                                                 "error": "could not start"})
         if cost:
             refund_credits(uid, cost)
         return _err("could not start the character, you were not charged", 500)
