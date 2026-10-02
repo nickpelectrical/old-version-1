@@ -40,13 +40,28 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
 STALE_STAGE_SECONDS = 5 * 60
 
-# The character page makes a 6s, one-full-turn spin (60° per second), so the
-# angle frames sit at fixed times. Front is the generated still, not a frame.
-# Which side shows at 1.5s depends on spin direction — if a test shows the
-# sides mirrored, swap "left" and "right" here (Tripo needs front, left, back, right).
+# The 360 spin's direction and speed vary per video (some turn clockwise,
+# some don't turn evenly), so fixed timestamps can't be trusted. We sample
+# frames across the spin and an AI vision check labels which way each one
+# faces; we keep the cleanest left profile, back and right profile.
+# Front is always the generated still, never a frame.
+# "left" = the character's own left side toward the camera (they face
+# image-left), which is the order Tripo wants: front, left, back, right.
 SPIN_SECONDS = 6.0
 SPIN_SECONDS_TOLERANCE = 1.0
-SPIN_FRAME_TIMES = (("left", 0.25), ("back", 0.5), ("right", 0.75))  # fraction of the turn
+SPIN_SAMPLE_FRAMES = 24
+VIEW_LABELS = ("front", "front-left", "left", "back-left", "back",
+               "back-right", "right", "front-right", "unclear")
+FRAME_LABEL_PROMPT = (
+    "You get numbered frames from a turntable video of one character on a white "
+    "background. For EACH frame say which way the character's face/nose points, "
+    "judged in the image (not the character's own left/right): "
+    "front = facing the camera; left = full side profile facing the image's LEFT edge; "
+    "right = full side profile facing the image's RIGHT edge; back = facing directly away; "
+    "front-left / front-right / back-left / back-right = in between (three-quarter); "
+    "unclear = can't tell. Only use left/right/back for clean, full views. "
+    'Return ONLY JSON: {"frames": ["<label>", ...]} with one label per frame, in order.'
+)
 
 
 def _app():
@@ -263,9 +278,8 @@ def _start_pack(user_id, front_url, prompt) -> str:
     return enqueue(a.studio_jobs, user_id, "character_pack", payload)
 
 
-def _snap_sides(spin_url) -> dict:
-    """left/back/right frames at 1.5s / 3s / 4.5s of the 6s spin.
-    Raises a clear error if the spin isn't ~6s — never guesses angles."""
+def _spin_frames(spin_url) -> list:
+    """SPIN_SAMPLE_FRAMES evenly spaced JPEG frames; raises if the spin isn't ~6s."""
     import os
     import tempfile
 
@@ -286,26 +300,91 @@ def _snap_sides(spin_url) -> dict:
         seconds = total / fps if fps > 0 else 0
         if abs(seconds - SPIN_SECONDS) > SPIN_SECONDS_TOLERANCE:
             raise ValueError(
-                f"the 360 spin came back {seconds:.1f}s long instead of {SPIN_SECONDS:.0f}s, "
-                "so the side and back angles can't be trusted")
-        views = {}
-        for name, frac in SPIN_FRAME_TIMES:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(frac * (total - 1))))
+                f"the 360 spin came back {seconds:.1f}s long instead of {SPIN_SECONDS:.0f}s")
+        frames = []
+        for i in range(SPIN_SAMPLE_FRAMES):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(i * (total - 1) / (SPIN_SAMPLE_FRAMES - 1)))
             ok, frame = cap.read()
             if not ok or frame is None:
-                raise ValueError(f"could not read the {name} frame from the 360 spin")
+                continue
             ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
-            if not ok:
-                raise ValueError(f"could not save the {name} frame")
-            views[name] = _app()._persist_image_bytes(
-                jpg.tobytes(), ext="jpg", content_type="image/jpeg")
+            if ok:
+                frames.append(jpg.tobytes())
         cap.release()
-        return views
+        if len(frames) < SPIN_SAMPLE_FRAMES // 2:
+            raise ValueError("could not read enough frames from the 360 spin")
+        return frames
     finally:
         try:
             os.unlink(path)
         except OSError:
             pass
+
+
+def _label_frames(frames) -> list:
+    """One VIEW_LABELS entry per frame, from the xAI vision chat model."""
+    import base64
+    import json
+
+    import requests
+    from PIL import Image
+
+    import card_studio
+
+    content = [{"type": "text", "text": f"{len(frames)} frames:"}]
+    for i, data in enumerate(frames):
+        im = Image.open(BytesIO(data))
+        im.thumbnail((320, 320))
+        buf = BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=80)
+        content.append({"type": "text", "text": f"Frame {i}:"})
+        content.append({"type": "image_url", "image_url": {
+            "url": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}})
+    r = requests.post(
+        "https://api.x.ai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {card_studio._writer_key()}"},
+        json={
+            "model": card_studio.WRITER_MODEL,
+            "temperature": 0,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": FRAME_LABEL_PROMPT},
+                         {"role": "user", "content": content}],
+        },
+        timeout=120,
+    )
+    r.raise_for_status()
+    text = r.json()["choices"][0]["message"]["content"]
+    labels = json.loads(text[text.find("{"): text.rfind("}") + 1]).get("frames") or []
+    labels = [str(x).strip().lower() for x in labels]
+    if len(labels) != len(frames):
+        raise ValueError("the angle check didn't label every frame")
+    return [x if x in VIEW_LABELS else "unclear" for x in labels]
+
+
+def _pick(labels, want):
+    """Middle frame of the longest run labelled `want` (the cleanest view)."""
+    best, run = [], []
+    for i, lab in enumerate(labels + [None]):
+        if lab == want:
+            run.append(i)
+        else:
+            if len(run) > len(best):
+                best = run
+            run = []
+    return best[len(best) // 2] if best else None
+
+
+def _snap_sides(spin_url) -> dict:
+    """left/back/right picked from the spin by the angle check.
+    Raises a clear error rather than returning a wrong or duplicate angle."""
+    frames = _spin_frames(spin_url)
+    labels = _label_frames(frames)
+    picks = {v: _pick(labels, v) for v in ("left", "back", "right")}
+    missing = [v for v, i in picks.items() if i is None]
+    if missing:
+        raise ValueError("the 360 spin has no clean " + " / ".join(missing) + " view")
+    return {v: _app()._persist_image_bytes(frames[i], ext="jpg", content_type="image/jpeg")
+            for v, i in picks.items()}
 
 
 def _claim(job_id, from_stage, update) -> bool:
