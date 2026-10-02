@@ -154,12 +154,15 @@ function place(url) {
     if (model) stage.remove(model);
     model = gltf.scene;
     model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    // Scale to ~1.8 tall, centre it, feet on the deck.
-    const box = new THREE.Box3().setFromObject(model);
+    // Scale to ~1.8 tall, centre it, feet on the deck. Measure only after the
+    // whole tree's matrices are current (rigged models have scaled armatures).
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model, true);
     const size = box.getSize(new THREE.Vector3());
     const s = 1.8 / Math.max(size.y, 1e-3);
-    model.scale.setScalar(s);
-    const b2 = new THREE.Box3().setFromObject(model);
+    model.scale.multiplyScalar(s);
+    model.updateMatrixWorld(true);
+    const b2 = new THREE.Box3().setFromObject(model, true);
     const c = b2.getCenter(new THREE.Vector3());
     model.position.x -= c.x;
     model.position.z -= c.z;
