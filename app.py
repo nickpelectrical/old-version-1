@@ -197,7 +197,6 @@ UNDER_CONSTRUCTION = {
     "/studios/play/3d": "3-D",
     "/play/3d": "3-D",
     "/re-up/tickets": "Hero Tickets",
-    "/re-up/api-keys": "API Keys",
     "/re-up/settings-hub": "Settings",
 }
 UNDER_CONSTRUCTION_PREFIXES = {
@@ -14134,6 +14133,15 @@ from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
 from percfect_productions_bp import percfect_productions_bp
 app.register_blueprint(percfect_productions_bp)
+from percfect_api import api_bp
+app.register_blueprint(api_bp)
+
+
+@app.route("/re-up/api-keys")
+@login_required
+def reup_api_keys_page():
+    """Percfect API keys: create (shown once), list by prefix, revoke."""
+    return render_template("api_keys.html")
 app.config["PLATFORM_XAI_KEY"] = os.environ.get("XAI_API_KEY") or os.environ.get("PLATFORM_XAI_KEY")
 
 # Card Press Studio API (skills / describe / save / poses…) — always register at boot

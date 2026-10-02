@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}API Keys · PercfectAI{% endblock %}
+{% block content %}
+<style>
+  .ak-shell { max-width: 760px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  .ak-shell h1 { font-weight: 800; letter-spacing: -0.03em; font-size: 1.75rem; margin-bottom: 0.25rem; }
+  .ak-sub { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+  .ak-card { background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 16px; padding: 1.25rem; margin-bottom: 1rem; }
+  .ak-card h2 { font-size: 1rem; font-weight: 700; margin-bottom: 0.75rem; }
+  .ak-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .ak-row input { flex: 1; min-width: 0; }
+  .ak-new { display: none; border-color: var(--accent-2); }
+  .ak-new code { display: block; word-break: break-all; padding: 0.75rem; border-radius: 10px; background: rgba(0,0,0,0.25); margin: 0.5rem 0; font-size: 0.85rem; }
+  .ak-warn { color: #f5b942; font-size: 0.85rem; font-weight: 600; }
+  .ak-key { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0; border-top: 1px solid var(--border-2); }
+  .ak-key:first-child { border-top: 0; }
+  .ak-key .meta { flex: 1; min-width: 0; }
+  .ak-key .meta small { display: block; color: var(--text-muted); }
+  .ak-key.revoked { opacity: 0.45; }
+  .ak-empty { color: var(--text-muted); font-size: 0.9rem; }
+  .ak-err { color: #ff6b6b; font-size: 0.85rem; margin-top: 0.5rem; min-height: 1em; }
+  .ak-card pre { background: rgba(0,0,0,0.25); border-radius: 10px; padding: 0.75rem; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all; margin: 0.5rem 0 0; }
+</style>
+
+<div class="ak-shell">
+  <h1>API Keys</h1>
+  <p class="ak-sub">Send one photo from your own code and get back four reference shots on white (front, left, back, right) plus the 360 spin.
+    Each character costs <b id="ak-cost">…</b> credits from your wallet, the same price as Build-a-Character.</p>
+
+  <div class="ak-card">
+    <h2>Create a key</h2>
+    <div class="ak-row">
+      <input id="ak-name" class="form-control" maxlength="40" placeholder="Key name (e.g. my-laptop)">
+      <button id="ak-create" class="btn btn-primary">Create key</button>
+    </div>
+    <div id="ak-err" class="ak-err"></div>
+  </div>
+
+  <div id="ak-new" class="ak-card ak-new">
+    <h2>Your new key</h2>
+    <p class="ak-warn">Copy it now. We only show it once.</p>
+    <code id="ak-new-key"></code>
+    <button id="ak-copy" class="btn btn-outline-light btn-sm">Copy</button>
+  </div>
+
+  <div class="ak-card">
+    <h2>Your keys</h2>
+    <div id="ak-list"><p class="ak-empty">Loading…</p></div>
+  </div>
+
+  <div class="ak-card">
+    <h2>Use it</h2>
+<pre>export PERCFECT_API_KEY="pk_live_..."
+python percfect_character.py me.jpg --spin</pre>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const err = (m) => { $("ak-err").textContent = m || ""; };
+  const fmt = (t) => t ? new Date(t).toLocaleDateString() : "never";
+
+  function row(k) {
+    const el = document.createElement("div");
+    el.className = "ak-key" + (k.revoked_at ? " revoked" : "");
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const name = document.createElement("b");
+    name.textContent = k.name || "default";
+    const info = document.createElement("small");
+    info.textContent = k.key_prefix + "…  ·  made " + fmt(k.created_at) + "  ·  last used " + fmt(k.last_used_at)
+      + (k.revoked_at ? "  ·  revoked" : "");
+    meta.append(name, info);
+    el.append(meta);
+    if (!k.revoked_at) {
+      const b = document.createElement("button");
+      b.className = "btn btn-outline-danger btn-sm";
+      b.textContent = "Revoke";
+      b.onclick = async () => {
+        if (!confirm("Revoke " + k.key_prefix + "…? Anything using it stops working.")) return;
+        b.disabled = true;
+        const r = await fetch("/account/api-keys/" + encodeURIComponent(k.id), { method: "DELETE" });
+        if (!r.ok) { b.disabled = false; err("Could not revoke that key."); return; }
+        load();
+      };
+      el.append(b);
+    }
+    return el;
+  }
+
+  async function load() {
+    const r = await fetch("/account/api-keys");
+    const list = $("ak-list");
+    if (!r.ok) { list.innerHTML = '<p class="ak-empty">Could not load your keys.</p>'; return; }
+    const d = await r.json();
+    if (d.character_credits) $("ak-cost").textContent = d.character_credits;
+    list.innerHTML = "";
+    if (!d.keys.length) { list.innerHTML = '<p class="ak-empty">No keys yet.</p>'; return; }
+    d.keys.forEach((k) => list.append(row(k)));
+  }
+
+  $("ak-create").onclick = async () => {
+    err("");
+    const btn = $("ak-create");
+    btn.disabled = true;
+    try {
+      const r = await fetch("/account/api-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: $("ak-name").value.trim() || "default" }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { err(d.error || "Could not create a key."); return; }
+      $("ak-new-key").textContent = d.key;
+      $("ak-new").style.display = "block";
+      $("ak-name").value = "";
+      load();
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  $("ak-copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("ak-new-key").textContent);
+      $("ak-copy").textContent = "Copied";
+    } catch (e) {
+      err("Copy failed — select the key and copy it by hand.");
+    }
+  };
+
+  load();
+})();
+</script>
+{% endblock %}

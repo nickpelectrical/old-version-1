@@ -1,5 +1,15 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-01 · Claude · Percfect API v1: keys + /api/v1/characters · ⚠️ SHARED `app.py` · PR, not on main
+
+- Handoff `HANDOFF_PERCFECT_API.md`. One photo + Bearer key → front/left/back/right on white + optional 360.
+- `percfect_api.py` (blueprint): `/account/api-keys` POST/GET/DELETE (hashed keys, full key shown once), `/api/v1/me`, `/api/v1/characters` POST/GET.
+- Runs the SAME two jobs as Build-a-Character: `character_one` → `character_pack`. No prompt or pricing edits. Handlers charge on success only, so the API never pre-charges; it checks balance (402) and refunds the front shot if the pack fails. Price = `character_generate_cost(1)` + `character_pack_credit_cost()` (20 today). 360 is always made (the stills come from it), so `--spin` costs the same.
+- Angles: snapped 5 frames from the spin (0/90/180/270/360°), kept 4. The site pack still snaps 0/120/240/360 — not changed. Left/right depends on spin direction; swap in `SPIN_FRAME_VIEWS` if a test shows it mirrored.
+- Re-Up → API Keys is now live (`/re-up/api-keys`, `templates/api_keys.html`).
+- Migration `migrations/20261001_api_keys.sql` (user_id is bigint, not uuid). Client scripts in `scripts/api_client/`.
+- Files: `percfect_api.py`, `app.py`, `templates/api_keys.html`, `static/layouts/percfect-site/reup/index.html`, `supabase_schema.sql`, migration, `scripts/api_client/*`.
+
 ## 2026-10-01 · Grok · Perfect Comics (GitHub Sept 25) is the /comics page
 
 - Nick: the Flask generator was the wrong page. Put the GitHub repo (`nickpelectrical/perfect-comics`, 2026-09-25) on percfectai.com. One page. Do not touch anything else.
