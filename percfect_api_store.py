@@ -130,14 +130,19 @@ def job_insert(fields) -> dict:
 
 
 def _job_state(job_id):
-    """(job with every change applied, number of changes)."""
+    """(job with every change applied, number of changes). Steps are read by
+    number, not listed: storage listings can lag a few seconds behind writes,
+    direct reads don't."""
     job = _read(f"jobs/{job_id}.json")
     if not job:
         return None, 0
-    steps = sorted(n for n in _list(f"jobs/{job_id}") if n.startswith("t"))
-    for n in steps:
-        job.update(_read(f"jobs/{job_id}/{n}.json") or {})
-    return job, len(steps)
+    n = 0
+    while True:
+        step = _read(f"jobs/{job_id}/t{n:03d}.json")
+        if step is None:
+            return job, n
+        job.update(step)
+        n += 1
 
 
 def job_get(job_id, user_id):
