@@ -40,6 +40,7 @@ class StudioJobRunner:
         self._waiting = 0
         self._stats_lock = threading.Lock()
         self._postgres_ok: Optional[bool] = None
+        self._postgres_failed_at = 0.0
         self._on_finish: List[Callable] = []
         # Wire PoYo CDN GLB proxy early (Render has no *.glb on disk — gitignored).
         try:
@@ -57,7 +58,11 @@ class StudioJobRunner:
         if _queue_backend() != "postgres":
             return False
         if self._postgres_ok is False:
-            return False
+            # One failed probe used to pin this process to the storage queue until
+            # restart; retry the table every 5 minutes instead.
+            if time.time() - self._postgres_failed_at < 300:
+                return False
+            self._postgres_ok = None
         if self._postgres_ok is True:
             return True
         try:
@@ -70,6 +75,7 @@ class StudioJobRunner:
                 "falling back to storage queue"
             )
             self._postgres_ok = False
+            self._postgres_failed_at = time.time()
             return False
 
     def _stats(self) -> Dict[str, int]:
@@ -399,7 +405,13 @@ class StudioJobRunner:
 
     def status(self, job_id: str, user_id: int) -> Dict[str, Any]:
         if self._use_postgres():
-            return self._status_postgres(job_id, user_id)
+            out = self._status_postgres(job_id, user_id)
+            if "status" not in out:
+                # Another process may have queued it on the storage fallback.
+                alt = self._status_storage(job_id, user_id)
+                if "status" in alt:
+                    return alt
+            return out
         return self._status_storage(job_id, user_id)
 
     def start(self, job_id: str, worker: Callable[[], dict]) -> None:

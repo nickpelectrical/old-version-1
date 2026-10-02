@@ -11,7 +11,7 @@ Setup (once):
 Usage:
     python percfect_character_preview.py me.jpg
     python percfect_character_preview.py "a pirate princess in a red coat"
-    python percfect_character_preview.py me.jpg --tripo   # then send the 4 shots to Tripo -> GLB
+    python percfect_character_preview.py me.jpg --3d      # then make a 3D model (.glb) with Percfect
 
 Changes describe looks only: clothing, hair, colors, extras. Not names.
 """
@@ -48,7 +48,8 @@ def main():
     ap = argparse.ArgumentParser(description="Preview the front, edit it, then make the 4 shots")
     ap.add_argument("source", help="an image file, or a description in quotes")
     ap.add_argument("--out", default="percfect_out", help="output folder")
-    ap.add_argument("--tripo", action="store_true", help="send the four shots to Tripo for a GLB")
+    ap.add_argument("--3d", dest="make_3d", action="store_true",
+                    help="then make a 3D model (.glb) with Percfect (needs percfect_3d.py)")
     args = ap.parse_args()
 
     if API_KEY:
@@ -59,11 +60,12 @@ def main():
     answer = input("Want to preview your front image first before rendering your 4 shots? (y/n): ")
     if not answer.strip().lower().startswith("y"):
         print("1/3  Sending to Percfect...")
-        data = pc.wait(pc.start(args.source, headers), headers)
+        job_id = pc.start(args.source, headers)
+        data = pc.wait(job_id, headers)
         print("3/3  Downloading...")
-        paths = pc.download_all(data, args.out)
-        if args.tripo:
-            pc.to_tripo(paths, args.out)
+        pc.download_all(data, args.out)
+        if args.make_3d:
+            pc.to_percfect_3d(headers, job_id, args.out)
         return
 
     os.makedirs(args.out, exist_ok=True)
@@ -96,9 +98,9 @@ def main():
     print(f"Making the 360 and your 4 shots ({r.json()['credits_charged']} credits)...")
     data = pc.wait(job_id, headers)
     print("Downloading...")
-    paths = pc.download_all(data, args.out)
-    if args.tripo:
-        pc.to_tripo(paths, args.out)
+    pc.download_all(data, args.out)
+    if args.make_3d:
+        pc.to_percfect_3d(headers, job_id, args.out)
 
 
 if __name__ == "__main__":

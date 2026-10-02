@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · API 3D script (provider hidden) + job-queue "Job not found" fix · ⚠️ SHARED `studio_jobs.py`
+
+- Nick: customers never see which AI services Percfect uses. Model name shown everywhere = "PercfectAI v1". Removed Tripo from customer scripts/page (tripo_multiview.py deleted); API errors naming any provider are replaced with a generic message (`public_error`).
+- New `percfect_api_3d.py`: `POST /api/v1/3d` (finished `job_id` or own front/left/back/right files) → `GET /api/v1/3d/<id>` → `{glb}` saved to Supabase storage. Provider is swappable in `_provider_start/_provider_poll` (Meshy-6 via PoYo today). OFF until `PERCFECT_3D_ENABLED=1` on Render. Price `PERCFECT_3D_CREDITS` (default 15) — Nick hasn't picked. PoYo balance 45 < 60 per model → top up first.
+- New customer script `percfect_3d.py` (folder / --job / --front…); `--3d` added to the other two scripts.
+- studio_jobs: a process whose one-time table probe failed stayed on the storage queue until restart, so other processes answered "Job not found." for its jobs (website spinners too). Now: retry the table every 5 min, and `status()` checks the storage queue before saying not found. API waits 15 min before treating "not found" as lost.
+
 ## 2026-10-02 · Claude · API: two scripts (fast + preview), typed-prompt input, preview/edit/approve
 
 - `POST /api/v1/characters` takes `image` OR `prompt` (photo wins; typed words ignored with a photo, per Nick). `preview=true` stops after the front.

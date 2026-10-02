@@ -14130,6 +14130,7 @@ app.register_blueprint(percfect_posts_bp)
 from percfect_productions_bp import percfect_productions_bp
 app.register_blueprint(percfect_productions_bp)
 from percfect_api import api_bp
+import percfect_api_3d  # noqa: F401  adds /api/v1/3d routes to api_bp before it registers
 app.register_blueprint(api_bp)
 
 

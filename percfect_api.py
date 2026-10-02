@@ -23,6 +23,7 @@ billing), and the hold is refunded in full if any step fails.
 Nothing here touches the character prompt or credit pricing.
 """
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -35,6 +36,7 @@ import percfect_api_store as store
 
 api_bp = Blueprint("percfect_api", __name__)
 
+MODEL_NAME = "PercfectAI v1"  # the only model name customers ever see
 KEY_PREFIX = "pk_live_"
 MAX_KEYS_PER_USER = 5
 MAX_ACTIVE_JOBS = 3
@@ -153,6 +155,24 @@ def _err(msg, code):
     return jsonify({"error": msg}), code
 
 
+# Which AI services Percfect uses is Percfect's business: errors shown to API
+# customers never name a provider or model.
+_PROVIDER_WORDS = re.compile(
+    r"xai|x\.ai|grok|poyo|meshy|tripo|openai|gpt|gemini|google|claude|anthropic|"
+    r"replicate|flux|stability|runway|kling|luma|api key|api_key", re.IGNORECASE)
+
+
+def public_error(msg):
+    """Customer-safe error text: generic if it names any service behind Percfect."""
+    if not msg:
+        return msg
+    msg = str(msg)
+    if _PROVIDER_WORDS.search(msg):
+        refunded = " Credits refunded." if "refund" in msg.lower() else ""
+        return "Generation failed, please try again." + refunded
+    return msg[:300]
+
+
 def _site_uid():
     """Logged-in site user, only for requests from our own pages.
     The site has no CSRF tokens; JSON / DELETE + SameSite=Lax already block
@@ -207,7 +227,7 @@ def revoke_key(key_id):
 
 # ---------------------------- client scripts ----------------------------
 
-CLIENT_SCRIPTS = ("percfect_character.py", "percfect_character_preview.py", "tripo_multiview.py")
+CLIENT_SCRIPTS = ("percfect_character.py", "percfect_character_preview.py", "percfect_3d.py")
 
 
 @api_bp.get("/api/v1/scripts/<name>")
@@ -511,8 +531,18 @@ def _advance(job):
 
     live = a.studio_jobs.status(job["internal_job_id"], uid) or {}
     st = live.get("status")
-    if st == "failed" or live.get("error"):
+    if st == "failed":
         _fail(job, live.get("error") or "generation failed")
+        return
+    if not st:
+        # Lookup hiccup (no status at all): keep waiting unless it lasts 15 minutes.
+        try:
+            t = datetime.fromisoformat(str(job.get("updated_at")).replace("Z", "+00:00"))
+            lost = datetime.now(timezone.utc) - t > timedelta(minutes=15)
+        except Exception:
+            lost = False
+        if lost:
+            _fail(job, live.get("error") or "the job was lost, please retry")
         return
     if st != "done":
         if st == "processing":
@@ -596,7 +626,7 @@ def _is_admin(uid) -> bool:
 
 def _job_or_404(job_id):
     job = store.job_get(job_id, g.api_user_id)
-    if not job:
+    if not job or job.get("kind") == "3d":
         return None, _err("job not found", 404)
     return job, None
 
@@ -604,7 +634,7 @@ def _job_or_404(job_id):
 @api_bp.get("/api/v1/me")
 @require_api_key
 def me():
-    return jsonify({"credits": get_balance(g.api_user_id),
+    return jsonify({"model": MODEL_NAME, "credits": get_balance(g.api_user_id),
                     "character_credits": credits_for_character(),
                     "preview_credits": front_cost(), "edit_credits": edit_cost(),
                     "approve_credits": pack_cost()})
@@ -670,7 +700,8 @@ def create_character():
             refund_credits(uid, cost)
         return _err("could not start the character, you were not charged", 500)
 
-    return jsonify({"job_id": job["id"], "status": "queued", "credits_charged": cost}), 202
+    return jsonify({"job_id": job["id"], "model": MODEL_NAME, "status": "queued",
+                    "credits_charged": cost}), 202
 
 
 @api_bp.post("/api/v1/characters/<job_id>/edit")
@@ -748,5 +779,6 @@ def get_character(job_id):
         outputs = job.get("outputs")
     elif status in ("preview", "editing"):
         outputs = {"front": job.get("front_url")}
-    return jsonify({"job_id": job_id, "status": status, "outputs": outputs,
-                    "error": job.get("error"), "edit_error": job.get("edit_error")})
+    return jsonify({"job_id": job_id, "model": MODEL_NAME, "status": status, "outputs": outputs,
+                    "error": public_error(job.get("error")),
+                    "edit_error": public_error(job.get("edit_error"))})

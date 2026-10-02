@@ -10,7 +10,7 @@ Setup (once):
 Usage:
     python percfect_character.py me.jpg
     python percfect_character.py "a pirate princess in a red coat"
-    python percfect_character.py me.jpg --tripo     # then send the 4 shots to Tripo -> GLB
+    python percfect_character.py me.jpg --3d        # then make a 3D model (.glb) with Percfect
 """
 
 # ▼▼▼ PASTE YOUR PERCFECT API KEY HERE ▼▼▼
@@ -21,7 +21,6 @@ import argparse
 import getpass
 import mimetypes
 import os
-import subprocess
 import sys
 import time
 
@@ -54,7 +53,7 @@ def save(url, path):
         fail(f"download failed: {url}", r)
     data = r.content
     if path.endswith(".png") and not data.startswith(b"\x89PNG"):
-        # Shots come back as JPEG; Tripo is told these are PNGs, so make them real PNGs.
+        # Shots come back as JPEG; save real PNGs so 3D tools accept them.
         from io import BytesIO
         from PIL import Image
         buf = BytesIO()
@@ -82,7 +81,7 @@ def start(source, headers, preview=False):
     if r.status_code != 202:
         fail("could not start the character", r)
     job = r.json()
-    print(f"  job {job['job_id']} started ({job['credits_charged']} credits)")
+    print(f"  {job.get('model', 'Percfect')} · job {job['job_id']} started ({job['credits_charged']} credits)")
     return job["job_id"]
 
 
@@ -126,20 +125,19 @@ def download_all(data, out):
     return paths
 
 
-def to_tripo(paths, out):
-    print("\nHanding the four shots to Tripo...")
-    tripo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tripo_multiview.py")
-    subprocess.run([sys.executable, tripo,
-                    "--front", paths["front"], "--left", paths["left"],
-                    "--back", paths["back"], "--right", paths["right"],
-                    "--out", os.path.join(out, "character.glb")], check=True)
+def to_percfect_3d(headers, job_id, out):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import percfect_3d  # keep percfect_3d.py in the same folder
+    percfect_3d.API_KEY = headers["Authorization"].split(" ", 1)[1]
+    percfect_3d.make_3d(headers, out, job_id=job_id)
 
 
 def main():
     ap = argparse.ArgumentParser(description="One picture or description -> Percfect 3D-ready shots")
     ap.add_argument("source", help="an image file, or a description in quotes")
     ap.add_argument("--out", default="percfect_out", help="output folder")
-    ap.add_argument("--tripo", action="store_true", help="send the four shots to Tripo for a GLB")
+    ap.add_argument("--3d", dest="make_3d", action="store_true",
+                    help="then make a 3D model (.glb) with Percfect (needs percfect_3d.py)")
     ap.add_argument("--spin", action="store_true", help=argparse.SUPPRESS)  # always included now
     args = ap.parse_args()
 
@@ -149,9 +147,9 @@ def main():
     print("2/3  Building your character...")
     data = wait(job_id, headers)
     print("3/3  Downloading...")
-    paths = download_all(data, args.out)
-    if args.tripo:
-        to_tripo(paths, args.out)
+    download_all(data, args.out)
+    if args.make_3d:
+        to_percfect_3d(headers, job_id, args.out)
 
 
 if __name__ == "__main__":
