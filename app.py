@@ -266,19 +266,14 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 # **NO ONE TOUCHES THE PROMPTS WITHOUT NICK'S PASSWORD.**
 # Agents do not edit CHARACTER_* prompts or build_character_prompt. Nick only.
 # Prompt text only — square 1:1 is API aspect_ratio + letterbox in studio_task_handlers.
-CHARACTER_TEXT_SUFFIX = (
-    ", full body view, facing forward, casual standing pose, plain white background, "
-    "high quality 3D animated Pixar-style character, "
-    "professional 3D render, clean character design"
-)
-
-CHARACTER_IMAGE_PROMPT = (
-    "Transform the character into a clean, high-quality, 3D-style illustration on a "
-    "pure white background. Full front view, facing forward. Show full body, standing "
-    "straight in casual pose. Keep the exact face, hairstyle, clothing, colors, and "
-    "proportions as the original character. High detail, sharp lines, consistent "
-    "lighting, no distortion. Full body, professional character design like a modern "
-    "animated video game render."
+# Nick's prompt, word for word (2026-10-02). Photo: this prompt only, typed
+# words ignored. No photo: their words, then this prompt.
+CHARACTER_PROMPT = (
+    "Ultra realistic 3D animation. "
+    "On a clean white background show this exact replicated  Character's identical "
+    "portrait, of a masterpiece, relaxed, straightforward pose., with that particular "
+    "characters, default, facial expression. head to toe Image filling the frame in a  "
+    "highly detailed, 8K, iconic depiction."
 )
 
 # ── Princess generator (kept far from Stripe; not mixed into checkout) ──
@@ -905,6 +900,8 @@ def user_facing_character_prompt(prompt: str) -> str:
     p = (prompt or "").strip()
     if not p:
         return ""
+    if CHARACTER_PROMPT in p:
+        return p.split(CHARACTER_PROMPT)[0].strip(" .")[:280]
     # Peel common text-mode suffix: ", a male character, full body view, plain white…"
     p = re.sub(
         r",?\s*a (male|female) character\b.*$",
@@ -982,18 +979,17 @@ def build_character_prompt(
             prompt = CHARACTER_MULTI_REF_PROMPT
             prompt += f" Reference set: {tags}. " + "; ".join(roles) + "."
         else:
-            prompt = (
-                CHARACTER_IMAGE_PROMPT
-                + " Use <IMAGE_1> as the sole identity reference."
-            )
+            # One photo: Nick's prompt only — typed words are ignored.
+            return CHARACTER_PROMPT
         if user_desc:
             prompt += (
                 f" Also apply these user details (keep identity/face consistent with "
                 f"the reference photos): {user_desc}"
             )
         return prompt
-    base = user_desc
-    return (base or "a character") + CHARACTER_TEXT_SUFFIX
+    # No photo: their words, then Nick's prompt.
+    base = (user_desc or "a character").rstrip(" .,;")
+    return f"{base}. {CHARACTER_PROMPT}"
 
 
 # Super-accuracy / Precision: 5 credits — search "picture of {name}" → first usable still.

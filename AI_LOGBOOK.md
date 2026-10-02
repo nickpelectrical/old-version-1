@@ -1,5 +1,12 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-02 · Claude · Nick's new character prompt (Nick wrote it, Nick approved)
+
+- Nick's words, verbatim, in `CHARACTER_PROMPT` (app.py): "Ultra realistic 3D animation. On a clean white background show this exact replicated  Character's identical portrait, ... head to toe Image filling the frame in a  highly detailed, 8K, iconic depiction."
+- Photo (Characters page + API): that prompt ONLY, typed words ignored. No photo: "{their words}. " + that prompt.
+- Removed `CHARACTER_IMAGE_PROMPT`, `CHARACTER_TEXT_SUFFIX` (had "Pixar-style" since the Jun 27 first commit, AI-written, Nick never wrote it) and the "Use <IMAGE_1>…" add-on. Precision and multi-ref prompts untouched.
+- Still: NO ONE TOUCHES THE PROMPTS WITHOUT NICK.
+
 ## 2026-10-02 · Claude · API v1 live test passed + fixes
 
 - Live test (Belle cutout, admin key): success. front = generated still; left faces image-left, back, right faces image-right; 360 mp4. All correct by eye.
