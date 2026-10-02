@@ -26,10 +26,9 @@ create table if not exists api_jobs (
   include_360     boolean default false,
   internal_job_id text,                             -- generation_jobs id of the current stage
   front_url       text,
-  front_charged   int default 0,                    -- refunded if the pack step fails
   outputs         jsonb,                            -- {"front","left","back","right","spin_360"} urls
   error           text,
-  credits_charged int default 0,                    -- estimate shown to the client
+  credits_charged int default 0,                    -- credits held at start; refunded in full on failure
   created_at      timestamptz default now(),
   updated_at      timestamptz default now()
 );

@@ -12,11 +12,14 @@ Endpoints
     GET    /api/v1/me                 -> credit balance check
 
 One API job runs the SAME two jobs the Build-a-Character page runs:
-  1. character_one  (photo → approved front shot, charges character_generate_cost)
-  2. character_pack (front → 360 spin, charges character_pack_credit_cost)
-Then four stills are snapped from the spin at 0/90/180/270°. The handlers
-charge on success only, so this module never pre-charges; it only checks the
-balance up front and refunds the front shot if the pack step fails.
+  1. character_one  (photo → front shot still)
+  2. character_pack (front → 360 spin)
+Then left/back/right are snapped from the spin at 90/180/270°; front stays
+the generated still. Billing: the full price (character_generate_cost +
+character_pack_credit_cost) is HELD from the wallet when the job starts,
+with a compare-and-swap so parallel requests can't spend the same credits.
+The handlers then run with billing off (their is_admin flag only gates
+billing), and the hold is refunded in full if any step fails.
 Nothing here touches the character prompt or credit pricing.
 """
 import hashlib
@@ -37,11 +40,13 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
 STALE_STAGE_SECONDS = 5 * 60
 
-# Frames snapped from the 360 spin, in spin order. Snapping 5 evenly spaced
-# frames of one full turn gives 0°, 90°, 180°, 270°, 360°; we keep the first 4.
-# Which side shows at 90° depends on the spin direction — if a test shows the
+# The character page makes a 6s, one-full-turn spin (60° per second), so the
+# angle frames sit at fixed times. Front is the generated still, not a frame.
+# Which side shows at 1.5s depends on spin direction — if a test shows the
 # sides mirrored, swap "left" and "right" here (Tripo needs front, left, back, right).
-SPIN_FRAME_VIEWS = ("front", "left", "back", "right")
+SPIN_SECONDS = 6.0
+SPIN_SECONDS_TOLERANCE = 1.0
+SPIN_FRAME_TIMES = (("left", 0.25), ("back", 0.5), ("right", 0.75))  # fraction of the turn
 
 
 def _app():
@@ -69,6 +74,33 @@ def credits_for_character() -> int:
     return int(character_generate_cost(1)) + int(_app().character_pack_credit_cost())
 
 
+def _wallet_cas(user_id, change) -> bool:
+    """Apply change(row) -> new credit columns (or None) with compare-and-swap,
+    so two requests can't both spend the same credits."""
+    for _ in range(5):
+        row = _user_row(user_id, "picture_credits,video_credits")
+        new_vals = change(row)
+        if new_vals is None:
+            return False
+        res = (db().table("users").update(new_vals).eq("id", user_id)
+               .eq("picture_credits", int(row.get("picture_credits") or 0))
+               .eq("video_credits", int(row.get("video_credits") or 0))
+               .execute())
+        if res.data:
+            return True
+    raise RuntimeError("wallet busy, try again")
+
+
+def hold_credits(user_id, amount) -> bool:
+    from credit_wallet import deduct_update
+    return _wallet_cas(user_id, lambda row: deduct_update(row, amount))
+
+
+def refund_credits(user_id, amount):
+    from credit_wallet import add_credits_update
+    _wallet_cas(user_id, lambda row: add_credits_update(row, amount))
+
+
 # ===================== helpers =====================
 
 def _hash(key: str) -> str:
@@ -84,6 +116,12 @@ def _err(msg, code):
 
 
 def _site_uid():
+    """Logged-in site user, only for requests from our own pages.
+    The site has no CSRF tokens; JSON / DELETE + SameSite=Lax already block
+    cross-site use, and this Origin check is a second lock."""
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return None
     if current_user and current_user.is_authenticated:
         return int(current_user.id)
     return None
@@ -182,29 +220,33 @@ def _to_jpeg(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def _start_front(user_id, is_admin, image_url) -> str:
+# Credits are held up front, so the handlers run with billing off. In both
+# character handlers is_admin only gates the balance check and the charge.
+BILLING_OFF = {"is_admin": True}
+
+
+def _start_front(user_id, image_url) -> str:
     """Same payload the Build-a-Character 'Generate' button sends (one ref photo)."""
     from credit_wallet import character_generate_cost
     from studio_enqueue import enqueue
 
-    a = _app()
     payload = {
         "source_image": image_url,
         "source_images": [image_url],
         "description": "",
         "gender": "",
-        "is_admin": is_admin,
         "super_accuracy": False,
         "cost": character_generate_cost(1),
         "ref_count": 1,
         "seed_image_url": "",
         "search_query": "",
         "source_page_image": "",
+        **BILLING_OFF,
     }
-    return enqueue(a.studio_jobs, user_id, "character_one", payload)
+    return enqueue(_app().studio_jobs, user_id, "character_one", payload)
 
 
-def _start_pack(user_id, is_admin, front_url, prompt) -> str:
+def _start_pack(user_id, front_url, prompt) -> str:
     """Same payload the character page's pack step sends after approve."""
     from studio_enqueue import enqueue
 
@@ -215,26 +257,55 @@ def _start_pack(user_id, is_admin, front_url, prompt) -> str:
         "gender": "",
         "name": "API Character",
         "source_mode": "upload",
-        "is_admin": is_admin,
         "pack_cost": a.character_pack_credit_cost(),
+        **BILLING_OFF,
     }
     return enqueue(a.studio_jobs, user_id, "character_pack", payload)
 
 
-def _snap_views(spin_url, front_url, fallback_images):
-    """Four stills at 0/90/180/270° from the spin; front = the approved front shot."""
-    from studio_task_handlers import _snapshot_angles_from_spin_video
+def _snap_sides(spin_url) -> dict:
+    """left/back/right frames at 1.5s / 3s / 4.5s of the 6s spin.
+    Raises a clear error if the spin isn't ~6s — never guesses angles."""
+    import os
+    import tempfile
 
+    import cv2
+    import requests
+
+    r = requests.get(spin_url, timeout=120)
+    r.raise_for_status()
+    fd, path = tempfile.mkstemp(suffix=".mp4")
     try:
-        frames = _snapshot_angles_from_spin_video(_app(), spin_url, n=5)[:4]
-    except Exception as e:
-        _app().app.logger.warning("api angle snapshot failed: %s", e)
-        frames = list(fallback_images or [])[:4]
-    while len(frames) < 4:
-        frames.append(front_url)
-    views = dict(zip(SPIN_FRAME_VIEWS, frames))
-    views["front"] = front_url or views["front"]
-    return views
+        os.write(fd, r.content)
+        os.close(fd)
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            raise ValueError("could not open the 360 spin video")
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+        seconds = total / fps if fps > 0 else 0
+        if abs(seconds - SPIN_SECONDS) > SPIN_SECONDS_TOLERANCE:
+            raise ValueError(
+                f"the 360 spin came back {seconds:.1f}s long instead of {SPIN_SECONDS:.0f}s, "
+                "so the side and back angles can't be trusted")
+        views = {}
+        for name, frac in SPIN_FRAME_TIMES:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(frac * (total - 1))))
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                raise ValueError(f"could not read the {name} frame from the 360 spin")
+            ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            if not ok:
+                raise ValueError(f"could not save the {name} frame")
+            views[name] = _app()._persist_image_bytes(
+                jpg.tobytes(), ext="jpg", content_type="image/jpeg")
+        cap.release()
+        return views
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 def _claim(job_id, from_stage, update) -> bool:
@@ -246,14 +317,15 @@ def _claim(job_id, from_stage, update) -> bool:
 
 
 def _fail(job, msg):
-    """Mark failed once; refund the front shot if it was charged."""
+    """Mark failed once and refund the full hold."""
     if not _claim(job["id"], job["stage"], {"status": "failed", "stage": "done", "error": msg}):
         return
-    if int(job.get("front_charged") or 0) > 0:
+    held = int(job.get("credits_charged") or 0)
+    if held > 0:
         try:
-            _app()._grant_credits(job["user_id"], int(job["front_charged"]))
+            refund_credits(job["user_id"], held)
         except Exception as e:
-            _app().app.logger.error("api refund failed job=%s: %s", job["id"], e)
+            _app().app.logger.error("api refund failed job=%s amount=%s: %s", job["id"], held, e)
     job.update({"status": "failed", "stage": "done", "error": msg})
 
 
@@ -293,17 +365,12 @@ def _advance(job):
         if not front_url:
             _fail(job, "no front shot was returned")
             return
-        is_admin = bool(_user_row(uid).get("is_admin"))
-        # handler reports "charged" even for admins, who are never charged
-        charged = 0 if is_admin else int(live.get("charged") or 0)
         if not _claim(job["id"], "front", {"stage": "pack_starting", "status": "running",
-                                           "front_url": front_url,
-                                           "front_charged": charged}):
+                                           "front_url": front_url}):
             return
-        job.update({"front_url": front_url, "front_charged": charged,
-                    "stage": "pack_starting"})
+        job.update({"front_url": front_url, "stage": "pack_starting"})
         try:
-            pack_id = _start_pack(uid, is_admin, front_url, live.get("prompt"))
+            pack_id = _start_pack(uid, front_url, live.get("prompt"))
         except Exception as e:
             _fail(job, f"could not start the 360 step: {e}")
             return
@@ -318,7 +385,12 @@ def _advance(job):
             return
         if not _claim(job["id"], "pack", {"stage": "angles"}):
             return
-        views = _snap_views(spin, job.get("front_url"), live.get("images"))
+        job["stage"] = "angles"
+        try:
+            views = {"front": job.get("front_url"), **_snap_sides(spin)}
+        except Exception as e:
+            _fail(job, f"{e} (credits refunded)")
+            return
         if job.get("include_360"):
             views["spin_360"] = spin
         _claim(job["id"], "angles", {"stage": "done", "status": "success", "outputs": views})
@@ -352,40 +424,39 @@ def create_character():
 
     include_360 = request.form.get("include_360", "false").lower() == "true"
     uid = g.api_user_id
-    row = _user_row(uid)
-    is_admin = bool(row.get("is_admin"))
-    cost = credits_for_character()
+    is_admin = bool(_user_row(uid, "is_admin").get("is_admin"))
+    cost = 0 if is_admin else credits_for_character()
 
     active = (db().table("api_jobs").select("id").eq("user_id", uid)
               .neq("stage", "done").execute().data)
     if len(active) >= MAX_ACTIVE_JOBS:
         return _err(f"max {MAX_ACTIVE_JOBS} characters building at once, wait for one to finish", 429)
-    if not is_admin:
-        from credit_wallet import credit_balance
-        need = cost * (len(active) + 1)  # cover jobs already building too
-        if credit_balance(row) < need:
-            return _err(f"not enough credits (needs {need})", 402)
+
+    # Hold the full price now; refunded in full if any step fails.
+    if cost and not hold_credits(uid, cost):
+        return _err(f"not enough credits (needs {cost})", 402)
 
     a = _app()
     try:
         image_url = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
-        internal_id = _start_front(uid, is_admin, image_url)
+        internal_id = _start_front(uid, image_url)
+        job = db().table("api_jobs").insert({
+            "user_id": uid,
+            "api_key_id": g.api_key_id,
+            "status": "queued",
+            "stage": "front",
+            "include_360": include_360,
+            "internal_job_id": internal_id,
+            "credits_charged": cost,
+        }).execute().data[0]
     except Exception as e:
         a.app.logger.error("api character start failed: %s", e)
+        if cost:
+            refund_credits(uid, cost)
         return _err("could not start the character, you were not charged", 500)
 
-    job = db().table("api_jobs").insert({
-        "user_id": uid,
-        "api_key_id": g.api_key_id,
-        "status": "queued",
-        "stage": "front",
-        "include_360": include_360,
-        "internal_job_id": internal_id,
-        "credits_charged": 0 if is_admin else cost,
-    }).execute().data[0]
-
     return jsonify({"job_id": job["id"], "status": "queued",
-                    "credits_charged": job["credits_charged"]}), 202
+                    "credits_charged": cost}), 202
 
 
 @api_bp.get("/api/v1/characters/<job_id>")
