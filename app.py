@@ -126,13 +126,13 @@ def _apply_motion_cors(response):
     return response
 
 
-# xAI account out of money / billing errors are for the owner only. Customers see a
+# Vendor (xAI, PoYo…) out of money / billing errors are for the owner only. Customers see a
 # neutral "busy" line; admins see the raw text so they know to top up xAI.
 _VENDOR_BILLING_RE = re.compile(
     r"(credits or licenses|(does not|doesn't|do not|don't) have (any|enough) credits"
     r"|spending limit|monthly limit|insufficient[_ ]quota|exceeded your current quota"
     r"|console\.x\.ai|purchase (more )?credits|team .{0,60}credits|credit balance is too low"
-    r"|billing (hard )?limit|payment required)",
+    r"|billing (hard )?limit|payment required|insufficient (credits|balance|funds)|HTTP 402)",
     re.IGNORECASE,
 )
 _VENDOR_BILLING_PUBLIC_MSG = "This tool is busy right now. Please try again in a little while. You were not charged."
@@ -156,7 +156,7 @@ def _hide_vendor_billing_errors(response):
         body = response.get_data(as_text=True)
         if len(body) > 500_000 or not _VENDOR_BILLING_RE.search(body):
             return response
-        app.logger.error("xAI billing/credits error on %s: %s", request.path, body[:500])
+        app.logger.error("Vendor billing/credits error on %s: %s", request.path, body[:500])
         if current_user.is_authenticated and getattr(current_user, "is_admin", False):
             return response
         response.set_data(json.dumps(_scrub_vendor_billing(json.loads(body))))
