@@ -611,10 +611,14 @@ textarea.form-control { resize: vertical; min-height: 96px; }
             <div class="field-err" id="err-confirm"></div>
           </div>
           <div class="mb-3">
-            <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">13+ (same as Grok/xAI)</span></label>
+            <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">16+</span></label>
             <input class="form-control" type="date" id="su-birthday" />
             <div class="field-err" id="err-birthday"></div>
           </div>
+          <label style="display:flex;gap:0.5rem;align-items:flex-start;margin-bottom:1rem;color:var(--text-muted);font-size:0.8rem;cursor:pointer;">
+            <input type="checkbox" id="su-news" style="margin-top:0.15rem;accent-color:var(--accent);" />
+            <span>Email me about new characters, cards and features. Unsubscribe anytime.</span>
+          </label>
           <div id="su-error" class="alert alert-danger mb-3" style="display:none;font-size:0.85rem;"></div>
           <button onclick="submitSignup()" class="btn-accent w-100 py-2" style="border-radius:10px;border:none;cursor:pointer;font-size:0.95rem;" id="su-btn">
             Create account →
@@ -733,7 +737,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       fieldShake('su-birthday'); valid = false;
     } else {
       const age = (Date.now() - new Date(dob)) / (365.25 * 24 * 3600 * 1000);
-      if (age < 13) { fieldErr('err-birthday', 'You must be at least 13 (same as Grok/xAI).'); fieldShake('su-birthday'); valid = false; }
+      if (age < 16) { fieldErr('err-birthday', 'You must be at least 16.'); fieldShake('su-birthday'); valid = false; }
     }
     if (!valid) return;
 
@@ -742,7 +746,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       const res = await fetch('/auth/register', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ email, username, password: pw, birthday: dob })
+        body: JSON.stringify({ email, username, password: pw, birthday: dob, marketing_opt_in: document.getElementById('su-news').checked })
       });
       const data = await res.json();
       if (!res.ok) {

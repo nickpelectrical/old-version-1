@@ -11,6 +11,7 @@ import re
 import time
 import html
 import json
+from itsdangerous import URLSafeTimedSerializer
 import math
 from pathlib import Path
 import base64
@@ -3652,7 +3653,71 @@ def _user_meets_min_age(birthday: str) -> bool:
     return age is not None and age >= MIN_ACCOUNT_AGE_YEARS
 
 
-def _do_register(username, password, birthday="", ip=None, email=None):
+# ── Email: verification + opt-in news list ───────────────
+# Columns: migrations/20261003_email_list.sql. Sending needs RESEND_API_KEY on Render;
+# without it nothing is sent and sign-up still works.
+_email_tokens = URLSafeTimedSerializer(app.secret_key, salt="percfect-email")
+
+
+def _send_email(to: str, subject: str, html: str) -> bool:
+    key = (os.getenv("RESEND_API_KEY") or "").strip()
+    if not key or not to:
+        return False
+    try:
+        r = requests.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "from": os.getenv("EMAIL_FROM", "PercfectAI <hello@percfectai.com>"),
+                "to": [to],
+                "subject": subject,
+                "html": html,
+            },
+            timeout=15,
+        )
+        if not r.ok:
+            app.logger.error("Resend send failed %s: %s", r.status_code, r.text[:300])
+        return r.ok
+    except Exception:
+        app.logger.exception("Resend send failed")
+        return False
+
+
+def _site_base_url() -> str:
+    return (os.getenv("SITE_URL") or request.host_url).rstrip("/")
+
+
+def _send_verification_email(user_id, email: str, username: str) -> bool:
+    token = _email_tokens.dumps({"uid": str(user_id), "email": email, "do": "verify"})
+    link = f"{_site_base_url()}/verify-email/{token}"
+    html = (
+        f"<p>Hi {username},</p>"
+        f"<p>Tap the button to confirm this is your email for PercfectAI.</p>"
+        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
+        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify my email</a></p>'
+        f"<p style=\"color:#888;font-size:12px\">If you didn't sign up, ignore this email.</p>"
+    )
+    return _send_email(email, "Verify your PercfectAI email", html)
+
+
+def unsubscribe_link(user_id, email: str) -> str:
+    """Put this in every news email (required by law)."""
+    token = _email_tokens.dumps({"uid": str(user_id), "email": email, "do": "unsub"})
+    return f"{_site_base_url()}/unsubscribe/{token}"
+
+
+def _set_marketing_opt_in(user_id, on: bool) -> None:
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    try:
+        supabase.table("users").update({
+            "marketing_opt_in": bool(on),
+            "marketing_opt_in_at": now if on else None,
+        }).eq("id", user_id).execute()
+    except Exception:
+        app.logger.exception("marketing_opt_in update failed (migration run?)")
+
+
+def _do_register(username, password, birthday="", ip=None, email=None, marketing_opt_in=False):
     import re
     if not username or not password or not email:
         return None, "All fields are required."
@@ -3702,7 +3767,11 @@ def _do_register(username, password, birthday="", ip=None, email=None):
         return None, f"Registration error: {str(e)}"
     if not result.data:
         return None, "Registration failed. Please try again."
-    return User(result.data[0]), None
+    new_user = User(result.data[0])
+    if marketing_opt_in:
+        _set_marketing_opt_in(new_user.id, True)
+    _send_verification_email(new_user.id, email, username)
+    return new_user, None
 
 
 def _do_login(username, password):
@@ -3749,6 +3818,7 @@ def register():
             request.form.get("birthday", ""),
             ip=_get_client_ip(),
             email=request.form.get("email", "").strip().lower(),
+            marketing_opt_in=bool(request.form.get("marketing_opt_in")),
         )
         if err:
             flash(err, "danger")
@@ -3780,6 +3850,52 @@ def login():
     return render_template("login.html", next_url=next_url)
 
 
+@app.route("/verify-email/<token>")
+def verify_email(token):
+    try:
+        data = _email_tokens.loads(token, max_age=7 * 24 * 3600)
+        assert data.get("do") == "verify"
+    except Exception:
+        flash("That verification link is old or broken. Log in and send a new one from Settings.", "danger")
+        return redirect(url_for("login"))
+    try:
+        supabase.table("users").update({
+            "email_verified": True,
+            "email_verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }).eq("id", data["uid"]).eq("email", data["email"]).execute()
+    except Exception:
+        app.logger.exception("email verify update failed")
+    flash("Email verified. Thanks!", "success")
+    return redirect(url_for("account_settings") if current_user.is_authenticated else url_for("login"))
+
+
+@app.route("/unsubscribe/<token>")
+def unsubscribe(token):
+    try:
+        data = _email_tokens.loads(token)
+        assert data.get("do") == "unsub"
+    except Exception:
+        return "That unsubscribe link is broken. Email support@percfectai.com and we'll remove you.", 400
+    _set_marketing_opt_in(data["uid"], False)
+    return ("<!doctype html><meta name=viewport content='width=device-width'>"
+            "<body style='font-family:sans-serif;background:#0b1220;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0'>"
+            "<div style='text-align:center;padding:24px'><h2>You're unsubscribed</h2>"
+            "<p>You won't get news emails from PercfectAI anymore.</p><p><a style='color:#7cb8ff' href='/'>Back to the site</a></p></div>")
+
+
+@app.route("/auth/resend-verification", methods=["POST"])
+@login_required
+def resend_verification():
+    try:
+        row = supabase.table("users").select("email").eq("id", current_user.id).single().execute().data or {}
+    except Exception:
+        row = {}
+    sent = _send_verification_email(current_user.id, row.get("email") or "", current_user.username)
+    if not sent:
+        return jsonify({"error": "Email isn't set up yet. Try again later."}), 503
+    return jsonify({"ok": True})
+
+
 @app.route("/auth/register", methods=["POST"])
 def auth_register_ajax():
     data = request.get_json() or {}
@@ -3789,6 +3905,7 @@ def auth_register_ajax():
         data.get("birthday", ""),
         ip=_get_client_ip(),
         email=data.get("email", "").strip().lower(),
+        marketing_opt_in=bool(data.get("marketing_opt_in")),
     )
     if err:
         return jsonify({"error": err}), 400

@@ -117,6 +117,8 @@
     .rules { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .rules span { font-family: "JetBrains Mono", monospace; font-size: 11px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line2); color: var(--faint); background: var(--inset); }
     .rules span.ok { color: #3fca8a; border-color: rgba(63,202,138,.5); background: rgba(63,202,138,.1); }
+    .optin { text-transform: none; letter-spacing: 0; font-family: "Inter", sans-serif; font-weight: 500; display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 16px; color: var(--faint); font-size: 13px; line-height: 1.4; cursor: pointer; }
+    .optin input { width: 17px; height: 17px; margin-top: 1px; flex: none; accent-color: var(--electric-hi); }
     .note { color: var(--faint); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; font-family: "Inter", sans-serif; }
     .perks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
     .perks li { display: flex; gap: 12px; align-items: flex-start; color: var(--ink); font-size: 15px; line-height: 1.45; }
@@ -201,6 +203,7 @@
             <input type="date" id="r-birthday" />
             <div class="err" id="rerr-birthday"></div>
           </div>
+          <label class="optin"><input type="checkbox" id="r-news" /> <span>Email me about new characters, cards and features. Unsubscribe anytime.</span></label>
           <button type="submit" class="go" id="r-btn">Create account →</button>
         </form>
         <p class="help">By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
@@ -287,7 +290,7 @@
           const res = await fetch("/auth/register", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, username, password: pw, birthday: dob }),
+            body: JSON.stringify({ email, username, password: pw, birthday: dob, marketing_opt_in: $("r-news").checked }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
