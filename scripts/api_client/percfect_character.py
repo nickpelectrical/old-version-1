@@ -125,20 +125,23 @@ def download_all(data, out):
     return paths
 
 
-def to_percfect_3d(headers, job_id, out):
+def to_percfect_3d(headers, job_id, out, graceful=True):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import percfect_3d  # keep percfect_3d.py in the same folder
     percfect_3d.API_KEY = headers["Authorization"].split(" ", 1)[1]
-    percfect_3d.make_3d(headers, out, job_id=job_id)
+    percfect_3d.make_3d(headers, out, job_id=job_id, graceful=graceful)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="One picture or description -> Percfect 3D-ready shots")
+    ap = argparse.ArgumentParser(
+        description="One picture or description -> Percfect: 4 shots + 360 + 3D model (.glb)")
     ap.add_argument("source", help="an image file, or a description in quotes")
     ap.add_argument("--out", default="percfect_out", help="output folder")
-    ap.add_argument("--3d", dest="make_3d", action="store_true",
-                    help="then make a 3D model (.glb) with Percfect (needs percfect_3d.py)")
+    ap.add_argument("--no-3d", dest="make_3d", action="store_false",
+                    help="stop after the 4 shots + 360 (skip the 3D model)")
+    ap.add_argument("--3d", dest="make_3d", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--spin", action="store_true", help=argparse.SUPPRESS)  # always included now
+    ap.set_defaults(make_3d=True)
     args = ap.parse_args()
 
     headers = {"Authorization": f"Bearer {api_key()}"}

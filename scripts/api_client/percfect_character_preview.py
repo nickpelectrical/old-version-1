@@ -48,8 +48,10 @@ def main():
     ap = argparse.ArgumentParser(description="Preview the front, edit it, then make the 4 shots")
     ap.add_argument("source", help="an image file, or a description in quotes")
     ap.add_argument("--out", default="percfect_out", help="output folder")
-    ap.add_argument("--3d", dest="make_3d", action="store_true",
-                    help="then make a 3D model (.glb) with Percfect (needs percfect_3d.py)")
+    ap.add_argument("--no-3d", dest="make_3d", action="store_false",
+                    help="stop after the 4 shots + 360 (skip the 3D model)")
+    ap.add_argument("--3d", dest="make_3d", action="store_true", help=argparse.SUPPRESS)
+    ap.set_defaults(make_3d=True)
     args = ap.parse_args()
 
     if API_KEY:

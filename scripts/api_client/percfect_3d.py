@@ -50,8 +50,10 @@ def api_key():
     return key or getpass.getpass("Paste your Percfect API key: ").strip()
 
 
-def start(headers, job_id=None, shots=None):
-    """Start a 3D model from a finished API character, or from {view: path}."""
+def start(headers, job_id=None, shots=None, graceful=False):
+    """Start a 3D model from a finished API character, or from {view: path}.
+    graceful=True: if 3D isn't switched on yet, print a note and return None
+    instead of exiting (used by the full character pipeline)."""
     if job_id:
         r = requests.post(f"{BASE_URL}/api/v1/3d", headers=headers,
                           data={"job_id": job_id}, timeout=120)
@@ -69,6 +71,12 @@ def start(headers, job_id=None, shots=None):
         finally:
             for fh in handles:
                 fh.close()
+    if r.status_code == 503 and graceful:
+        try:
+            print("  (3D model: " + (r.json().get("error") or "coming soon") + ")")
+        except ValueError:
+            print("  (3D model: coming soon)")
+        return None
     if r.status_code != 202:
         fail("could not start the 3D model", r)
     job = r.json()
@@ -102,10 +110,13 @@ def wait(job_id, headers):
         time.sleep(POLL_SECONDS)
 
 
-def make_3d(headers, out, job_id=None, shots=None):
-    """Shared with percfect_character.py --3d."""
+def make_3d(headers, out, job_id=None, shots=None, graceful=False):
+    """Shared with the character scripts' full pipeline."""
     print("Building your 3D model (this takes a few minutes)...")
-    data = wait(start(headers, job_id=job_id, shots=shots), headers)
+    jid = start(headers, job_id=job_id, shots=shots, graceful=graceful)
+    if jid is None:
+        return None
+    data = wait(jid, headers)
     path = os.path.join(out, "character.glb")
     os.makedirs(out, exist_ok=True)
     r = requests.get(data["outputs"]["glb"], timeout=600)
