@@ -30,31 +30,24 @@ def enabled() -> bool:
     return (os.environ.get("PERCFECT_3D_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-# ---------------------------- provider (swap here) ----------------------------
+# ---------------------------- provider (meshy | tripo | replicate) ----------------------------
+# Pick the engine with env PERCFECT_3D_PROVIDER. The provider name is stamped onto
+# the task id so polling still routes correctly if the default is switched mid-job.
 
 def _provider_start(views: dict) -> str:
     """Start a 3D task from {front, left, back, right} public URLs; return its id."""
-    import poyo_client
-
-    # Meshy wants front, back, left, right.
-    urls = [views[v] for v in ("front", "back", "left", "right") if views.get(v)]
-    data = poyo_client.create_meshy_task(image_urls=urls, options={"name": "percfect-api"})
-    return poyo_client._task_id_from_create(data)
+    import percfect_3d_providers as p
+    name = p.current()
+    return f"{name}:{p.start(name, views)}"
 
 
 def _provider_poll(task_id: str):
     """(status, glb_url, error): status is running | success | failed."""
-    import poyo_client
-
-    data = poyo_client.get_task(task_id)
-    st = poyo_client._status_of(data)
-    if st in {"failed", "error", "canceled", "cancelled", "rejected"}:
-        inner = data.get("data") if isinstance(data.get("data"), dict) else {}
-        return "failed", None, str(inner.get("error_message") or data.get("error") or st)
-    if st in {"succeeded", "success", "completed", "complete", "done", "finished"}:
-        glb = poyo_client._output_glb_url(data)
-        return ("success", glb, None) if glb else ("failed", None, "no GLB came back")
-    return "running", None, None
+    import percfect_3d_providers as p
+    name, sep, raw = task_id.partition(":")
+    if not sep:  # legacy id with no provider prefix → whatever is current
+        name, raw = p.current(), task_id
+    return p.poll(name, raw)
 
 
 # ---------------------------- helpers ----------------------------

@@ -1,5 +1,11 @@
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
+## 2026-10-03 · Claude · 3D: three swappable engines (meshy · tripo · replicate)
+
+- `percfect_3d_providers.py`: one interface (start/poll) with three backends. Pick with env `PERCFECT_3D_PROVIDER` = meshy | tripo | replicate (default meshy). Provider name is stamped onto the task id so polling still routes if the default is switched mid-job.
+- Keys (only the chosen engine's is needed, set on Render): meshy=POYO_API_KEY · tripo=TRIPO_API_KEY · replicate=REPLICATE_API_TOKEN (+ REPLICATE_3D_MODEL, default firtoz/trellis; tune input via REPLICATE_3D_IMAGES_KEY / REPLICATE_3D_EXTRA_INPUT).
+- `percfect_api_3d.py` `_provider_start/_poll` now delegate to the module. Customers still only ever see "PercfectAI v1". 3D still OFF until PERCFECT_3D_ENABLED=1.
+
 ## 2026-10-02 · Claude · Characters page: "Make character 3D" + revolving 3D stage
 
 - Button under the Hero card CTA after a character is finished (`#make3d-btn`). Opens `templates/partials/stage_3d.html`: dark revolving stage (three.js 0.160 from unpkg), GLB lands on it, drag to spin / scroll to zoom, Download .glb.
