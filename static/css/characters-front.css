@@ -1,45 +1,72 @@
-/* Percfect Characters front only. No layout or feature changes. */
+/* Percfect Characters front. Layout and features unchanged. */
 body.theme-characters {
-  background-color: #05060d;
+  background-color: #04060e;
   background-image:
-    linear-gradient(rgba(80, 140, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(80, 140, 255, 0.05) 1px, transparent 1px),
-    radial-gradient(900px 420px at 80% 0%, rgba(180, 60, 255, 0.22), transparent 55%),
-    radial-gradient(700px 380px at 8% 12%, rgba(0, 190, 255, 0.14), transparent 50%);
-  background-size: 48px 48px, 48px 48px, auto, auto;
+    linear-gradient(rgba(70, 120, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(70, 120, 255, 0.07) 1px, transparent 1px),
+    radial-gradient(1000px 480px at 70% -10%, rgba(170, 40, 255, 0.28), transparent 55%),
+    radial-gradient(800px 420px at 0% 20%, rgba(0, 160, 255, 0.16), transparent 50%);
+  background-size: 42px 42px, 42px 42px, auto, auto;
   background-attachment: fixed;
 }
 body.theme-characters .char-page-title,
 body.theme-characters .hero-grad {
-  background: linear-gradient(90deg, #ff7ad9 0%, #c084fc 55%, #7c5cff 100%);
+  background: linear-gradient(90deg, #ff6ec7 0%, #d16bff 45%, #7aa2ff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  text-shadow: none;
 }
 body.theme-characters .chars-input,
-body.theme-characters .chars-prompt,
-body.theme-characters .chars-gen-slot,
-body.theme-characters .chars-col-adv,
-body.theme-characters .chars-wide,
-body.theme-characters .chars-main-ref,
-body.theme-characters .ref-cell {
-  border: 1px solid rgba(0, 220, 255, 0.72) !important;
-  box-shadow: 0 0 16px rgba(0, 190, 255, 0.28), inset 0 0 22px rgba(0, 80, 180, 0.16);
-  background: rgba(6, 12, 28, 0.78) !important;
+body.theme-characters .chars-prompt {
+  border: 1px solid rgba(0, 210, 255, 0.85) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 0 14px rgba(0, 190, 255, 0.35), inset 0 0 18px rgba(0, 80, 180, 0.25);
+  background: rgba(4, 10, 28, 0.85) !important;
 }
+body.theme-characters .chars-gen-slot {
+  border: 1px solid rgba(80, 220, 255, 0.95) !important;
+  border-radius: 18px !important;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+  box-shadow: 0 0 18px rgba(0, 200, 255, 0.55), inset 0 0 24px rgba(0, 90, 200, 0.25);
+  background:
+    linear-gradient(rgba(0, 180, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 180, 255, 0.08) 1px, transparent 1px),
+    rgba(4, 10, 26, 0.9) !important;
+  background-size: 16px 16px, 16px 16px, auto;
+}
+body.theme-characters .chars-gen-slot .slot-ph { color: #8af0ff; font-size: 1.1rem; }
 body.theme-characters .chars-col-adv,
-body.theme-characters .chars-wide,
-body.theme-characters .chars-precision-btn {
-  border-color: rgba(196, 70, 255, 0.75) !important;
-  box-shadow: 0 0 18px rgba(180, 60, 255, 0.28);
+body.theme-characters .chars-main-ref,
+body.theme-characters .ref-cell,
+body.theme-characters .chars-wide {
+  border: 1px solid rgba(210, 70, 255, 0.9) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 0 20px rgba(190, 50, 255, 0.4), inset 0 0 28px rgba(90, 0, 160, 0.2);
+  background: rgba(8, 6, 22, 0.82) !important;
+}
+body.theme-characters .chars-main-ref { position: relative; }
+body.theme-characters .chars-main-ref::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 140px;
+  height: 140px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(190, 80, 255, 0.7);
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 10px, rgba(190, 80, 255, 0.35) 11px),
+    repeating-linear-gradient(90deg, transparent, transparent 10px, rgba(190, 80, 255, 0.35) 11px);
+  box-shadow: 0 0 24px rgba(190, 60, 255, 0.45);
+  pointer-events: none;
+  z-index: 0;
 }
 body.theme-characters .chars-start-btn,
-body.theme-characters .chars-precision-btn,
-body.theme-characters .arena-btn.btn-accent {
-  background: linear-gradient(90deg, #7a2cff, #e14bff) !important;
-  box-shadow: 0 0 22px rgba(180, 70, 255, 0.45);
-  border: 1px solid rgba(220, 140, 255, 0.7) !important;
-}
-body.theme-characters .chars-gen-slot .slot-ph {
-  color: #7ee7ff;
+body.theme-characters .chars-precision-btn {
+  background: linear-gradient(90deg, #6a22ff, #e14bff) !important;
+  border: 1px solid rgba(230, 150, 255, 0.85) !important;
+  box-shadow: 0 0 22px rgba(190, 60, 255, 0.55);
+  border-radius: 12px !important;
 }
