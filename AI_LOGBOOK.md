@@ -1596,3 +1596,7 @@ Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending
 - Amped `characters-front.css` (neon cards/slots/CTAs). Logo left exact. Features unchanged.
 - Cache-bust link `?v=cool2` in base.html so Render/CF serves the new file.
 
+## 2026-10-06 — Characters neon baked into template (Grok Build)
+- Inline board CSS in `percfect_character.html` updated (cards, cyan HUD slots, CTAs, bg). External CSS was losing to later page styles.
+- Features/IDs/JS unchanged. Logo exact.
+
