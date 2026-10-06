@@ -1,3 +1,7 @@
+## 2026-10-06 — Battle Cards lobby art on the live page
+
+Nick approved: yes (push to website). Visual only. Lobby plate is now `static/assets/battle/battle_lobby_art.webp`. Gate and ticket tooltip no longer say free. Cache bump b3. Ticket math unchanged.
+
 # AI LOGBOOK — every AI logs every change here (newest at top)
 
 ## 2026-10-03 · Claude · 3D: three swappable engines (meshy · tripo · replicate)

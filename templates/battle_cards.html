@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <script src="/static/js/studio_jobs.js?v=gen-opt-3" defer></script>
-  <link rel="stylesheet" href="/static/css/battle-cards.css?v=b2" />
+  <link rel="stylesheet" href="/static/css/battle-cards.css?v=b3" />
 </head>
 <body>
   <svg class="bt-grid" id="grid" aria-hidden="true"></svg>
@@ -26,7 +26,7 @@
         <button type="button" data-step="5"><i>05</i>Result</button>
       </nav>
       <div class="bt-wallet">
-        <span class="bt-tix" title="Your tickets. {{ daily_free_tickets|default(2) }} free every day.">
+        <span class="bt-tix" title="Your tickets. Daily tickets land when you sign in.">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M13 6v12" stroke-dasharray="2 2"/></svg>
           <b id="tixBal">{{ tickets|default(0) }}</b><small>tickets</small>
         </span>
@@ -52,7 +52,7 @@
       creditsPerTicket: {{ credits_per_ticket|default(5)|int }}
     };
   </script>
-  <script src="/static/js/battle-cards.js?v=b2"></script>
+  <script src="/static/js/battle-cards.js?v=b3"></script>
 {% include 'partials/site_music.html' %}
 </body>
 </html>

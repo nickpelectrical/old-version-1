@@ -89,7 +89,7 @@
     const main = $("main");
     main.className = `bt-main bt-s${state.step}`;
     if (!CFG.loggedIn) {
-      main.innerHTML = `<div class="bt-gate"><div class="bt-h2">Battle Cards</div><p>Please <a href="/login?next=/studios/battle-cards">log in</a> to battle. You get free tickets every day.</p></div>`;
+      main.innerHTML = `<div class="bt-gate"><div class="bt-h2">Battle Cards</div><p>Please <a href="/login?next=/studios/battle-cards">log in</a> to battle. Daily tickets land when you sign in.</p></div>`;
       return;
     }
     main.innerHTML = [null, pickHtml, lobbyHtml, syncHtml, directorHtml, resultHtml][state.step]();
@@ -154,7 +154,7 @@
         </div>
         <div class="bt-pick-foot">
           <div class="bt-cta"><button type="button" class="bt-btn blue" id="toLobby" ${ready ? "" : "disabled"}>Enter the lobby →</button>
-            <span class="bt-note">Tickets are only spent when you press Battle.</span></div>
+            <span class="bt-note">Tickets are only spent once both players agree.</span></div>
           ${leeraHtml("Speaking", esc(tip))}
         </div>
       </section>`;
@@ -316,7 +316,7 @@
     const short = !CFG.isAdmin && state.tickets < cost();
     const label = state.busy
       ? "Rolling the dice…"
-      : `Battle · ${state.duration} seconds · ${cost()} tickets${CFG.isAdmin ? " (free for you)" : ""}`;
+      : `Battle · ${state.duration} seconds · ${cost()} tickets${CFG.isAdmin ? " · not charged" : ""}`;
     const arenaName = state.arena === "upload" ? "your arena" : ((CFG.arenas || []).find((a) => a.key === state.arena) || {}).label || "the arena";
     const leera = state.rolled ? rollLine() : `${esc(cap(words[state.duration] || state.duration))} seconds in ${esc(arenaName)}. Press Battle and I'll roll: each die picks the skill that fighter lands. Then I'll write the fight.`;
     return `
