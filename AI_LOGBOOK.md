@@ -1586,10 +1586,3 @@ Nick has APPROVED the current homepage (templates/landing_live.html) and studios
 - Brand: crowned-P logo (static/assets/brand/) in headers, favicon, library FAB, card corners.
 **DO NOT redesign, rearrange, re-copy, or "enhance" these pages. Do not swap card images. Any change requires Nick's explicit sign-off first.**
 Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending at GoDaddy), /studios/library page added, Card Lab prototype at /proto/card-lab, character prompts fixed for head-to-toe framing.
-
-## 2026-10-06 — Photos frontend match Characters design (Grok Build)
-- **What:** Restyled live Photos page chrome to match Nick’s updated Characters design (magenta/violet panels, hero glow, chips/buttons). Frontend CSS only.
-- **Files:** `templates/base.html` (theme-photos tokens), `static/css/photos_mock.css` (theme-photos), `templates/percfectstudios.html` (scoped body.theme-photos styles).
-- **Not changed:** Photos features, IDs, JS, generate/batch/split/aspect/styles APIs, Videos theme, Characters route.
-- **Why:** Nick: style existing Photos to match the new Characters page design; keep backend identical.
-

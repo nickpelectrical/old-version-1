@@ -108,8 +108,7 @@ body {
 }
 
 /* Studio page themes — set on <body class="theme-photos"> etc. */
-/* Photos chrome aligned to updated Characters design (magenta/violet studio) */
-body.theme-photos  { --theme: #d946ef; --theme-2: #a855f7; --theme-grad: linear-gradient(135deg,#fff 0%,#f0abfc 40%,#d946ef 100%); --theme-soft: rgba(217, 70, 239, 0.16); --accent: #d946ef; --accent-2: #e879f9; --accent-3: #f5d0fe; --accent-soft: rgba(217, 70, 239, 0.16); --glow: 0 20px 60px rgba(217, 70, 239, 0.22); --bg: #07060a; --bg-2: #120e16; --bg-3: #1a1220; --border: #3a2438; --border-2: #4a3148; }
+body.theme-photos  { --theme: #38bdf8; --theme-2: #a855f7; --theme-grad: var(--grad-photo); --theme-soft: rgba(56, 189, 248, 0.14); --accent: #38bdf8; --accent-2: #7dd3fc; --accent-3: #e0f2fe; --accent-soft: rgba(56, 189, 248, 0.14); --glow: 0 20px 60px rgba(56, 189, 248, 0.18); }
 body.theme-videos  { --theme: #f43f5e; --theme-2: #fb923c; --theme-grad: var(--grad-video); --theme-soft: rgba(244, 63, 94, 0.14); --accent: #f43f5e; --accent-2: #fb7185; --accent-3: #fecdd3; --accent-soft: rgba(244, 63, 94, 0.14); --glow: 0 20px 60px rgba(244, 63, 94, 0.18); }
 body.theme-chars   { --theme: #e11d48; --theme-2: #7f1020; --theme-grad: var(--grad-brand); --theme-soft: rgba(225, 29, 72, 0.16); --accent: #fb3b5c; --accent-2: #e11d48; --accent-3: #fecdd3; --accent-soft: rgba(225, 29, 72, 0.16); }
 body.theme-arena   { --theme: #fbbf24; --theme-2: #f43f5e; --theme-grad: var(--grad-arena); --theme-soft: rgba(251, 191, 36, 0.12); --accent: #fbbf24; --accent-2: #fcd34d; --accent-3: #fef3c7; --accent-soft: rgba(251, 191, 36, 0.14); --glow: 0 20px 60px rgba(251, 191, 36, 0.15); }
