@@ -1592,3 +1592,7 @@ Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending
 - **Not changed:** Photos (purple beginners restyle already reverted), backend, prompts, styles options.
 - **Next:** Photos page visual match after Nick confirms Characters.
 
+## 2026-10-06 — Characters look-cool front (Grok Build)
+- Amped `characters-front.css` (neon cards/slots/CTAs). Logo left exact. Features unchanged.
+- Cache-bust link `?v=cool2` in base.html so Render/CF serves the new file.
+
