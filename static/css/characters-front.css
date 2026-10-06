@@ -1,35 +1,45 @@
-/* Front only. Loaded by percfect_character.html. No layout changes. */
+/* Percfect Characters front only. No layout or feature changes. */
 body.theme-characters {
-  background:
-    radial-gradient(900px 420px at 80% 0%, rgba(168,70,255,.18), transparent 55%),
-    radial-gradient(700px 380px at 10% 10%, rgba(0,180,255,.12), transparent 50%),
-    #07060f;
+  background-color: #05060d;
+  background-image:
+    linear-gradient(rgba(80, 140, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(80, 140, 255, 0.05) 1px, transparent 1px),
+    radial-gradient(900px 420px at 80% 0%, rgba(180, 60, 255, 0.22), transparent 55%),
+    radial-gradient(700px 380px at 8% 12%, rgba(0, 190, 255, 0.14), transparent 50%);
+  background-size: 48px 48px, 48px 48px, auto, auto;
+  background-attachment: fixed;
 }
-body.theme-characters .char-hero-top::before {
-  background: radial-gradient(circle, rgba(0,200,255,.16) 0%, transparent 65%);
+body.theme-characters .char-page-title,
+body.theme-characters .hero-grad {
+  background: linear-gradient(90deg, #ff7ad9 0%, #c084fc 55%, #7c5cff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 body.theme-characters .chars-input,
 body.theme-characters .chars-prompt,
 body.theme-characters .chars-gen-slot,
 body.theme-characters .chars-col-adv,
-body.theme-characters .chars-wide {
-  border: 1px solid rgba(0,210,255,.55) !important;
-  box-shadow: 0 0 18px rgba(0,180,255,.18), inset 0 0 24px rgba(0,80,160,.12);
-  background: rgba(6,10,24,.72) !important;
-}
-body.theme-characters .chars-gen-slot {
-  border: 1px solid rgba(0,220,255,.7) !important;
-  box-shadow: 0 0 16px rgba(0,200,255,.28);
+body.theme-characters .chars-wide,
+body.theme-characters .chars-main-ref,
+body.theme-characters .ref-cell {
+  border: 1px solid rgba(0, 220, 255, 0.72) !important;
+  box-shadow: 0 0 16px rgba(0, 190, 255, 0.28), inset 0 0 22px rgba(0, 80, 180, 0.16);
+  background: rgba(6, 12, 28, 0.78) !important;
 }
 body.theme-characters .chars-col-adv,
-body.theme-characters .chars-precision-btn,
-body.theme-characters .chars-wide {
-  border-color: rgba(190,70,255,.65) !important;
-  box-shadow: 0 0 18px rgba(180,60,255,.22);
+body.theme-characters .chars-wide,
+body.theme-characters .chars-precision-btn {
+  border-color: rgba(196, 70, 255, 0.75) !important;
+  box-shadow: 0 0 18px rgba(180, 60, 255, 0.28);
 }
 body.theme-characters .chars-start-btn,
-body.theme-characters .chars-precision-btn {
-  background: linear-gradient(90deg, #7a2cff, #d946ef) !important;
-  box-shadow: 0 0 22px rgba(180,70,255,.45);
+body.theme-characters .chars-precision-btn,
+body.theme-characters .arena-btn.btn-accent {
+  background: linear-gradient(90deg, #7a2cff, #e14bff) !important;
+  box-shadow: 0 0 22px rgba(180, 70, 255, 0.45);
+  border: 1px solid rgba(220, 140, 255, 0.7) !important;
 }
-/* deploy trigger 2026-10-06 restore base */
+body.theme-characters .chars-gen-slot .slot-ph {
+  color: #7ee7ff;
+}
