@@ -1,0 +1,34 @@
+/* Front only. Loaded by percfect_character.html. No layout changes. */
+body.theme-characters {
+  background:
+    radial-gradient(900px 420px at 80% 0%, rgba(168,70,255,.18), transparent 55%),
+    radial-gradient(700px 380px at 10% 10%, rgba(0,180,255,.12), transparent 50%),
+    #07060f;
+}
+body.theme-characters .char-hero-top::before {
+  background: radial-gradient(circle, rgba(0,200,255,.16) 0%, transparent 65%);
+}
+body.theme-characters .chars-input,
+body.theme-characters .chars-prompt,
+body.theme-characters .chars-gen-slot,
+body.theme-characters .chars-col-adv,
+body.theme-characters .chars-wide {
+  border: 1px solid rgba(0,210,255,.55) !important;
+  box-shadow: 0 0 18px rgba(0,180,255,.18), inset 0 0 24px rgba(0,80,160,.12);
+  background: rgba(6,10,24,.72) !important;
+}
+body.theme-characters .chars-gen-slot {
+  border: 1px solid rgba(0,220,255,.7) !important;
+  box-shadow: 0 0 16px rgba(0,200,255,.28);
+}
+body.theme-characters .chars-col-adv,
+body.theme-characters .chars-precision-btn,
+body.theme-characters .chars-wide {
+  border-color: rgba(190,70,255,.65) !important;
+  box-shadow: 0 0 18px rgba(180,60,255,.22);
+}
+body.theme-characters .chars-start-btn,
+body.theme-characters .chars-precision-btn {
+  background: linear-gradient(90deg, #7a2cff, #d946ef) !important;
+  box-shadow: 0 0 22px rgba(180,70,255,.45);
+}
