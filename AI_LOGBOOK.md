@@ -1621,3 +1621,9 @@ Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending
 - Inline board CSS in `percfect_character.html` updated (cards, cyan HUD slots, CTAs, bg). External CSS was losing to later page styles.
 - Features/IDs/JS unchanged. Logo exact.
 
+## 2026-10-09 — Landed Claude xaipro skill on main (Grok Build)
+- Cherry-picked `416928a` from `origin/claude/vibrant-mendel-pa2a1y` → main
+- Right repo: `github.com/nickpelectrical/percfectstudios` (Render). Not Vercel.
+- Skill: `.claude/skills/xaipro/` (xAI Imagine `aspect_ratio` docs included)
+- Did NOT cherry-pick the huge 3d/audio skill commits yet
+
