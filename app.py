@@ -2915,13 +2915,6 @@ def generate_image_xai(
         if urls:
             endpoint = f"{XAI_BASE_URL}/images/edits"
             if len(urls) == 1:
-                # xAI multi-image edit form: `images` array + `aspect_ratio` overrides the
-                # output shape (docs: Multi-Image Editing). One ref goes in the same array.
-                attempts.append(("single:images-array", _with_aspect({
-                    "model": model,
-                    "prompt": prompt,
-                    "images": [{"url": urls[0]}],
-                })))
                 attempts.append(("single:image-obj", _with_aspect({
                     "model": model,
                     "prompt": prompt,
