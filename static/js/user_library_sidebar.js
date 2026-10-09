@@ -1561,10 +1561,21 @@
     const refresh = $('user-lib-refresh');
     if (!fab) return; // not logged in / partial missing
 
+    // One tap = quick panel (sort tabs, drag onto refs/prompt). Two taps = full library page.
+    let fabTimer = null;
     fab.addEventListener('click', () => {
-      // FAB opens normal library (exit pick mode if active)
-      if (pickMode) clearPickUi(true);
-      toggle();
+      if (fabTimer) {
+        clearTimeout(fabTimer);
+        fabTimer = null;
+        window.location.href = '/library';
+        return;
+      }
+      fabTimer = setTimeout(() => {
+        fabTimer = null;
+        // FAB opens normal library (exit pick mode if active)
+        if (pickMode) clearPickUi(true);
+        toggle();
+      }, 280);
     });
     if (close) close.addEventListener('click', () => setOpen(false));
     if (scrim) scrim.addEventListener('click', () => setOpen(false));
