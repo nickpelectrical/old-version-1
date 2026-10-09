@@ -1,3 +1,12 @@
+## 2026-10-09 · Grok · Photos + Videos neon front (CSS only)
+
+- New `static/css/photos-videos-front.css`: Characters-level neon, **layout/features untouched**.
+  - **Photos** (`theme-photos`): cyan/violet mesh, glowing columns, HUD refs, cyan chips, gradient Generate / batch.
+  - **Videos** (`theme-videos`): rose/ember mesh, glowing gen + extend boards, neon mid frame, rose ref grid, ember CTAs.
+- Linked from `templates/base.html` (`?v=neon1`) next to characters-front.
+- Does **not** touch generate JS, credits, extend logic, library, or logo marks.
+- Deploy: `git push origin main` (Render).
+
 ## 2026-10-06 — Battle Cards lobby art on the live page
 
 Nick approved: yes (push to website). Visual only. Lobby plate is now `static/assets/battle/battle_lobby_art.webp`. Gate and ticket tooltip no longer say free. Cache bump b3. Ticket math unchanged.
