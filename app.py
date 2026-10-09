@@ -3048,8 +3048,8 @@ def generate_image_xai(
             if resp.ok:
                 try:
                     app.logger.info(
-                        "xAI image payload shape succeeded: %s (model=%s, refs=%d)",
-                        shape_label, model, len(urls),
+                        "xAI image payload shape succeeded: %s (model=%s, refs=%d, aspect_ratio_sent=%s)",
+                        shape_label, model, len(urls), payload.get("aspect_ratio", "OMITTED"),
                     )
                 except Exception:
                     pass
