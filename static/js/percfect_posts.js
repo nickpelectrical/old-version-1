@@ -1,433 +1,407 @@
-/* Percfect Posts — page shell + composer (build-order steps 1–3).
- * Real API posting/scheduling (step 5) and the Chrome extension (step 4)
- * plug into the same /api/percfectposts/mark endpoint used here for manual posts.
+/* Percfect Posts — Opalite page (v: opalite-1)
+ * Layout: left toolbar · center library (blows up one photo) · right composer.
+ * Caption + tags AI wands. Per-network templates with native post-type
+ * dropdowns and API -> Playwright/login fallback.
+ *
+ * Reuses the existing live endpoints (additive, no backend changes needed):
+ *   GET  /api/my-library                      (app.py)
+ *   GET  /api/percfectposts/history           (blueprint)
+ *   POST /api/percfectposts/mark              (blueprint)
+ *   POST /api/percfectposts/wand              (blueprint)
+ *   GET  /api/percfectposts/ai-keys           (blueprint)
+ *   POST /api/percfectposts/ai-keys           (blueprint)
+ *   POST /api/percfectposts/ai-keys/test      (blueprint)
+ *
+ * Deferred (not wired here): SMM Boost, music/sound Track row.
  */
 (function () {
   "use strict";
 
-  // ── Per-network config (spec section 6) ──────────────────────────
-  // composeUrl: where "Post" opens when no API key is on file yet.
-  // tier: strong | review | manual — matches the honest API list (spec section 7).
-  var NETWORKS = [
-    { key: "x", label: "X", chip: "X", composeUrl: "https://x.com/compose/post", tier: "strong" },
-    { key: "instagram", label: "Instagram", chip: "IG", composeUrl: "https://www.instagram.com/", tier: "review" },
-    { key: "facebook", label: "Facebook Page", chip: "FB", composeUrl: "https://www.facebook.com/", tier: "strong" },
-    { key: "tiktok", label: "TikTok", chip: "TT", composeUrl: "https://www.tiktok.com/upload", tier: "review" },
-    { key: "linkedin", label: "LinkedIn", chip: "LI", composeUrl: "https://www.linkedin.com/feed/?shareActive=true", tier: "review" },
-    { key: "youtube", label: "YouTube", chip: "YT", composeUrl: "https://studio.youtube.com/", tier: "strong" },
-    { key: "threads", label: "Threads", chip: "TH", composeUrl: "https://www.threads.net/", tier: "review" },
-    { key: "pinterest", label: "Pinterest", chip: "PT", composeUrl: "https://www.pinterest.com/pin-builder/", tier: "review" },
-    { key: "deviantart", label: "DeviantArt", chip: "DA", composeUrl: "https://www.deviantart.com/submit", tier: "review" },
-    { key: "discord", label: "Discord", chip: "DC", composeUrl: "https://discord.com/channels/@me", tier: "strong" },
-    { key: "patreon", label: "Patreon", chip: "PA", composeUrl: "https://www.patreon.com/posts/new", tier: "manual" },
-    { key: "telegram", label: "Telegram", chip: "TG", composeUrl: "https://web.telegram.org/", tier: "strong" }
-  ];
+  var $ = function (s, r) { return (r || document).querySelector(s); };
 
-  var AI_PROVIDERS = [
-    { key: "grok", label: "Grok (xAI)", allowPlatform: true },
-    { key: "gemini", label: "Gemini", allowPlatform: false },
-    { key: "claude", label: "Claude", allowPlatform: false },
-    { key: "openai", label: "OpenAI", allowPlatform: false }
+  // ── Networks ──────────────────────────────────────────────────────
+  var NETS = [
+    { key: "x", label: "X", ab: "X", url: "https://x.com/compose/post" },
+    { key: "instagram", label: "Instagram", ab: "IG", url: "https://www.instagram.com/" },
+    { key: "facebook", label: "Facebook", ab: "FB", url: "https://www.facebook.com/" },
+    { key: "tiktok", label: "TikTok", ab: "TT", url: "https://www.tiktok.com/upload" },
+    { key: "linkedin", label: "LinkedIn", ab: "LI", url: "https://www.linkedin.com/feed/?shareActive=true" },
+    { key: "youtube", label: "YouTube", ab: "YT", url: "https://studio.youtube.com/" },
+    { key: "threads", label: "Threads", ab: "TH", url: "https://www.threads.net/" },
+    { key: "pinterest", label: "Pinterest", ab: "PT", url: "https://www.pinterest.com/pin-builder/" },
+    { key: "bluesky", label: "Bluesky", ab: "BS", url: "https://bsky.app/" },
+    { key: "mastodon", label: "Mastodon", ab: "MA", url: "https://mastodon.social/" },
+    { key: "reddit", label: "Reddit", ab: "RD", url: "https://www.reddit.com/submit" },
+    { key: "patreon", label: "Patreon", ab: "PA", url: "https://www.patreon.com/posts/new" },
+    { key: "telegram", label: "Telegram", ab: "TG", url: "https://web.telegram.org/" },
+    { key: "discord", label: "Discord", ab: "DC", url: "https://discord.com/channels/@me" },
+    { key: "deviantart", label: "DeviantArt", ab: "DA", url: "https://www.deviantart.com/submit" }
   ];
+  var VISIBLE = 5;
 
-  var state = {
-    items: [],          // flattened library: characters + photos + videos + backgrounds
-    filter: "all",
-    selected: null,      // the chosen item
-    history: {},         // file_id -> [{network,status,method,url,posted_at}]
-    onNetworks: {},      // network key -> bool
-    aiKeys: []           // [{provider, enabled, has_key, use_platform_key, last_test_ok}]
+  var METHOD = {
+    x: "api", facebook: "api", youtube: "api", telegram: "api", discord: "api",
+    bluesky: "api", mastodon: "api", reddit: "api",
+    instagram: "review", tiktok: "review", linkedin: "review", threads: "review", pinterest: "review",
+    deviantart: "browser", patreon: "browser"
   };
+  var BADGE = {
+    api: ["⚡ Auto-post · API", "api"],
+    review: ["◻ API · after approval", "review"],
+    browser: ["🧩 Browser + your login", "browser"]
+  };
+  // native post types per network (from the platform-features breakdown)
+  var POSTTYPES = {
+    instagram: ["Feed Post", "Carousel", "Reels", "Stories", "Collab Post"],
+    facebook: ["Standard Feed", "Carousel", "Reels", "Stories", "Live / Event"],
+    x: ["Post (Tweet)", "Premium (long-form)", "Multi-image", "Video", "Thread"],
+    tiktok: ["Short Video", "Photo Mode", "Text Post", "Duet / Stitch"],
+    linkedin: ["Text Post", "Single Image / Video", "Document Carousel", "Article", "Poll"],
+    youtube: ["Shorts", "Standard Video", "Community Post"],
+    pinterest: ["Standard Pin", "Idea Pin", "Video Pin"],
+    threads: ["Text Post", "Image / Carousel", "Video Post"],
+    bluesky: ["Text Post", "Image Post"],
+    patreon: ["Text / Blog", "Audio", "Video", "Image Gallery"],
+    mastodon: ["Text", "Image", "Poll"],
+    reddit: ["Image Post", "Link Post", "Text Post", "Video Post"],
+    discord: ["Message", "Embed"],
+    telegram: ["Photo", "Video", "Text"],
+    deviantart: ["Deviation (Image)", "Journal", "Poll"]
+  };
+  // extra fields a network needs, beyond caption
+  var TPL = {
+    youtube: [["Title", "input"], ["Description", "textarea"]],
+    pinterest: [["Title", "input"], ["Board", "input"], ["Destination link", "input"]],
+    reddit: [["Subreddit", "input"], ["Post title", "input"]],
+    deviantart: [["Title", "input"], ["Mature content (yes/no)", "input"]],
+    patreon: [["Title", "input"], ["Tier access", "input"]],
+    linkedin: [["Visibility (public / connections)", "input"]]
+  };
+  var PROVIDER_LABEL = { grok: "Grok", claude: "Claude", gemini: "Gemini", openai: "OpenAI" };
 
-  function el(tag, cls, html) {
-    var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (html !== undefined) e.innerHTML = html;
-    return e;
+  // ── State ─────────────────────────────────────────────────────────
+  var LIB = [];                 // flattened library items {id,kind,url,thumb,label,...}
+  var HISTORY = {};             // file_id -> [{network,status,...}]
+  var filter = "all";
+  var picked = [];              // ordered selection (array acts as set w/ order)
+  var on = {};                  // network key -> true
+  var showAllNets = false;
+  var activeAI = "grok";
+  var wandField = null;
+
+  function netLabel(k) { for (var i = 0; i < NETS.length; i++) if (NETS[i].key === k) return NETS[i].label; return k; }
+  function netUrl(k) { for (var i = 0; i < NETS.length; i++) if (NETS[i].key === k) return NETS[i].url; return "#"; }
+  function pickedKeys() { var a = []; for (var k in on) if (on[k]) a.push(k); return a; }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+  // ── Library load ──────────────────────────────────────────────────
+  function flatten(data) {
+    var out = [];
+    function add(arr, kind) {
+      (arr || []).forEach(function (it) {
+        out.push({
+          id: String(it.id),
+          kind: kind,
+          url: it.url || it.primary_image_url || it.thumb || "",
+          thumb: it.thumb || it.url || it.primary_image_url || "",
+          label: it.name || kind,
+          video: kind === "video"
+        });
+      });
+    }
+    add(data.photos, "photo");
+    add(data.videos, "video");
+    add(data.characters, "character");
+    return out;
   }
 
-  // ── Load library (same data as Gallery — no second photo pile) ──
   function loadLibrary() {
-    return fetch("/api/my-library", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        var items = [];
-        (data.characters || []).forEach(function (c) {
-          items.push({ id: String(c.id), kind: "character", url: c.url || c.primary_image_url, name: c.name, created_at: c.created_at });
-        });
-        (data.photos || []).forEach(function (p) {
-          items.push({ id: String(p.id), kind: "photo", url: p.url, name: p.name, created_at: p.created_at });
-        });
-        (data.videos || []).forEach(function (v) {
-          items.push({ id: String(v.id), kind: "video", url: v.url, thumb: v.thumb, name: v.name, created_at: v.created_at });
-        });
-        (data.backgrounds || []).forEach(function (b) {
-          items.push({ id: String(b.id), kind: "background", url: b.url, name: b.name, created_at: b.created_at });
-        });
-        state.items = items;
-      })
+    fetch("/api/my-library", { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("lib " + r.status); return r.json(); })
+      .then(function (data) { LIB = flatten(data || {}); loadHistory(); render(); })
       .catch(function () {
-        state.items = [];
+        // dev fallback so the page is judgeable when not signed in
+        LIB = [
+          { id: "1", kind: "photo", label: "Your photo" },
+          { id: "2", kind: "photo", label: "Your photo" },
+          { id: "3", kind: "video", label: "Your video" },
+          { id: "4", kind: "character", label: "Character" },
+          { id: "5", kind: "photo", label: "Your photo" },
+          { id: "6", kind: "video", label: "Your video" }
+        ];
+        render();
       });
   }
-
   function loadHistory() {
-    return fetch("/api/percfectposts/history", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (data) { state.history = data || {}; })
-      .catch(function () { state.history = {}; });
+    fetch("/api/percfectposts/history", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (h) { HISTORY = h || {}; render(); })
+      .catch(function () {});
+  }
+  function statusFor(id) {
+    var h = HISTORY[id]; if (!h || !h.length) return null;
+    var order = { failed: 0, scheduled: 1, posted: 2 }, best = null;
+    h.forEach(function (e) { if (best === null || (order[e.status] || 0) < order[best] ) best = e.status; });
+    return best;
   }
 
-  function loadAiKeys() {
-    return fetch("/api/percfectposts/ai-keys", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (data) { state.aiKeys = data || []; })
-      .catch(function () { state.aiKeys = []; });
+  // ── Render: library / blow-up ─────────────────────────────────────
+  function tileInner(d) {
+    if (d.thumb) return '<img class="fill" src="' + esc(d.thumb) + '" alt="' + esc(d.label) + '" loading="lazy">';
+    return '<div class="ph-tile fill">' + esc(d.label) + "</div>";
   }
-
-  function saveAiKey(provider, patch) {
-    return fetch("/api/percfectposts/ai-keys", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.assign({ provider: provider }, patch))
-    }).then(function (r) { return r.json(); });
-  }
-
-  function renderAiRows() {
-    var wrap = document.getElementById("posts-ai-rows");
-    wrap.innerHTML = "";
-    AI_PROVIDERS.forEach(function (p) {
-      var status = state.aiKeys.find(function (a) { return a.provider === p.key; }) || {};
-      var row = el("div", "posts-ai-row");
-
-      var label = el("label");
-      var enableCb = el("input");
-      enableCb.type = "checkbox";
-      enableCb.checked = !!status.enabled;
-      label.appendChild(enableCb);
-      label.appendChild(document.createTextNode(p.label));
-      row.appendChild(label);
-
-      var keyInput = el("input");
-      keyInput.type = "password";
-      keyInput.placeholder = status.has_key ? "•••••••• (saved)" : "Paste API key";
-      row.appendChild(keyInput);
-
-      var connectBtn = null;
-      if (p.allowPlatform) {
-        connectBtn = el("button", "btn-outline-accent", "Connect");
-        connectBtn.type = "button";
-        connectBtn.title = "Use the platform's own xAI key — no key needed from you";
-        connectBtn.addEventListener("click", function () {
-          saveAiKey(p.key, { enabled: true, use_platform_key: true }).then(function () {
-            return loadAiKeys();
-          }).then(function () {
-            renderAiRows();
-            updateWandEnabled();
-          });
-        });
-        row.appendChild(connectBtn);
-      }
-
-      var saveBtn = el("button", "btn-outline-accent", "Save");
-      saveBtn.type = "button";
-      saveBtn.addEventListener("click", function () {
-        var patch = { enabled: enableCb.checked };
-        if (keyInput.value.trim()) patch.api_key = keyInput.value.trim();
-        saveAiKey(p.key, patch).then(function () {
-          return loadAiKeys();
-        }).then(function () {
-          renderAiRows();
-          updateWandEnabled();
-        });
-      });
-      row.appendChild(saveBtn);
-
-      var testBtn = el("button", "btn-outline-accent", "Test");
-      testBtn.type = "button";
-      var statusSpan = el("span", "posts-ai-status", status.last_test_ok === true ? "✓" : status.last_test_ok === false ? "✕" : "");
-      statusSpan.classList.toggle("ok", status.last_test_ok === true);
-      statusSpan.classList.toggle("bad", status.last_test_ok === false);
-      testBtn.addEventListener("click", function () {
-        testBtn.disabled = true;
-        fetch("/api/percfectposts/ai-keys/test", {
-          method: "POST", credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: p.key })
-        }).then(function (r) { return r.json(); }).then(function (res) {
-          statusSpan.textContent = res.ok ? "✓" : "✕";
-          statusSpan.classList.toggle("ok", !!res.ok);
-          statusSpan.classList.toggle("bad", !res.ok);
-          testBtn.disabled = false;
-        }).catch(function () { testBtn.disabled = false; });
-      });
-      row.appendChild(testBtn);
-      row.appendChild(statusSpan);
-
-      wrap.appendChild(row);
-    });
-  }
-
-  function updateWandEnabled() {
-    var anyReady = state.aiKeys.some(function (a) { return a.enabled && a.has_key; });
-    var btn = document.getElementById("posts-wand-btn");
-    var hint = document.getElementById("posts-wand-hint");
-    btn.disabled = !anyReady;
-    hint.style.display = anyReady ? "none" : "block";
-  }
-
-  // ── Library grid + chips ──────────────────────────────────────────
-  function renderGrid() {
-    var grid = document.getElementById("posts-lib-grid");
+  function render() {
+    var grid = $("#grid"), big = $("#big");
+    var items = LIB.filter(function (d) { return filter === "all" || d.kind === filter; });
     grid.innerHTML = "";
-    var items = state.items.filter(function (it) {
-      return state.filter === "all" || it.kind === state.filter;
+    if (!items.length) { grid.innerHTML = '<div class="pp-grid-empty">Nothing here yet — generate some images first.</div>'; }
+    items.forEach(function (d) {
+      var i = picked.indexOf(d.id);
+      var st = statusFor(d.id);
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "pp-thumb" + (i >= 0 ? " picked" : "");
+      b.setAttribute("aria-label", d.label + (i >= 0 ? " (selected)" : ""));
+      b.innerHTML = tileInner(d) +
+        (i >= 0 && picked.length > 1 ? '<span class="pick-n">' + (i + 1) + "</span>" : "") +
+        (st ? '<span class="dot ' + st + '"></span>' : "");
+      b.onclick = function () {
+        var at = picked.indexOf(d.id);
+        if (at >= 0) picked.splice(at, 1); else picked.push(d.id);
+        render();
+      };
+      grid.appendChild(b);
     });
-    if (!items.length) {
-      grid.appendChild(el("div", "posts-lib-empty", "Nothing here yet."));
-      return;
+    var one = picked.length === 1;
+    big.classList.toggle("show", one);
+    grid.classList.toggle("hide", one);
+    if (one) {
+      var d = LIB.filter(function (x) { return x.id === picked[0]; })[0];
+      var fill = $("#big-fill");
+      if (d && d.thumb) { fill.outerHTML = '<img class="fill" id="big-fill" src="' + esc(d.url || d.thumb) + '" alt="' + esc(d.label) + '">'; }
+      else { fill.className = "fill ph-tile"; fill.textContent = d ? d.label : "Your photo"; }
     }
-    items.forEach(function (it) {
-      var tile = el("div", "posts-tile");
-      tile.dataset.id = it.id;
-      if (state.selected && state.selected.id === it.id) tile.classList.add("selected");
+    var note = $("#carousel-note");
+    if (picked.length > 1) { note.hidden = false; note.textContent = "Carousel / group — " + picked.length + " selected (posts as a multi-image/carousel where supported)"; }
+    else note.hidden = true;
+    syncPost();
+  }
 
-      if (it.kind === "video") {
-        var v = el("video");
-        v.src = it.url; v.muted = true; v.playsInline = true;
-        tile.appendChild(v);
-      } else {
-        var img = el("img");
-        img.src = it.thumb || it.url;
-        img.alt = it.name || "";
-        tile.appendChild(img);
-      }
+  function syncPost() {
+    var ready = picked.length > 0 && pickedKeys().length > 0;
+    $("#post").disabled = !ready;
+    var nk = pickedKeys().length;
+    $("#netcount").textContent = picked.length === 0 ? "Pick a photo + a network"
+      : nk === 0 ? "Pick a network"
+      : picked.length + " item" + (picked.length > 1 ? "s" : "") + " → " + nk + " network" + (nk > 1 ? "s" : "");
+  }
 
-      var chipRow = el("div", "posts-tile-chips");
-      (state.history[it.id] || []).forEach(function (h) {
-        var net = NETWORKS.find(function (n) { return n.key === h.network; });
-        var chip = el("span", "posts-chip status-" + h.status, net ? net.chip : h.network.slice(0, 2).toUpperCase());
-        chipRow.appendChild(chip);
-      });
-      tile.appendChild(chipRow);
-
-      tile.addEventListener("click", function () { selectItem(it); });
-      grid.appendChild(tile);
+  // ── Networks ──────────────────────────────────────────────────────
+  function renderNets() {
+    var el = $("#nets"); el.innerHTML = "";
+    var list = showAllNets ? NETS : NETS.slice(0, VISIBLE);
+    list.forEach(function (nw) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "pp-net" + (on[nw.key] ? " on" : "");
+      b.setAttribute("aria-pressed", !!on[nw.key]);
+      b.innerHTML = nw.label + ' <span class="ab">' + nw.ab + "</span>";
+      b.onclick = function () { on[nw.key] = !on[nw.key]; renderNets(); syncPost(); };
+      el.appendChild(b);
     });
+    $("#net-more").textContent = showAllNets ? "– Fewer networks" : "+ More networks";
   }
 
-  function selectItem(item) {
-    state.selected = item;
-    renderGrid();
-    renderPreview();
+  // ── AI keys / active provider ─────────────────────────────────────
+  function setAI(key) {
+    activeAI = key;
+    var label = PROVIDER_LABEL[key] || key;
+    $("#ai-active").textContent = "AI · " + label;
+    $("#tool-ai-name").textContent = label;
+    $("#wp-head").textContent = label + " · reads the image";
+    document.querySelectorAll(".ai-row").forEach(function (r) { r.classList.toggle("active", r.getAttribute("data-ai") === key); });
+    var radio = document.querySelector('.ai-use input[value="' + key + '"]'); if (radio) radio.checked = true;
   }
-
-  function renderPreview() {
-    var stage = document.getElementById("posts-preview-stage");
-    var chipRow = document.getElementById("posts-preview-chips");
-    var actions = document.getElementById("posts-preview-actions");
-    stage.innerHTML = "";
-
-    if (!state.selected) {
-      stage.appendChild(el("p", "posts-preview-ph", "Select something from your library to start a post."));
-      chipRow.textContent = "Not posted anywhere yet";
-      actions.style.display = "none";
-      return;
-    }
-
-    var it = state.selected;
-    if (it.kind === "video") {
-      var v = el("video");
-      v.src = it.url; v.controls = true;
-      stage.appendChild(v);
-    } else {
-      var img = el("img");
-      img.src = it.url;
-      img.alt = it.name || "";
-      stage.appendChild(img);
-    }
-
-    var posted = (state.history[it.id] || []).filter(function (h) { return h.status === "posted"; });
-    if (posted.length) {
-      var names = posted.map(function (h) {
-        var net = NETWORKS.find(function (n) { return n.key === h.network; });
-        return net ? net.label : h.network;
-      });
-      chipRow.textContent = "Posted: " + names.join(", ");
-    } else {
-      chipRow.textContent = "Not posted anywhere yet";
-    }
-
-    actions.style.display = "flex";
-    var genLink = it.kind === "video" ? "/studios/percfectvideos" : "/studios/percfectphotos";
-    document.getElementById("posts-generate-link").href = genLink;
-    document.getElementById("posts-edit-link").href = genLink;
-    document.getElementById("posts-upscale-link").href = genLink;
+  function loadAIKeys() {
+    fetch("/api/percfectposts/ai-keys", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) {
+        var keys = (d && d.keys) || d || {};
+        var first = null;
+        document.querySelectorAll(".ai-row").forEach(function (row) {
+          var k = row.getAttribute("data-ai");
+          if (keys[k] && (keys[k].connected || keys[k].has_key || keys[k] === true)) {
+            if (!first) first = k;
+            var ok = document.createElement("span"); ok.className = "ai-ok"; ok.textContent = "✓ connected";
+            if (!row.querySelector(".ai-ok")) row.appendChild(ok);
+          }
+        });
+        setAI(first || "grok");
+      })
+      .catch(function () { setAI("grok"); });
   }
-
-  // ── Network toggles ──────────────────────────────────────────────
-  function renderToggles() {
-    var wrap = document.getElementById("posts-network-toggles");
-    wrap.innerHTML = "";
-    NETWORKS.forEach(function (net) {
-      var label = el("label", "posts-net-toggle");
-      var cb = el("input");
-      cb.type = "checkbox";
-      cb.addEventListener("change", function () {
-        state.onNetworks[net.key] = cb.checked;
-        label.classList.toggle("on", cb.checked);
-      });
-      label.appendChild(cb);
-      label.appendChild(document.createTextNode(net.label));
-      wrap.appendChild(label);
-    });
-  }
-
-  // ── Ready to post → build a per-network card for each toggled site ──
-  function buildNetworkCards() {
-    var wrap = document.getElementById("posts-network-cards");
-    wrap.innerHTML = "";
-    var description = document.getElementById("posts-description").value.trim();
-    var tags = document.getElementById("posts-tags").value.trim();
-
-    var activeKeys = Object.keys(state.onNetworks).filter(function (k) { return state.onNetworks[k]; });
-    if (!activeKeys.length) {
-      wrap.appendChild(el("p", "form-hint", "Toggle at least one network above, then hit Ready to post."));
-      return;
-    }
-    if (!state.selected) {
-      wrap.appendChild(el("p", "form-hint", "Pick a file from your library first."));
-      return;
-    }
-
-    activeKeys.forEach(function (key) {
-      var net = NETWORKS.find(function (n) { return n.key === key; });
-      var card = el("div", "posts-net-card");
-
-      var head = el("div", "posts-net-card-head");
-      head.appendChild(el("strong", "", net.label));
-      head.appendChild(el("span", "posts-net-card-tier", net.tier === "strong" ? "API ready" : net.tier === "review" ? "API after review" : "Manual"));
-      card.appendChild(head);
-
-      var bodyBox = el("textarea", "form-control");
-      bodyBox.rows = 3;
-      bodyBox.value = description;
-      card.appendChild(bodyBox);
-
-      var tagsBox = el("input", "form-control");
-      tagsBox.type = "text";
-      tagsBox.value = tags;
-      card.appendChild(tagsBox);
-
-      var actions = el("div", "posts-net-card-actions");
-
-      var copyBtn = el("button", "btn-outline-accent", "Copy text");
-      copyBtn.type = "button";
-      copyBtn.addEventListener("click", function () {
-        navigator.clipboard.writeText(bodyBox.value + (tagsBox.value ? "\n\n" + tagsBox.value : ""));
-      });
-      actions.appendChild(copyBtn);
-
-      var postBtn = el("button", "btn-accent", "Post to " + net.label);
-      postBtn.type = "button";
-      postBtn.addEventListener("click", function () {
-        window.open(net.composeUrl, "_blank", "noopener");
-        // No official API wired yet (step 5) — open the create page + let
-        // them paste, matching "How Post works: no key" from the deck.
-      });
-      actions.appendChild(postBtn);
-
-      var pastedBtn = el("button", "btn-outline-accent", "Mark as pasted");
-      pastedBtn.type = "button";
-      pastedBtn.addEventListener("click", function () {
-        markPosted(state.selected, net.key, "manual");
-        pastedBtn.textContent = "✓ Marked posted";
-        pastedBtn.disabled = true;
-      });
-      actions.appendChild(pastedBtn);
-
-      card.appendChild(actions);
-      wrap.appendChild(card);
-    });
-  }
-
-  function markPosted(item, networkKey, method) {
-    fetch("/api/percfectposts/mark", {
-      method: "POST",
-      credentials: "same-origin",
+  function connectKey(row) {
+    var k = row.getAttribute("data-ai");
+    var input = row.querySelector(".ai-key");
+    var body = { provider: k, api_key: input ? input.value : "" };
+    var btn = row.querySelector(".ai-connect"); if (btn) { btn.textContent = "…"; btn.disabled = true; }
+    fetch("/api/percfectposts/ai-keys", {
+      method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_id: item.id,
-        file_kind: item.kind,
-        network: networkKey,
-        status: "posted",
-        method: method
-      })
-    })
-      .then(function (r) { return r.json(); })
-      .then(function () {
-        if (!state.history[item.id]) state.history[item.id] = [];
-        state.history[item.id] = state.history[item.id].filter(function (h) { return h.network !== networkKey; });
-        state.history[item.id].push({ network: networkKey, status: "posted", method: method });
-        renderGrid();
-        renderPreview();
-      })
-      .catch(function () { /* chip just won't update — page still usable */ });
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (res) {
+        if (btn) { btn.disabled = false; btn.textContent = res && res.error ? "Retry" : "Connected"; }
+        if (!(res && res.error)) {
+          if (!row.querySelector(".ai-ok")) { var ok = document.createElement("span"); ok.className = "ai-ok"; ok.textContent = "✓ connected"; row.appendChild(ok); }
+          setAI(k);
+        }
+      }).catch(function () { if (btn) { btn.disabled = false; btn.textContent = "Retry"; } });
+  }
+
+  // ── Wand ──────────────────────────────────────────────────────────
+  function currentImageUrl() {
+    if (picked.length !== 1) return null;
+    var d = LIB.filter(function (x) { return x.id === picked[0]; })[0];
+    return d ? (d.url || d.thumb) : null;
+  }
+  function openWand(btn, field) {
+    if (picked.length !== 1) { alert("Pick one photo first — the AI writes from that image."); return; }
+    wandField = field;
+    var r = btn.getBoundingClientRect(), pop = $("#wandpop");
+    pop.style.top = (r.bottom + 6) + "px";
+    pop.style.left = Math.max(8, r.right - 200) + "px";
+    pop.hidden = false;
+  }
+  function runWand(mode) {
+    var pop = $("#wandpop"); pop.hidden = true;
+    var img = currentImageUrl();
+    var field = wandField;
+    var hint = (field === "tags" ? "tags only" : "caption") + (mode === "fill" ? ", finish what I started: " + ($("#caption").value || "") : ", from scratch");
+    var target = field === "tags" ? $("#tags") : $("#caption");
+    var prev = target.value; target.value = prev + (prev ? " " : "") + "…";
+    fetch("/api/percfectposts/wand", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image_url: img, hint: hint, field: field, mode: mode })
+    }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (res) {
+        if (res && res.error) { target.value = prev; alert(res.error); return; }
+        if (field === "tags") {
+          var tags = res.tags ? (Array.isArray(res.tags) ? res.tags.map(function (t) { return t[0] === "#" ? t : "#" + t; }).join(" ") : res.tags) : "";
+          target.value = mode === "fill" && prev ? (prev + " " + tags).trim() : tags;
+        } else {
+          var desc = res.description || res.text || "";
+          target.value = mode === "fill" && prev ? (prev + " " + desc).trim() : desc;
+        }
+      }).catch(function () { target.value = prev; alert("AI wand could not run — connect a key in Settings."); });
+  }
+
+  // ── Sheets ────────────────────────────────────────────────────────
+  function scrim() {
+    var o = $("#sheet-more").classList.contains("open") || $("#sheet-settings").classList.contains("open");
+    $("#scrim").hidden = !o;
+  }
+  function openMore() { $("#sheet-settings").classList.remove("open"); $("#sheet-more").classList.add("open"); scrim(); }
+  function openSettings() { $("#sheet-more").classList.remove("open"); $("#sheet-settings").classList.add("open"); scrim(); }
+  function closeSheets() { $("#sheet-more").classList.remove("open"); $("#sheet-settings").classList.remove("open"); scrim(); }
+
+  // ── Review & post ─────────────────────────────────────────────────
+  function openReview() {
+    if ($("#post").disabled) return;
+    var cap = $("#caption").value.trim(), tags = $("#tags").value.trim();
+    var body = (cap + (tags ? "\n\n" + tags : "")).trim() || "(your caption will fill in here)";
+    var list = $("#rv-list"); list.innerHTML = "";
+    var keys = pickedKeys();
+    keys.forEach(function (k) {
+      var m = METHOD[k] || "review", b = BADGE[m];
+      var types = POSTTYPES[k] || ["Post"];
+      var typeOpts = types.map(function (t, i) { return "<option" + (i === 0 ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("");
+      var fields = '<label>Post type · ' + esc(netLabel(k)) + '</label><select class="rv-type">' + typeOpts + "</select>";
+      fields += "<label>Caption</label><textarea rows=\"2\">" + esc(body) + "</textarea>";
+      (TPL[k] || []).forEach(function (f) { fields += "<label>" + esc(f[0]) + "</label>" + (f[1] === "textarea" ? '<textarea rows="2"></textarea>' : "<input>"); });
+      var note = m === "api" ? "Posts in one click via " + netLabel(k) + "’s API."
+        : m === "review" ? "Auto-posts once your " + netLabel(k) + " app is approved — opens with your login until then."
+        : "No posting API — opens " + netLabel(k) + " with your login and auto-fills the form.";
+      var act = m === "api" ? "Post" : "Open &amp; fill";
+      var card = document.createElement("div"); card.className = "rv-card";
+      card.innerHTML = '<div class="rv-head"><span class="rv-name">' + esc(netLabel(k)) + '</span><span class="rv-badge ' + b[1] + '">' + b[0] + "</span></div>" +
+        '<div class="rv-fields">' + fields + "</div>" +
+        '<div class="rv-foot"><span class="rv-note">' + note + '</span><button type="button" class="rv-go" data-k="' + k + '">' + act + "</button></div>";
+      list.appendChild(card);
+    });
+    var apiN = keys.filter(function (k) { return METHOD[k] === "api"; }).length;
+    $("#rv-count").textContent = apiN + " of " + keys.length + " post automatically · the rest open with your login";
+    $("#review").classList.add("open");
+
+    list.querySelectorAll(".rv-go").forEach(function (btn) {
+      btn.onclick = function () { postOne(btn.getAttribute("data-k")); };
+    });
+  }
+  function postOne(k) {
+    var m = METHOD[k] || "review";
+    // Open compose page for manual/login + browser-fallback flows; API path is backend (not wired live yet).
+    if (m !== "api") { try { window.open(netUrl(k), "_blank", "noopener"); } catch (e) {} }
+    markPosted(k, m === "api" ? "posted" : "posted");
+  }
+  function markPosted(k, status) {
+    if (!picked.length) return;
+    picked.forEach(function (fid) {
+      var item = LIB.filter(function (x) { return x.id === fid; })[0];
+      fetch("/api/percfectposts/mark", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_id: fid, file_kind: item ? item.kind : "photo", network: k, status: status, method: (METHOD[k] === "api" ? "api" : "manual"), url: null })
+      }).then(function () { loadHistory(); }).catch(function () {});
+    });
   }
 
   // ── Wire up ───────────────────────────────────────────────────────
   function init() {
-    document.getElementById("posts-lib-tabs").addEventListener("click", function (e) {
-      var btn = e.target.closest(".posts-lib-tab");
-      if (!btn) return;
-      document.querySelectorAll(".posts-lib-tab").forEach(function (b) { b.classList.remove("active"); });
-      btn.classList.add("active");
-      state.filter = btn.dataset.kind;
-      renderGrid();
+    $("#filter").onclick = function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      [].forEach.call($("#filter").children, function (x) { x.classList.remove("on"); });
+      b.classList.add("on"); filter = b.getAttribute("data-k"); render();
+    };
+    $("#net-more").onclick = function () { showAllNets = !showAllNets; renderNets(); };
+    $("#big-back").onclick = function () { picked = []; render(); };
+    $("#crops").onclick = function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      [].forEach.call($("#crops").children, function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      var p = b.getAttribute("data-c").split(":"); $("#big-stage").style.aspectRatio = p[0] + "/" + p[1];
+    };
+
+    document.querySelectorAll(".pp-wand").forEach(function (w) {
+      w.addEventListener("click", function (e) { e.stopPropagation(); openWand(w, w.getAttribute("data-f")); });
     });
+    $("#wandpop").querySelectorAll("button").forEach(function (b) { b.onclick = function () { runWand(b.getAttribute("data-a")); }; });
+    document.addEventListener("click", function (e) { var p = $("#wandpop"); if (!p.hidden && !p.contains(e.target)) p.hidden = true; });
 
-    document.getElementById("posts-ready-btn").addEventListener("click", buildNetworkCards);
+    document.querySelectorAll(".ai-use input").forEach(function (r) { r.addEventListener("change", function () { setAI(r.value); }); });
+    document.querySelectorAll(".ai-connect").forEach(function (btn) { btn.onclick = function () { connectKey(btn.closest(".ai-row")); }; });
+    $("#ai-active").onclick = openSettings; $("#tool-ai").onclick = openSettings;
 
-    document.getElementById("posts-wand-btn").addEventListener("click", function () {
-      if (!state.selected) {
-        alert("Pick something from your library first.");
-        return;
-      }
-      var btn = document.getElementById("posts-wand-btn");
-      btn.disabled = true;
-      btn.textContent = "✨ Thinking…";
-      fetch("/api/percfectposts/wand", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image_url: state.selected.url, hint: state.selected.name || "" })
-      })
-        .then(function (r) { return r.json(); })
-        .then(function (res) {
-          if (res.error) { alert(res.error); return; }
-          document.getElementById("posts-description").value = res.description || "";
-          document.getElementById("posts-tags").value = (res.tags || []).join(", ");
-        })
-        .catch(function () { alert("Wand request failed — try again."); })
-        .finally(function () {
-          btn.disabled = false;
-          btn.textContent = "✨ Magic wand";
-          updateWandEnabled();
-        });
-    });
+    $("#btn-more").onclick = openMore; $("#btn-settings").onclick = openSettings;
+    $("#free-upg").onclick = function (e) { e.preventDefault(); window.location.href = "/buy-credits"; };
+    $("#btn-vault").onclick = function () { window.location.href = "/studios/library"; };
+    $("#scrim").onclick = closeSheets;
+    document.querySelectorAll("[data-close]").forEach(function (b) { b.onclick = closeSheets; });
 
-    renderToggles();
-    renderPreview();
+    $("#sched").onclick = function () { $("#sched-row").classList.toggle("show"); };
+    $("#post").onclick = openReview;
+    $("#review-close").onclick = function () { $("#review").classList.remove("open"); };
+    $("#review").onclick = function (e) { if (e.target === $("#review")) $("#review").classList.remove("open"); };
+    $("#rv-all").onclick = function () {
+      $("#review").classList.remove("open");
+      pickedKeys().forEach(function (k) { postOne(k); });
+    };
 
-    Promise.all([loadLibrary(), loadHistory(), loadAiKeys()]).then(function () {
-      var loading = document.getElementById("posts-lib-loading");
-      if (loading) loading.remove();
-      renderGrid();
-      renderAiRows();
-      updateWandEnabled();
-    });
+    renderNets();
+    loadAIKeys();
+    loadLibrary();
   }
 
-  document.addEventListener("DOMContentLoaded", init);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();

@@ -3,179 +3,306 @@
 {% block body_class %}theme-posts{% endblock %}
 
 {% block content %}
-
-<div class="studio-hero posts-hero-top">
-  <div class="container">
-    <h1 class="hero-grad posts-page-title">PERCFECT POSTS</h1>
-    <p class="posts-subtitle">Your library, one description, every network — in one write.</p>
+<div class="pp-wrap">
+  <div class="pp-title-row">
+    <img class="pp-logo-mark" src="{{ url_for('static', filename='assets/brand/crowned-p.png') }}"
+         onerror="this.onerror=null;this.src='{{ url_for('static', filename='assets/brand/percfect_p_crown_512.jpg') }}'"
+         alt="Percfect crown-P logo">
+    <h1 class="pp-title">Percfect Posts</h1>
+    <p class="pp-title-sub">One picture · one caption · every network</p>
   </div>
-</div>
 
-<div class="container posts-board-wrap">
-  <div class="posts-board" id="posts-board">
+  <div class="pp-main">
+    <!-- LEFT: toolbar -->
+    <aside class="pp-col pp-tools glass">
+      <span class="pp-tool-label">Tools</span>
+      <button type="button" class="pp-tool" id="btn-settings"><span class="ic">⚙️</span> Settings &amp; AI keys</button>
+      <button type="button" class="pp-tool" id="btn-vault"><span class="ic">🗂️</span> Vault</button>
+      <button type="button" class="pp-tool" id="btn-more"><span class="ic">⋯</span> More</button>
+      <span class="pp-tool-label">AI</span>
+      <button type="button" class="pp-tool" id="tool-ai"><span class="ic">✨</span> <span id="tool-ai-name">AI</span></button>
+    </aside>
 
-    <!-- LEFT: library (same data as Gallery — /api/my-library) -->
-    <div class="posts-col posts-col-library">
-      <div class="posts-lib-head">
-        <span class="section-label">Your library</span>
-        <div class="posts-lib-tabs" id="posts-lib-tabs">
-          <button type="button" class="posts-lib-tab active" data-kind="all">All</button>
-          <button type="button" class="posts-lib-tab" data-kind="character">Characters</button>
-          <button type="button" class="posts-lib-tab" data-kind="photo">Photos</button>
-          <button type="button" class="posts-lib-tab" data-kind="video">Videos</button>
+    <!-- CENTER: library → blows up one photo -->
+    <section class="pp-col pp-center glass">
+      <div class="pp-center-head">
+        <span class="pp-label">Your library</span>
+        <div class="pp-filter" id="filter">
+          <button type="button" data-k="all" class="on">All</button>
+          <button type="button" data-k="photo">Photos</button>
+          <button type="button" data-k="video">Videos</button>
+          <button type="button" data-k="character">Characters</button>
         </div>
       </div>
-      <div class="posts-lib-grid" id="posts-lib-grid">
-        <div class="posts-lib-empty" id="posts-lib-loading">Loading your library…</div>
-      </div>
-    </div>
 
-    <!-- CENTER: big preview -->
-    <div class="posts-col posts-col-preview">
-      <div class="posts-preview-card" id="posts-preview-card">
-        <div class="posts-preview-chip-row" id="posts-preview-chips">Not posted anywhere yet</div>
-        <div class="posts-preview-stage" id="posts-preview-stage">
-          <p class="posts-preview-ph">Select something from your library to start a post.</p>
+      <div class="pp-grid" id="grid"><div class="pp-grid-empty" id="grid-empty">Loading your library…</div></div>
+
+      <div class="pp-big" id="big">
+        <div class="pp-big-stage" id="big-stage" data-crop="4:5">
+          <div class="fill ph-tile" id="big-fill"></div>
+          <div class="pp-safe"></div>
         </div>
-        <div class="posts-preview-actions" id="posts-preview-actions" style="display:none">
-          <a class="btn-outline-accent" id="posts-edit-link" href="#" target="_blank" rel="noopener">Edit</a>
-          <a class="btn-outline-accent" id="posts-upscale-link" href="#" target="_blank" rel="noopener">Upscale</a>
-          <a class="btn-outline-accent" id="posts-generate-link" href="/studios/percfectphotos" target="_blank" rel="noopener">Generate new</a>
+        <div class="pp-big-bar">
+          <button type="button" class="pp-back" id="big-back">← Back to library</button>
+          <div class="pp-crops" id="crops">
+            <button type="button" data-c="4:5" class="on">4:5</button>
+            <button type="button" data-c="1:1">1:1</button>
+            <button type="button" data-c="9:16">9:16</button>
+            <button type="button" data-c="16:9">16:9</button>
+          </div>
         </div>
       </div>
-    </div>
+
+      <p class="pp-carousel-note" id="carousel-note" hidden></p>
+    </section>
 
     <!-- RIGHT: composer -->
-    <div class="posts-col posts-col-composer">
-      <div class="posts-composer" id="posts-composer">
-
-        <span class="section-label">AI chats <span class="form-hint">(description + tags only)</span></span>
-        <div class="posts-ai-rows" id="posts-ai-rows"><!-- filled by JS --></div>
-
-        <span class="section-label" style="margin-top:.85rem">Networks</span>
-        <div class="posts-network-toggles" id="posts-network-toggles"><!-- filled by JS --></div>
-
-        <span class="chars-label" style="margin-top:.75rem">Description</span>
-        <div class="posts-write-row">
-          <label><input type="radio" name="posts-desc-mode" value="mine" checked /> I write it</label>
-          <label><input type="radio" name="posts-desc-mode" value="ai" /> AI writes it</label>
+    <aside class="pp-col pp-compose glass">
+      <div class="pp-field">
+        <div class="pp-field-head"><span class="pp-label">Caption</span>
+          <span class="pp-ai-tag" id="ai-active" title="Change in Settings">AI</span></div>
+        <div class="pp-cap-wrap">
+          <textarea class="pp-caption" id="caption" placeholder="Write a caption… or let AI do it from the image"></textarea>
+          <button type="button" class="pp-wand" data-f="caption" aria-label="AI write or finish caption from the image">✨</button>
         </div>
-        <textarea class="form-control posts-textarea" id="posts-description" rows="3" placeholder="What is this post about?"></textarea>
-
-        <span class="chars-label" style="margin-top:.6rem">Tags</span>
-        <div class="posts-write-row">
-          <label><input type="radio" name="posts-tags-mode" value="mine" checked /> I write them</label>
-          <label><input type="radio" name="posts-tags-mode" value="ai" /> AI makes them</label>
-        </div>
-        <textarea class="form-control posts-textarea" id="posts-tags" rows="2" placeholder="comma, separated, tags"></textarea>
-
-        <div class="posts-composer-actions">
-          <button type="button" class="btn-outline-accent" id="posts-wand-btn" disabled title="Connect an AI chat key in Settings first">✨ Magic wand</button>
-          <button type="button" class="generate-btn" id="posts-ready-btn">Ready to post</button>
-        </div>
-        <p class="form-hint" id="posts-wand-hint">Wand needs a connected AI chat key (Settings → AI chats) — coming in a later step.</p>
-
-        <div class="posts-network-cards" id="posts-network-cards"><!-- filled by Ready to post --></div>
       </div>
-    </div>
+      <div class="pp-field">
+        <div class="pp-field-head"><span class="pp-label">Tags</span></div>
+        <div class="pp-cap-wrap">
+          <textarea class="pp-caption pp-tags" id="tags" placeholder="#tags… or let AI read the image"></textarea>
+          <button type="button" class="pp-wand" data-f="tags" aria-label="AI tags from the image">✨</button>
+        </div>
+      </div>
+      <p class="pp-free" id="plan-line">Free plan · 40 photos, no video. <a href="#" id="free-upg">Upgrade</a></p>
+
+      <span class="pp-label">Post to</span>
+      <div class="pp-nets" id="nets"></div>
+      <button type="button" class="pp-net-more" id="net-more">+ More networks</button>
+
+      <div class="pp-actions">
+        <button type="button" class="pp-sched" id="sched">Schedule</button>
+        <button type="button" class="pp-post" id="post" disabled>Post now</button>
+      </div>
+      <div class="pp-sched-row" id="sched-row"><input type="datetime-local" id="sched-at" aria-label="Schedule date and time"></div>
+      <p class="pp-netcount" id="netcount">Pick a photo + a network</p>
+    </aside>
   </div>
 </div>
 
+<!-- wand popover -->
+<div class="pp-wandpop glass" id="wandpop" hidden>
+  <div class="wp-head" id="wp-head">AI · reads the image</div>
+  <button type="button" data-a="fresh">✍️ Write from scratch</button>
+  <button type="button" data-a="fill">➕ Finish what I started</button>
+</div>
+
+<!-- scrim + sheets -->
+<div class="pp-scrim" id="scrim" hidden></div>
+
+<aside class="pp-sheet right glass" id="sheet-more">
+  <button type="button" class="close" data-close aria-label="Close">×</button>
+  <h3>More</h3>
+  <div class="pp-group"><span class="pp-label">Create</span>
+    <a href="/studios/picturepercfect"><span>🖼️</span> Watermark &amp; brand</a>
+    <a href="/studios/percfectvideos"><span>🎬</span> Video Studio · 9:16 <span class="pp-badge">PRO</span></a>
+    <a href="/studios/picturepercfect"><span>⬆️</span> Upscale</a>
+    <a href="/studios/percfectphotos"><span>✨</span> Generate new</a></div>
+  <div class="pp-group"><span class="pp-label">Grow</span>
+    <a href="#" id="link-analytics"><span>📊</span> Analytics &amp; history</a>
+    <a href="/buy-credits"><span>⭐</span> Upgrade to Pro <span class="pp-badge">PRO</span></a></div>
+  <div class="pp-group"><span class="pp-label">Tools</span>
+    <a href="#"><span>🧩</span> Chrome web clipper</a>
+    <a href="#"><span>📱</span> Install app (PWA)</a></div>
+</aside>
+
+<aside class="pp-sheet left glass" id="sheet-settings">
+  <button type="button" class="close" data-close aria-label="Close">×</button>
+  <h3>Settings</h3>
+  <div class="pp-group"><span class="pp-label">AI integrations · for captions &amp; tags</span>
+    <div class="ai-row" data-ai="grok"><span class="ai-name">⚡ Grok</span>
+      <input type="password" class="ai-key" placeholder="xAI API key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="grok"> Use for writing</label>
+      <span class="ai-plat">★ or use the Percfect platform key (no key of your own needed)</span></div>
+    <div class="ai-row" data-ai="claude"><span class="ai-name">◆ Claude</span>
+      <input type="password" class="ai-key" placeholder="Anthropic API key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="claude"> Use for writing</label></div>
+    <div class="ai-row" data-ai="gemini"><span class="ai-name">✦ Gemini</span>
+      <input type="password" class="ai-key" placeholder="Google AI key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="gemini"> Use for writing</label></div>
+    <div class="ai-row" data-ai="openai"><span class="ai-name">○ OpenAI</span>
+      <input type="password" class="ai-key" placeholder="OpenAI API key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="openai"> Use for writing</label></div>
+    <p class="pp-free" style="margin-top:.2rem">Keys stored encrypted. Used only to write descriptions + tags from your image — never for image generation.</p></div>
+  <div class="pp-group"><span class="pp-label">Accounts &amp; networks</span>
+    <a href="#"><span>🔗</span> Linked social accounts</a>
+    <a href="#"><span>➕</span> Custom networks</a>
+    <a href="#"><span>🔑</span> Extension pairing key</a></div>
+  <div class="pp-group"><span class="pp-label">Defaults</span>
+    <a href="#"><span>📋</span> Per-network templates</a></div>
+</aside>
+
+<!-- Review & post -->
+<div class="pp-review" id="review">
+  <div class="pp-review-box glass">
+    <button type="button" class="close" id="review-close" aria-label="Close">×</button>
+    <h3>Review &amp; post</h3>
+    <p class="pp-review-sub">One template per network — pick the native <b>post type</b>, caption pre-filled. <b>⚡ API</b> posts in a click; the rest open with <b>your login</b> and auto-fill (Playwright).</p>
+    <div id="rv-list"></div>
+    <div class="pp-review-allrow"><span class="rv-note" id="rv-count"></span><button type="button" class="pp-post" id="rv-all" style="flex:0 0 auto">Post to all</button></div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <style>
-/* ── PERCFECT POSTS board (Photos/Videos/Characters DNA) ── */
-.posts-hero-top { text-align:center; padding:2.5rem 1rem 1rem; position:relative; }
-.posts-page-title { font-size:clamp(2.2rem,6vw,4rem); font-weight:900; letter-spacing:-.05em; line-height:1.05; margin:0; }
-.posts-subtitle { color:var(--text-muted); font-size:.95rem; margin:.5rem 0 0; }
-
-.posts-board-wrap { max-width:1320px; margin:0 auto 2.5rem; }
-.posts-board {
-  display:grid;
-  grid-template-columns:1.15fr 1fr 1fr;
-  gap:1rem;
-  align-items:start;
+/* ===== PERCFECT POSTS — OPALITE (scoped to body.theme-posts; base.html vars untouched) ===== */
+body.theme-posts{
+  --opal-cyan:#3aa0ff; --opal-violet:#5b86ff; --opal-amber:#e8b45c; --opal-mint:#9fe0ff; --gold-hi:#ffd98a;
+  --accent:var(--opal-cyan);
+  --glass:rgba(255,255,255,.04); --glass-hi:rgba(120,180,255,.10);
+  --rim:conic-gradient(from 200deg,var(--opal-mint),var(--opal-cyan),var(--opal-amber),var(--opal-cyan),var(--opal-mint));
 }
-@media (max-width:960px) { .posts-board { grid-template-columns:1fr; } }
+body.theme-posts::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 70% 50% at 18% -8%, rgba(58,160,255,.26), transparent 55%),
+    radial-gradient(ellipse 60% 50% at 88% 108%, rgba(91,134,255,.2), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 100% 0%, rgba(255,210,122,.08), transparent 50%);}
+.pp-wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:1rem 1rem 3rem;}
+.pp-wrap :focus-visible{outline:2px solid var(--opal-mint);outline-offset:2px;border-radius:6px;}
+@media (prefers-reduced-motion:reduce){.pp-wrap *{transition:none!important;animation:none!important;}}
+.glass{position:relative;background:linear-gradient(150deg,var(--glass-hi),var(--glass) 60%);
+  backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+  border:1px solid rgba(255,255,255,.08);border-radius:var(--radius-lg,22px);
+  box-shadow:0 10px 40px rgba(4,6,14,.55), inset 0 1px 0 rgba(255,255,255,.10);}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);opacity:.34;
+  pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;}
 
-.posts-col { min-width:0; }
-.posts-col-library, .posts-col-composer {
-  border:1px solid var(--border-2); border-radius:14px; background:var(--bg-3);
-  padding:.85rem; display:flex; flex-direction:column; gap:.65rem;
-  max-height:78vh; overflow-y:auto;
-}
+.pp-title-row{display:flex;flex-direction:column;align-items:center;gap:.3rem;margin:.4rem 0 1.1rem;text-align:center;}
+.pp-logo-mark{width:46px;height:58px;object-fit:contain;filter:drop-shadow(0 0 12px rgba(58,160,255,.55));}
+.pp-title{font-weight:900;letter-spacing:-.04em;font-size:clamp(1.5rem,3.6vw,2.3rem);margin:0;
+  background:linear-gradient(100deg,var(--opal-mint),var(--opal-cyan) 55%,var(--opal-amber));
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.pp-title-sub{color:var(--text-muted);font-size:.8rem;margin:0;}
 
-.posts-lib-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
-.posts-lib-tabs { display:flex; gap:.3rem; flex-wrap:wrap; }
-.posts-lib-tab {
-  border:1px solid var(--border-2); background:var(--bg-2); color:var(--text-muted);
-  border-radius:99px; padding:.3rem .7rem; font-size:.72rem; font-weight:700; cursor:pointer;
-}
-.posts-lib-tab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+.pp-main{display:grid;grid-template-columns:190px 1fr 330px;gap:1rem;align-items:start;}
+@media (max-width:980px){.pp-main{grid-template-columns:1fr;}}
+.pp-col{min-width:0;}
+.pp-tools{padding:.8rem;display:flex;flex-direction:column;gap:.5rem;position:sticky;top:1rem;}
+.pp-tool{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.6rem .7rem;border-radius:12px;
+  border:1px solid rgba(255,255,255,.1);background:var(--glass);color:var(--text);font-size:.82rem;font-weight:700;text-align:left;cursor:pointer;}
+.pp-tool:hover{border-color:var(--opal-cyan);background:rgba(58,160,255,.08);}
+.pp-tool .ic{font-size:1rem;width:1.3rem;text-align:center;}
+.pp-tool-label{font-family:var(--font-mono);font-size:.62rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);margin:.4rem 0 .1rem .2rem;}
 
-.posts-lib-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:.55rem; }
-.posts-lib-empty { grid-column:1/-1; color:var(--text-muted); font-size:.85rem; text-align:center; padding:1.5rem 0; }
+.pp-center{padding:.85rem;display:flex;flex-direction:column;gap:.75rem;min-height:72vh;}
+.pp-center-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;}
+.pp-label{font-family:var(--font-mono);font-size:.64rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);}
+.pp-filter{display:flex;gap:.3rem;flex-wrap:wrap;}
+.pp-filter button{min-height:32px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--text-muted);border-radius:99px;padding:.3rem .7rem;font-size:.7rem;font-weight:700;cursor:pointer;}
+.pp-filter button.on{background:rgba(58,160,255,.16);color:var(--text);border-color:rgba(58,160,255,.4);}
+.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:.6rem;}
+.pp-grid-empty{grid-column:1/-1;color:var(--text-muted);font-size:.85rem;text-align:center;padding:2rem 0;}
+.pp-thumb{position:relative;aspect-ratio:4/5;border-radius:14px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:.16s;padding:0;background:var(--bg-2);}
+.pp-thumb:hover{border-color:rgba(255,255,255,.25);}
+.pp-thumb.picked{border-color:var(--opal-cyan);box-shadow:0 0 0 3px rgba(58,160,255,.22);}
+.pp-thumb .fill{width:100%;height:100%;object-fit:cover;display:block;}
+.pp-thumb .dot{position:absolute;top:.35rem;right:.35rem;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.5);}
+.dot.posted{background:var(--opal-mint);} .dot.scheduled{background:var(--opal-amber);} .dot.failed{background:#fb7185;}
+.pp-thumb .pick-n{position:absolute;top:.3rem;left:.3rem;min-width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:.66rem;font-weight:800;color:#07060c;background:var(--opal-cyan);}
+.ph-tile{width:100%;height:100%;display:grid;place-items:center;font-family:var(--font-mono);font-size:.6rem;color:rgba(255,255,255,.5);letter-spacing:.05em;
+  background:radial-gradient(120% 90% at 20% 10%, rgba(58,160,255,.22), transparent 60%),radial-gradient(120% 90% at 85% 95%, rgba(91,134,255,.22), transparent 60%),linear-gradient(135deg,#141020,#0d0a16);}
+.pp-carousel-note{font-size:.76rem;color:var(--opal-cyan);font-weight:700;margin:0;}
+.pp-big{display:none;flex-direction:column;gap:.7rem;flex:1;}
+.pp-big.show{display:flex;}
+.pp-grid.hide{display:none;}
+.pp-big-stage{position:relative;flex:1;min-height:52vh;border-radius:var(--radius-lg,22px);overflow:hidden;
+  background:linear-gradient(150deg,var(--glass-hi),var(--glass));border:1px solid rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1), 0 0 50px rgba(58,160,255,.1);display:grid;place-items:center;transition:aspect-ratio .25s;}
+.pp-big-stage::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:var(--rim);opacity:.4;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;}
+.pp-big-stage .fill{width:100%;height:100%;object-fit:cover;}
+.pp-safe{position:absolute;inset:8%;border:1px dashed rgba(255,255,255,.2);border-radius:10px;pointer-events:none;}
+.pp-big-bar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;}
+.pp-back{min-height:36px;border:1px solid rgba(255,255,255,.14);background:var(--glass);color:var(--text);border-radius:99px;padding:.35rem .8rem;font-size:.76rem;font-weight:700;cursor:pointer;}
+.pp-back:hover{border-color:var(--opal-cyan);}
+.pp-crops{display:flex;gap:.4rem;margin-left:auto;}
+.pp-crops button{min-height:36px;border:1px solid rgba(255,255,255,.12);background:var(--glass);color:var(--text-muted);border-radius:99px;padding:.3rem .7rem;font-size:.7rem;font-weight:700;font-family:var(--font-mono);cursor:pointer;}
+.pp-crops button.on{color:#07060c;background:linear-gradient(120deg,var(--opal-cyan),var(--opal-violet));border-color:transparent;}
 
-.posts-tile {
-  position:relative; aspect-ratio:1; border-radius:12px; overflow:hidden; cursor:pointer;
-  border:2px solid transparent; background:var(--bg-2);
-}
-.posts-tile.selected { border-color:var(--accent); }
-.posts-tile img, .posts-tile video { width:100%; height:100%; object-fit:cover; display:block; }
-.posts-tile-chips {
-  position:absolute; top:.3rem; left:.3rem; display:flex; gap:.2rem; flex-wrap:wrap; max-width:calc(100% - .6rem);
-}
-.posts-chip {
-  font-family:var(--font-mono); font-size:.6rem; font-weight:800; letter-spacing:.02em;
-  padding:.12rem .34rem; border-radius:6px; color:#fff; background:rgba(0,0,0,.55);
-  border:1px solid rgba(255,255,255,.2);
-}
-.posts-chip.status-posted { background:#1f9d55; border-color:#1f9d55; }
-.posts-chip.status-scheduled { background:#a86a1f; border-color:#a86a1f; }
-.posts-chip.status-failed { background:#c23b3b; border-color:#c23b3b; }
+.pp-compose{padding:1rem;display:flex;flex-direction:column;gap:.7rem;position:sticky;top:1rem;}
+.pp-field{display:flex;flex-direction:column;gap:.3rem;}
+.pp-field-head{display:flex;align-items:center;justify-content:space-between;}
+.pp-ai-tag{font-family:var(--font-mono);font-size:.62rem;color:var(--opal-cyan);border:1px solid rgba(58,160,255,.4);border-radius:99px;padding:.1rem .5rem;min-height:24px;display:inline-flex;align-items:center;cursor:pointer;}
+.pp-cap-wrap{position:relative;}
+.pp-caption{width:100%;min-height:90px;resize:vertical;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(7,6,12,.4);color:var(--text);font-family:inherit;font-size:.9rem;line-height:1.4;padding:.7rem .7rem 2.4rem;}
+.pp-caption:focus{outline:none;border-color:var(--opal-cyan);box-shadow:0 0 0 3px rgba(58,160,255,.15);}
+.pp-tags{min-height:52px;}
+.pp-wand{position:absolute;right:.5rem;bottom:.5rem;min-width:40px;min-height:34px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:linear-gradient(120deg,rgba(58,160,255,.28),rgba(91,134,255,.28));color:var(--text);font-size:.9rem;font-weight:700;cursor:pointer;}
+.pp-wand:hover{border-color:var(--opal-violet);}
+.pp-free{margin:0;font-size:.7rem;color:var(--text-muted);}
+.pp-nets{display:flex;flex-wrap:wrap;gap:.4rem;}
+.pp-net{min-height:38px;border:1px solid rgba(255,255,255,.12);background:var(--glass);color:var(--text-muted);border-radius:99px;padding:.4rem .75rem;font-size:.76rem;font-weight:700;display:flex;align-items:center;gap:.35rem;transition:.14s;cursor:pointer;}
+.pp-net .ab{font-family:var(--font-mono);font-size:.62rem;opacity:.75;}
+.pp-net.on{color:var(--text);border-color:var(--opal-cyan);background:linear-gradient(120deg,rgba(58,160,255,.18),rgba(91,134,255,.18));box-shadow:0 0 0 2px rgba(58,160,255,.1);}
+.pp-net-more{align-self:flex-start;background:none;border:none;color:var(--opal-cyan);font-size:.74rem;font-weight:700;padding:.3rem 0;min-height:32px;cursor:pointer;}
+.pp-actions{display:flex;gap:.5rem;margin-top:.3rem;}
+.pp-sched{min-height:44px;border:1px solid rgba(255,255,255,.14);background:var(--glass);color:var(--text);border-radius:99px;padding:.5rem .95rem;font-size:.8rem;font-weight:700;cursor:pointer;}
+.pp-post{min-height:44px;border:none;border-radius:99px;padding:.55rem 1.3rem;font-size:.82rem;font-weight:800;color:#1a1206;background:linear-gradient(120deg,var(--opal-amber),var(--gold-hi));box-shadow:0 6px 22px rgba(232,180,92,.38),0 0 26px rgba(58,160,255,.22);transition:.18s;flex:1;cursor:pointer;}
+.pp-post:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 30px rgba(232,180,92,.5),0 0 34px rgba(58,160,255,.3);}
+.pp-post:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.3);box-shadow:none;}
+.pp-sched-row{display:none;gap:.4rem;margin-top:.1rem;}
+.pp-sched-row.show{display:flex;}
+.pp-sched-row input{flex:1;min-height:40px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(7,6,12,.4);color:var(--text);padding:.4rem .5rem;font-family:inherit;font-size:.78rem;}
+.pp-netcount{margin:0;font-size:.68rem;color:var(--text-muted);font-family:var(--font-mono);}
 
-.posts-preview-card { border:1px solid var(--border-2); border-radius:14px; background:var(--bg-3); padding:.9rem; min-height:78vh; display:flex; flex-direction:column; gap:.65rem; }
-.posts-preview-chip-row { font-size:.78rem; color:var(--text-muted); font-weight:700; display:flex; gap:.3rem; flex-wrap:wrap; align-items:center; }
-.posts-preview-stage { flex:1; border:2px dashed var(--border-2); border-radius:12px; background:var(--bg-2); display:grid; place-items:center; overflow:hidden; }
-.posts-preview-stage img, .posts-preview-stage video { width:100%; height:100%; object-fit:contain; }
-.posts-preview-ph { color:var(--text-muted); font-size:.85rem; text-align:center; padding:1rem; }
-.posts-preview-actions { display:flex; gap:.5rem; flex-wrap:wrap; }
+.pp-wandpop{position:fixed;z-index:1200;min-width:200px;padding:.4rem;border-radius:12px;display:flex;flex-direction:column;gap:.25rem;}
+.pp-wandpop .wp-head{font-family:var(--font-mono);font-size:.6rem;color:var(--text-muted);padding:.2rem .4rem .1rem;}
+.pp-wandpop button{min-height:40px;text-align:left;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:var(--text);border-radius:9px;padding:.45rem .55rem;font-size:.78rem;font-weight:600;cursor:pointer;}
+.pp-wandpop button:hover{border-color:var(--opal-cyan);background:rgba(58,160,255,.1);}
 
-.posts-composer { gap:.4rem; }
-.posts-ai-rows { display:flex; flex-direction:column; gap:.4rem; }
-.posts-ai-row { display:flex; align-items:center; gap:.4rem; border:1px solid var(--border-2); background:var(--bg-2); border-radius:10px; padding:.4rem .55rem; }
-.posts-ai-row label { display:flex; align-items:center; gap:.35rem; font-size:.78rem; font-weight:700; min-width:6.5rem; }
-.posts-ai-row input[type="checkbox"] { accent-color:var(--accent); }
-.posts-ai-row input[type="text"], .posts-ai-row input[type="password"] { flex:1; font-size:.78rem; padding:.3rem .5rem; }
-.posts-ai-row button { font-size:.7rem; padding:.3rem .55rem; white-space:nowrap; }
-.posts-ai-status { font-size:.68rem; font-weight:800; min-width:1.2rem; text-align:center; }
-.posts-ai-status.ok { color:#2fbf6a; }
-.posts-ai-status.bad { color:#e05a5a; }
-.posts-network-toggles { display:flex; flex-wrap:wrap; gap:.4rem; }
-.posts-net-toggle {
-  display:flex; align-items:center; gap:.35rem; border:1px solid var(--border-2); background:var(--bg-2);
-  color:var(--text-muted); border-radius:99px; padding:.3rem .6rem .3rem .5rem; font-size:.75rem; font-weight:700; cursor:pointer;
-}
-.posts-net-toggle input { accent-color:var(--accent); }
-.posts-net-toggle.on { color:#fff; border-color:var(--accent); background:rgba(124,92,252,.18); }
+.pp-scrim{position:fixed;inset:0;background:rgba(4,4,10,.6);backdrop-filter:blur(3px);z-index:1100;}
+.pp-sheet{position:fixed;top:0;height:100%;width:min(390px,93vw);z-index:1101;padding:1.2rem;overflow-y:auto;transition:transform .25s ease;}
+.pp-sheet.right{right:0;border-radius:22px 0 0 22px;transform:translateX(100%);}
+.pp-sheet.right.open{transform:translateX(0);}
+.pp-sheet.left{left:0;border-radius:0 22px 22px 0;transform:translateX(-100%);}
+.pp-sheet.left.open{transform:translateX(0);}
+.pp-sheet h3{margin:.2rem 0 1rem;font-size:1.05rem;}
+.pp-sheet .close{position:absolute;top:1rem;right:1rem;min-width:40px;min-height:40px;background:none;border:none;color:var(--text-muted);font-size:1.4rem;cursor:pointer;}
+.pp-group{margin-bottom:1.1rem;}
+.pp-group .pp-label{margin-bottom:.5rem;display:block;}
+.pp-group a{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.6rem .7rem;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);color:var(--text);font-size:.82rem;font-weight:600;margin-bottom:.4rem;text-decoration:none;}
+.pp-group a:hover{border-color:rgba(58,160,255,.4);background:rgba(58,160,255,.08);}
+.pp-badge{font-family:var(--font-mono);font-size:.56rem;color:var(--opal-amber);margin-left:auto;border:1px solid rgba(255,210,122,.4);border-radius:6px;padding:.05rem .3rem;}
+.ai-row{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.5rem .55rem;border-radius:12px;margin-bottom:.45rem;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}
+.ai-row.active{border-color:var(--opal-cyan);box-shadow:0 0 0 2px rgba(58,160,255,.12);}
+.ai-row .ai-name{display:flex;align-items:center;gap:.4rem;font-weight:700;font-size:.82rem;min-width:5.2rem;}
+.ai-row input.ai-key{flex:1;min-width:130px;min-height:38px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(7,6,12,.45);color:var(--text);padding:.4rem .5rem;font-size:.74rem;font-family:var(--font-mono);}
+.ai-row .ai-connect{min-height:38px;border:1px solid rgba(58,160,255,.5);background:rgba(58,160,255,.14);color:var(--text);border-radius:9px;padding:.4rem .7rem;font-size:.73rem;font-weight:700;cursor:pointer;}
+.ai-row .ai-use{display:flex;align-items:center;gap:.3rem;font-size:.66rem;color:var(--text-muted);width:100%;}
+.ai-row .ai-use input{flex:0;min-width:0;min-height:0;accent-color:var(--opal-cyan);}
+.ai-row .ai-plat{font-size:.63rem;color:var(--opal-amber);width:100%;}
+.ai-row .ai-ok{font-size:.66rem;font-weight:800;color:var(--opal-mint);width:100%;}
 
-.posts-write-row { display:flex; gap:1rem; font-size:.78rem; color:var(--text-muted); }
-.posts-write-row label { display:flex; align-items:center; gap:.3rem; cursor:pointer; }
-.posts-textarea { width:100%; }
-
-.posts-composer-actions { display:flex; gap:.5rem; align-items:center; margin-top:.35rem; }
-.posts-composer-actions .generate-btn { flex:1; margin:0; }
-#posts-wand-hint { margin:0; }
-
-.posts-network-cards { display:flex; flex-direction:column; gap:.65rem; margin-top:.5rem; }
-.posts-net-card { border:1px solid var(--border-2); border-radius:12px; background:var(--bg-2); padding:.65rem; }
-.posts-net-card-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.4rem; }
-.posts-net-card-head strong { font-size:.85rem; }
-.posts-net-card-tier { font-family:var(--font-mono); font-size:.62rem; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); }
-.posts-net-card textarea, .posts-net-card input { width:100%; margin-bottom:.35rem; }
-.posts-net-card-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
-.posts-net-card-actions button { font-size:.72rem; padding:.35rem .6rem; }
+.pp-review{position:fixed;inset:0;z-index:1200;display:none;place-items:center;padding:1rem;overflow:auto;background:rgba(4,4,10,.62);backdrop-filter:blur(3px);}
+.pp-review.open{display:grid;}
+.pp-review-box{position:relative;width:min(660px,96vw);max-height:90vh;overflow:auto;padding:1.2rem;}
+.pp-review-box h3{margin:.1rem 0 .3rem;}
+.pp-review-sub{color:var(--text-muted);font-size:.76rem;margin:0 0 1rem;line-height:1.45;}
+.rv-card{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);border-radius:14px;padding:.8rem;margin-bottom:.7rem;}
+.rv-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem;}
+.rv-name{font-weight:800;font-size:.9rem;}
+.rv-badge{font-family:var(--font-mono);font-size:.6rem;padding:.14rem .45rem;border-radius:6px;border:1px solid;white-space:nowrap;}
+.rv-badge.api{color:#8ef0c0;border-color:rgba(142,240,192,.5);background:rgba(142,240,192,.08);}
+.rv-badge.review{color:var(--opal-cyan);border-color:rgba(58,160,255,.5);background:rgba(58,160,255,.08);}
+.rv-badge.browser{color:var(--opal-amber);border-color:rgba(232,180,92,.5);background:rgba(232,180,92,.08);}
+.rv-fields{display:flex;flex-direction:column;gap:.4rem;}
+.rv-fields label{font-size:.63rem;color:var(--text-muted);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.06em;}
+.rv-fields input,.rv-fields textarea,.rv-fields select{width:100%;min-height:38px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(7,6,12,.45);color:var(--text);padding:.4rem .5rem;font-size:.78rem;font-family:inherit;}
+.rv-type{border-color:rgba(58,160,255,.4)!important;}
+.rv-foot{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.55rem;}
+.rv-note{font-size:.64rem;color:var(--text-muted);line-height:1.35;}
+.rv-go{min-height:40px;border:none;border-radius:9px;padding:.42rem .85rem;font-size:.74rem;font-weight:700;color:#1a1206;background:linear-gradient(120deg,var(--opal-amber),var(--gold-hi));white-space:nowrap;cursor:pointer;}
+.pp-review-allrow{display:flex;align-items:center;gap:.6rem;margin-top:.4rem;}
+[hidden]{display:none!important;}
 </style>
-<script src="{{ url_for('static', filename='js/percfect_posts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/percfect_posts.js') }}?v=opalite-1"></script>
 {% endblock %}
