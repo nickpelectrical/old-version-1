@@ -2857,6 +2857,15 @@ def generate_image_xai(
     elif image_url:
         urls = [image_url]
 
+    if urls:
+        # Always reinforce no-distortion on ref edits (even Auto)
+        guard = (
+            " Preserve exact proportions from the reference photo(s); do not stretch "
+            "or squash the subject."
+        )
+        if not exact_prompt and "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
+            prompt = (prompt or "").rstrip() + guard
+
     models = image_model_ids()
     last_err = None
     n = max(1, int(n or 1))
