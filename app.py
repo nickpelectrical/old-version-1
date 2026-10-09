@@ -2900,13 +2900,6 @@ def generate_image_xai(
         if not exact_prompt and "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
             prompt = (prompt or "").rstrip() + guard
 
-    if urls and not force_aspect and not use_auto and ":" in ar_norm:
-        try:
-            _rw, _rh = [int(x) for x in ar_norm.split(":", 1)]
-            urls = [_letterbox_url_to_ratio(u, _rw, _rh) for u in urls]
-        except Exception as _e:
-            print(f"[photo_ref_pad] skipped: {_e}", flush=True)
-
     models = image_model_ids()
     last_err = None
     n = max(1, int(n or 1))
@@ -2915,8 +2908,7 @@ def generate_image_xai(
         """aspect_ratio is an Imagine API field, not prompt text."""
         payload.pop("aspect_ratio", None)
         # DO NOT CHANGE (flip-flopped Jul 12 / Sep 16 / Oct 9): the user's size chip is
-        # ALWAYS sent as the xAI `aspect_ratio` input. With refs, the refs are padded to
-        # that ratio first (see _letterbox_url_to_ratio) so nothing stretches.
+        # ALWAYS sent as the xAI `aspect_ratio` input, refs sent untouched (no padding).
         # Auto is sent as "auto" (xAI matches the ref). Field is never omitted. Characters lock 1:1.
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
