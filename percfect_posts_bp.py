@@ -10,7 +10,7 @@ import os
 import uuid
 import requests
 
-from flask import Blueprint, current_app, g, jsonify, redirect, request
+from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request
 from flask_login import current_user
 
 from percfect_posts_studio import register_studio_routes, serve_spa
@@ -80,6 +80,13 @@ def _get_uid():
 
 @percfect_posts_bp.route("/percfectposts")
 def percfect_posts_page():
+    # Opalite redesign (Jinja template extending base.html).
+    return render_template("percfect_posts.html")
+
+
+@percfect_posts_bp.route("/percfectposts/classic")
+def percfect_posts_page_classic():
+    # Previous static SPA, kept reachable for rollback/comparison.
     return serve_spa()
 
 

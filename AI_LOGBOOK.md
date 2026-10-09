@@ -1,3 +1,15 @@
+## 2026-10-09 · Claude (Opus 4.8) · Percfect Posts — Opalite redesign (BRANCH/PR, not deployed)
+
+- **New** `templates/percfect_posts.html` (extends base.html, `theme-posts`): opalite look (electric-blue + crown-gold, frosted glass), palette scoped under `body.theme-posts` — **base.html vars untouched**. Real crown-P logo via `static/assets/brand/crowned-p.png`.
+  - Layout: centered title · LEFT toolbar (Settings/Vault/More/active-AI) · CENTER library that blows up a single selected photo (crop chips + safe box + Back; group = carousel, no blow-up) · RIGHT composer.
+  - Caption + Tags each have a corner AI wand (write-from-scratch / finish-from-image), powered by the AI chosen in Settings.
+  - Review & post step: per-network template with native **post-type dropdown** (IG/FB/X/TikTok/LinkedIn/YT/Pinterest/Threads/Bluesky/Patreon/etc.) + method badge (API auto-post / API-after-approval / browser+login Playwright).
+  - Networks: existing 12 + **Bluesky, Mastodon, Reddit**.
+- **Rewrote** `static/js/percfect_posts.js` (?v=opalite-1) — wired to existing live endpoints: `/api/my-library`, `/api/percfectposts/history`, `/mark`, `/wand`, `/ai-keys`. Dev fallback tiles when logged out.
+- **Route** `percfect_posts_bp.py`: `/percfectposts` now `render_template` (was `serve_spa`); old SPA kept at `/percfectposts/classic` for rollback. Added `render_template` import. **Did NOT touch app.py or base.html.**
+- Deferred (NOT built): SMM Boost, music/sound Track row, Product Pack, Multi-Composer.
+- **Branch `lane/posts-opalite` → PR. NOT pushed to main. Nick merges = deploy.** Syntax smoke: py_compile OK, jinja parse OK, node --check OK. Full HTTP render verifies on Render after merge.
+
 ## 2026-10-09 · Grok · Photos + Videos neon front (CSS only)
 
 - New `static/css/photos-videos-front.css`: Characters-level neon, **layout/features untouched**.
