@@ -1,0 +1,15 @@
+> This is a page from the ElevenLabs documentation. For a complete page index, fetch https://elevenlabs.io/docs/llms.txt. For the full documentation in a single file, fetch https://elevenlabs.io/docs/llms-full.txt.
+
+# How do I opt out of the sale or sharing of my Personal Data?
+
+When we share Personal Data through our marketing cookies or with vendors that provide advertising services to us, these disclosures may be considered a sale or sharing for cross-context behavioral advertising, or targeted advertising under certain U.S. state privacy laws. We provide the right to opt-out where there is an applicable law.
+
+If you would like to opt-out, please opt-out through the “Your Privacy Choices” link which can be accessed at the bottom of the website [https://elevenlabs.io/](https://elevenlabs.io/) in jurisdictions that offer this privacy right. Please note that we use cookies to remember your preference and if you clear cookies in your browser, you will need to opt out again. If you do not have an ElevenLabs account or are not logged in to your account, this setting will only apply to the browser you are currently using.
+
+In addition, you have several choices concerning the use of cookies:
+
+* **Browser Settings.** Many web browsers allow you to manage your preferences relating to cookies. You can set your browser to refuse cookies or delete certain cookies. You may be able to manage other technologies in the same way that you manage cookies using your browser's preferences. Please note if you choose to block all cookies, that may have an impact on the functionality of our Services.
+* **Google Analytics Opt-out.** To opt-out from Google Analytics' use of information collected on the Services through cookies, you can download the Google Analytics opt-out browser add-on, available at [https://tools.google.com/dlpage/gaoptout](https://tools.google.com/dlpage/gaoptout).
+* **Third Party Advertising Companies' Opt-Out.** We work with third-party advertising partners to show you ads that we think may interest you. Some of our advertising partners are members of the [Network Advertising Initiative](https://optout.networkadvertising.org/?c=1#!/) or the [Digital Advertising Alliance](https://optout.aboutads.info/?c=2\&lang=EN). If you do not wish to receive personalized ads, please visit their opt-out pages to learn about how you may opt out of receiving web-based personalized ads from member companies. You can access any settings offered by your mobile operating system to limit ad tracking, or you can install the AppChoices mobile app to learn more about how you may opt out of personalized ads in mobile apps.
+
+For more information on how we collect, use, and disclose your personal data, please see our Privacy Policy: [https://elevenlabs.io/privacy-policy](https://elevenlabs.io/privacy-policy).

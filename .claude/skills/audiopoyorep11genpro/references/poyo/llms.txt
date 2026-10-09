@@ -1,0 +1,262 @@
+# PoYo AI
+
+- [Getting Started](https://docs.poyo.ai/index.md): Make your first PoYo model request and learn the production request lifecycle.
+- [API Overview](https://docs.poyo.ai/api-manual/overview.md): Complete API reference and architecture
+- [Error Codes](https://docs.poyo.ai/api-manual/error-codes.md): API error codes and response formats
+- [GPT-4o Image Generation](https://docs.poyo.ai/api-manual/image-series/gpt-4o-image.md): High-quality image generation and editing with GPT-4o
+- [GPT Image 1.5 Generation](https://docs.poyo.ai/api-manual/image-series/gpt-image-1.5.md): High-quality image generation and editing with GPT Image 1.5
+- [GPT Image 2 Generation](https://docs.poyo.ai/api-manual/image-series/gpt-image-2.md): Text-to-image and multi-image editing with GPT Image 2
+- [GPT Image 2.5 Flare](https://docs.poyo.ai/api-manual/image-series/gpt-image-2-5-flare.md): GPT Image 2.5 Flare single-image generation and reference-image editing with background, format, and mask controls.
+- [GPT Image 2.5 Sunburst](https://docs.poyo.ai/api-manual/image-series/gpt-image-2-5-sunburst.md): GPT Image 2.5 Sunburst single-image generation and reference-image editing with background, format, and mask controls.
+- [Nano Banana Image Generation](https://docs.poyo.ai/api-manual/image-series/nano-banana.md): Fast image generation powered by Gemini 2.5 Flash
+- [Nano Banana Pro Image Generation](https://docs.poyo.ai/api-manual/image-series/nano-banana-2.md): Image generation and editing for both classic Nano Banana 2 and the new Nano Banana Pro models
+- [Nano Banana 2 Image Generation](https://docs.poyo.ai/api-manual/image-series/nano-banana-2-new.md): Next-generation AI image generation powered by Gemini 3.1 Flash Image Preview
+- [Nano Banana 2 Lite Image Generation](https://docs.poyo.ai/api-manual/image-series/nano-banana-2-lite.md): Google's fastest and most cost-efficient Gemini Image model for rapid ideation, low-latency creative drafts, and high-throughput image generation
+- [Nano Banana 2.1 Image Generation](https://docs.poyo.ai/api-manual/image-series/nano-banana-2-1.md): Create and edit images with Nano Banana 2.1
+- [Flux.2 Image Generation](https://docs.poyo.ai/api-manual/image-series/flux-2.md): 32B parameter image generation model from Black Forest Labs with multi-reference support and superior text rendering
+- [Flux Dev Image Generation](https://docs.poyo.ai/api-manual/image-series/flux-dev.md): Flux Dev text-to-image generation and single-image editing
+- [Flux Schnell Image Generation](https://docs.poyo.ai/api-manual/image-series/flux-schnell.md): Flux Schnell fast text-to-image generation
+- [Flux Kontext Image Generation](https://docs.poyo.ai/api-manual/image-series/flux-kontext.md): Image generation and image editing models powered by Black Forest Labs Flux Kontext
+- [Seedream-4 Image Generation](https://docs.poyo.ai/api-manual/image-series/seedream-4.md): Image generation model powered by ByteDance Seedream-4 with support for text-to-image and image editing
+- [Seedream-4.5 Image Generation](https://docs.poyo.ai/api-manual/image-series/seedream-4-5.md): Advanced image generation model with support for text-to-image, image-to-image, and multi-image reference capabilities
+- [Seedream-5.0-Lite Image Generation](https://docs.poyo.ai/api-manual/image-series/seedream-5-0-lite.md): Advanced image generation model with support for text-to-image, image-to-image, and multi-image reference capabilities
+- [Seedream-5.0-Pro Image Generation](https://docs.poyo.ai/api-manual/image-series/seedream-5-0-pro.md): Flagship Seedream image generation and editing model with precise prompt following, layout control, and multi-image reference editing
+- [Seedream-5.0-Flash Image Generation](https://docs.poyo.ai/api-manual/image-series/seedream-5-0-flash.md): Fast Seedream image generation and reference-image editing
+- [Grok Imagine Image Generation](https://docs.poyo.ai/api-manual/image-series/grok-imagine-image.md): High-quality image generation with Grok Imagine
+- [Grok Imagine Image Quality Generation](https://docs.poyo.ai/api-manual/image-series/grok-imagine-image-quality.md): High-quality image generation and editing with Grok Imagine Image Quality
+- [Grok Imagine Image 2.0 Generation](https://docs.poyo.ai/api-manual/image-series/grok-imagine-image-2-0.md): Image generation and editing with selectable quality and resolution
+- [Kling-o1](https://docs.poyo.ai/api-manual/image-series/kling-o1.md): A high-consistency image generation model optimized for precise reference alignment and fine detail control, ideal for character and product-focused use cases
+- [Kling-o3](https://docs.poyo.ai/api-manual/image-series/kling-o3.md): A high-expressiveness image generation model optimized for strong semantic understanding and scene composition, ideal for creative and narrative-driven visuals
+- [Qwen Image 3 Generation](https://docs.poyo.ai/api-manual/image-series/qwen-image-3.md): Unified text-to-image and reference-image generation with Qwen Image 3
+- [Qwen Image 2.1 Generation](https://docs.poyo.ai/api-manual/image-series/qwen-image-2-1.md): Text-to-image, multi-reference generation, transparent backgrounds, and mask editing with Qwen Image 2.1
+- [Wan-2.7-Image-Pro](https://docs.poyo.ai/api-manual/image-series/wan-2-7-image-pro.md): High-quality image generation with unified text-to-image and image editing support, including custom image sizes
+- [Wan-2.7-Image](https://docs.poyo.ai/api-manual/image-series/wan-2-7-image.md): Image generation with unified text-to-image and image editing support, including custom image sizes
+- [Z-Image Generation](https://docs.poyo.ai/api-manual/image-series/z-image.md): High-quality image generation with unified text-to-image and image editing support
+- [VEO 3.1 Video Generation](https://docs.poyo.ai/api-manual/video-series/veo-3-1.md): Lite, fast, and high-quality video generation with Google's VEO 3.1
+- [VEO 3.1 Official Video Generation](https://docs.poyo.ai/api-manual/video-series/veo-3-1-official.md): Official VEO 3.1 video generation with duration, audio control, and image-guided modes
+- [Omni Flash](https://docs.poyo.ai/api-manual/video-series/omni-flash.md): Text, image, and video input generation with Omni Flash
+- [Gemini Omni 1.1 Flash](https://docs.poyo.ai/api-manual/video-series/gemini-omni-1.1-flash.md): Generate videos from text, keyframes, reference images, or a reference video
+- [Flux 3 Video Generation](https://docs.poyo.ai/api-manual/video-series/flux-3.md): Create, guide, and extend videos with Flux 3
+- [Wan Animate Video Generation](https://docs.poyo.ai/api-manual/video-series/wan-animate.md): AI-powered character animation and replacement based on Alibaba's Wan2.2-Animate model
+- [Wan 2.2 Text-to-Video Fast](https://docs.poyo.ai/api-manual/video-series/wan2.2-text-to-video-fast.md): Fast text-to-video generation with Alibaba Wan 2.2 Fast
+- [Wan 2.2 Image-to-Video Fast](https://docs.poyo.ai/api-manual/video-series/wan2.2-image-to-video-fast.md): Fast image-to-video generation with Alibaba Wan 2.2 Fast
+- [Wan 2.5 Image-to-Video](https://docs.poyo.ai/api-manual/video-series/wan2.5-image-to-video.md): Image-to-video generation with Alibaba Wan 2.5
+- [Wan 2.5 Text-to-Video](https://docs.poyo.ai/api-manual/video-series/wan2.5-text-to-video.md): Text-to-video generation with Alibaba Wan 2.5
+- [Wan 2.6 Video Generation](https://docs.poyo.ai/api-manual/video-series/wan-2-6.md): Multi-shot 1080p video generation with Alibaba Wan 2.6
+- [Wan 2.7 Video Generation](https://docs.poyo.ai/api-manual/video-series/wan-2-7-video.md): Wan 2.7 Video API
+- [Wan 3.0 Video Generation](https://docs.poyo.ai/api-manual/video-series/wan-3-0-video.md): Wan 3.0 multimodal video generation API
+- [Wan 3.0 Prime Video Generation](https://docs.poyo.ai/api-manual/video-series/wan-3-0-video-prime.md): Wan 3.0 Prime multimodal video generation API
+- [Kling 1.6 Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-1-6.md): Kling 1.6 Standard and Pro video generation through the PoYo API
+- [Kling 2.1](https://docs.poyo.ai/api-manual/video-series/kling-2-1.md): Standard and Pro image-to-video generation
+- [Kling 2.5 Turbo Pro](https://docs.poyo.ai/api-manual/video-series/kling-2-5-turbo-pro.md): Prompt-based video generation with optional start and end frame guidance
+- [Kling 2.6 Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-2-6.md): Advanced video generation with native audio support
+- [Kling 3.0 Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-3-0.md): Next-generation video generation with standard and pro resolution
+- [Kling 3.0 Turbo Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-3-0-turbo.md): Fast Kling 3.0 Turbo video generation with standard and pro models
+- [Kling 3.0 4K Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-3-0-4k.md): Native 4K video generation with Kling 3.0/4K
+- [Kling Avatar 2.0](https://docs.poyo.ai/api-manual/video-series/kling-avatar-2-0.md): Audio-driven avatar video generation with Kling Avatar 2.0 Standard and Pro
+- [Kling O3 Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-o3.md): Next-generation video generation with Kling O3 standard and pro
+- [Kling O3 4K Video Generation](https://docs.poyo.ai/api-manual/video-series/kling-o3-4k.md): Native 4K video generation with Kling O3/4K
+- [Kling 2.6 Motion Control](https://docs.poyo.ai/api-manual/video-series/kling-2.6-motion-control.md): Advanced motion transfer with character animation
+- [Kling 3.0 Motion Control](https://docs.poyo.ai/api-manual/video-series/kling-3-0-motion-control.md): Reference image and reference video motion transfer
+- [Grok Imagine Video Generation](https://docs.poyo.ai/api-manual/video-series/grok-imagine.md): High-quality video generation with Grok Imagine
+- [Grok Imagine Video 1.5](https://docs.poyo.ai/api-manual/video-series/grok-imagine-video-1-5.md): Text, image, and reference-to-video generation with Grok Imagine Video 1.5
+- [Hailuo 02 Video Generation](https://docs.poyo.ai/api-manual/video-series/hailuo-02.md): Advanced video generation with Hailuo 02
+- [Hailuo 2.3](https://docs.poyo.ai/api-manual/video-series/hailuo-2-3.md): Text-to-video and optional first-frame guided generation
+- [Hailuo 03 Video Generation](https://docs.poyo.ai/api-manual/video-series/hailuo-03.md): Generate 2K videos from text, keyframes, or multimodal references
+- [H3 Max Video Generation](https://docs.poyo.ai/api-manual/video-series/h3-max.md): Create videos from text, keyframes, or multimodal references
+- [H3 Max Turbo](https://docs.poyo.ai/api-manual/video-series/h3-max-turbo.md): Generate videos from text, a first frame, or first and last frames
+- [Runway Gen-4.5](https://docs.poyo.ai/api-manual/video-series/runway-gen-4-5.md): Video generation with optional reference image, 5s and 10s durations
+- [Seedance 1.0 Pro Video Generation](https://docs.poyo.ai/api-manual/video-series/seedance-1.0-pro.md): High-quality video generation with Seedance 1.0 Pro
+- [Seedance 1.5 Pro Video Generation](https://docs.poyo.ai/api-manual/video-series/seedance-1-5-pro.md): High-quality video generation with Seedance 1.5 Pro
+- [Seedance 2 Video Generation](https://docs.poyo.ai/api-manual/video-series/seedance-2.md): Video generation with Seedance 2 and Seedance 2 Fast
+- [Seedance 2 Mini Video Generation](https://docs.poyo.ai/api-manual/video-series/seedance-2-mini.md): Fast video generation with Seedance 2 Mini
+- [Seedance 2.5 Video Generation](https://docs.poyo.ai/api-manual/video-series/seedance-2.5.md): Generate videos with Seedance 2.5 from text, frames, or multimodal references
+- [Happy Horse](https://docs.poyo.ai/api-manual/video-series/happy-horse.md): Alibaba Happy Horse text-to-video, image-to-video, reference-to-video, and video-edit workflows
+- [Happy Horse 1.1](https://docs.poyo.ai/api-manual/video-series/happy-horse-1-1.md): Happy Horse 1.1 text-to-video, image-to-video, and reference-to-video modes
+- [Generate Music](https://docs.poyo.ai/api-manual/music-series/generate-music.md): AI-powered music generation with customizable styles and vocals
+- [Generate Mashup](https://docs.poyo.ai/api-manual/music-series/generate-mashup.md): Blend exactly two audio tracks with Suno
+- [Generate Sounds](https://docs.poyo.ai/api-manual/music-series/generate-sounds.md): Create sound effects and ambience with Suno
+- [Extend Music](https://docs.poyo.ai/api-manual/music-series/extend-music.md): Extend or modify existing music by creating a continuation based on a source audio track
+- [Upload and Cover Audio](https://docs.poyo.ai/api-manual/music-series/upload-and-cover-audio.md): Transform audio tracks into new styles while preserving the original melody
+- [Upload and Extend Audio](https://docs.poyo.ai/api-manual/music-series/upload-and-extend-audio.md): Extend audio tracks while preserving the original style
+- [Add Instrumental](https://docs.poyo.ai/api-manual/music-series/add-instrumental.md): Generate musical accompaniment for uploaded audio files
+- [Add Vocals](https://docs.poyo.ai/api-manual/music-series/add-vocals.md): Layer AI-generated vocals on top of an existing instrumental
+- [Get Timestamped Lyrics](https://docs.poyo.ai/api-manual/music-series/get-timestamped-lyrics.md): Retrieve synchronized lyrics with precise timestamps
+- [Boost Music Style](https://docs.poyo.ai/api-manual/music-series/boost-music-style.md): Generate enhanced music style descriptions using AI
+- [Generate Music Cover](https://docs.poyo.ai/api-manual/music-series/generate-music-cover.md): Create cover images for generated music.
+- [Replace Section](https://docs.poyo.ai/api-manual/music-series/replace-section.md): Replace specific sections of generated music tracks
+- [Generate Persona](https://docs.poyo.ai/api-manual/music-series/generate-persona.md): Create reusable musical personas from existing audio tracks
+- [Generate Lyrics](https://docs.poyo.ai/api-manual/music-series/generate-lyrics.md): AI-powered lyrics generation based on themes and descriptions
+- [Convert to WAV](https://docs.poyo.ai/api-manual/music-series/convert-to-wav.md): Convert generated music tracks to high-quality WAV format
+- [Separate Vocals](https://docs.poyo.ai/api-manual/music-series/vocal-remover/separate-vocals.md): Separate vocals and instruments from music tracks
+- [Stem Split](https://docs.poyo.ai/api-manual/music-series/vocal-remover/stem-split.md): Split music tracks into multiple instrument stems
+- [Upload and Separate Vocals](https://docs.poyo.ai/api-manual/music-series/vocal-remover/upload-and-separate-vocals.md): Upload audio and separate it into multiple stems
+- [Suno Voice Workflow](https://docs.poyo.ai/api-manual/music-series/voice/overview.md): Validate a voice recording and create a reusable Suno Voice ID
+- [Validate Suno Voice](https://docs.poyo.ai/api-manual/music-series/voice/validate.md): Extract a verification phrase from a voice sample
+- [Generate Suno Voice](https://docs.poyo.ai/api-manual/music-series/voice/generate.md): Create a reusable Voice ID from a verification recording
+- [Regenerate Voice Phrase](https://docs.poyo.ai/api-manual/music-series/voice/regenerate.md): Request a new verification phrase for a Voice validation task
+- [Check Suno Voice](https://docs.poyo.ai/api-manual/music-series/voice/check.md): Check whether a generated Voice ID is still available
+- [Create Music Video](https://docs.poyo.ai/api-manual/music-series/create-music-video.md): Generate visualized music videos from audio tracks
+- [Query Music Detail](https://docs.poyo.ai/api-manual/music-series/query-music-detail.md): Query detailed results of music generation tasks
+- [Music Webhook](https://docs.poyo.ai/api-manual/music-series/music-webhook.md)
+- [MiniMax Music 2.6](https://docs.poyo.ai/api-manual/music-series/minimax-music-2.6.md): Generate complete music tracks from a style prompt, lyrics, or instrumental instructions
+- [ElevenLabs Music](https://docs.poyo.ai/api-manual/music-series/elevenlabs-music.md): Generate studio-grade music from text inputs or structured composition plans using ElevenLabs Music
+- [ElevenLabs V3 TTS](https://docs.poyo.ai/api-manual/music-series/elevenlabs-v3-tts.md): Generate speech audio from text using ElevenLabs V3
+- [ElevenLabs TTS Turbo v2.5](https://docs.poyo.ai/api-manual/music-series/elevenlabs-tts-turbo-2-5.md): Generate low-latency multilingual speech using ElevenLabs TTS Turbo v2.5
+- [Gemini 3.1 Flash TTS](https://docs.poyo.ai/api-manual/music-series/gemini-3-1-flash-tts.md): Generate expressive multilingual speech using Gemini 3.1 Flash TTS
+- [xAI TTS 1](https://docs.poyo.ai/api-manual/music-series/xai-tts-1.md): Generate low-latency expressive multilingual speech using xAI TTS 1
+- [General Chat API](https://docs.poyo.ai/api-manual/chat-series/chat-completions.md): Unified chat API interface supporting all text generation models
+- [Responses API](https://docs.poyo.ai/api-manual/chat-series/responses.md): OpenAI-compatible Responses API for text, multimodal input, tools, and streaming
+- [Claude Messages API](https://docs.poyo.ai/api-manual/chat-series/claude-messages.md): Fully compatible with Claude Messages API format
+- [Gemini Native Format](https://docs.poyo.ai/api-manual/chat-series/gemini-native-format.md): Call Gemini models using Google Native API format
+- [Meshy 6 3D](https://docs.poyo.ai/api-manual/3d-series/meshy-6-3d.md): Meshy 6 text-to-3D, image-to-3D, and multi-image-to-3D generation
+- [Hunyuan 3D v3.1](https://docs.poyo.ai/api-manual/3d-series/hunyuan-3d-3-1.md): Hunyuan 3D v3.1 Pro and Rapid text-to-3D and image-to-3D generation
+- [Tripo3D H3.1 API](https://docs.poyo.ai/api-manual/3d-series/tripo-h31-3d.md): High-detail Tripo3D H3.1 text-to-3D, image-to-3D, and multiview-to-3D generation
+- [Tripo3D P1 API](https://docs.poyo.ai/api-manual/3d-series/tripo-p1-3d.md): Clean low-poly Tripo3D P1 text-to-3D and image-to-3D generation
+- [Get Task Status](https://docs.poyo.ai/api-manual/task-management/status.md): Query task execution status and retrieve generation results
+- [Webhook Callbacks](https://docs.poyo.ai/api-manual/task-management/webhooks.md): Receive automatic notifications when tasks complete
+- [Get Task Status](https://docs.poyo.ai/api-manual/task-management/status.md): Query task execution status and retrieve generation results
+- [Webhook Callbacks](https://docs.poyo.ai/api-manual/task-management/webhooks.md): Receive automatic notifications when tasks complete
+- [Get Task Status](https://docs.poyo.ai/api-manual/task-management/3d-status.md): Query 3D task execution status and retrieve generated model files
+- [Webhook Callbacks](https://docs.poyo.ai/api-manual/task-management/3d-webhooks.md): Receive automatic notifications when 3D tasks complete
+- [Query Music Detail](https://docs.poyo.ai/api-manual/music-series/query-music-detail.md): Query detailed results of music generation tasks
+- [Music Webhook](https://docs.poyo.ai/api-manual/music-series/music-webhook.md)
+- [AI and developer integrations](https://docs.poyo.ai/integrations/overview.md): Choose MCP, CLI, Agent Skill, or REST for your PoYo workflow.
+- [Authentication](https://docs.poyo.ai/integrations/authentication.md): Authenticate PoYo MCP and CLI requests with a PoYo API key.
+- [Connect with MCP](https://docs.poyo.ai/integrations/mcp.md): Connect an AI assistant to PoYo's hosted MCP server
+- [PoYo CLI](https://docs.poyo.ai/integrations/cli.md): Discover models, stream chat, run generation, and manage tasks
+- [PoYo Agent Skill](https://docs.poyo.ai/integrations/skill.md): Install and use the poyo-ai-models workflow with coding agents
+- [Claude](https://docs.poyo.ai/integrations/claude-desktop.md): Connect Claude Code or Claude Desktop to PoYo MCP
+- [Cursor](https://docs.poyo.ai/integrations/cursor.md): Connect Cursor to PoYo MCP
+- [Codex](https://docs.poyo.ai/integrations/codex.md): Connect Codex to PoYo MCP and add the PoYo Agent Skill
+- [VS Code](https://docs.poyo.ai/integrations/vscode.md): Connect VS Code to PoYo MCP with a secure input
+- [Upload File from URL](https://docs.poyo.ai/api-manual/file-series/upload-url.md): Upload files to PoYo AI by providing a remote URL
+- [Upload File from Base64](https://docs.poyo.ai/api-manual/file-series/upload-base64.md): Upload files to PoYo AI using Base64-encoded data or Data URL format
+- [Upload File Stream](https://docs.poyo.ai/api-manual/file-series/upload-stream.md): Upload files to PoYo AI using multipart/form-data format for direct file uploads
+- [Query User Balance](https://docs.poyo.ai/api-manual/account-management/user-balance.md): Query the credit balance of your user account
+
+## OpenAPI Specs
+
+- [hunyuan-3d-3-1](/api-manual/3d-series/hunyuan-3d-3-1.json)
+- [meshy-6-3d](/api-manual/3d-series/meshy-6-3d.json)
+- [tripo-h31-3d](/api-manual/3d-series/tripo-h31-3d.json)
+- [tripo-p1-3d](/api-manual/3d-series/tripo-p1-3d.json)
+- [user-balance](/api-manual/account-management/user-balance.json)
+- [chat-completions](/api-manual/chat-series/chat-completions.json)
+- [claude-messages](/api-manual/chat-series/claude-messages.json)
+- [gemini-native-format](/api-manual/chat-series/gemini-native-format.json)
+- [responses](/api-manual/chat-series/responses.json)
+- [upload-base64](/api-manual/file-series/upload-base64.json)
+- [upload-stream](/api-manual/file-series/upload-stream.json)
+- [upload-url](/api-manual/file-series/upload-url.json)
+- [flux-2](/api-manual/image-series/flux-2.json)
+- [flux-dev](/api-manual/image-series/flux-dev.json)
+- [flux-kontext](/api-manual/image-series/flux-kontext.json)
+- [flux-schnell](/api-manual/image-series/flux-schnell.json)
+- [gpt-4o-image](/api-manual/image-series/gpt-4o-image.json)
+- [gpt-image-1.5](/api-manual/image-series/gpt-image-1.5.json)
+- [gpt-image-2-5-flare](/api-manual/image-series/gpt-image-2-5-flare.json)
+- [gpt-image-2-5-sunburst](/api-manual/image-series/gpt-image-2-5-sunburst.json)
+- [gpt-image-2](/api-manual/image-series/gpt-image-2.json)
+- [grok-imagine-image-2-0](/api-manual/image-series/grok-imagine-image-2-0.json)
+- [grok-imagine-image-quality](/api-manual/image-series/grok-imagine-image-quality.json)
+- [grok-imagine-image](/api-manual/image-series/grok-imagine-image.json)
+- [kling-o1](/api-manual/image-series/kling-o1.json)
+- [kling-o3](/api-manual/image-series/kling-o3.json)
+- [nano-banana-2-1](/api-manual/image-series/nano-banana-2-1.json)
+- [nano-banana-2-lite](/api-manual/image-series/nano-banana-2-lite.json)
+- [nano-banana-2-new](/api-manual/image-series/nano-banana-2-new.json)
+- [nano-banana-2](/api-manual/image-series/nano-banana-2.json)
+- [nano-banana](/api-manual/image-series/nano-banana.json)
+- [qwen-image-2-1](/api-manual/image-series/qwen-image-2-1.json)
+- [qwen-image-3](/api-manual/image-series/qwen-image-3.json)
+- [seedream-4-5](/api-manual/image-series/seedream-4-5.json)
+- [seedream-4](/api-manual/image-series/seedream-4.json)
+- [seedream-5-0-flash](/api-manual/image-series/seedream-5-0-flash.json)
+- [seedream-5-0-lite](/api-manual/image-series/seedream-5-0-lite.json)
+- [seedream-5-0-pro](/api-manual/image-series/seedream-5-0-pro.json)
+- [wan-2-7-image-pro](/api-manual/image-series/wan-2-7-image-pro.json)
+- [wan-2-7-image](/api-manual/image-series/wan-2-7-image.json)
+- [z-image](/api-manual/image-series/z-image.json)
+- [add-instrumental](/api-manual/music-series/add-instrumental.json)
+- [add-vocals](/api-manual/music-series/add-vocals.json)
+- [boost-music-style](/api-manual/music-series/boost-music-style.json)
+- [convert-to-wav](/api-manual/music-series/convert-to-wav.json)
+- [create-music-video](/api-manual/music-series/create-music-video.json)
+- [elevenlabs-music](/api-manual/music-series/elevenlabs-music.json)
+- [elevenlabs-tts-turbo-2-5](/api-manual/music-series/elevenlabs-tts-turbo-2-5.json)
+- [elevenlabs-v3-tts](/api-manual/music-series/elevenlabs-v3-tts.json)
+- [extend-music](/api-manual/music-series/extend-music.json)
+- [gemini-3-1-flash-tts](/api-manual/music-series/gemini-3-1-flash-tts.json)
+- [generate-lyrics](/api-manual/music-series/generate-lyrics.json)
+- [generate-mashup](/api-manual/music-series/generate-mashup.json)
+- [generate-music-cover](/api-manual/music-series/generate-music-cover.json)
+- [generate-music](/api-manual/music-series/generate-music.json)
+- [generate-persona](/api-manual/music-series/generate-persona.json)
+- [generate-sounds](/api-manual/music-series/generate-sounds.json)
+- [get-timestamped-lyrics](/api-manual/music-series/get-timestamped-lyrics.json)
+- [minimax-music-2.6](/api-manual/music-series/minimax-music-2.6.json)
+- [query-music-detail](/api-manual/music-series/query-music-detail.json)
+- [replace-section](/api-manual/music-series/replace-section.json)
+- [upload-and-cover-audio](/api-manual/music-series/upload-and-cover-audio.json)
+- [upload-and-extend-audio](/api-manual/music-series/upload-and-extend-audio.json)
+- [separate-vocals](/api-manual/music-series/vocal-remover/separate-vocals.json)
+- [stem-split](/api-manual/music-series/vocal-remover/stem-split.json)
+- [upload-and-separate-vocals](/api-manual/music-series/vocal-remover/upload-and-separate-vocals.json)
+- [check](/api-manual/music-series/voice/check.json)
+- [generate](/api-manual/music-series/voice/generate.json)
+- [regenerate](/api-manual/music-series/voice/regenerate.json)
+- [validate](/api-manual/music-series/voice/validate.json)
+- [xai-tts-1](/api-manual/music-series/xai-tts-1.json)
+- [3d-status](/api-manual/task-management/3d-status.json)
+- [flux-3](/api-manual/video-series/flux-3.json)
+- [gemini-omni-1.1-flash](/api-manual/video-series/gemini-omni-1.1-flash.json)
+- [grok-imagine-video-1-5](/api-manual/video-series/grok-imagine-video-1-5.json)
+- [grok-imagine](/api-manual/video-series/grok-imagine.json)
+- [h3-max-turbo](/api-manual/video-series/h3-max-turbo.json)
+- [h3-max](/api-manual/video-series/h3-max.json)
+- [hailuo-02](/api-manual/video-series/hailuo-02.json)
+- [hailuo-03](/api-manual/video-series/hailuo-03.json)
+- [hailuo-2-3](/api-manual/video-series/hailuo-2-3.json)
+- [happy-horse-1-1](/api-manual/video-series/happy-horse-1-1.json)
+- [happy-horse](/api-manual/video-series/happy-horse.json)
+- [kling-1-6](/api-manual/video-series/kling-1-6.json)
+- [kling-2-1](/api-manual/video-series/kling-2-1.json)
+- [kling-2-5-turbo-pro](/api-manual/video-series/kling-2-5-turbo-pro.json)
+- [kling-2-6](/api-manual/video-series/kling-2-6.json)
+- [kling-2.6-motion-control](/api-manual/video-series/kling-2.6-motion-control.json)
+- [kling-3-0-4k](/api-manual/video-series/kling-3-0-4k.json)
+- [kling-3-0-motion-control](/api-manual/video-series/kling-3-0-motion-control.json)
+- [kling-3-0-turbo](/api-manual/video-series/kling-3-0-turbo.json)
+- [kling-3-0](/api-manual/video-series/kling-3-0.json)
+- [kling-avatar-2-0](/api-manual/video-series/kling-avatar-2-0.json)
+- [kling-o3-4k](/api-manual/video-series/kling-o3-4k.json)
+- [kling-o3](/api-manual/video-series/kling-o3.json)
+- [omni-flash](/api-manual/video-series/omni-flash.json)
+- [runway-gen-4-5](/api-manual/video-series/runway-gen-4-5.json)
+- [seedance-1-5-pro](/api-manual/video-series/seedance-1-5-pro.json)
+- [seedance-1.0-pro](/api-manual/video-series/seedance-1.0-pro.json)
+- [seedance-2-mini](/api-manual/video-series/seedance-2-mini.json)
+- [seedance-2.5](/api-manual/video-series/seedance-2.5.json)
+- [seedance-2](/api-manual/video-series/seedance-2.json)
+- [sora-2-beta](/api-manual/video-series/sora-2-beta.json)
+- [sora-2-official](/api-manual/video-series/sora-2-official.json)
+- [sora-2-pro-official](/api-manual/video-series/sora-2-pro-official.json)
+- [sora-2-pro](/api-manual/video-series/sora-2-pro.json)
+- [sora-2](/api-manual/video-series/sora-2.json)
+- [veo-3-1-official](/api-manual/video-series/veo-3-1-official.json)
+- [veo-3-1](/api-manual/video-series/veo-3-1.json)
+- [wan-2-6](/api-manual/video-series/wan-2-6.json)
+- [wan-2-7-video](/api-manual/video-series/wan-2-7-video.json)
+- [wan-3-0-video-prime](/api-manual/video-series/wan-3-0-video-prime.json)
+- [wan-3-0-video](/api-manual/video-series/wan-3-0-video.json)
+- [wan-animate](/api-manual/video-series/wan-animate.json)
+- [wan2.2-image-to-video-fast](/api-manual/video-series/wan2.2-image-to-video-fast.json)
+- [wan2.2-text-to-video-fast](/api-manual/video-series/wan2.2-text-to-video-fast.json)
+- [wan2.5-image-to-video](/api-manual/video-series/wan2.5-image-to-video.json)
+- [wan2.5-text-to-video](/api-manual/video-series/wan2.5-text-to-video.json)
+- [capability-catalog](/integrations/capability-catalog.json)
+- [openapi](/openapi.json)
+
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

@@ -1,0 +1,24 @@
+> This is a page from the ElevenLabs documentation. For a complete page index, fetch https://elevenlabs.io/docs/llms.txt. For the full documentation in a single file, fetch https://elevenlabs.io/docs/llms-full.txt.
+
+# Voice Cloning FAQ
+
+|                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Are there any restrictions on what voices I can upload for voice cloning?](/docs/help-center/product/voices/voice-cloning/are-there-any-restrictions-on-what-voices-i-can-upload-for-voice-cloning)                               |
+| [Are there any tips to get good-quality cloned voices?](/docs/help-center/product/voices/voice-cloning/are-there-any-tips-to-get-good-quality-cloned-voices)                                                                       |
+| [Can I clone my voice in a language other than English?](/docs/help-center/product/voices/voice-cloning/can-i-clone-my-voice-in-a-language-other-than-english)                                                                     |
+| [Can I create a Professional Voice Clone of someone else's voice?](/docs/help-center/product/voices/voice-cloning/can-i-create-a-professional-voice-clone-of-someone-elses-voice)                                                  |
+| [Can I export my voice clones?](/docs/help-center/product/voices/voice-cloning/can-i-export-my-voice-clones)                                                                                                                       |
+| [How can I delete my unverified Professional Voice Clone (PVC)?](/docs/help-center/product/voices/voice-cloning/how-can-i-delete-my-unverified-professional-voice-clone-pvc)                                                       |
+| [How do I add or upgrade the models used to train my Professional Voice Clone?](/docs/help-center/product/voices/voice-cloning/how-do-i-add-or-upgrade-the-models-used-to-train-my-professional-voice-clone)                       |
+| [How many Professional Voice Clones (PVCs) can I have?](/docs/help-center/product/voices/voice-cloning/how-many-professional-voice-clones-pv-cs-can-i-have)                                                                        |
+| [How many voice samples should I upload for Instant Voice Cloning?](/docs/help-center/product/voices/voice-cloning/how-many-voice-samples-should-i-upload-for-instant-voice-cloning)                                               |
+| [My professional voice clone failed or is delayed, what can I do?](/docs/help-center/product/voices/voice-cloning/my-professional-voice-clone-failed-or-is-delayed-what-can-i-do)                                                  |
+| [What can I do if I failed to verify my Professional Voice Clone (PVC)?](/docs/help-center/product/voices/voice-cloning/what-can-i-do-if-i-failed-to-verify-my-professional-voice-clone-pvc)                                       |
+| [What does the error 'No model found for this voice. Please select another voice' mean?](/docs/help-center/product/voices/voice-cloning/what-does-the-error-no-model-found-for-this-voice-please-select-another-voice-mean)        |
+| [What does the status of my Professional Voice Clone mean?](/docs/help-center/product/voices/voice-cloning/what-does-the-status-of-my-professional-voice-clone-mean)                                                               |
+| [What files do you accept for voice cloning?](/docs/help-center/product/voices/voice-cloning/what-files-do-you-accept-for-voice-cloning)                                                                                           |
+| [What is the difference between Instant Voice Cloning and Professional Voice Cloning?](/docs/help-center/product/voices/voice-cloning/what-is-the-difference-between-instant-voice-cloning-ivc-and-professional-voice-cloning-pvc) |
+| [What languages are supported with Professional Voice Cloning?](/docs/help-center/product/voices/voice-cloning/what-languages-are-supported-with-professional-voice-cloning-pvc)                                                   |
+| [When will my Professional Voice Clone (PVC) be ready?](/docs/help-center/product/voices/voice-cloning/when-will-my-professional-voice-clone-pvc-be-ready)                                                                         |
+| [Why does my voice or accent not sound correct after cloning?](/docs/help-center/product/voices/voice-cloning/why-does-my-voice-or-accent-not-sound-correct-after-cloning)                                                         |

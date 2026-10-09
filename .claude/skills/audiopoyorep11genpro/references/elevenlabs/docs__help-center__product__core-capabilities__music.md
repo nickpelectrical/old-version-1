@@ -1,0 +1,13 @@
+> This is a page from the ElevenLabs documentation. For a complete page index, fetch https://elevenlabs.io/docs/llms.txt. For the full documentation in a single file, fetch https://elevenlabs.io/docs/llms-full.txt.
+
+# Music FAQ
+
+|                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Are there any best practices for prompting Eleven Music?](/docs/help-center/product/core-capabilities/music/are-there-any-best-practices-for-prompting-eleven-music)                                                                                               |
+| [Can Audio Reference remix a song or change its genre?](/docs/help-center/product/core-capabilities/music/can-audio-reference-remix-a-song-or-change-its-genre)                                                                                                     |
+| [How can I edit my track, add or remove sections, or change the style of a specific part in Eleven Music?](/docs/help-center/product/core-capabilities/music/how-can-i-edit-my-track-add-or-remove-sections-or-change-the-style-of-a-specific-part-in-eleven-music) |
+| [How much does Eleven Music cost?](/docs/help-center/product/core-capabilities/music/how-much-does-eleven-music-cost)                                                                                                                                               |
+| [What can I generate with Eleven Music?](/docs/help-center/product/core-capabilities/music/what-can-i-generate-with-eleven-music)                                                                                                                                   |
+| [What is Audio Reference?](/docs/help-center/product/core-capabilities/music/what-is-audio-reference)                                                                                                                                                               |
+| [What is Eleven Music?](/docs/help-center/product/core-capabilities/music/what-is-eleven-music)                                                                                                                                                                     |
