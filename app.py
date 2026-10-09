@@ -2917,9 +2917,7 @@ def generate_image_xai(
         # DO NOT CHANGE (flip-flopped Jul 12 / Sep 16 / Oct 9): the user's size chip is
         # ALWAYS sent as the xAI `aspect_ratio` input. With refs, the refs are padded to
         # that ratio first (see _letterbox_url_to_ratio) so nothing stretches.
-        # Only Auto + refs omits the field (xAI matches the ref). Characters lock 1:1.
-        if urls and not force_aspect and use_auto:
-            return payload
+        # Auto is sent as "auto" (xAI matches the ref). Field is never omitted. Characters lock 1:1.
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
