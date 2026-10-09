@@ -2873,6 +2873,12 @@ def generate_image_xai(
     def _with_aspect(payload: dict) -> dict:
         """aspect_ratio is an Imagine API field, not prompt text."""
         payload.pop("aspect_ratio", None)
+        # DO NOT CHANGE: with reference photos (Photos edits) NEVER send aspect_ratio —
+        # forcing a box stretches the subject. xAI matches the first ref. This was fixed
+        # Jul 12 (e453bb1), broken Sep 16 (fda1c4d), restored Oct 9. Characters
+        # (force_aspect) still lock 1:1. The chip applies to text-only gens.
+        if urls and not force_aspect:
+            return payload
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
