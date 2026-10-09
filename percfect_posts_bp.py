@@ -80,7 +80,7 @@ def _get_uid():
 
 @percfect_posts_bp.route("/percfectposts")
 def percfect_posts_page():
-    # Opalite redesign (Jinja template extending base.html).
+    # Streamline V5 redesign (Jinja template extending base.html).
     return render_template("percfect_posts.html")
 
 

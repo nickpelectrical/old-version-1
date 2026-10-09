@@ -1,4 +1,4 @@
-/* Percfect Posts — Opalite page (v: opalite-1)
+/* Percfect Posts — Streamline V5 page (v: streamline-v5-1)
  * Layout: left toolbar · center library (blows up one photo) · right composer.
  * Caption + tags AI wands. Per-network templates with native post-type
  * dropdowns and API -> Playwright/login fallback.
