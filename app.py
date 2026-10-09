@@ -2469,40 +2469,6 @@ def _letterbox_url_to_square(src_url: str, fill=(255, 255, 255)) -> str:
         return src_url
 
 
-def _letterbox_url_to_ratio(src_url: str, rw: int, rh: int, fill=(255, 255, 255)) -> str:
-    """Pad (never stretch) an image to rw:rh, rehost. Returns original URL on failure."""
-    if not src_url:
-        return src_url
-    try:
-        if src_url.startswith("data:"):
-            raw = base64.b64decode(src_url.split(",", 1)[1])
-        else:
-            r = requests.get(src_url, timeout=25)
-            r.raise_for_status()
-            raw = r.content
-        img = ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
-        w, h = img.size
-        if abs(w * rh - h * rw) <= max(1, 0.01 * w * rh):
-            return src_url
-        if w * rh >= h * rw:      # too wide for target -> pad height
-            cw, ch = w, int(round(w * rh / rw))
-        else:                     # too tall for target -> pad width
-            cw, ch = int(round(h * rw / rh)), h
-        canvas = Image.new("RGB", (cw, ch), fill)
-        canvas.paste(img, ((cw - w) // 2, (ch - h) // 2))
-        out = BytesIO()
-        canvas.save(out, format="PNG", optimize=True)
-        path = f"gen/{uuid.uuid4().hex}.png"
-        supabase.storage.from_("previews").upload(
-            path, out.getvalue(),
-            file_options={"content-type": "image/png", "upsert": "true"},
-        )
-        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
-    except Exception as e:
-        print(f"[letterbox_ratio] failed for {str(src_url)[:80]}: {e}", flush=True)
-        return src_url
-
-
 def _persist_image(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) image and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL.
@@ -2890,15 +2856,6 @@ def generate_image_xai(
         urls = [u for u in image_urls if u][:MAX_REFERENCE_PHOTOS]
     elif image_url:
         urls = [image_url]
-
-    if urls:
-        # Always reinforce no-distortion on ref edits (even Auto)
-        guard = (
-            " Preserve exact proportions from the reference photo(s); do not stretch "
-            "or squash the subject."
-        )
-        if not exact_prompt and "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
-            prompt = (prompt or "").rstrip() + guard
 
     models = image_model_ids()
     last_err = None
