@@ -12,17 +12,22 @@
     {
       src: "/static/assets/audio/perfect_ai_hero_cards.mp3",
       title: "Perfect AI · Hero Cards",
-      sub: "Track 1 of 3",
+      sub: "Track 1 of 4",
     },
     {
       src: "/static/assets/audio/perfect_ai_pop.mp3",
       title: "Perfect AI Pop",
-      sub: "Track 2 of 3",
+      sub: "Track 2 of 4",
     },
     {
       src: "/static/assets/audio/perfect_ai_pop_2.mp3",
       title: "Perfect AI Pop 2",
-      sub: "Track 3 of 3",
+      sub: "Track 3 of 4",
+    },
+    {
+      src: "/static/assets/audio/grizzly_reapers_tunnel.m4a",
+      title: "Grizzly Reaper\u2019s Tunnel",
+      sub: "Track 4 of 4",
     },
   ];
 
