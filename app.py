@@ -2862,11 +2862,14 @@ def generate_image_xai(
     n = max(1, int(n or 1))
 
     def _with_aspect(payload: dict) -> dict:
-        """aspect_ratio is an Imagine API field, not prompt text."""
+        """xAI `aspect_ratio`: top-level JSON field, quoted string ("16:9", "auto").
+        Per xAI's OpenAPI spec it applies to /images/generations and to MULTI-image
+        edits (`images` array). A single-image edit (`image` / `image_url`) must NOT
+        set it: the output shape is auto-detected from that photo (no warping).
+        Never prompt text. Characters lock 1:1 via force_aspect."""
         payload.pop("aspect_ratio", None)
-        # DO NOT CHANGE (flip-flopped Jul 12 / Sep 16 / Oct 9): the user's size chip is
-        # ALWAYS sent as the xAI `aspect_ratio` input, refs sent untouched (no padding).
-        # Auto is sent as "auto" (xAI matches the ref). Field is never omitted. Characters lock 1:1.
+        if ("image" in payload or "image_url" in payload) and not force_aspect:
+            return payload
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
