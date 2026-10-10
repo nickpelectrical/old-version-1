@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run Cycle in 3D</title>
+<style>
+  :root { --bg:#0b0d14; --panel:#151926; --ink:#e8ecf5; --mute:#8b93a8; --acc:#4ade80; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui,sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #c:active { cursor:grabbing; }
+  .bar { position:fixed; left:16px; right:16px; bottom:16px; display:flex; flex-wrap:wrap; gap:12px 18px; align-items:center;
+         background:rgba(21,25,38,.88); border:1px solid #262c40; border-radius:12px; padding:12px 14px; backdrop-filter:blur(6px); }
+  .bar label { display:flex; align-items:center; gap:8px; color:var(--mute); }
+  .bar input[type=range] { width:130px; accent-color:var(--acc); }
+  button { background:var(--acc); color:#06210f; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  button.ghost { background:#222a40; color:var(--ink); }
+  .hint { position:fixed; top:14px; left:16px; right:16px; color:var(--mute); }
+  .hint b { color:var(--ink); }
+  #fr { font-variant-numeric:tabular-nums; color:var(--ink); min-width:3.2em; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint"><b>Run cycle in 3D.</b> Drag to swing the camera. The 8 sprite frames play on a card standing in a real 3D scene.</div>
+<div class="bar">
+  <button id="play">Pause</button>
+  <button id="step" class="ghost">Step frame</button>
+  <label>Speed <input id="spd" type="range" min="2" max="24" step="1" value="12"><span id="spdv">12 fps</span></label>
+  <label>Scroll <input id="scr" type="range" min="0" max="12" step="0.5" value="5"></label>
+  <label>Frame <span id="fr">1/8</span></label>
+</div>
+<script src="three.min.js"></script>
+<script>
+(function () {
+  var FRAMES = 8, CELL_W = 250, CELL_H = 306;
+  var canvas = document.getElementById('c');
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0d14);
+  scene.fog = new THREE.Fog(0x0b0d14, 14, 42);
+  var camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+
+  // ground (scrolls under the runner so he stays in frame)
+  var gridTex = (function () {
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var g = c.getContext('2d');
+    g.fillStyle = '#10141f'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#2a3350'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 253, 253);
+    g.strokeStyle = '#1c2339'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.moveTo(0, 128); g.lineTo(256, 128); g.stroke();
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 30);
+    t.anisotropy = 8; return t;
+  })();
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ map: gridTex }));
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+
+  // pillars that scroll past, giving real depth + parallax
+  var pillars = [], pmat = new THREE.MeshBasicMaterial({ color: 0x1b2340 }), pcap = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+  for (var i = 0; i < 14; i++) {
+    var z = (i % 2 ? -1 : 1) * (2.2 + (i % 3) * 1.6) - 1.5;
+    var h = 1.2 + (i * 37 % 10) / 5;
+    var p = new THREE.Group();
+    var body = new THREE.Mesh(new THREE.BoxGeometry(0.5, h, 0.5), pmat); body.position.y = h / 2;
+    var cap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.52), pcap); cap.position.y = h + 0.03;
+    p.add(body); p.add(cap); p.position.set(-14 + i * 2.1, 0, z); scene.add(p); pillars.push(p);
+  }
+
+  // the runner: flat card in 3D space, textured with the sprite strip
+  var tex = new THREE.TextureLoader().load('run_strip.png', function () { ready = true; });
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  tex.repeat.set(1 / FRAMES, 1);
+  var H = 2.0, W = H * CELL_W / CELL_H;
+  var card = new THREE.Mesh(new THREE.PlaneGeometry(W, H),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide }));
+  card.position.set(0, H / 2 + 0.02, 0); scene.add(card);
+
+  // contact shadow
+  var sc = document.createElement('canvas'); sc.width = sc.height = 128;
+  var sg = sc.getContext('2d'), gr = sg.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(0,0,0,.65)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  sg.fillStyle = gr; sg.fillRect(0, 0, 128, 128);
+  var shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.set(-0.05, 0.01, 0); scene.add(shadow);
+
+  // state / controls
+  var ready = false, playing = true, fps = 12, scroll = 5, frame = 0, acc = 0, yaw = 0.35, pitch = 0.16, last = performance.now();
+  var els = { play: byId('play'), step: byId('step'), spd: byId('spd'), spdv: byId('spdv'), scr: byId('scr'), fr: byId('fr') };
+  function byId(id) { return document.getElementById(id); }
+  els.play.onclick = function () { playing = !playing; els.play.textContent = playing ? 'Pause' : 'Play'; };
+  els.step.onclick = function () { playing = false; els.play.textContent = 'Play'; setFrame(frame + 1); };
+  els.spd.oninput = function () { fps = +els.spd.value; els.spdv.textContent = fps + ' fps'; };
+  els.scr.oninput = function () { scroll = +els.scr.value; };
+  function setFrame(n) { frame = ((n % FRAMES) + FRAMES) % FRAMES; tex.offset.x = frame / FRAMES; els.fr.textContent = (frame + 1) + '/' + FRAMES; }
+
+  var drag = null;
+  canvas.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, yaw: yaw, pitch: pitch }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    yaw = clamp(drag.yaw - (e.clientX - drag.x) * 0.006, -1.25, 1.25);
+    pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.004, 0.02, 0.6);
+  });
+  canvas.addEventListener('pointerup', function () { drag = null; });
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.fov = w / h < 0.8 ? 52 : 38; camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize); resize();
+
+  function tick(now) {
+    var dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (playing && ready) { acc += dt * fps; while (acc >= 1) { acc -= 1; setFrame(frame + 1); } }
+    if (playing) {
+      var d = scroll * dt;
+      gridTex.offset.x += d / 2; // 2 world units per tile
+      pillars.forEach(function (p) { p.position.x -= d; if (p.position.x < -14) p.position.x += 29.4; });
+    }
+    var r = 6.2;
+    camera.position.set(Math.sin(yaw) * r, 1.15 + pitch * 4, Math.cos(yaw) * r);
+    camera.lookAt(0, 1.0, 0);
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  setFrame(0); requestAnimationFrame(tick);
+  window.__runner = { setFrame: setFrame, pause: function () { playing = false; }, setYaw: function (v) { yaw = v; } };
+})();
+</script>
+</body>
+</html>
