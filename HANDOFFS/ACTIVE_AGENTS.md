@@ -28,7 +28,7 @@ Template claims — copy under “Current claims”.
 ## Deploy lock (only one at a time)
 
 ```markdown
-### DEPLOY LOCK · YYYY-MM-DD HH:MM · Agent: <name> · Target: Render|Vercel
+### DEPLOY LOCK · YYYY-MM-DD HH:MM · Agent: <name> · Target: Render
 - Nick approved: yes
 - What shipping: <lanes/commits>
 - Status: UNLOCKED · smoke: pass · notes: sub/emb/pack POST 401 (auth), not 404
@@ -60,7 +60,6 @@ When smoke done:
 - Nick approved: yes ("deploy")
 - What shipping: Percfect Discord `/discord` dashboard + bot APIs + API keys
 - Status: UNLOCKED · smoke: pass · /discord 200 on Render + percfectai.com
-- Does NOT touch: character prompts, image key pool, Vercel
 
 ### 2026-08-28 · Agent: Grok · Lane: Frontend + 3D · THE DOME Homebase hook
 - Scope: Add THE DOME as a Homebase studio (`/studios/the-dome`) that embeds the published booth
@@ -145,12 +144,12 @@ When smoke done:
 - What shipping: buy-credits layout + strip public promo codes
 - Status: UNLOCKED · smoke: pushed origin main `d408a4a`
 
-### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render + Vercel
+### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render
 - Nick approved: yes ("just fix it")
 - What shipping: buy-credits/Stripe subscribe rewrite + checkout harden + promo ladder sync
 - Status: UNLOCKED · superseded by Threedom lock
 
-### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render + Vercel · Threedom
+### DEPLOY LOCK · 2026-07-12 · Agent: Grok · Target: Render · Threedom
 - Nick approved: yes ("push for Threedom")
 - What shipping: GTA trading cards · P👑 logo · stats · trading_card handler · /proto/cards rewrite
 - Status: UNLOCKED · smoke: trading_card live · logo 200 · cards 200 · Photos GTA chip ok

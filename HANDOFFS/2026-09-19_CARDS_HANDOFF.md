@@ -5,7 +5,6 @@ Read `AI_START_HERE.md` first, then this. Source spec: Nick's "sept 18 8pm hando
 ## Nick's working rules (learned the hard way; follow them)
 - **Nick writes every AI prompt. Use his text word for word; don't reword it or add lines.** If a prompt is yours, say so and offer his replacement. Some are still Claude's (see "Prompts" below).
 - **Make the change, then push** to `origin/main` (each push restarts Render). No local dev servers or port work. (Local Python 3.15 has broken Pillow; use `/usr/bin/python3` for PIL tests.)
-- **Stack = GitHub → Render + Supabase. NO VERCEL.** Cloudflare only shows up because Render uses it.
 - **Don't change pages he perfected:** Arena, Characters builder, Videos, Photos. Shared bits (corner library, top menu) only when he asks.
 - **No design work unless he specifies it.** He gives exact layouts; build exactly that.
 - He dictates. Words get garbled ("Carrington" = character name, "restart" = restyle, "hole frame" = whole frame). CAPS = emphasis or a typo fix, never "make it uppercase".
@@ -57,7 +56,6 @@ Read `AI_START_HERE.md` first, then this. Source spec: Nick's "sept 18 8pm hando
 - Not created: comics tables, post_history, ai_provider_keys (those products are Under Construction).
 
 ## Commits today (newest last)
-`cb115a8` `52cc43c` `13c5d8a` `021eeeb` `eb78ed0` `1fe2339` `55cb069` `7f2efc7` `958972f` `e92197d` `446fcca` `a759b58` `c36fcee` `bd2ea1e` `974daef` `6162014` `f92a362` `83cfaf9` `28a72ca` `bfb871c` `0c0e87c` `ca0e269` `b0f64aa` `671d1e0` `2289b50`, then the Vercel cleanup commit. See `AI_LOGBOOK.md`.
 
 ## UNTESTED ON LIVE with a signed-in account: test these first
 Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
@@ -79,7 +77,6 @@ Refresh first (Cmd+Shift+R). Use a **non-admin** account for tickets.
 3. **New six-section menu** (Characters · Cards · Comics · Studios ▾ · Library · Credits) + banner pages (Nick sends photos); no "Homebase" wording for customers; Motion + THE DOME off `templates/hub_live.html`.
 4. **Earn credits** on `/buy-credits`: referral 50 + 25 on the friend's first purchase; reposts 10 credits, 5/week, Nick approves. Never say "free".
 5. Rewards (Part 5), packs with tickets (4.6), duplicate burn (3.3), Part 6 (needs Nick's decisions + ToS).
-6. ~~Vercel cleanup~~ done 2026-09-19: `vercel.json` deleted, Sal + support prompts corrected, NO VERCEL banners added. `HANDOFFS/ACTIVE_AGENTS.md` and `QA_PATROL_LOG.md` were skipped (someone else's uncommitted edits); add the banner there when they're committed.
 
 ## 2026-09-27: Battle Cards redone as 5 steps (`46db3d5`), from Nick's design PDFs
 - Steps: 01 Pick (deck + Human 1v1 / AI vs Bot / Teams 3v3) · 02 Lobby · 03 Sync · 04 Director · 05 Result. Same files as before (`templates/battle_cards.html`, `static/js/battle-cards.js`, `static/css/battle-cards.css`).

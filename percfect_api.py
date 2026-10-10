@@ -225,23 +225,6 @@ def revoke_key(key_id):
     return jsonify({"revoked": key_id})
 
 
-# ---------------------------- client scripts ----------------------------
-
-CLIENT_SCRIPTS = ("percfect_character.py", "percfect_character_preview.py", "percfect_3d.py")
-
-
-@api_bp.get("/api/v1/scripts/<name>")
-def download_script(name):
-    """The Python scripts shown on the API Keys page."""
-    import os
-    from flask import send_from_directory
-
-    if name not in CLIENT_SCRIPTS:
-        return _err("not found", 404)
-    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "api_client")
-    return send_from_directory(folder, name, as_attachment=True, mimetype="text/x-python")
-
-
 # ---------------------------- key check ----------------------------
 
 def require_api_key(fn):
@@ -634,10 +617,15 @@ def _job_or_404(job_id):
 @api_bp.get("/api/v1/me")
 @require_api_key
 def me():
+    try:  # 3D price shown on the character page; never let it break /me
+        from percfect_api_3d import MODEL_3D_CREDITS
+        credits_3d = int(MODEL_3D_CREDITS)
+    except Exception:
+        credits_3d = None
     return jsonify({"model": MODEL_NAME, "credits": get_balance(g.api_user_id),
                     "character_credits": credits_for_character(),
                     "preview_credits": front_cost(), "edit_credits": edit_cost(),
-                    "approve_credits": pack_cost()})
+                    "approve_credits": pack_cost(), "model_3d_credits": credits_3d})
 
 
 @api_bp.post("/api/v1/characters")

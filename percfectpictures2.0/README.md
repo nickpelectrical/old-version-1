@@ -6,7 +6,7 @@ Full stack AI image generator using URVILLAIN IMAGINE V2.3
 - Preview with blur + watermark
 - Unlock to download high-res
 
-Deploy on Vercel: Connect this repo and it will work instantly.
+Served by the main Flask app (Render) at /percfectpictures2.0.
 
 Backend API ready.
 Frontend beautiful and functional.

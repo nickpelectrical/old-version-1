@@ -19,7 +19,7 @@ The reasoning content is encrypted by us and can be returned if you pass `includ
 
 > [!TIP]
 >
-> When using the Vercel AI SDK, encrypted reasoning content is automatically included under the hood as long as `store: false` is not specified. No additional configuration is needed.
+> When using the AI SDK, encrypted reasoning content is automatically included under the hood as long as `store: false` is not specified. No additional configuration is needed.
 
 ## The `reasoning_effort` parameter
 

@@ -132,7 +132,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-10 · nickpelectrical · Outfit/accessories as character versions (v1/v2), 4 credits, not new roster ·** `static/js/character_profile.js`, `templates/partials/char_profile_modal.html`
 
-**2026-07-10 · nickpelectrical · Route Character Shop buy/list under /studios for Vercel rewrites ·** `static/js/character_profile.js`, `templates/character_shop.html`
 
 **2026-07-10 · nickpelectrical · Fix character Version 2: store looks without missing DB columns ·** `static/js/character_profile.js`
 

@@ -82,7 +82,7 @@ second_response = client.responses.create(
 
 Migrating from Chat Completions to Responses API is straightforward. Here's how to update your code for each SDK:
 
-### Vercel AI SDK
+### AI SDK
 
 Switch from `xai()` to `xai.responses()`:
 

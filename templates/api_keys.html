@@ -24,7 +24,7 @@
 
 <div class="ak-shell">
   <h1>API Keys</h1>
-  <p class="ak-sub">Send one photo from your own code and get back four reference shots on white (front, left, back, right) plus the 360 spin.
+  <p class="ak-sub">Make a character right on this page: send one photo or a description and get back four reference shots on white (front, left, back, right) plus the 360 spin, then a 3D model.
     Each character costs <b id="ak-cost">…</b> credits from your wallet, the same price as Build-a-Character.</p>
 
   <div class="ak-card">
@@ -48,32 +48,7 @@
     <div id="ak-list"><p class="ak-empty">Loading…</p></div>
   </div>
 
-  <div class="ak-card">
-    <h2>Fast: one command, straight to your 4 shots</h2>
-    <p class="ak-sub" style="margin-bottom:.5rem">Send a picture or a description and get front, left, back, right + the 360. No questions asked.</p>
-    <a class="btn btn-primary btn-sm" href="/api/v1/scripts/percfect_character.py">Download percfect_character.py</a>
-<pre>pip install requests pillow
-# open the file, paste your key into API_KEY = "", then:
-python percfect_character.py me.jpg
-python percfect_character.py "a pirate princess in a red coat"</pre>
-  </div>
-
-  <div class="ak-card">
-    <h2>Preview: see your front image first</h2>
-    <p class="ak-sub" style="margin-bottom:.5rem">Check the front image, type changes like "put her in a red shirt" (looks and clothing only, not names), then make your 4 shots. Keep it in the same folder as percfect_character.py.</p>
-    <a class="btn btn-primary btn-sm" href="/api/v1/scripts/percfect_character_preview.py">Download percfect_character_preview.py</a>
-<pre>python percfect_character_preview.py me.jpg
-Want to preview your front image first before rendering your 4 shots? (y/n)</pre>
-  </div>
-
-  <div class="ak-card">
-    <h2>3D model (.glb)</h2>
-    <p class="ak-sub" style="margin-bottom:.5rem">Turn your 4 shots into a 3D model. Add <code>--3d</code> to either command above, or use your own front, left, back and right shots. Keep it in the same folder as the other scripts.</p>
-    <a class="btn btn-primary btn-sm" href="/api/v1/scripts/percfect_3d.py">Download percfect_3d.py</a>
-<pre>python percfect_character.py me.jpg --3d
-python percfect_3d.py percfect_out
-python percfect_3d.py --front f.png --left l.png --back b.png --right r.png</pre>
-  </div>
+  {% include "partials/character_tool.html" %}
 </div>
 
 <script>

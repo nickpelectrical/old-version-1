@@ -24,8 +24,6 @@ Nick wanted:
 | Surface | Path | Host | Deploy |
 |--------|------|------|--------|
 | Studio (photos/videos/characters/arena/Vanessa/credits) | `~/percfectstudios` | **Render** | `git push origin main` (auto-deploy ~30–60s restart) |
-| Marketing homepage | `~/percfectai-site` | **Vercel** | `python3 deploy.py` — **not** git push alone |
-| Live site | percfectai.com | Vercel front + studio proxied to Render | |
 
 Git remotes for Studio:
 
@@ -146,7 +144,6 @@ curl -sS https://percfectstudios.onrender.com/percfectstudios/task-handlers
 
 ```bash
 cd ~/percfectai-site
-python3 deploy.py      # required; git push alone does NOT ship Vercel
 ```
 
 **After every change:** log in `AI_LOGBOOK.md` (newest at top). If it’s not logged, it didn’t happen.
@@ -161,7 +158,6 @@ python3 deploy.py      # required; git push alone does NOT ship Vercel
 | Key silos in code | **In place** — Nick must keep Render env correct |
 | Vanessa/Mira/TTS on Render | Confirm envs set; local often missing person keys |
 | Sal reliability | Earlier session work; re-check if Nick complains |
-| Homepage studio cards / Vercel | Only if Nick reopens; needs `deploy.py` |
 | Uncommitted local noise | Many unrelated dirty files (telegram bot, previews, scripts) — **don’t** bulk-commit without ask |
 | Intermittent ref error once | Saw `cannot access local variable 'response'` once under load; later refs succeeded; rehost may have addressed payload flakes — watch logs if it returns |
 

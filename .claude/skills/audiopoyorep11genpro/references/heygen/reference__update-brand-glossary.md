@@ -1,0 +1,511 @@
+> ## Documentation Index
+> Fetch the complete documentation index at: https://heygen-1fa696a7.mintlify.site/llms.txt
+> Use this file to discover all available pages before exploring further.
+
+# Update Brand Glossary
+
+> Updates a brand glossary. A field you omit is left untouched, a list you send replaces the existing list in full, and an empty array removes every entry. A name already used in the workspace returns 409. Tone settings are never modified by this endpoint.
+
+
+
+## OpenAPI
+
+````yaml /openapi/external-api.json patch /v3/brand-glossaries/{brand_glossary_id}
+openapi: 3.1.0
+info:
+  title: HeyGen External API
+  version: 1.0.0
+  description: >-
+    HeyGen's external API for programmatic AI video creation. See
+    https://docs.heygen.com for full documentation.
+  contact:
+    name: HeyGen Product Infra
+    url: https://heygen.com
+servers:
+  - url: https://api.heygen.com
+    description: Production
+security:
+  - ApiKeyAuth: []
+  - BearerAuth: []
+tags:
+  - name: Video Agent
+    description: Create videos from text prompts using AI
+  - name: Videos
+    description: Create, list, retrieve, and delete videos
+  - name: Templates
+    description: Generate videos from reusable templates by replacing their variables
+  - name: Voices
+    description: Text-to-speech and voice management
+  - name: Audio
+    description: Search the background-music and sound-effects catalog
+  - name: Video Translate
+    description: Translate videos into other languages
+  - name: AI Clipping
+    description: Turn long-form videos into ready-to-share short clips with captions
+  - name: Batches
+    description: Create and track batches of videos.
+  - name: Video Translation Batches
+    description: Create and track batches of video translations.
+  - name: Lipsync Batches
+    description: Create and track batches of lipsyncs.
+  - name: Asset Batches
+    description: Create and track batches of direct-to-S3 asset uploads.
+  - name: User
+    description: Account information and billing
+  - name: API Keys
+    description: Inspect the API key authenticating the current request
+  - name: Avatars
+    description: List and manage avatars and looks
+  - name: Assets
+    description: Upload files for use in video creation
+  - name: Folders
+    description: >-
+      Create folders to organize videos and translations in the workspace, and
+      look up any folder, Assets library folders included, by id
+  - name: Webhooks
+    description: Manage webhook endpoints and events
+  - name: Lipsync
+    description: Dub or replace audio on existing videos
+  - name: Brand
+    description: >-
+      Brand-related resources — brand kits (colors, fonts, logos) and brand
+      glossaries (custom term translations)
+  - name: HyperFrames
+    description: Render HyperFrames composition zips into video — separate from /v3/videos
+  - name: Models
+    description: ''
+  - name: Filler Word Removal
+    description: ''
+paths:
+  /v3/brand-glossaries/{brand_glossary_id}:
+    patch:
+      tags:
+        - Brand
+      summary: Update Brand Glossary
+      description: >-
+        Updates a brand glossary. A field you omit is left untouched, a list you
+        send replaces the existing list in full, and an empty array removes
+        every entry. A name already used in the workspace returns 409. Tone
+        settings are never modified by this endpoint.
+      operationId: updateBrandGlossary
+      parameters:
+        - name: brand_glossary_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique brand glossary identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBrandGlossaryRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BrandGlossaryDetail'
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: '#/components/schemas/StandardAPIError'
+              example:
+                error:
+                  code: invalid_parameter
+                  message: Provide at least one field to update.
+                  param: null
+                  doc_url: null
+        '401':
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: '#/components/schemas/StandardAPIError'
+              example:
+                error:
+                  code: unauthorized
+                  message: Invalid or expired API key. Verify your x-api-key header.
+                  param: null
+                  doc_url: null
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: '#/components/schemas/StandardAPIError'
+              example:
+                error:
+                  code: resource_not_found
+                  message: Brand glossary not found.
+                  param: null
+                  doc_url: null
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: '#/components/schemas/StandardAPIError'
+              example:
+                error:
+                  code: conflict
+                  message: A brand glossary with this name already exists.
+                  param: null
+                  doc_url: null
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    $ref: '#/components/schemas/StandardAPIError'
+              example:
+                error:
+                  code: rate_limit_exceeded
+                  message: >-
+                    Too many requests. Retry after the duration specified in the
+                    Retry-After header.
+                  param: null
+                  doc_url: null
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+      security:
+        - ApiKeyAuth: []
+        - BearerAuth: []
+components:
+  schemas:
+    UpdateBrandGlossaryRequest:
+      additionalProperties: false
+      description: >-
+        Request body for PATCH /v3/brand-glossaries/{brand_glossary_id}.
+
+
+        Each field is replaced independently: a field you omit is left
+        untouched, a field you send
+
+        replaces that value in full, and an empty array clears that list. There
+        is no way to add a
+
+        single entry — read the glossary, append to the list, and send the whole
+        list back.
+      properties:
+        name:
+          default: null
+          description: >-
+            New display name. Surrounding whitespace is removed, and the trimmed
+            name must be 1-64 characters and unique within your workspace,
+            compared without regard to case. Omit to keep the current name.
+          maxLength: 64
+          minLength: 1
+          title: Name
+          type: string
+        terms:
+          default: null
+          description: >-
+            Replacement term list. Omit to leave the existing terms untouched,
+            or pass an empty array to remove them all.
+          items:
+            $ref: '#/components/schemas/BrandGlossaryTermWrite'
+          title: Terms
+          type: array
+        do_not_translate_terms:
+          default: null
+          description: >-
+            Replacement Don't Translate list. Omit to leave the existing entries
+            untouched, or pass an empty array to remove them all.
+          items:
+            $ref: '#/components/schemas/DoNotTranslateEntryWrite'
+          title: Do Not Translate Terms
+          type: array
+        forced_translations:
+          default: null
+          description: >-
+            Replacement Force Translate list. Omit to leave the existing entries
+            untouched, or pass an empty array to remove them all. A term should
+            not appear in both this list and `do_not_translate_terms`; behavior
+            is undefined if it does.
+          items:
+            $ref: '#/components/schemas/ForcedTranslationEntryWrite'
+          title: Forced Translations
+          type: array
+      title: UpdateBrandGlossaryRequest
+      type: object
+    BrandGlossaryDetail:
+      description: >-
+        A single brand glossary with its full term list (GET
+        /v3/brand-glossaries/{id}).
+      properties:
+        brand_glossary_id:
+          description: >-
+            Unique brand glossary ID. Pass it as `brand_glossary_id` when
+            creating a video or translation to apply this glossary.
+          title: Brand Glossary Id
+          type: string
+        name:
+          description: Display name of the brand glossary.
+          title: Name
+          type: string
+        created_at:
+          description: Creation timestamp (UTC).
+          format: date-time
+          title: Created At
+          type: string
+        updated_at:
+          description: Last update timestamp (UTC).
+          format: date-time
+          title: Updated At
+          type: string
+        terms:
+          description: >-
+            Every term mapping in this glossary. Empty when the glossary has no
+            terms yet, in which case applying it has no effect.
+          items:
+            $ref: '#/components/schemas/BrandGlossaryTerm'
+          title: Terms
+          type: array
+        do_not_translate_terms:
+          default: null
+          description: Don't Translate rules in this glossary. Omitted when it has none.
+          items:
+            $ref: '#/components/schemas/DoNotTranslateEntry'
+          title: Do Not Translate Terms
+          type: array
+        forced_translations:
+          default: null
+          description: >-
+            Force Translate rules in this glossary. Omitted when it has none. A
+            term should not appear in both this list and
+            `do_not_translate_terms`; behavior is undefined if it does.
+          items:
+            $ref: '#/components/schemas/ForcedTranslationEntry'
+          title: Forced Translations
+          type: array
+      required:
+        - brand_glossary_id
+        - name
+        - created_at
+        - updated_at
+        - terms
+      title: BrandGlossaryDetail
+      type: object
+    StandardAPIError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code
+          example: invalid_parameter
+        message:
+          type: string
+          description: Human-readable error message
+          example: Video not found
+        param:
+          type:
+            - string
+            - 'null'
+          description: Which request field caused the error
+        doc_url:
+          type:
+            - string
+            - 'null'
+          description: Link to error documentation
+        errors:
+          type: array
+          description: >-
+            Per-item error details for batch/multi-node failures (e.g. graph
+            compilation errors by node).
+          items:
+            $ref: '#/components/schemas/StandardAPIErrorDetail'
+      required:
+        - code
+        - message
+    BrandGlossaryTermWrite:
+      description: >-
+        One glossary entry as accepted on POST / PATCH: a written term and how
+        it should be spoken.
+      properties:
+        term:
+          description: >-
+            The term as written in a script, matched case-insensitively.
+            Surrounding whitespace is removed and the trimmed value must be
+            non-empty.
+          minLength: 1
+          title: Term
+          type: string
+        pronunciation:
+          description: >-
+            Respelling handed to the speech synthesizer in place of `term` (for
+            example 'hey-jen' for 'HeyGen'). Affects generated audio only —
+            captions and subtitles keep the original `term` spelling.
+            Surrounding whitespace is removed and the trimmed value must be
+            non-empty.
+          minLength: 1
+          title: Pronunciation
+          type: string
+      required:
+        - term
+        - pronunciation
+      title: BrandGlossaryTermWrite
+      type: object
+    DoNotTranslateEntryWrite:
+      additionalProperties: false
+      description: One Don't Translate rule as accepted on POST / PATCH bodies.
+      properties:
+        term:
+          description: >-
+            A term to keep untranslated. When this glossary is used by a
+            translation feature, each occurrence of the term — matched
+            case-insensitively — is kept untranslated in every target language.
+            Surrounding whitespace is removed and the trimmed value must be
+            non-empty.
+          minLength: 1
+          title: Term
+          type: string
+      required:
+        - term
+      title: DoNotTranslateEntryWrite
+      type: object
+    ForcedTranslationEntryWrite:
+      additionalProperties: false
+      description: One Force Translate rule as accepted on POST / PATCH bodies.
+      properties:
+        term:
+          description: >-
+            The term to replace, matched in the source text case-insensitively.
+            Surrounding whitespace is removed and the trimmed value must be
+            non-empty.
+          minLength: 1
+          title: Term
+          type: string
+        translation:
+          description: >-
+            The exact text used in place of `term` in the translated output, in
+            every target language. Inserted verbatim: grammatical inflection
+            (case, gender, number) is not adapted to the surrounding sentence.
+            Surrounding whitespace is removed and the trimmed value must be
+            non-empty.
+          minLength: 1
+          title: Translation
+          type: string
+      required:
+        - term
+        - translation
+      title: ForcedTranslationEntryWrite
+      type: object
+    BrandGlossaryTerm:
+      description: 'One glossary entry: a written term and how it should be spoken.'
+      properties:
+        term:
+          description: The term as written in a script, matched case-insensitively.
+          title: Term
+          type: string
+        pronunciation:
+          description: >-
+            Respelling handed to the speech synthesizer in place of `term` (for
+            example 'hey-jen' for 'HeyGen'). Affects generated audio only —
+            captions and subtitles keep the original `term` spelling.
+          title: Pronunciation
+          type: string
+      required:
+        - term
+        - pronunciation
+      title: BrandGlossaryTerm
+      type: object
+    DoNotTranslateEntry:
+      description: >-
+        One Don't Translate rule: a term kept untranslated when content is
+        translated.
+      properties:
+        term:
+          description: >-
+            A term to keep untranslated. When this glossary is used by a
+            translation feature, each occurrence of the term — matched
+            case-insensitively — is kept untranslated in every target language.
+          title: Term
+          type: string
+      required:
+        - term
+      title: DoNotTranslateEntry
+      type: object
+    ForcedTranslationEntry:
+      description: >-
+        One Force Translate rule: a term and the exact translation that replaces
+        it.
+      properties:
+        term:
+          description: The term to replace, matched in the source text case-insensitively.
+          title: Term
+          type: string
+        translation:
+          description: >-
+            The exact text used in place of `term` in the translated output, in
+            every target language. Inserted verbatim: grammatical inflection
+            (case, gender, number) is not adapted to the surrounding sentence.
+          title: Translation
+          type: string
+      required:
+        - term
+        - translation
+      title: ForcedTranslationEntry
+      type: object
+    StandardAPIErrorDetail:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code
+          example: unknown_node_type
+        message:
+          type: string
+          description: Human-readable error message
+          example: Unknown node type
+        node_id:
+          type: string
+          description: Graph node id this error pertains to, if applicable
+        port:
+          type: string
+          description: Port name on the node this error pertains to, if applicable
+        path:
+          type: string
+          description: Field path within the item this error pertains to, if applicable
+      required:
+        - code
+        - message
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: HeyGen API key. Obtain from your HeyGen dashboard.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: OAuth2 bearer token.
+
+````
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

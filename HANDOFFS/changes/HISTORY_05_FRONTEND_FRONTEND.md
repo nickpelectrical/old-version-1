@@ -26,7 +26,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-12 · nickpelectrical · Fix buy-credits layout and remove public promo codes from the site. ·** `templates/percfect_studio_hub.html`
 
-**2026-07-11 · nickpelectrical · Fix Support page on percfectai.com (Vercel edge 404) ·** `templates/base.html`
 
 **2026-07-11 · nickpelectrical · Launch studios hub: black mockup tiles, Motion + Character Shop, coupons ·** `static/js/user_library_sidebar.js`, `templates/base.html`, `templates/percfect_studio_hub.html`
 

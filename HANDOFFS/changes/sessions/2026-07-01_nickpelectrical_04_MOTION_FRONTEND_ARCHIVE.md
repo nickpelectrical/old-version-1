@@ -26,7 +26,6 @@
 
 **2026-07-10 · Fix Motion upload zone: full-size file input + Choose button**
 
-**2026-07-10 · Fix Motion upload: bypass Vercel body limit, add CORS for direct Render POST**
 
 **2026-07-10 · Motion page: show unified wallet credits, not video_credits only**
 
@@ -94,7 +93,6 @@
 
 **2026-07-10 · Motion 4.5: fix started+error race — disk job store + cleaner poll UI**
 
-**2026-07-10 · Motion 4.5: wake/retry + API origin fallback when Vercel 404s /api**
 
 **2026-07-10 · Motion 4.5: async track, extract/stage map, skeletal layover**
 
@@ -132,7 +130,6 @@
 
 **2026-07-08 · feat(motion): v2.4.0 coordinate recheck pass + sample every 2nd frame**
 
-**2026-07-08 · fix(motion): bypass Vercel timeout — call Render Flask directly**
 
 **2026-07-08 · restore: recover app.py from backup (fix empty file from tunnel test)**
 

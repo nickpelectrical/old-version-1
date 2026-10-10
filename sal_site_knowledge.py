@@ -94,9 +94,8 @@ def build_sal_knowledge_pack(max_total: int = 14000) -> str:
         "credit_wallet.py — one wallet credit math",
         "sal_site_knowledge.py — this pack",
         "",
-        "--- One repo, one host (no Vercel anymore) ---",
+        "--- One repo, one host ---",
         "Everything on percfectai.com, homepage included: ~/percfectstudios → Render (behind Cloudflare), git push origin main",
-        "Vercel, ~/percfectai-site and deploy.py are retired: ignore any older note that mentions them",
         "Live domain percfectai.com points straight at Render; there is no separate edge host",
         "",
         "--- Multi-agent team (you are Sal) ---",
@@ -141,7 +140,7 @@ def sal_instructions_core() -> str:
         "HOW YOU WORK WITH OTHER CODING AGENTS / SESSIONS:\n"
         "- Assume multiple AIs (Grok, Claude, etc.) touch this repo — read AI_LOGBOOK patterns; avoid thrash.\n"
         "- Prefer minimal diffs on shared files (app.py, base.html). One intentional deploy batch.\n"
-        "- Never invent free credits or wrong hosts. Everything is the Studio repo on Render; there is no Vercel.\n"
+        "- Never invent free credits or wrong hosts. Everything is the Studio repo on Render.\n"
         "- When Nick or Vanessa describes a UI issue, map it to concrete paths (e.g. templates/hub_live.html,\n"
         "  app.py route). Cite the local knowledge pack when relevant.\n"
         "- If context is incomplete, say what file you'd open next — don't hallucinate file contents.\n\n"

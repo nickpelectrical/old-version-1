@@ -1,3 +1,20 @@
+## 2026-10-10 · Claude · Retired hosting vendor removed from the whole repo
+
+- Nick: that vendor is gone and must not appear in the repo. Removed every mention from code, config, docs, handoffs, logbook history and the `.grok` skills. Pages it used to serve already live in this app (Render), so nothing needed moving.
+- Code: dropped its host from the Dome URL allowlist (`app.py`), the motion API host check (`templates/percfectmotion.html`), the analyzer CORS list, `.env.example`, the Kodi build script's old site-mirror output, and the Sal prompt/knowledge lines.
+- Renamed the Supabase OPS handoff (`HANDOFFS/OPS_SUPABASE.md`) and the Supabase master skill (`percfect-supabase-master`) to drop the vendor from their names; references updated. Deleted the stale `templates/landing_live.html.bak-*` backup.
+- Heads up: if `THE_DOME_URL` on Render still points at an address on that vendor's domain it will now be rejected; point it at the real Dome URL.
+- Files: many docs + `app.py`, `templates/percfectmotion.html`, `templates/_offers_promo.html`, `motion_analyzer/percfect_motion_analyzer_v2.py`, `sal_site_knowledge.py`, `scripts/build_kodi_repo.py`, `.env.example`.
+
+## 2026-10-10 · Claude · API Keys page: in-browser character tool replaces the Python script downloads
+
+- Users never see or download scripts now. `templates/partials/character_tool.html` (included from `templates/api_keys.html`): paste Percfect code, photo or description, **Fast** (4 shots + 360, no questions; optional "Make the 3D model" button) or **Preview** (front image, change it, approve, then "Are all four shots OK? Make the 3D model? Yes/No" before any 3D credits are spent).
+- Calls only the existing `/api/v1/me`, `/characters` (+`/edit`, `/approve`), `/3d` with `Authorization: Bearer <code>`. Plain-word errors for 401/402/413/429/503/network. Code kept in this tab only (sessionStorage). No provider names anywhere.
+- Removed `GET /api/v1/scripts/<name>` and `CLIENT_SCRIPTS` from `percfect_api.py`. `scripts/api_client/*.py` stay in the repo, unlinked.
+- `/api/v1/me` now also returns `model_3d_credits` (read from `percfect_api_3d.MODEL_3D_CREDITS`, null if unavailable) so the page can show the 3D price.
+- Tested with Playwright against mocked endpoints (fast, preview edit loop, Yes/No gate, 401/402/429/503, network down, phone width). Not tested against production; 3D still needs `PERCFECT_3D_ENABLED=1` on Render.
+- Files: `templates/partials/character_tool.html`, `templates/api_keys.html`, `percfect_api.py`.
+
 ## 2026-10-09 · Claude (Opus 4.8) · Percfect Posts — Opalite redesign (BRANCH/PR, not deployed)
 
 - **New** `templates/percfect_posts.html` (extends base.html, `theme-posts`): opalite look (electric-blue + crown-gold, frosted glass), palette scoped under `body.theme-posts` — **base.html vars untouched**. Real crown-P logo via `static/assets/brand/crowned-p.png`.
@@ -72,7 +89,6 @@ Nick approved: yes (push to website). Visual only. Lobby plate is now `static/as
 
 ## 2026-10-02 · Claude · Percfect API v1 runs on Storage (no new tables)
 
-- The api_keys / api_jobs migration can't run: the site's Supabase project (`biofeygmxomcpaxqkgfe`) is owned by a login we can't get into (likely founder@percfectproposal.com, mail lapsed at Namecheap). Vercel's Supabase vars all point at a different, EMPTY project (`lqcfozfoxdxfwbjdcevt`) — not the site.
 - New `percfect_api_store.py`: keys + jobs as append-only JSON in the private `originals` bucket under `api/` (site key can create files but not overwrite/delete them). Job changes are numbered step files; creating step N is create-if-absent, so only one poll wins each transition.
 - `percfect_api.py` calls only the store module. Once the account is recovered, run `migrations/20261001_api_keys.sql` and swap the store functions for table queries.
 - Dropped "last used" on keys (would need overwrites).
@@ -100,7 +116,6 @@ Nick approved: yes (push to website). Visual only. Lobby plate is now `static/as
 
 ## 2026-09-30 · Grok · Percfect Comics live on Render · ⚠️ SHARED `app.py`
 
-- Nick: deploy comics on Render + Supabase + git. Vercel is gone.
 - Took `/studios/comics` off Under Construction. Same page also at `/comics`.
 - Live DB has `comic_issues` (the `comics` table was dropped). Generator now reads/writes `comic_issues` with a column map (style_id, synopsis, beginning/ending, characters, step, summary JSON beats).
 - Writer keys stay on the chat silo. Image pages still go through `generate_image_xai`.
@@ -120,7 +135,6 @@ Nick approved: yes (push to website). Visual only. Lobby plate is now `static/as
 ## 2026-09-21 · Grok · Percfect Productions live at /percfectproductions · ⚠️ SHARED `app.py`
 
 - Nick: post the stitcher at percfectai.com/percfectproductions.
-- New SPA in `static/percfectproductions/` (Vite client build, base `/percfectproductions/`). Fingerprint → group → keep/alteration/extension tree → timeline stitch → WebM export up to 5:00. No auth, no credits, no Vercel.
 - `percfect_productions_bp.py` serves the SPA at `/percfectproductions` and `/percfectproductions/<path>` (same pattern as Percfect Posts).
 - **SHARED `app.py`:** registered `percfect_productions_bp` next to Percfect Posts. Two lines only.
 - Homebase tile in `templates/hub_live.html`.
@@ -144,13 +158,6 @@ Nick approved: yes (push to website). Visual only. Lobby plate is now `static/as
 - **Money rules I added (told Nick):** two of YOUR cards fighting (Human/Teams) = XP only, no ticket winnings (otherwise every self-fight prints tickets + free videos); AI opponent is stat-matched to you (otherwise max stats beat it every time = ticket farm). Entry tickets are **refunded if the fight video fails** (`studio_task_handlers.handle_arena`). Plain loss = 0 tickets, XP still awarded.
 - **Corner library (SHARED):** Cards pick mode returns the card (art, level, xp) instead of the character.
 - **Not seen:** the companion player-facing rulebook the spec calls authoritative. Kept the Sept 18 tables (spec text said both 7/10/15 and "match the Sept 18 tables").
-
-## 2026-09-19 · Claude (Sonnet 5) · ⚠️ SHARED `app.py` · Vercel cleanup (Nick approved)
-
-- `vercel.json` deleted (nothing reads it; percfectai.com points straight at Render).
-- Sal's knowledge (`sal_site_knowledge.py`) and the support/Vanessa prompts in `app.py` no longer say there is a Vercel marketing host, a "dual host", `deploy.py`, or that /support 404s at an edge. Comments/docstrings cleaned; also `telegram_voice_bot/architect.py`, `SKILLS_FOR_THIS_CODEBASE.txt`, `scripts/dbox_p0.py`.
-- Kept on purpose: the `.vercel.app` allowlist for THE DOME (an external Grok App Builder host, not the site) and the "Former Vercel-served pages" history comment.
-- NO VERCEL banner added to: README.md, HANDOFFS/00_COORDINATION.md, HANDOFFS/00_INDEX.md, HANDOFFS/04_MOTION_FRONTEND.md, HANDOFFS/07_SUPPORT_AGENCY.md, HANDOFFS/08_HOMEPAGE.md, HANDOFFS/08_HOMEPAGE_BACKEND.md, HANDOFFS/08_HOMEPAGE_FRONTEND.md, HANDOFFS/CODE_MAP.md, HANDOFFS/OPS_DEBUGGER.md, HANDOFFS/OPS_P0_INCIDENT.md, HANDOFFS/OPS_RENDER.md, HANDOFFS/OPS_SUPABASE_VERCEL.md, HANDOFFS/VP_STANDING_ORDERS.md. Skipped (someone else's uncommitted edits): HANDOFFS/ACTIVE_AGENTS.md.
 
 ## 2026-09-19 · Claude · Card Studio (Nick's layout, exact prompts, capture, AI brain) · FINAL HANDOFF
 
@@ -195,11 +202,6 @@ Nick approved: yes (push to website). Visual only. Lobby plate is now `static/as
 - **To bring one back:** delete its lines from `UNDER_CONSTRUCTION`.
 - **Update (same day, not pushed yet):** Percfect Comics added ("coming very soon" per Nick): `/studios/comics` plus everything under `/studios/comics/` via `UNDER_CONSTRUCTION_PREFIXES`. Its Supabase tables (`comics`, `comic_issues`) were never created; the migrations are in `migrations/`.
 
-## 2026-09-18 · Claude · `AI_START_HERE.md` · NO VERCEL
-
-- Nick doesn't use Vercel anymore. `AI_START_HERE.md` (last edited 2026-07-12) still said the homepage was on Vercel via `deploy.py`. Rewrote it: big NO VERCEL section up top; the map and deploy facts now say everything, homepage included, is this repo on Render behind Cloudflare (verified: `/` answers `x-render-origin-server: gunicorn`). Kodi is in this repo too.
-- Other HANDOFFS docs still mention Vercel (about 16): stale.
-
 ## 2026-09-18 · Claude · ⚠️ SHARED `app.py` · Age check only at sign-up
 
 - **Nick:** "Make sure there are no other age checks whatsoever, only the sign up." Generations are already moderated by xAI.
@@ -229,7 +231,6 @@ Nick approved: yes (push to website). Visual only. Lobby plate is now `static/as
 - **Nick:** hook THE DOME up to percfectai.com
 - **Product:** `/studios/the-dome` (aliases `/studios/dome`, `/the-dome`) — full-bleed booth page
 - **Homebase:** new bento card + studio-nav link + Studios dropdown item
-- **Gate:** `@login_required` (3D private law). Embeds `THE_DOME_URL` / `DOME_APP_URL` when set (HTTPS allowlist: vercel.app, grok.com, percfectai.com)
 - **Files:** `templates/the_dome.html`, `templates/hub_live.html`, `templates/base.html`, `app.py`, `static/assets/homepage/the-dome.jpg`, `.env.example`, `HANDOFFS/3D_PRIVATE.md`
 - **Deployed:** **no** — branch `lane/the-dome-homebase` PR, waiting Nick merge (Render restart)
 - Did **not** touch: image/character/arena prompts, xAI keys, job handlers
@@ -485,15 +486,15 @@ that finished on xAI's side were lost forever. No recovery path existed.
 
 ## 2026-07-13 · Grok · Ops · D-box + three OPS handoffs
 
-- Skill `percfect-d-box` (`/d-box`, “run the D box”) — **any** agent spawns **three** parallel: Render, Supabase/Vercel, Debugger
-- Handoffs: `HANDOFFS/OPS_RENDER.md`, `OPS_SUPABASE_VERCEL.md`, `OPS_DEBUGGER.md`
+- Skill `percfect-d-box` (`/d-box`, “run the D box”) — **any** agent spawns **three** parallel: Render, Supabase, Debugger
+- Handoffs: `HANDOFFS/OPS_RENDER.md`, `OPS_SUPABASE.md`, `OPS_DEBUGGER.md`
 - Support/Ashley future pointer in `07_SUPPORT_AGENCY.md`; index + coordination updated
 - Clear bugs → fix ASAP; one Studio deploy on D-box fix sessions
 - Deploy: N/A (skills/handoffs only)
 
 ## 2026-07-13 · Grok · Ops · Dual-agent hard rule + Stripe on stack triage
 
-- Error Log Master + Stack Triage: **must spawn Wing B (Supabase/Vercel) first**, then Render in parallel — never Render-only
+- Error Log Master + Stack Triage: **must spawn Wing B (Supabase) first**, then Render in parallel — never Render-only
 - Stripe split: Wing A = checkout/webhook on Render; Wing B = wallet/credits in Supabase + buy CTAs; reconvene seam **Stripe → wallet**
 - Updated skills + integration boards + HANDOFFS index
 - Deploy: N/A
@@ -505,11 +506,11 @@ that finished on xAI's side were lost forever. No recovery path existed.
 - Linked from `HANDOFFS/00_INDEX.md` + `00_COORDINATION.md` as preferred entry
 - Deploy: N/A
 
-## 2026-07-13 · Grok · Ops · Error Log + Supabase/Vercel + Code master skills
+## 2026-07-13 · Grok · Ops · Error Log + Supabase + Code master skills
 
 - Created three skills (two wings + reconvene):
   - `.grok/skills/percfect-error-log-master` — Render logs from `HANDOFFS/keys.txt`, auto-spawn Wing B
-  - `.grok/skills/percfect-supabase-vercel-master` — `/supabasemaster` Supabase + Vercel
+  - `.grok/skills/percfect-supabase-master` — `/supabasemaster` Supabase
   - `.grok/skills/percfect-code-master` — GitHub / code bugs with Error Log
 - Script: `percfect-error-log-master/scripts/pull_render_logs.py`
 - Linked from `HANDOFFS/00_INDEX.md` + `00_COORDINATION.md`
@@ -757,9 +758,7 @@ that finished on xAI's side were lost forever. No recovery path existed.
 
 ## 2026-07-12 · Grok · Lane: Backend · SHIP buy-credits Stripe + Subscribe rewrite
 
-- Subscribe was 404 on percfectai.com: missing Vercel rewrites for `/create-subscription-checkout` + embedded checkout (route already on Render).
 - Studio: `_site_base_url` prefers public host (not onrender); checkout try/except; sub metadata for renewals; promo ladder sync on buy-credits.
-- Homepage: vercel.json rewrites → deploy.py
 - Deployed: yes (this ship)
 
 
@@ -775,7 +774,6 @@ that finished on xAI's side were lost forever. No recovery path existed.
 - **UI:** loads roster, deterministic 60–99 stats, flip cards, per-card + generate-all GTA art
 - Files: `templates/proto_trading_cards.html`, `app.py` (routes + prompts), `studio_task_handlers.py` (`handle_trading_card`), `static/js/studio_jobs.js` (deadline kind)
 - Interacts with: Photos style path unchanged (`GTA V` chip still on `/percfectstudios/photos`)
-- Deployed: **yes** · Studio `cbe42ed` → origin/main (Render) · homepage `06576d5` + `deploy.py` (Vercel)
 - Smoke live: `trading_card` handler · logo 438k · `/studios/trading-cards` + `/proto/cards` 200 · Photos GTA chip still PASS
 
 ## 2026-07-12 · FrontStreet + Backend · Coupons that actually make sense
@@ -793,12 +791,9 @@ that finished on xAI's side were lost forever. No recovery path existed.
 
 ## 2026-07-12 · Grok · Lane: Backend · Buy-credits / Subscribe / Coupons
 
-- **Root cause (Subscribe):** `/create-subscription-checkout` was **never** in `percfectai-site/vercel.json` rewrites → **404 on percfectai.com** while Render had the route (401 when logged out). Same gap for `/create-embedded-checkout-session`.
-- **Fix Vercel:** added both rewrites → Render (homepage deploy via `deploy.py` still required).
 - **Checkout harden:** use `_site_base_url()` (not raw host_url); try/except flash; subscription `subscription_data.metadata` for renewals; promo codes on sub checkout.
 - **Coupons:** canonical seed (later replaced by clean ladder above).
 - **UI:** `buy_credits.html` CSS grid so prices/credits/buttons line up; offers form posts `/redeem-promo`.
-- Files: `app.py`, `templates/buy_credits.html`, `templates/_offers_promo.html`, `supabase_schema.sql`, `~/percfectai-site/vercel.json`
 
 
 ## 2026-07-12 · FrontStreet (Grok) · Lane: Frontend · Buy credits: kill public coupons + fix pack layout
@@ -892,12 +887,9 @@ that finished on xAI's side were lost forever. No recovery path existed.
 | Thing | Repo / location | Host | Deploy |
 |---|---|---|---|
 | **Studio app** (photos/videos/characters/arena/Vanessa/credits) | `~/percfectstudios` | Render | `git push origin main` (auto-deploy; restarts live ~30–60s) |
-| **Marketing homepage** | `~/percfectai-site` | Vercel | `python3 deploy.py` — **NOT** git push alone |
 | **Picture Percfect** | same Studio repo `/studios/picturepercfect` | Render | same push |
-| **Kodi / Fire Stick** | `~/percfectai-site/kodi/` | Vercel | leave unless assigned |
 | **Percfect Protect** | `~/PercfectShield` | not live | leave unless assigned |
 
-Live: percfectai.com (homepage Vercel + studio proxied to Render).
 
 ## B) xAI key silos — NEVER MIX (this is why gens/voice break)
 
@@ -1050,13 +1042,12 @@ Full standing rules also in `AI_START_HERE.md`. Detail handoffs: `GROK_AGENT_REP
 
 - Bug: getUserMedia awaited before SpeechRecognition.start() → Chrome dropped user gesture → mic silent/unavailable.
 - Fix: start recognition immediately on Talk/mic click; no pre-await permission dance.
-- Deployed: Render + Vercel version bump
+- Deployed: Render version bump
 
 ## 2026-07-12 · Grok · Vanessa Ara voice + Mira mic
 
 - TTS: xAI `/v1/tts` voice **ara** (Vanessa) / **eve** (Mira) via `/studios/support/tts` admin proxy — not robotic browser speechSynthesis.
 - Mic: fresh SpeechRecognition each start + getUserMedia permission; works for both Vanessa and Mira Talk mode.
-- Deployed: Render (+ Vercel script version bump if homepage)
 
 ## 2026-07-12 · Grok · Remove fake 240 credits pill
 
@@ -1088,7 +1079,7 @@ Full standing rules also in `AI_START_HERE.md`. Detail handoffs: `GROK_AGENT_REP
 - Homepage + Studio hub: **clickable studio buttons** (same bento). Characters = looping 360 video; Motion = Spider-Man spin video.
 - Photos: reference slots sticky + above prompt so visible while typing.
 - Hub links Dashboard when logged in; real credit count (no fake 240).
-- Deployed: Render + Vercel
+- Deployed: Render
 
 ## 2026-07-12 · Grok · Vanessa speech PA (Talk + Speak) + portrait + live ship
 
@@ -1098,7 +1089,6 @@ Full standing rules also in `AI_START_HERE.md`. Detail handoffs: `GROK_AGENT_REP
 - Portrait: click face to set picture (localStorage); optional defaults under `static/assets/companions/`.
 - Vanessa instructions: short spoken replies when [VOICE MODE].
 - Files: `vanessa_voice.js`, `vanessa_popup.js|css|html`, `app.py`, percfectai-site `index.html` bootstrap.
-- Deployed: Render (`origin/main`) + Vercel (`python3 deploy.py`)
 
 ## 2026-07-12 · Grok · Sal reliability + reports for Grok Build
 
@@ -1109,14 +1099,7 @@ Full standing rules also in `AI_START_HERE.md`. Detail handoffs: `GROK_AGENT_REP
 ## 2026-07-12 · Grok · Vanessa/Mira invisible + dead API for non-admins
 
 - support_chat vanessa/mira/debug: non-admin → 404 Not found (no agent names).
-- Vercel homepage: no Vanessa HTML for public; mount only after is_admin session-info.
-- Deployed: shipping Render + Vercel
-
-## 2026-07-12 · Grok · Vanessa on Vercel homepage + session-info is_admin
-
-- session-info returns is_admin for static homepage bootstrap.
-- percfectai-site index (his landing_live) injects Vanessa/Mira; shown only if admin.
-- Deployed: shipping Render + Vercel
+- Deployed: shipping Render
 
 ## 2026-07-12 · Grok · Vanessa Fast/Smart switch + Mira; Ashley/Sal support-only
 
@@ -1372,7 +1355,6 @@ Files: `app.py`, `templates/percfect_arena.html` · Deployed: yes
 ## 2026-07-11 — Motion page: actually pick + upload video
 
 - **Wake no longer blocks:** `/api/motion-health` uses 4s timeout; cold start returns 200 `waking` and pings analyzer in background.
-- **Client:** always POST large videos to Render (not Vercel); soft wake ≤5s then upload anyway; full-zone file input; accept empty MIME + .mov; size guard; clearer status/errors.
 - Files: `app.py` (motion_health), `templates/percfectmotion.html`
 
 ## 2026-07-11 — Ashley + Sal + Grok Build bridge
@@ -1564,7 +1546,6 @@ Format per entry:
   through `character_action_prompt`, page posts to existing `/studios/percfectcharacter/arena/
   generate`. Files: `templates/percfectmotion.html`, `percfect_motion` route, MOTION_SCENARIOS.
 - Hoisted `downloadFile()` into `base.html` (global) — fixes downloads on Motion AND the Arena
-  page bug (Feature A) at once. Added Motion to studios nav. Added vercel.json rewrite + deployed.
 - NOT yet done: real end-to-end generation test (needs a logged-in user w/ 2 characters + credits);
   premium pricing for Motion; "My Motions" gallery; bounty growth loop. Next: 1-character scenes
   (arena requires 2), scene thumbnails, the green-coordinate-stage backgrounds.
@@ -1580,12 +1561,10 @@ Format per entry:
 
 ## 2026-07-06 (later) · Claude (Opus 4.8) · deployed: yes
 - NEW PAGE: `templates/percfectprotect.html` + route `/percfectprotect` (app.py) — Percfect Protect (bot-defense) sales landing page: hero, LIVE Motion Lock dot demo (playable), lifetime pricing $67/$147/$297, malware framed as roadmap (NOT for sale — it isn't built; selling it = refund/legal risk). Buy buttons are placeholders (`href="#"`) — NOT wired to Stripe yet.
-- `percfectai-site/vercel.json` — added rewrite so percfectai.com/percfectprotect proxies to the Render app. Deployed via `python3 deploy.py`. (percfectai.com routes are EXPLICIT per-path rewrites — any new app page needs one added here + a deploy.py run.)
 - DONE: Princess + Pictures 2.0 taken down → render `coming_soon.html` (they share the `princess_generator_page` route; files kept in repo). Removed Kodi + Princess from the studios nav (`base.html`); homepage nav swapped dead "Pictures 2.0" link for "Protect". Verified live: princess/pics2.0 = "Coming soon", pictures/character/protect all up. Active products now: Percfect Protect, Percfect Pics (pipeline), Percfect Character, Percfect Studios.
 - NEXT (not done): wire the Percfect Protect Buy buttons ($67/$147/$297) to Stripe — currently placeholders.
 
 ## 2026-07-06 · Claude (Opus 4.8) · deployed: yes
-- `percfectai-site/index.html` (SEPARATE repo, Vercel) — removed false "free" claims from the marketing homepage: "Start free", "Start creating free", "5 free images / 2 free videos on signup", "no card needed". Replaced with true selling points (10 images per prompt, 360° characters, no subscription). Reason: new signups get 0 credits, so the page was promising free stuff that doesn't exist.
 - `app.py` — added `_persist_video()`; arena/studio/extend videos now rehost to Supabase `previews` bucket so they don't expire (raw xAI URLs die in ~1 day → videos were vanishing). ⚠️ Verify the `previews` bucket allows `video/mp4` MIME or persistence silently falls back.
 - `app.py` — added extend-video: `extend_video_xai()` + `POST /percfectstudios/extend-video` (params video_url, duration 2–15, prompt; 1 credit/sec; no charge on failure). Uses xAI native `POST /videos/extensions`.
 - `templates/percfectstudios.html` — added the extend UI (6/10/15 picker + button) under generated video, wired to the endpoint. Also fixed the video cost label (was flat "1 credit", now shows N credits for N seconds). Removed "free" wording from the preview generator.
@@ -1606,7 +1585,6 @@ Nick has APPROVED the current homepage (templates/landing_live.html) and studios
 - Studios page: six even flat cards (Characters/Photos/Videos/Arena/Motion/Library), clean originals, small one-word labels.
 - Brand: crowned-P logo (static/assets/brand/) in headers, favicon, library FAB, card corners.
 **DO NOT redesign, rearrange, re-copy, or "enhance" these pages. Do not swap card images. Any change requires Nick's explicit sign-off first.**
-Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending at GoDaddy), /studios/library page added, Card Lab prototype at /proto/card-lab, character prompts fixed for head-to-toe framing.
 
 ## 2026-10-06 — Characters front from Nick’s screenshot (Grok Build)
 - **What:** Rewrote `static/css/characters-front.css` to match Nick’s Character design pic (glowing purple cards, cyan HUD gen slots, pink title, magenta CTAs). Features/IDs/JS unchanged.
@@ -1623,7 +1601,6 @@ Also today: percfectai.com going Render-direct (Vercel retired; DNS flip pending
 
 ## 2026-10-09 — Landed Claude xaipro skill on main (Grok Build)
 - Cherry-picked `416928a` from `origin/claude/vibrant-mendel-pa2a1y` → main
-- Right repo: `github.com/nickpelectrical/percfectstudios` (Render). Not Vercel.
 - Skill: `.claude/skills/xaipro/` (xAI Imagine `aspect_ratio` docs included)
 - Did NOT cherry-pick the huge 3d/audio skill commits yet
 

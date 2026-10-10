@@ -1,7 +1,5 @@
 # MULTI-AGENT COORDINATION — PercfectAI
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
 
 **Nick’s goal:** one lane per agent (often one per day). When more than one agent runs at once, this file is law.
 
@@ -68,13 +66,13 @@ Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 **Under fire:** [OPS_P0_INCIDENT.md](OPS_P0_INCIDENT.md)
 
 1. **`python3 scripts/dbox_p0.py`** — parallel Studio/homepage probes + Render deploys/logs (**seconds**)  
-2. **`/d-box`** — spawn **Render** + **Supabase/Vercel** + **Debugger** with that report  
+2. **`/d-box`** — spawn **Render** + **Supabase** + **Debugger** with that report  
 3. One root cause → minimal fix → smoke → **one** push to `main`
 
 | Agent | Handoff |
 |-------|---------|
 | Render | `OPS_RENDER.md` |
-| Supabase/Vercel | `OPS_SUPABASE_VERCEL.md` |
+| Supabase | `OPS_SUPABASE.md` |
 | Debugger | `OPS_DEBUGGER.md` |
 
 **Any agent** may run D-box. Future Ashley. Keys: `HANDOFFS/keys.txt`.
@@ -85,7 +83,6 @@ Full dump (optional, not daily): `SESSION_HANDOFF_2026-07-12.md`
 
 ```
                     ┌─────────────────────────┐
-                    │  Homepage (Vercel)       │
                     │  percfectai-site         │
                     │  CTAs → Studio routes    │
                     └───────────┬─────────────┘
@@ -200,7 +197,7 @@ If another agent already claimed the same lane → **stop and ask Nick** or wait
 ```
 
 3. `git push origin main` (Studio) **or** `python3 deploy.py` (homepage) — never both by accident in one thrash
-4. Wait for Render/Vercel healthy (~30–90s Studio restart)
+4. Wait for Render healthy (~30–90s Studio restart)
 5. Smoke **your** URLs only + one shared health check
 6. Release lock:
 
@@ -225,7 +222,7 @@ Every agent, every change, **newest at top**:
 - What / why
 - Files: …
 - Interacts with other lanes: none | <lane> via <contract>
-- Deployed: no | yes (Render/Vercel)
+- Deployed: no | yes (Render)
 - Smoke: …
 ```
 

@@ -733,12 +733,12 @@ function updateRetargetCost(){
 }
 
 const MOTION_BACKEND = 'https://percfectstudios.onrender.com';
-/** Always hit Render for motion APIs — Vercel body limits break video POST. */
+/** Always hit Render for motion APIs (large video POSTs). */
 function motionApi(path){
   const p = path.startsWith('/') ? path : ('/' + path);
   const host = (location.hostname || '').toLowerCase();
   // Local flask / onrender: same origin OK; marketing domain: absolute Render
-  if(host === 'percfectai.com' || host === 'www.percfectai.com' || host.endsWith('.vercel.app')){
+  if(host === 'percfectai.com' || host === 'www.percfectai.com'){
     return MOTION_BACKEND + p;
   }
   if(host.includes('onrender.com')) return p;

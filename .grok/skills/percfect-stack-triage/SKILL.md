@@ -1,7 +1,7 @@
 ---
 name: percfect-stack-triage
 description: >
-  Stack Triage: MUST spawn Wing B (Supabase+Vercel) at the same time as Wing A
+  Stack Triage: MUST spawn Wing B (Supabase) at the same time as Wing A
   (Render logs + Code/GitHub + Stripe webhooks). Two agents parallel, then reconvene
   including Stripe→wallet. Use when Nick says stack triage, error checker, full stack,
   debug everything, both wings, or runs /percfect-stack-triage or /stack-triage.
@@ -13,21 +13,20 @@ description: >
 
 **Slash:** `/percfect-stack-triage` · **`/stack-triage`**
 
-**Prefer full three-agent box:** **`/d-box`** (`percfect-d-box`) — Render + Supabase/Vercel + Debugger handoffs. This skill is the older **two-wing** path; D-box is the default for “fix it fast.”
+**Prefer full three-agent box:** **`/d-box`** (`percfect-d-box`) — Render + Supabase + Debugger handoffs. This skill is the older **two-wing** path; D-box is the default for “fix it fast.”
 
 **Specialists (do not duplicate their full skill text — load them):**
 
 | Wing | Skills | Hosts / money |
 |------|--------|----------------|
 | **A** (you + optional code) | `percfect-error-log-master` + `percfect-code-master` | **Render** logs, GitHub, app code, **Stripe checkout/webhook** |
-| **B** (spawned agent) | `percfect-supabase-vercel-master` (`supabasemaster`) | **Supabase** + **Vercel** homepage, **wallet/credits after Stripe** |
 
 ### HARD RULE
 
 ```
 stack-triage / error-log-master starts
         │
-        ├──► SPAWN agent Wing B  (Supabase + Vercel)     ← FIRST
+        ├──► SPAWN agent Wing B  (Supabase)     ← FIRST
         └──► YOU Wing A          (Render + Stripe logs)  ← SAME TIME
         │
         └──► RECONVENE (including Stripe → credits seam)
@@ -49,7 +48,6 @@ Stripe is **split across wings** — must appear on the board every triage:
 |-------|------|--------|
 | Checkout session, webhook route, signature, price IDs | **A** | Render Flask `app.py`, `STRIPE_*` env, Render logs |
 | Credits actually landed on user, `stripe_customer_id`, wallet columns | **B** | Supabase `users` / wallet via `credit_wallet.py` data |
-| “Buy credits” link from marketing site | **B** | Vercel homepage CTA → real Studio route |
 | Price table / pack math in code | **A** | `credit_wallet.py`, Code Master |
 
 If Nick says pay/credits/buy broken: both wings **must** report on Stripe even if gen looks fine.
@@ -78,15 +76,14 @@ Same text into Wing B spawn prompt.
 ```
 spawn_subagent:
   subagent_type: general-purpose
-  description: Wing B Supabase Vercel
+  description: Wing B Supabase
   prompt: |
-    You are WING B — Supabase/Vercel Master (supabasemaster).
-    Load: .grok/skills/percfect-supabase-vercel-master/SKILL.md
+    You are WING B — Supabase Master (supabasemaster).
+    Load: .grok/skills/percfect-supabase-master/SKILL.md
     Orchestrator: stack-triage. Wing A is checking Render + Stripe webhooks + GitHub NOW.
     Nick's incident: <PASTE>
     Check in parallel:
     - Supabase: generation_jobs, storage, auth, user credits/wallet, stripe_customer_id
-    - Vercel: percfectai.com + buy/CTA links
     - Stripe RESULT side: did payment update balances in DB?
     Wing B report only. No secrets. No deploy unless Nick already said yes.
 ```
@@ -127,7 +124,7 @@ Must include **Stripe → wallet** seam. Both wings required.
 - Gen/jobs/errors:
 - Stripe checkout/webhook:
 
-### Wing B — Supabase + Vercel + wallet after pay
+### Wing B — Supabase + wallet after pay
 - DB/jobs/storage:
 - Credits / stripe_customer_id:
 - Homepage:
@@ -139,7 +136,6 @@ Must include **Stripe → wallet** seam. Both wings required.
 | Render → Supabase | | | |
 | **Stripe → wallet (pay → credits)** | | | A routes + B DB |
 | Browser → job poll | | | |
-| Vercel homepage → Studio / buy | | | |
 | Cross-area other | | | |
 
 ### Next action
@@ -176,7 +172,7 @@ Must include **Stripe → wallet** seam. Both wings required.
 |-------|------|
 | Error Log Master | `.grok/skills/percfect-error-log-master/SKILL.md` |
 | Code Master | `.grok/skills/percfect-code-master/SKILL.md` |
-| Supabase/Vercel Master | `.grok/skills/percfect-supabase-vercel-master/SKILL.md` |
+| Supabase Master | `.grok/skills/percfect-supabase-master/SKILL.md` |
 | GO scale | `.grok/skills/percfect-generation-optimization/SKILL.md` |
 | Keys | `HANDOFFS/keys.txt` |
 | Coordination | `HANDOFFS/00_COORDINATION.md` |

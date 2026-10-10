@@ -3,7 +3,7 @@ name: percfect-code-master
 description: >
   Code Master: GitHub + repo bug hunter for Percfect. Review Tracebacks from Error Log
   Master, search main/PRs, minimal patches, integration with Render deploys. Pairs with
-  Error Log Master (Render) and Supabase/Vercel Master. Use when Nick says code master,
+  Error Log Master (Render) and Supabase Master. Use when Nick says code master,
   github master, review bugs across github, find the regression, or runs
   /percfect-code-master or /code-master.
 ---
@@ -16,7 +16,7 @@ description: >
 
 **Pair with:**
 - **Error Log Master** — Render runtime truth
-- **Supabase/Vercel Master** — DB + homepage truth
+- **Supabase Master** — DB + homepage truth
 
 You are **Wing A (code half)** next to Error Log Master. Together you reconvene with Wing B.
 
@@ -32,7 +32,6 @@ You are **Wing A (code half)** next to Error Log Master. Together you reconvene 
 | Bug classes | Traceback → file:line → fix; poll contracts; job handlers |
 | **Stripe code** | Checkout + webhook routes in `app.py`, price IDs in `credit_wallet.py` — pair with Wing B for “credits didn’t land” |
 
-**Not alone:** DDL on Supabase, Vercel homepage deploy (Wing B), visual redesign (Frontend lane).
 
 ---
 
@@ -97,7 +96,7 @@ Never force-push `main`. Never paste secrets from `HANDOFFS/keys.txt`.
 - Root cause in code: …
 - Patch plan (files): …
 - Risk / deploy needed?: …
-- Questions for Wing B (Supabase/Vercel): …
+- Questions for Wing B (Supabase): …
 ```
 
 ### Hand off to Wing B when
@@ -121,7 +120,7 @@ Never force-push `main`. Never paste secrets from `HANDOFFS/keys.txt`.
 ## Related
 
 - `percfect-error-log-master`  
-- `percfect-supabase-vercel-master`  
+- `percfect-supabase-master`  
 - `percfect-backend`  
 - `percfect-generation-optimization`  
 - `review` / `check-work` for pre-merge review  

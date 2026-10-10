@@ -1,7 +1,5 @@
 # CODE MAP — absolute paths (every agent, no guessing)
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
 
 **Repo root:** `/Users/nickperc/percfectstudios`  
 **Live Studio:** https://percfectstudios.onrender.com  
@@ -79,4 +77,4 @@ open /Users/nickperc/percfectstudios/HANDOFFS/02_CHARACTERS.md
 |------|------|
 | P0 script | `/Users/nickperc/percfectstudios/scripts/dbox_p0.py` |
 | Keys | `/Users/nickperc/percfectstudios/HANDOFFS/keys.txt` (gitignored) |
-| OPS handoffs | `OPS_P0_INCIDENT.md`, `OPS_RENDER.md`, `OPS_SUPABASE_VERCEL.md`, `OPS_DEBUGGER.md` |
+| OPS handoffs | `OPS_P0_INCIDENT.md`, `OPS_RENDER.md`, `OPS_SUPABASE.md`, `OPS_DEBUGGER.md` |

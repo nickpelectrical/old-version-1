@@ -1,8 +1,5 @@
 # DAY HANDOFF — SUPPORT AGENCY ONLY
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
-
 
 ## ⛔ TWO SHEETS + FULL ARCHIVE
 
@@ -61,7 +58,7 @@
 | Frontend | Vanessa FAB **bottom-left**; library **bottom-right**; you don’t move library |
 | Backend | Keys stay siloed; they own image pool |
 | Characters/Photos | No shared generate code |
-| **Site broken / user “not working”** | Run **D-box** (`/d-box` · skill `percfect-d-box`) — any support agent (incl. **Ashley later**) can trigger **three** ops agents: Render + Supabase/Vercel + Debugger. See `OPS_RENDER.md`, `OPS_SUPABASE_VERCEL.md`, `OPS_DEBUGGER.md` |
+| **Site broken / user “not working”** | Run **D-box** (`/d-box` · skill `percfect-d-box`) — any support agent (incl. **Ashley later**) can trigger **three** ops agents: Render + Supabase + Debugger. See `OPS_RENDER.md`, `OPS_SUPABASE.md`, `OPS_DEBUGGER.md` |
 
 ### Future: Ashley → D-box
 

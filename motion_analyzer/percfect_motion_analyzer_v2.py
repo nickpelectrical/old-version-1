@@ -61,7 +61,6 @@ SEG_MODEL_URL = (
 CORS_ORIGINS = [
     "https://percfectai.com",
     "https://www.percfectai.com",
-    "https://percfectai-site.vercel.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]

@@ -1,0 +1,394 @@
+<style>
+  .ct-card h2 { font-size: 1rem; font-weight: 700; margin-bottom: .25rem; }
+  .ct-hint { color: var(--text-muted); font-size: .85rem; margin-bottom: .75rem; }
+  .ct-field { margin-bottom: .85rem; }
+  .ct-field > label { display: block; font-size: .8rem; font-weight: 600; margin-bottom: .3rem; }
+  .ct-field input[type=password], .ct-field input[type=text], .ct-field textarea { width: 100%; }
+  .ct-code-row { display: flex; gap: .5rem; align-items: center; }
+  .ct-code-row input { flex: 1; min-width: 0; }
+  .ct-me { font-size: .8rem; color: var(--text-muted); min-height: 1.1em; margin-top: .3rem; }
+  .ct-me.ok { color: #4ade80; }
+  .ct-modes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .ct-mode { display: block; border: 1px solid var(--border-2); border-radius: 12px; padding: .65rem .75rem; cursor: pointer; }
+  .ct-mode input { margin-right: .4rem; }
+  .ct-mode b { font-size: .9rem; }
+  .ct-mode small { display: block; color: var(--text-muted); font-size: .78rem; margin-top: .15rem; }
+  .ct-mode:has(input:checked) { border-color: var(--accent-2); }
+  .ct-source { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .ct-photo-thumb { max-width: 100%; max-height: 140px; border-radius: 10px; margin-top: .4rem; display: none; }
+  .ct-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .25rem; }
+  .ct-status { margin-top: 1rem; font-size: .9rem; min-height: 1.2em; }
+  .ct-status.err { color: #ff6b6b; }
+  .ct-spin { display: inline-block; width: .9em; height: .9em; border: 2px solid var(--border-2); border-top-color: var(--accent-2); border-radius: 50%; animation: ctspin .8s linear infinite; vertical-align: -.1em; margin-right: .4rem; }
+  @keyframes ctspin { to { transform: rotate(360deg); } }
+  .ct-panel { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-2); display: none; }
+  .ct-panel h3 { font-size: .95rem; font-weight: 700; margin-bottom: .5rem; }
+  .ct-front { max-width: 280px; width: 100%; border-radius: 12px; background: #fff; display: block; margin-bottom: .75rem; }
+  .ct-shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+  .ct-shot { background: #fff; border-radius: 10px; overflow: hidden; color: #333; text-decoration: none; }
+  .ct-shot img { width: 100%; display: block; }
+  .ct-shot span { display: block; text-align: center; font-size: .72rem; color: #333; padding: .2rem 0; text-transform: capitalize; }
+  .ct-spinvid { width: 100%; max-width: 320px; border-radius: 12px; margin-top: .75rem; background: #000; }
+  .ct-edit { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .6rem; }
+  .ct-edit input { flex: 1; min-width: 180px; }
+  .ct-gate { background: rgba(0,0,0,.2); border-radius: 12px; padding: .9rem; }
+  .ct-viewer { width: 100%; height: 360px; background: rgba(0,0,0,.25); border-radius: 12px; }
+  @media (max-width: 560px) {
+    .ct-source, .ct-modes { grid-template-columns: 1fr; }
+    .ct-shots { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+
+<div class="ak-card ct-card" id="ct-root">
+  <h2>Make a character</h2>
+  <p class="ct-hint">Paste your Percfect code, add a photo or describe your character, and get front, left, back and right shots plus the 360. Then turn them into a 3D model (.glb).</p>
+
+  <div class="ct-field">
+    <label for="ct-code">Your Percfect code</label>
+    <div class="ct-code-row">
+      <input id="ct-code" type="password" class="form-control" autocomplete="off" spellcheck="false" placeholder="pk_live_…">
+      <button id="ct-check" type="button" class="btn btn-outline-light btn-sm">Check</button>
+    </div>
+    <div id="ct-me" class="ct-me" aria-live="polite"></div>
+  </div>
+
+  <div class="ct-source">
+    <div class="ct-field">
+      <label for="ct-photo">Photo</label>
+      <input id="ct-photo" type="file" accept="image/png,image/jpeg,image/webp" class="form-control">
+      <img id="ct-thumb" class="ct-photo-thumb" alt="Your photo">
+    </div>
+    <div class="ct-field">
+      <label for="ct-desc">or describe it</label>
+      <textarea id="ct-desc" class="form-control" rows="3" maxlength="1000" placeholder="a knight in silver armor with a blue cape"></textarea>
+    </div>
+  </div>
+
+  <div class="ct-field">
+    <div class="ct-modes" role="radiogroup" aria-label="Mode">
+      <label class="ct-mode"><input type="radio" name="ct-mode" value="fast" checked><b>Fast</b><small>Straight to your 4 shots + 360. No questions asked.</small></label>
+      <label class="ct-mode"><input type="radio" name="ct-mode" value="preview"><b>Preview</b><small>See the front image first, change it, then check all 4 shots before 3D.</small></label>
+    </div>
+  </div>
+
+  <div class="ct-actions">
+    <button id="ct-go" type="button" class="btn btn-primary">Make my character</button>
+    <button id="ct-reset" type="button" class="btn btn-outline-light" style="display:none">Start over</button>
+  </div>
+
+  <div id="ct-status" class="ct-status" role="status" aria-live="polite"></div>
+
+  <div id="ct-preview" class="ct-panel">
+    <h3>Your front image</h3>
+    <img id="ct-front" class="ct-front" alt="Front image">
+    <div class="ct-edit">
+      <input id="ct-change" type="text" class="form-control" maxlength="1000" placeholder='Change it, e.g. "put her in a red shirt" (looks and clothing only)'>
+      <button id="ct-change-go" type="button" class="btn btn-outline-light">Change it</button>
+    </div>
+    <button id="ct-approve" type="button" class="btn btn-primary">Looks good, make my 4 shots</button>
+  </div>
+
+  <div id="ct-results" class="ct-panel">
+    <h3>Your shots</h3>
+    <div id="ct-shots" class="ct-shots"></div>
+    <video id="ct-spinvid" class="ct-spinvid" controls loop muted playsinline style="display:none"></video>
+  </div>
+
+  <div id="ct-gate" class="ct-panel">
+    <div class="ct-gate">
+      <h3 id="ct-gate-title">Are all four shots OK?</h3>
+      <p class="ct-hint" id="ct-gate-text"></p>
+      <div class="ct-actions">
+        <button id="ct-3d-yes" type="button" class="btn btn-primary">Yes, make the 3D model</button>
+        <button id="ct-3d-no" type="button" class="btn btn-outline-light">No, stop here</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ct-3d" class="ct-panel">
+    <h3>Your 3D model</h3>
+    <div id="ct-viewer-wrap"></div>
+    <div class="ct-actions"><a id="ct-glb" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener" download="character.glb">Download .glb</a></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var API = "/api/v1";
+  var POLL_MS = 4000, CHAR_TIMEOUT = 15 * 60 * 1000, MODEL_TIMEOUT = 20 * 60 * 1000;
+  var MAX_BYTES = 15 * 1024 * 1024, TYPES = ["image/png", "image/jpeg", "image/webp"];
+  var VIEWS = ["front", "left", "back", "right"];
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = { busy: false, jobId: null, mode: "fast", me: null, run: 0 };
+
+  function code() { return $("ct-code").value.trim(); }
+  function show(id, on) { $(id).style.display = on ? "block" : "none"; }
+  function safeUrl(u) { return typeof u === "string" && /^(https:\/\/|\/)/.test(u) ? u : ""; }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function status(msg, kind) {
+    var el = $("ct-status");
+    el.className = "ct-status" + (kind === "err" ? " err" : "");
+    el.textContent = "";
+    if (kind === "busy") { var s = document.createElement("span"); s.className = "ct-spin"; el.appendChild(s); }
+    el.appendChild(document.createTextNode(msg || ""));
+  }
+
+  function setBusy(b) {
+    st.busy = b;
+    ["ct-go", "ct-check", "ct-change-go", "ct-approve", "ct-3d-yes", "ct-3d-no"].forEach(function (id) { $(id).disabled = b; });
+  }
+
+  // ---- one place that turns API answers into plain words ----
+  function words(res) {
+    var d = res.data || {};
+    if (res.status === 0) return "Connection problem. Check your internet and try again. Nothing was lost.";
+    if (res.status === 401) return "That code isn't valid or was revoked. Create a new one above and paste it here.";
+    if (res.status === 402) return d.error || "Not enough credits.";
+    if (res.status === 413) return "That image is too large (15 MB max).";
+    if (res.status === 429) return d.error || "Too many at once. Wait for one to finish and try again.";
+    if (res.status === 503) return d.error || "That isn't available right now.";
+    return d.error || ("Something went wrong (" + res.status + "). Try again.");
+  }
+
+  function call(method, path, body) {
+    var opts = { method: method, headers: { "Authorization": "Bearer " + code() } };
+    if (body instanceof FormData) opts.body = body;
+    else if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(API + path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+    }).catch(function () { return { ok: false, status: 0, data: {} }; });
+  }
+
+  async function poll(path, until, timeoutMs, label, runId) {
+    var t0 = Date.now();
+    while (true) {
+      if (runId !== st.run) throw { quiet: true };
+      if (Date.now() - t0 > timeoutMs) throw { message: "This is taking longer than expected. Your job id is " + st.jobId + ", you can leave this page open and try again in a few minutes." };
+      var r = await call("GET", path);
+      if (r.status === 401) throw { message: words(r) };
+      if (r.status === 404) throw { message: "We couldn't find that job." };
+      if (r.ok) {
+        var s = r.data.status;
+        if (until.indexOf(s) >= 0) return r.data;
+        if (s === "failed") throw { message: (label || "It") + " failed, and your credits were refunded." + (r.data.error ? " (" + r.data.error + ")" : "") };
+      }
+      await sleep(POLL_MS);   // slow answer, network blip or 5xx: just ask again
+    }
+  }
+
+  async function refreshMe(quiet) {
+    if (!code()) { $("ct-me").textContent = ""; return false; }
+    var r = await call("GET", "/me");
+    var el = $("ct-me");
+    if (!r.ok) { el.className = "ct-me"; el.textContent = quiet ? "" : words(r); return false; }
+    st.me = r.data;
+    el.className = "ct-me ok";
+    el.textContent = "Code OK · " + r.data.credits + " credits · a character costs " + r.data.character_credits +
+      (r.data.model_3d_credits ? " · 3D model " + r.data.model_3d_credits : "");
+    return true;
+  }
+
+  // ---- results ----
+  function showFront(url) {
+    $("ct-front").src = safeUrl(url);
+    show("ct-preview", true);
+  }
+
+  function showShots(outs) {
+    var box = $("ct-shots");
+    box.textContent = "";
+    VIEWS.forEach(function (v) {
+      var u = safeUrl(outs && outs[v]);
+      if (!u) return;
+      var f = document.createElement("a");
+      f.className = "ct-shot"; f.href = u; f.target = "_blank"; f.rel = "noopener";
+      var img = document.createElement("img"); img.src = u; img.alt = v + " shot";
+      var cap = document.createElement("span"); cap.textContent = v;
+      f.append(img, cap); box.appendChild(f);
+    });
+    var vid = $("ct-spinvid"), sv = safeUrl(outs && outs.spin_360);
+    if (sv) { vid.src = sv; vid.style.display = "block"; } else { vid.style.display = "none"; }
+    show("ct-results", true);
+  }
+
+  function threeDCostText() {
+    var c = st.me && st.me.model_3d_credits;
+    return c ? " (" + c + " credits)" : "";
+  }
+
+  function showGate() {
+    if (st.mode === "preview") {
+      $("ct-gate-title").textContent = "Are all four shots OK?";
+      $("ct-gate-text").textContent = "Check the front, left, back and right shots above. If they look right, we'll turn them into a 3D model" + threeDCostText() + ". Nothing is charged for 3D until you say yes.";
+      $("ct-3d-yes").textContent = "Yes, make the 3D model";
+      show("ct-3d-no", true);
+    } else {
+      $("ct-gate-title").textContent = "Want a 3D model too?";
+      $("ct-gate-text").textContent = "Turn these shots into a 3D model (.glb)" + threeDCostText() + ".";
+      $("ct-3d-yes").textContent = "Make the 3D model";
+      show("ct-3d-no", false);
+    }
+    show("ct-gate", true);
+  }
+
+  function resetPanels() {
+    ["ct-preview", "ct-results", "ct-gate", "ct-3d"].forEach(function (id) { show(id, false); });
+    $("ct-viewer-wrap").textContent = "";
+    $("ct-shots").textContent = "";
+    status("");
+  }
+
+  function finishCharacter(data) {
+    showShots(data.outputs);
+    show("ct-preview", false);
+    showGate();
+    status("Your shots are ready.");
+    refreshMe(true);
+  }
+
+  // ---- steps ----
+  async function start() {
+    if (st.busy) return;
+    if (!code()) { status("Paste your Percfect code first.", "err"); return; }
+    var file = $("ct-photo").files[0], desc = $("ct-desc").value.trim();
+    if (file) {
+      if (TYPES.indexOf(file.type) < 0) { status("The photo must be a PNG, JPEG or WEBP.", "err"); return; }
+      if (file.size > MAX_BYTES) { status("That photo is too large (15 MB max).", "err"); return; }
+    } else if (!desc) { status("Add a photo or describe your character.", "err"); return; }
+
+    st.mode = document.querySelector('input[name="ct-mode"]:checked').value;
+    var runId = ++st.run;
+    resetPanels();
+    setBusy(true);
+    $("ct-reset").style.display = "inline-block";
+    try {
+      status("Sending…", "busy");
+      var fd = new FormData();
+      if (file) fd.append("image", file); else fd.append("prompt", desc);
+      fd.append("include_360", "true");
+      fd.append("preview", st.mode === "preview" ? "true" : "false");
+      var r = await call("POST", "/characters", fd);
+      if (r.status !== 202) { status(words(r), "err"); return; }
+      st.jobId = r.data.job_id;
+      status("Building your " + (st.mode === "preview" ? "front image" : "character") + " (" + r.data.credits_charged + " credits)…", "busy");
+      var d = await poll("/characters/" + st.jobId, st.mode === "preview" ? ["preview", "success"] : ["success"], CHAR_TIMEOUT, "Generation", runId);
+      if (d.status === "preview") { showFront(d.outputs && d.outputs.front); status("Check your front image. Change it, or approve it."); }
+      else finishCharacter(d);
+    } catch (e) { if (!e.quiet) status(e.message || "Something went wrong. Try again.", "err"); }
+    finally { if (runId === st.run) setBusy(false); }
+  }
+
+  async function changeIt() {
+    if (st.busy || !st.jobId) return;
+    var change = $("ct-change").value.trim();
+    if (!change) { status("Type what to change first.", "err"); return; }
+    var runId = ++st.run;
+    setBusy(true);
+    try {
+      var r = await call("POST", "/characters/" + st.jobId + "/edit", { change: change });
+      if (r.status !== 202) { status(words(r), "err"); return; }
+      status("Changing it (" + r.data.credits_charged + " credits)…", "busy");
+      var d = await poll("/characters/" + st.jobId, ["preview"], CHAR_TIMEOUT, "That change", runId);
+      showFront(d.outputs && d.outputs.front);
+      $("ct-change").value = "";
+      status(d.edit_error ? d.edit_error : "Here it is. Change it again or approve it.");
+      refreshMe(true);
+    } catch (e) { if (!e.quiet) status(e.message || "Something went wrong.", "err"); }
+    finally { if (runId === st.run) setBusy(false); }
+  }
+
+  async function approve() {
+    if (st.busy || !st.jobId) return;
+    var runId = ++st.run;
+    setBusy(true);
+    try {
+      var r = await call("POST", "/characters/" + st.jobId + "/approve");
+      if (r.status !== 202) { status(words(r), "err"); return; }
+      status("Making the 360 and your 4 shots (" + r.data.credits_charged + " credits)…", "busy");
+      var d = await poll("/characters/" + st.jobId, ["success"], CHAR_TIMEOUT, "Generation", runId);
+      finishCharacter(d);
+    } catch (e) { if (!e.quiet) status(e.message || "Something went wrong.", "err"); }
+    finally { if (runId === st.run) setBusy(false); }
+  }
+
+  function loadViewer(glb) {
+    var wrap = $("ct-viewer-wrap");
+    wrap.textContent = "";
+    if (!window.customElements || !customElements.get("model-viewer")) {
+      var s = document.createElement("script");
+      s.type = "module"; s.src = "https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js";
+      document.head.appendChild(s);
+    }
+    var mv = document.createElement("model-viewer");
+    mv.className = "ct-viewer";
+    mv.setAttribute("src", glb);
+    mv.setAttribute("camera-controls", "");
+    mv.setAttribute("auto-rotate", "");
+    mv.setAttribute("shadow-intensity", "1");
+    mv.setAttribute("alt", "Your 3D model");
+    wrap.appendChild(mv);
+    var a = $("ct-glb"); a.href = glb;
+  }
+
+  async function make3d() {
+    if (st.busy || !st.jobId) return;
+    var runId = ++st.run;
+    setBusy(true);
+    show("ct-gate", false);
+    try {
+      var fd = new FormData(); fd.append("job_id", st.jobId);
+      var r = await call("POST", "/3d", fd);
+      if (r.status !== 202) { status(words(r), "err"); showGate(); return; }
+      status("Building your 3D model (" + r.data.credits_charged + " credits). This takes a few minutes…", "busy");
+      var d = await poll("/3d/" + r.data.job_id, ["success"], MODEL_TIMEOUT, "The 3D model", runId);
+      var glb = safeUrl(d.outputs && d.outputs.glb);
+      if (!glb) { status("The 3D model finished but we couldn't load it. Try again.", "err"); showGate(); return; }
+      loadViewer(glb);
+      show("ct-3d", true);
+      status("Your 3D model is ready.");
+      refreshMe(true);
+    } catch (e) { if (!e.quiet) { status(e.message || "Something went wrong.", "err"); showGate(); } }
+    finally { if (runId === st.run) setBusy(false); }
+  }
+
+  function decline3d() {
+    show("ct-gate", false);
+    status("Okay, stopped here. Your four shots are above. Start over to make another character.");
+  }
+
+  function reset() {
+    st.run++;            // cancels any running poll
+    st.jobId = null;
+    setBusy(false);
+    resetPanels();
+    $("ct-photo").value = ""; $("ct-thumb").style.display = "none"; $("ct-desc").value = ""; $("ct-desc").disabled = false;
+    $("ct-reset").style.display = "none";
+  }
+
+  // ---- wiring ----
+  $("ct-go").onclick = start;
+  $("ct-check").onclick = async function () {
+    if (!code()) { $("ct-me").className = "ct-me"; $("ct-me").textContent = "Paste your code first."; return; }
+    setBusy(true); try { await refreshMe(false); } finally { setBusy(false); }
+  };
+  $("ct-change-go").onclick = changeIt;
+  $("ct-approve").onclick = approve;
+  $("ct-3d-yes").onclick = make3d;
+  $("ct-3d-no").onclick = decline3d;
+  $("ct-reset").onclick = reset;
+  $("ct-photo").onchange = function () {
+    var f = this.files[0], th = $("ct-thumb");
+    $("ct-desc").disabled = !!f;
+    if (!f) { th.style.display = "none"; return; }
+    th.src = URL.createObjectURL(f); th.style.display = "block";
+  };
+  try {   // keep the code for this tab only, so a refresh doesn't lose it
+    var saved = sessionStorage.getItem("ct-code");
+    if (saved) { $("ct-code").value = saved; refreshMe(true); }
+    $("ct-code").addEventListener("change", function () { sessionStorage.setItem("ct-code", code()); });
+  } catch (e) { /* storage blocked: fine */ }
+})();
+</script>

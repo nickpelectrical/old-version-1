@@ -2,8 +2,8 @@
 
 Multiple AIs (Claude, Grok, others) work on Nick's project. That has caused broken confusion, duplicated features, and downtime. These rules exist to stop it. **No exceptions.**
 
-## 🚫 NO VERCEL. NOT ANYMORE. (Nick, 2026-09-18)
-Vercel is gone. **All of percfectai.com, the homepage `/` included, is THIS repo on Render**, with Cloudflare in front (checked 2026-09-18: `/` and `/homebase` both answer with `x-render-origin-server: gunicorn`). The only deploy is `git push origin main`. Ignore every Vercel, `deploy.py`, `vercel.json` or `~/percfectai-site` instruction in older handoff docs; they're stale.
+## ONE HOST: RENDER (Nick, 2026-09-18)
+**All of percfectai.com, the homepage `/` included, is THIS repo on Render**, with Cloudflare in front (checked 2026-09-18: `/` and `/homebase` both answer with `x-render-origin-server: gunicorn`). The only deploy is `git push origin main`.
 
 ## THE RULES
 1. **Read this whole file first.** Then skim `AI_LOGBOOK.md` to see what was already done and by whom.
@@ -17,15 +17,15 @@ Vercel is gone. **All of percfectai.com, the homepage `/` included, is THIS repo
 | Thing | Repo / location | Host | Notes |
 |---|---|---|---|
 | **PercfectStudios app** (image/video/character/arena/buy-credits) | THIS repo `~/percfectstudios` | Render (auto-deploys `origin/main`) | Flask. Live at percfectai.com (Cloudflare → Render) + percfectstudios.onrender.com |
-| **Percfect Productions** (clip stitcher) | THIS repo `static/percfectproductions/` · `/percfectproductions` | Render | Client SPA. Fingerprint / group / stitch / export. No Vercel. |
-| **Homepage** (`/`, the landing page) | THIS repo | Render | Served by this Flask app. **No Vercel.** `~/percfectai-site` is retired. |
+| **Percfect Productions** (clip stitcher) | THIS repo `static/percfectproductions/` · `/percfectproductions` | Render | Client SPA. Fingerprint / group / stitch / export. |
+| **Homepage** (`/`, the landing page) | THIS repo | Render | Served by this Flask app. |
 | **Picture Percfect** (watermark/upscale/split) | in THIS repo, `/studios/picturepercfect` | Render | Distinct product, same app |
 | **Percfect Protect** (bot defense) | `~/PercfectShield` | NOT deployed yet | Standalone Flask; has a business plan + logo (typo'd "PERCPECT") |
 | **Kodi / Fire Stick app** ("Cody") | THIS repo (`kodi/`, `kodi-dist/`; routes `/kodi`, `/k`, `/repository.zip`) | Render | Grok/other handles it — leave alone unless assigned |
 
 ## DEPLOY FACTS
 - This app: remote `origin` = `github.com/nickpelectrical/percfectstudios`. `deploy` remote (herecumsyagirl) is NOT pushable — ignore it. Render service `srv-d8tpb5n7f7vs73fdvur0`, autoDeploy ON.
-- **No Vercel.** Vercel, `~/percfectai-site` and its `deploy.py` are retired. Homepage changes go in this repo and ship with the same `git push origin main`.
+- Homepage changes go in this repo and ship with the same `git push origin main`.
 - **Push = live restart.** Verify after: `curl -s -o /dev/null -w "%{http_code}" https://percfectai.com/`.
 
 ## PRICING / PRODUCT TRUTH (as of 2026-07-09)

@@ -1,0 +1,7 @@
+> This is a page from the ElevenLabs documentation. For a complete page index, fetch https://elevenlabs.io/docs/llms.txt. For the full documentation in a single file, fetch https://elevenlabs.io/docs/llms-full.txt.
+
+# How can I preview and listen to my book in audio on the ElevenReader app?
+
+To preview and listen to your book in audio on the ElevenReader App, navigate to **‘Preview audio in ElevenReader app’** in the top-right menu bar of the publishing editor and click it. This will open a pop-up that generates a unique QR code for your book, which you can scan with your phone’s camera (note: scan with your camera application, not via the ElevenReader app). Your phone will then open the ElevenReader app (please ensure you have the latest version installed) and display your book preview in-app.
+
+You can select a voice and play the audio, converting your book into an audiobook. This is how your book will appear to readers in the app. If you need to make any edits to the text, return to the publishing editor, make the changes, and generate a new QR code that will lead you to the updated version of your book. Continue to edit your book  until you are satisfied with the preview. Now you can proceed to **‘Prepare for publishing’** to add additional information about your book.

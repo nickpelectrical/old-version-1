@@ -704,7 +704,7 @@ print(second_response.id)
 If you have a previous response's ID, you can retrieve the content of the response.
 
 ```javascript customLanguage="javascriptAISDK"
-// Note: The Vercel AI SDK does not provide a method to retrieve previous responses.
+// Note: The AI SDK does not provide a method to retrieve previous responses.
 // Use the OpenAI SDK as shown above for this functionality.
 
 import OpenAI from "openai";
@@ -778,7 +778,7 @@ print(response)
 If you no longer want to store the previous model response, you can delete it.
 
 ```javascript customLanguage="javascriptAISDK"
-// Note: The Vercel AI SDK does not provide a method to delete previous responses.
+// Note: The AI SDK does not provide a method to delete previous responses.
 // Use the OpenAI SDK as shown above for this functionality.
 
 import OpenAI from "openai";

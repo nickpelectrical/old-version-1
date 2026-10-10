@@ -11,7 +11,7 @@ X Search is billed at $5 per 1k posts fetched and $10 per 1k user profiles fetch
 | SDK/API | Tool Name |
 |---------|-----------|
 | Responses API | `x_search` |
-| Vercel AI SDK | `xai.tools.xSearch()` |
+| AI SDK | `xai.tools.xSearch()` |
 
 This tool is also supported in all Responses API compatible SDKs.
 
@@ -85,8 +85,8 @@ curl https://api.x.ai/v1/responses \\
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `allowed_x_handles` | array of strings | Only consider posts from these handles, written without the `@` (max 20; 10 in the Vercel AI SDK) |
-| `excluded_x_handles` | array of strings | Ignore posts from these handles, written without the `@` (max 20; 10 in the Vercel AI SDK) |
+| `allowed_x_handles` | array of strings | Only consider posts from these handles, written without the `@` (max 20; 10 in the AI SDK) |
+| `excluded_x_handles` | array of strings | Ignore posts from these handles, written without the `@` (max 20; 10 in the AI SDK) |
 | `from_date` | string | Start of the [date range](#date-range) (`YYYY-MM-DD`) |
 | `to_date` | string | End of the [date range](#date-range) (`YYYY-MM-DD`) |
 | `enable_image_understanding` | boolean | Let the model look at images in the posts it finds. Defaults to `false`. |

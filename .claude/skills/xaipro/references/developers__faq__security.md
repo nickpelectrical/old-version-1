@@ -31,7 +31,7 @@ curl https://api.x.ai/v1/responses \
 
 `safety_identifier` is accepted on [Chat Completions](/developers/rest-api-reference/inference/chat-completions), the [Responses API](/developers/rest-api-reference/inference/responses) (including streaming and [WebSocket mode](/developers/advanced-api-usage/websocket-mode)), [deferred chat completions](/developers/advanced-api-usage/deferred-chat-completions), the [Batch API](/developers/advanced-api-usage/batch-api), and the gRPC `GetCompletionsRequest`. The legacy `user` field is still accepted for compatibility; `safety_identifier` is the documented field going forward.
 
-If you run a gateway or platform that routes many end users through one API key (OpenRouter, Vercel AI Gateway, and similar), set `safety_identifier` per end user so an abuse report can be scoped to that user rather than to your key.
+If you run a gateway or platform that routes many end users through one API key (OpenRouter, AI Gateway, and similar), set `safety_identifier` per end user so an abuse report can be scoped to that user rather than to your key.
 
 ## What is Zero Data Retention (ZDR)?
 

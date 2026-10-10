@@ -29,7 +29,7 @@ The code execution tool is available across multiple SDKs and APIs with differen
 |---------|-----------|-------------|
 | xAI SDK | `code_execution` | Native xAI SDK implementation |
 | OpenAI Responses API | `code_interpreter` | Compatible with OpenAI's API format |
-| Vercel AI SDK | `xai.tools.codeExecution()` | Vercel AI SDK integration |
+| AI SDK | `xai.tools.codeExecution()` | AI SDK integration |
 
 This tool is also supported in all Responses API compatible SDKs.
 

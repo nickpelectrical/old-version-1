@@ -112,7 +112,6 @@
     <p class="offers-sub">Enter it below to add credits to your wallet. Codes are private — one redeem per code per account where limited.</p>
   </div>
 
-  {# /redeem-promo is on Vercel rewrites → Render #}
   <form class="offers-form" method="POST" action="/redeem-promo" id="offers-form">
     <input type="hidden" name="redirect" value="{{ redirect_url or '/buy-credits' }}">
     <input type="hidden" name="tab" value="offers">
