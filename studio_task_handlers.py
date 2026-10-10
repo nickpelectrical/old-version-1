@@ -47,55 +47,19 @@ def _fresh_media_key() -> str:
     return next_key()
 
 
-# Square output: aspect_ratio=1:1 + letterbox here — never in prompt strings.
-CHARACTER_ASPECT = "1:1"
-
-
 def _generate_character_xai(a, prompt: str, image_url=None, image_urls=None, api_key=None):
-    """Character gen — prompt is build_character_prompt only; 1:1 is API + letterbox.
-
-    CRITICAL: letterbox INPUT refs to square BEFORE force_aspect 1:1 edit.
-    Without that, tall non-square people get warped shorter (model stretches into 1:1).
-    Output is letterboxed again if the model ignored 1:1.
-    """
     refs = []
     if image_urls:
         refs = [u for u in image_urls if u]
     elif image_url:
         refs = [image_url]
-    # Pad refs on white — never stretch — so 1:1 force cannot squash the body
-    squared_refs = []
-    for u in refs:
-        try:
-            sq = a._letterbox_url_to_square(u)
-            squared_refs.append(sq or u)
-        except Exception:
-            squared_refs.append(u)
-    refs = squared_refs
     p = (prompt or "").rstrip()
-    kw = {
-        "aspect_ratio": CHARACTER_ASPECT,
-        "force_aspect": True,
-        "api_key": api_key,
-    }
+    kw = {"aspect_ratio": "1:1", "force_aspect": True, "exact_prompt": True, "api_key": api_key}
     if len(refs) > 1:
-        r = a.generate_image_xai(p, image_urls=refs, **kw)
-    elif refs:
-        r = a.generate_image_xai(p, refs[0], **kw)
-    else:
-        r = a.generate_image_xai(p, None, **kw)
-
-    # Safety: square pad if model ignored 1:1 (does not invent missing feet)
-    data = (r or {}).get("data") or []
-    if data and data[0].get("url"):
-        raw_url = data[0]["url"]
-        try:
-            squared = a._letterbox_url_to_square(raw_url)
-            if squared:
-                data[0]["url"] = squared
-        except Exception:
-            pass
-    return r
+        return a.generate_image_xai(p, image_urls=refs, **kw)
+    if refs:
+        return a.generate_image_xai(p, refs[0], **kw)
+    return a.generate_image_xai(p, None, **kw)
 
 
 # ── Studio ────────────────────────────────────────────────────
@@ -1691,7 +1655,6 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         # gender stored on character later — never in the image prompt
         prompt = a.build_character_prompt(description, "", has_img, num_refs=n)
         mk = _job_media_key()
-        # Characters: one ref max; square via letterbox (no forced API stretch)
         r = _generate_character_xai(
             a,
             prompt,
