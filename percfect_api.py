@@ -13,7 +13,7 @@ Endpoints
 
 One API job runs the SAME two jobs the Build-a-Character page runs:
   1. character_one  (photo → front shot still)
-  2. character_pack (front → 360 spin)
+  2. character_pack (front → 360 spin - side - side - back)
 Then left/back/right are snapped from the spin at 90/180/270°; front stays
 the generated still. Billing: the full price (character_generate_cost +
 character_pack_credit_cost) is HELD from the wallet when the job starts,
@@ -47,37 +47,28 @@ MAX_PROMPT_CHARS = 1000
 
 # Nick's edit wording, word for word (2026-10-02). Their change fills the blank.
 PREVIEW_EDIT_PROMPT = (
-    "Keep the same exact white. back ground character position with a head to toe "
-    "depiction filling the frame only change {change}"
+
 )
 
 # The 360 spin's direction varies per video (some turn clockwise, some
 # counter-clockwise), so fixed timestamps can't say which side is which.
-# We sample frames across the spin; an AI vision check finds which frames
-# are clean side / back views (it's reliable at that, NOT at which way a
-# figure faces), and optical flow across the spin gives the turn
-# direction, which decides which side is left and which is right.
-# Front is always the generated still, never a frame.
-# "left" = the figure faces image-left (its own left side toward the camera);
+# We snapshot still frame 3 photos from the video.
+# "left" = 1.5s
+# "right" = 4.5s
+# "back" = 3s
 # Tripo wants front, left, back, right.
 SPIN_SECONDS = 6.0
 SPIN_SECONDS_TOLERANCE = 1.0
 SPIN_SAMPLE_FRAMES = 24
 MIN_TURN_FLOW = 0.15  # px/frame; weaker than this = can't tell the direction
 VIEW_LABELS = ("front", "front-quarter", "side", "back-quarter", "back", "unclear")
-FRAME_LABEL_PROMPT = (
-    "You get numbered frames from a turntable video of one character on a white "
-    "background. For EACH frame give the view angle only, ignoring which way they face: "
-    "front = facing the camera; side = full side profile (either side); "
-    "back = facing directly away; front-quarter / back-quarter = in between; "
-    "unclear = can't tell. Only use side/back for clean, full views. "
-    'Return ONLY JSON: {"frames": ["<label>", ...]} with one label per frame, in order.'
-)
+
+    'Return ONLY JSON: <VIEW_LABELS/>
 
 
 def _app():
     import app as app_module
-    return app_module
+    return app_module 
 
 
 def db():
