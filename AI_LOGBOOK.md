@@ -2,8 +2,8 @@
 
 - Nick: that vendor is gone and must not appear in the repo. Removed every mention from code, config, docs, handoffs, logbook history and the `.grok` skills. Pages it used to serve already live in this app (Render), so nothing needed moving.
 - Code: dropped its host from the Dome URL allowlist (`app.py`), the motion API host check (`templates/percfectmotion.html`), the analyzer CORS list, `.env.example`, the Kodi build script's old site-mirror output, and the Sal prompt/knowledge lines.
-- Renamed `HANDOFFS/OPS_SUPABASE_VERCEL.md` -> `OPS_SUPABASE.md` and skill `percfect-supabase-vercel-master` -> `percfect-supabase-master` (references updated). Deleted `templates/landing_live.html.bak-pre-*-merge`.
-- Heads up: if `THE_DOME_URL` on Render still points at a `*.vercel.app` address it will now be rejected; point it at the real Dome URL.
+- Renamed the Supabase OPS handoff (`HANDOFFS/OPS_SUPABASE.md`) and the Supabase master skill (`percfect-supabase-master`) to drop the vendor from their names; references updated. Deleted the stale `templates/landing_live.html.bak-*` backup.
+- Heads up: if `THE_DOME_URL` on Render still points at an address on that vendor's domain it will now be rejected; point it at the real Dome URL.
 - Files: many docs + `app.py`, `templates/percfectmotion.html`, `templates/_offers_promo.html`, `motion_analyzer/percfect_motion_analyzer_v2.py`, `sal_site_knowledge.py`, `scripts/build_kodi_repo.py`, `.env.example`.
 
 ## 2026-10-10 · Claude · API Keys page: in-browser character tool replaces the Python script downloads
