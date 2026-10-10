@@ -1,3 +1,12 @@
+## 2026-10-10 · Claude · API Keys page: in-browser character tool replaces the Python script downloads
+
+- Users never see or download scripts now. `templates/partials/character_tool.html` (included from `templates/api_keys.html`): paste Percfect code, photo or description, **Fast** (4 shots + 360, no questions; optional "Make the 3D model" button) or **Preview** (front image, change it, approve, then "Are all four shots OK? Make the 3D model? Yes/No" before any 3D credits are spent).
+- Calls only the existing `/api/v1/me`, `/characters` (+`/edit`, `/approve`), `/3d` with `Authorization: Bearer <code>`. Plain-word errors for 401/402/413/429/503/network. Code kept in this tab only (sessionStorage). No provider names anywhere.
+- Removed `GET /api/v1/scripts/<name>` and `CLIENT_SCRIPTS` from `percfect_api.py`. `scripts/api_client/*.py` stay in the repo, unlinked.
+- `/api/v1/me` now also returns `model_3d_credits` (read from `percfect_api_3d.MODEL_3D_CREDITS`, null if unavailable) so the page can show the 3D price.
+- Tested with Playwright against mocked endpoints (fast, preview edit loop, Yes/No gate, 401/402/429/503, network down, phone width). Not tested against production; 3D still needs `PERCFECT_3D_ENABLED=1` on Render.
+- Files: `templates/partials/character_tool.html`, `templates/api_keys.html`, `percfect_api.py`.
+
 ## 2026-10-09 · Grok · Photos + Videos neon front (CSS only)
 
 - New `static/css/photos-videos-front.css`: Characters-level neon, **layout/features untouched**.
