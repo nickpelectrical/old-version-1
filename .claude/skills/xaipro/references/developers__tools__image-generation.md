@@ -13,7 +13,7 @@ If you already have the exact prompt and want direct control over aspect ratio a
 | xAI SDK | `image_generation` |
 | OpenAI Responses API | `image_generation` |
 
-This tool is also supported in all Responses API compatible SDKs. The Vercel AI SDK does not yet expose the image generation tool.
+This tool is also supported in all Responses API compatible SDKs. The AI SDK does not yet expose the image generation tool.
 
 ## Basic usage
 

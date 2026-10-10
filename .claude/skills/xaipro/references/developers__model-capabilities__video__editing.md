@@ -16,7 +16,7 @@ You can provide the source video as a public URL, a base64-encoded data URI, or 
 
 `grok-imagine-video` applies the change you describe and keeps everything else as close to the source as it can. Say what must stay the same, as these prompts do:
 
-In the Vercel AI SDK, video editing is triggered by setting `providerOptions.xai.mode` to `"edit-video"` and passing `providerOptions.xai.videoUrl` with a source video URL. The `prompt` describes the desired modifications; `duration`, `aspectRatio`, and `resolution` are ignored because the output inherits these properties from the input video, capped at 720p.
+In the AI SDK, video editing is triggered by setting `providerOptions.xai.mode` to `"edit-video"` and passing `providerOptions.xai.videoUrl` with a source video URL. The `prompt` describes the desired modifications; `duration`, `aspectRatio`, and `resolution` are ignored because the output inherits these properties from the input video, capped at 720p.
 
 ## Concurrent Requests
 

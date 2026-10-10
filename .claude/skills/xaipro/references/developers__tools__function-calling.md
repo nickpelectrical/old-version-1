@@ -437,9 +437,9 @@ The root of a `parameters` schema must be an object (`"type": "object"`); nest a
 >
 > A tool whose `parameters` root is neither an object nor a union of objects (for example, a scalar, an array, or an `anyOf`/`oneOf` with a non-object branch) cannot be compiled into a tool-call grammar and is rejected with a `400` error that names the tool.
 
-## Complete Vercel AI SDK Example
+## Complete AI SDK Example
 
-The Vercel AI SDK handles tool definition, execution, and the request/response loop automatically:
+The AI SDK handles tool definition, execution, and the request/response loop automatically:
 
 ```javascriptAISDK
 import { xai } from '@ai-sdk/xai';

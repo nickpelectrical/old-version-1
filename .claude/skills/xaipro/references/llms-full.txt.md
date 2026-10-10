@@ -5679,9 +5679,9 @@ response = completion(
 print(response)
 ```
 
-### Vercel AI SDK
+### AI SDK
 
-[Vercel's AI SDK](https://sdk.vercel.ai/) supports a [xAI Grok Provider](https://sdk.vercel.ai/providers/ai-sdk-providers/xai) for integrating with xAI API.
+[AI SDK](#) supports a [xAI Grok Provider](#) for integrating with xAI API.
 
 By default it uses your xAI API key in `XAI_API_KEY` variable.
 
@@ -5830,7 +5830,7 @@ console.log(`Cost: $${costUsd.toFixed(6)}`);
 
 > [!NOTE]
 >
-> The Vercel AI SDK (`@ai-sdk/xai`) does not currently surface `cost_in_usd_ticks` in its response metadata. To access it, use the OpenAI SDK or the raw REST API directly.
+> The AI SDK (`@ai-sdk/xai`) does not currently surface `cost_in_usd_ticks` in its response metadata. To access it, use the OpenAI SDK or the raw REST API directly.
 
 ### Streaming
 
@@ -6441,7 +6441,7 @@ curl https://api.x.ai/v1/responses \
 
 `safety_identifier` is accepted on [Chat Completions](/developers/rest-api-reference/inference/chat-completions), the [Responses API](/developers/rest-api-reference/inference/responses) (including streaming and [WebSocket mode](/developers/advanced-api-usage/websocket-mode)), [deferred chat completions](/developers/advanced-api-usage/deferred-chat-completions), the [Batch API](/developers/advanced-api-usage/batch-api), and the gRPC `GetCompletionsRequest`. The legacy `user` field is still accepted for compatibility; `safety_identifier` is the documented field going forward.
 
-If you run a gateway or platform that routes many end users through one API key (OpenRouter, Vercel AI Gateway, and similar), set `safety_identifier` per end user so an abuse report can be scoped to that user rather than to your key.
+If you run a gateway or platform that routes many end users through one API key (OpenRouter, AI Gateway, and similar), set `safety_identifier` per end user so an abuse report can be scoped to that user rather than to your key.
 
 ## What is Zero Data Retention (ZDR)?
 
@@ -8597,7 +8597,7 @@ Grok 4.7 Fast is the same model served on faster infrastructure. It costs 2x the
 * **US regional endpoint**: also served at `https://us.api.x.ai/v1`, which keeps inference in the United States, with token usage priced at a 10% premium; see [Regional Endpoints](/developers/advanced-api-usage/regions)
 * **Grok Build**: the default model of the [coding agent](/build/overview)
 * **Cursor**: available on all plans
-* **Model gateways**: OpenRouter, Vercel, and Cloudflare
+* **Model gateways**: OpenRouter, and Cloudflare
 
 ## Learn more
 
@@ -14773,7 +14773,7 @@ Edit an existing image by providing a source image along with your prompt. The m
 
 > [!WARNING]
 >
-> The OpenAI SDK's `images.edit()` method is not supported for image editing because it uses `multipart/form-data`, while the xAI API requires `application/json`. Use the xAI SDK, Vercel AI SDK, or direct HTTP requests instead.
+> The OpenAI SDK's `images.edit()` method is not supported for image editing because it uses `multipart/form-data`, while the xAI API requires `application/json`. Use the xAI SDK, AI SDK, or direct HTTP requests instead.
 
 With the xAI SDK, use the same `sample()` method; just add the `image_url` parameter:
 
@@ -17054,7 +17054,7 @@ second_response = client.responses.create(
 
 Migrating from Chat Completions to Responses API is straightforward. Here's how to update your code for each SDK:
 
-### Vercel AI SDK
+### AI SDK
 
 Switch from `xai()` to `xai.responses()`:
 
@@ -17815,7 +17815,7 @@ print(second_response.id)
 If you have a previous response's ID, you can retrieve the content of the response.
 
 ```javascript customLanguage="javascriptAISDK"
-// Note: The Vercel AI SDK does not provide a method to retrieve previous responses.
+// Note: The AI SDK does not provide a method to retrieve previous responses.
 // Use the OpenAI SDK as shown above for this functionality.
 
 import OpenAI from "openai";
@@ -17889,7 +17889,7 @@ print(response)
 If you no longer want to store the previous model response, you can delete it.
 
 ```javascript customLanguage="javascriptAISDK"
-// Note: The Vercel AI SDK does not provide a method to delete previous responses.
+// Note: The AI SDK does not provide a method to delete previous responses.
 // Use the OpenAI SDK as shown above for this functionality.
 
 import OpenAI from "openai";
@@ -18130,7 +18130,7 @@ You can configure how many agents collaborate on a request. The two available se
 |---|---|---|---|
 | xAI SDK | `agent_count` | `4` | `16` |
 | OpenAI SDK | `reasoning.effort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
-| Vercel AI SDK | `reasoningEffort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
+| AI SDK | `reasoningEffort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
 | REST API | `reasoning.effort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
 
 **Best For:** Use 4 agents for quick research and focused queries. Use 16 agents for deep research and complex multi-faceted topics.
@@ -18531,7 +18531,7 @@ The reasoning content is encrypted by us and can be returned if you pass `includ
 
 > [!TIP]
 >
-> When using the Vercel AI SDK, encrypted reasoning content is automatically included under the hood as long as `store: false` is not specified. No additional configuration is needed.
+> When using the AI SDK, encrypted reasoning content is automatically included under the hood as long as `store: false` is not specified. No additional configuration is needed.
 
 ## The `reasoning_effort` parameter
 
@@ -19999,7 +19999,7 @@ You can provide the source video as a public URL, a base64-encoded data URI, or 
 
 `grok-imagine-video` applies the change you describe and keeps everything else as close to the source as it can. Say what must stay the same, as these prompts do:
 
-In the Vercel AI SDK, video editing is triggered by setting `providerOptions.xai.mode` to `"edit-video"` and passing `providerOptions.xai.videoUrl` with a source video URL. The `prompt` describes the desired modifications; `duration`, `aspectRatio`, and `resolution` are ignored because the output inherits these properties from the input video, capped at 720p.
+In the AI SDK, video editing is triggered by setting `providerOptions.xai.mode` to `"edit-video"` and passing `providerOptions.xai.videoUrl` with a source video URL. The `prompt` describes the desired modifications; `duration`, `aspectRatio`, and `resolution` are ignored because the output inherits these properties from the input video, capped at 720p.
 
 ## Concurrent Requests
 
@@ -21010,7 +21010,7 @@ You can provide the source image as:
 
 The demo below shows this in action; hold to animate a still image:
 
-In the Vercel AI SDK, the `prompt` parameter accepts an object with `image` and `text` fields for image-to-video generation. The `image` field can be a URL string, base64-encoded string, `Uint8Array`, `ArrayBuffer`, or `Buffer`.
+In the AI SDK, the `prompt` parameter accepts an object with `image` and `text` fields for image-to-video generation. The `image` field can be a URL string, base64-encoded string, `Uint8Array`, `ArrayBuffer`, or `Buffer`.
 
 ## Related
 
@@ -21030,7 +21030,7 @@ In the Vercel AI SDK, the `prompt` parameter accepts an object with `image` and 
 
 Grok Imagine video models turn a set of references, a still image, an existing clip, or a prompt into video with generated audio. `grok-imagine-video-1.5` generates lip-synced speech, renders text-to-video and image-to-video at native 1080p, takes up to 14 reference images and 3 voice references, and pins first, last, and mid-video frames, in clips up to 15 seconds. `grok-imagine-video-1.5-lite` does text-to-video and image-to-video with lip-synced speech at the lowest price per second, reaching 1080p by upscaling 720p. We recommend `grok-imagine-video-1.5-lite` for simple videos, and `grok-imagine-video-1.5` when you need references, voices, pinned frames, or native 1080p.
 
-Requests are asynchronous: submit, poll with the returned `request_id`, then download the clip. The xAI SDK and the Vercel AI SDK poll for you ([how it works](/developers/model-capabilities/video/generation#how-it-works)).
+Requests are asynchronous: submit, poll with the returned `request_id`, then download the clip. The xAI SDK and the AI SDK poll for you ([how it works](/developers/model-capabilities/video/generation#how-it-works)).
 
 ## Capabilities and specifications
 
@@ -21090,7 +21090,7 @@ Provide reference images, a preset voice, or both to guide the generated video. 
 
 Each reference image can be provided as a public HTTPS URL, a base64-encoded data URI, or a `file_id` from the [Files API](/developers/files) — and you can mix kinds within a single request. See [Imagine → Files API Integration](/developers/model-capabilities/imagine/files/inputs) for `file_id` details and examples.
 
-In the Vercel AI SDK, set `providerOptions.xai.mode` to `"reference-to-video"` and pass the images with `providerOptions.xai.referenceImageUrls`.
+In the AI SDK, set `providerOptions.xai.mode` to `"reference-to-video"` and pass the images with `providerOptions.xai.referenceImageUrls`.
 
 Prompts are capped at 4,096 bytes. With many references, give each one a single role and a fixed place in the scene, keep the cast small, and keep props static.
 
@@ -21360,7 +21360,7 @@ On `grok-imagine-video-1.5`, `last_frame` pins the exact last frame of the clip.
 
 `prompt` is optional in every first & last frame request. Include one to steer motion and camera work between the frames; omit it to let the frames alone drive the clip.
 
-`last_frame` uses the same URL, data-URI, and `file_id` shapes as [image-to-video](/developers/model-capabilities/video/image-to-video). In the xAI Python SDK, pass `last_frame_url` (or `last_frame_file_id` for a Files API upload) alongside `image_url` (or `image_file_id`). The Vercel AI SDK does not expose `last_frame` yet; send it on the REST body.
+`last_frame` uses the same URL, data-URI, and `file_id` shapes as [image-to-video](/developers/model-capabilities/video/image-to-video). In the xAI Python SDK, pass `last_frame_url` (or `last_frame_file_id` for a Files API upload) alongside `image_url` (or `image_file_id`). The AI SDK does not expose `last_frame` yet; send it on the REST body.
 
 ```python customLanguage="pythonRequests"
 import os
@@ -21471,7 +21471,7 @@ Keyframes cover the interior of the clip; the endpoints keep their own fields. P
 | Spacing | Anchors snap to a 1/3-second grid. Two keyframes that round to the same slot are rejected, so keep them at least 1/3 s apart. |
 | Inputs | Each `image` accepts the same URL, data-URI, and `file_id` shapes as [image-to-video](/developers/model-capabilities/video/image-to-video). |
 
-In the xAI Python SDK, `keyframes` is a list of dicts that flatten the REST `image` object: each entry takes `image_url` (or `image_file_id`) and `timestamp`, the REST `timestamp_s` in seconds, as in `{"image_url": "<KEYFRAME_URL_1>", "timestamp": 2.0}`. Pin the endpoints with `image_url` and `last_frame_url`. The Vercel AI SDK does not expose `keyframes` yet; send it on the REST body.
+In the xAI Python SDK, `keyframes` is a list of dicts that flatten the REST `image` object: each entry takes `image_url` (or `image_file_id`) and `timestamp`, the REST `timestamp_s` in seconds, as in `{"image_url": "<KEYFRAME_URL_1>", "timestamp": 2.0}`. Pin the endpoints with `image_url` and `last_frame_url`. The AI SDK does not expose `keyframes` yet; send it on the REST body.
 
 ### Example: a year that loops
 
@@ -32474,7 +32474,7 @@ In this section, we explore advanced usage patterns for agentic tool calling, in
 
 > [!NOTE]
 >
-> &#x20;Advanced tool usage patterns are not yet supported in the Vercel AI SDK. Please use the xAI SDK or OpenAI SDK for this functionality.
+> &#x20;Advanced tool usage patterns are not yet supported in the AI SDK. Please use the xAI SDK or OpenAI SDK for this functionality.
 
 ## Mixing Server-Side and Client-Side Tools
 
@@ -33763,7 +33763,7 @@ The code execution tool is available across multiple SDKs and APIs with differen
 |---------|-----------|-------------|
 | xAI SDK | `code_execution` | Native xAI SDK implementation |
 | OpenAI Responses API | `code_interpreter` | Compatible with OpenAI's API format |
-| Vercel AI SDK | `xai.tools.codeExecution()` | Vercel AI SDK integration |
+| AI SDK | `xai.tools.codeExecution()` | AI SDK integration |
 
 This tool is also supported in all Responses API compatible SDKs.
 
@@ -35010,9 +35010,9 @@ The root of a `parameters` schema must be an object (`"type": "object"`); nest a
 >
 > A tool whose `parameters` root is neither an object nor a union of objects (for example, a scalar, an array, or an `anyOf`/`oneOf` with a non-object branch) cannot be compiled into a tool-call grammar and is rejected with a `400` error that names the tool.
 
-## Complete Vercel AI SDK Example
+## Complete AI SDK Example
 
-The Vercel AI SDK handles tool definition, execution, and the request/response loop automatically:
+The AI SDK handles tool definition, execution, and the request/response loop automatically:
 
 ```javascriptAISDK
 import { xai } from '@ai-sdk/xai';
@@ -35083,7 +35083,7 @@ If you already have the exact prompt and want direct control over aspect ratio a
 | xAI SDK | `image_generation` |
 | OpenAI Responses API | `image_generation` |
 
-This tool is also supported in all Responses API compatible SDKs. The Vercel AI SDK does not yet expose the image generation tool.
+This tool is also supported in all Responses API compatible SDKs. The AI SDK does not yet expose the image generation tool.
 
 ## Basic usage
 
@@ -36488,7 +36488,7 @@ The Web Search tool enables Grok to search the web in real-time and browse web p
 |---------|-----------|
 | xAI SDK | `web_search` |
 | OpenAI Responses API | `web_search` |
-| Vercel AI SDK | `xai.tools.webSearch()` |
+| AI SDK | `xai.tools.webSearch()` |
 
 This tool is also supported in all Responses API compatible SDKs.
 
@@ -36744,7 +36744,7 @@ Setting `enable_image_search` to true lets Grok search for relevant images and i
 >
 > After Grok searches for images, the returned images are included in the model context used to write the response. This is separate from `enable_image_understanding`, which lets Grok inspect images it finds while browsing regular web pages.
 
-The Vercel AI SDK does not yet expose `enableImageSearch`; the examples below use the Responses API and xAI Python SDK.
+The AI SDK does not yet expose `enableImageSearch`; the examples below use the Responses API and xAI Python SDK.
 
 ```python customLanguage="pythonOpenAISDK"
 response = client.responses.create(
@@ -36837,7 +36837,7 @@ X Search is billed at $5 per 1k posts fetched and $10 per 1k user profiles fetch
 | SDK/API | Tool Name |
 |---------|-----------|
 | Responses API | `x_search` |
-| Vercel AI SDK | `xai.tools.xSearch()` |
+| AI SDK | `xai.tools.xSearch()` |
 
 This tool is also supported in all Responses API compatible SDKs.
 
@@ -36911,8 +36911,8 @@ curl https://api.x.ai/v1/responses \\
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `allowed_x_handles` | array of strings | Only consider posts from these handles, written without the `@` (max 20; 10 in the Vercel AI SDK) |
-| `excluded_x_handles` | array of strings | Ignore posts from these handles, written without the `@` (max 20; 10 in the Vercel AI SDK) |
+| `allowed_x_handles` | array of strings | Only consider posts from these handles, written without the `@` (max 20; 10 in the AI SDK) |
+| `excluded_x_handles` | array of strings | Ignore posts from these handles, written without the `@` (max 20; 10 in the AI SDK) |
 | `from_date` | string | Start of the [date range](#date-range) (`YYYY-MM-DD`) |
 | `to_date` | string | End of the [date range](#date-range) (`YYYY-MM-DD`) |
 | `enable_image_understanding` | boolean | Let the model look at images in the posts it finds. Defaults to `false`. |

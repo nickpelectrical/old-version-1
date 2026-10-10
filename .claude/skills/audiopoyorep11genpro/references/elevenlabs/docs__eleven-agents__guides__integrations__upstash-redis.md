@@ -123,7 +123,7 @@ After saving the webhook, you will receive a webhooks secret. Make sure to store
 
 In this example we're using Redis to store the conversation state. This allows us to retrieve the knowledge base documents from the conversation state after the call ends.
 
-If you're deploying to Vercel, you can configure the [Upstash for Redis](https://vercel.com/marketplace/upstash) integration, or alternatively you can sign up for a free [Upstash account](https://upstash.com/) and create a new database.
+If you're deploying to , you can configure the [Upstash for Redis](#) integration, or alternatively you can sign up for a free [Upstash account](https://upstash.com/) and create a new database.
 
 ### Set up Resend for sending post-call emails
 

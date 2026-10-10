@@ -10,7 +10,7 @@ The Web Search tool enables Grok to search the web in real-time and browse web p
 |---------|-----------|
 | xAI SDK | `web_search` |
 | OpenAI Responses API | `web_search` |
-| Vercel AI SDK | `xai.tools.webSearch()` |
+| AI SDK | `xai.tools.webSearch()` |
 
 This tool is also supported in all Responses API compatible SDKs.
 
@@ -266,7 +266,7 @@ Setting `enable_image_search` to true lets Grok search for relevant images and i
 >
 > After Grok searches for images, the returned images are included in the model context used to write the response. This is separate from `enable_image_understanding`, which lets Grok inspect images it finds while browsing regular web pages.
 
-The Vercel AI SDK does not yet expose `enableImageSearch`; the examples below use the Responses API and xAI Python SDK.
+The AI SDK does not yet expose `enableImageSearch`; the examples below use the Responses API and xAI Python SDK.
 
 ```python customLanguage="pythonOpenAISDK"
 response = client.responses.create(

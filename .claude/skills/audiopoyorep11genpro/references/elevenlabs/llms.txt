@@ -290,7 +290,7 @@
 - [Entity detection](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/entity-detection.md): This guide shows you how to use entity detection with the Speech to Text API.
 - [Transcript editing](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/transcript-editing.md): This guide shows you how to edit transcripts with natural-language instructions using the Speech to Text API.
 - [Transcription Telegram Bot](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/telegram-bot.md): Build a Telegram bot that transcribes audio and video messages in 90+languages using TypeScript with Deno in Supabase Edge Functions.
-- [Vercel AI SDK](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/batch/vercel-ai-sdk.md): Use the ElevenLabs Provider in the Vercel AI SDK to transcribe speech from audio and video files.
+- [AI SDK](#): Use the ElevenLabs Provider in the AI SDK to transcribe speech from audio and video files.
 - [Client-side streaming](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/realtime/client-side-streaming.md): This guide shows you how to transcribe audio in real time on the client side using ElevenLabs.
 - [Server-side streaming](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/realtime/server-side-streaming.md): This guide shows you how to transcribe audio in real time on the server side using ElevenLabs.
 - [Transcripts and commit strategies](https://elevenlabs.io/docs/eleven-api/guides/how-to/speech-to-text/realtime/transcripts-and-commit-strategies.md): This guide shows you how to handle transcripts and commit strategies with the ElevenLabs Realtime Speech to Text API.

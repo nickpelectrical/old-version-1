@@ -111,6 +111,6 @@ These libraries are not officially supported by ElevenLabs, but are community-ma
 
 | Library       | Documentation                                                             | Package Manager                                              |
 | ------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Vercel AI SDK | [Docs](/docs/eleven-api/guides/how-to/speech-to-text/batch/vercel-ai-sdk) | [npm](https://www.npmjs.com/package/ai)                      |
+| AI SDK | [Docs](/docs/eleven-api/guides/how-to/speech-to-text/batch/-ai-sdk) | [npm](https://www.npmjs.com/package/ai)                      |
 | .NET          | [Docs](https://github.com/RageAgainstThePixel/ElevenLabs-DotNet)          | [NuGet](https://www.nuget.org/packages/ElevenLabs-DotNet)    |
 | Unity         | [Docs](https://github.com/RageAgainstThePixel/com.rest.elevenlabs)        | [OpenUPM](https://openupm.com/packages/com.rest.elevenlabs/) |

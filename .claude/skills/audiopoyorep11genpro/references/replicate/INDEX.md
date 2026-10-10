@@ -53,8 +53,6 @@
 ## Guides
 
 - Dynamic image caching with Cloudflare Workers: `docs__guides__extend__cloudflare-image-cache.md`
-- Build a website with vinext: `docs__guides__run__vinext.md`
-- Build a website with Next.js: `docs__guides__run__nextjs.md`
 - Build a Discord bot with Python: `docs__guides__run__discord-bot.md`
 - Build an app with SwiftUI: `docs__guides__run__swiftui.md`
 - Push a model using GitHub Actions: `docs__guides__build__push-a-model-using-github-actions.md`

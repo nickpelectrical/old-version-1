@@ -42,7 +42,7 @@ Snapshot as of 2026-10-09; treat names/prices as hints, confirm in `developers__
 - Models: `grok-imagine-image-2.0` (current best, $0.04/img, `quality`: low|medium|auto), `grok-imagine-image` (1.0, $0.02), `grok-imagine-image-quality` (retiring).
 - Params: `prompt`, `n` (batch), `aspect_ratio` (incl. `auto`, `16:9`, `21:9`, `5:2`...), `resolution` (e.g. `2k`), `quality`, `response_format` (`url` temporary links or `b64_json`), `deferred: true` for async polling.
 - Editing: single and multi-image editing (up to 5 source images). Generated URLs are temporary - download or persist them (see imagine files docs).
-- Works through the OpenAI SDK (`client.images.generate`, extra params via `extra_body`), xAI SDK, and Vercel AI SDK (`xai.image(...)`).
+- Works through the OpenAI SDK (`client.images.generate`, extra params via `extra_body`), xAI SDK, and AI SDK (`xai.image(...)`).
 
 ### Video generation (`POST /v1/videos/generations`, poll `GET /v1/videos/{request_id}`)
 - Always **async**: submit -> `request_id` -> poll until `status` is `done` or `failed` -> `video.url` (temporary; download it). The xAI SDK `client.video.generate(...)` polls for you.

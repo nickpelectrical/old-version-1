@@ -6,7 +6,7 @@ Edit an existing image by providing a source image along with your prompt. The m
 
 > [!WARNING]
 >
-> The OpenAI SDK's `images.edit()` method is not supported for image editing because it uses `multipart/form-data`, while the xAI API requires `application/json`. Use the xAI SDK, Vercel AI SDK, or direct HTTP requests instead.
+> The OpenAI SDK's `images.edit()` method is not supported for image editing because it uses `multipart/form-data`, while the xAI API requires `application/json`. Use the xAI SDK, AI SDK, or direct HTTP requests instead.
 
 With the xAI SDK, use the same `sample()` method; just add the `image_url` parameter:
 

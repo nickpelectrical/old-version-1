@@ -283,7 +283,6 @@
 - Entity detection: `docs__eleven-api__guides__how-to__speech-to-text__batch__entity-detection.md`
 - Transcript editing: `docs__eleven-api__guides__how-to__speech-to-text__batch__transcript-editing.md`
 - Transcription Telegram Bot: `docs__eleven-api__guides__how-to__speech-to-text__batch__telegram-bot.md`
-- Vercel AI SDK: `docs__eleven-api__guides__how-to__speech-to-text__batch__vercel-ai-sdk.md`
 - Client-side streaming: `docs__eleven-api__guides__how-to__speech-to-text__realtime__client-side-streaming.md`
 - Server-side streaming: `docs__eleven-api__guides__how-to__speech-to-text__realtime__server-side-streaming.md`
 - Transcripts and commit strategies: `docs__eleven-api__guides__how-to__speech-to-text__realtime__transcripts-and-commit-strategies.md`

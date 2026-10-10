@@ -169,5 +169,5 @@ This will usually occur if you try to connect to the stream after the prediction
 
 *   Check out [llama.replicate.dev](https://llama.replicate.dev/) to see an example of streaming output in a Next.js app.
 *   Read the [Replicate Node.js client API docs](https://github.com/replicate/replicate-javascript#streaming) for usage details for Node.js and browsers.
-*   Compare streaming models using [Vercel’s AI playground](https://sdk.vercel.ai).
-*   Learn how to use [Vercel’s AI SDK](https://sdk.vercel.ai/docs/guides/providers/replicate) to stream models on Replicate in JavaScript apps.
+*   Compare streaming models using [’s AI playground](#).
+*   Learn how to use [’s AI SDK](#) to stream models on Replicate in JavaScript apps.

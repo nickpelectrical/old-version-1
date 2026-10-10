@@ -37,9 +37,9 @@ response = completion(
 print(response)
 ```
 
-### Vercel AI SDK
+### AI SDK
 
-[Vercel's AI SDK](https://sdk.vercel.ai/) supports a [xAI Grok Provider](https://sdk.vercel.ai/providers/ai-sdk-providers/xai) for integrating with xAI API.
+[AI SDK](#) supports a [xAI Grok Provider](#) for integrating with xAI API.
 
 By default it uses your xAI API key in `XAI_API_KEY` variable.
 

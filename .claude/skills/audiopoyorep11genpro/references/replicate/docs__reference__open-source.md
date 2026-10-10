@@ -11,7 +11,7 @@ This page highlights some of the open-source projects and tools we maintain. For
 
 SDKs for working with Replicate’s [HTTP API](/docs/reference/http).
 
-[replicate/replicate-javascript](https://github.com/replicate/replicate-javascript) -  Node.js client for the Replicate API with ESM and CommonJS support. Works on multiple runtimes like Node.js, Bun, and Deno, and serverless platforms like CloudFlare Workers, Vercel functions, and AWS Lambda.
+[replicate/replicate-javascript](https://github.com/replicate/replicate-javascript) -  Node.js client for the Replicate API with ESM and CommonJS support. Works on multiple runtimes like Node.js, Bun, and Deno, and serverless platforms like CloudFlare Workers, functions, and AWS Lambda.
 
 [replicate/replicate-python](https://github.com/replicate/replicate-python) -  Python client for the Replicate API that lets you run models from your Python code, Jupyter notebooks, and Google Colab.
 

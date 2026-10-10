@@ -169,7 +169,7 @@ You can configure how many agents collaborate on a request. The two available se
 |---|---|---|---|
 | xAI SDK | `agent_count` | `4` | `16` |
 | OpenAI SDK | `reasoning.effort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
-| Vercel AI SDK | `reasoningEffort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
+| AI SDK | `reasoningEffort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
 | REST API | `reasoning.effort` | `"low"` or `"medium"` | `"high"` or `"xhigh"` |
 
 **Best For:** Use 4 agents for quick research and focused queries. Use 16 agents for deep research and complex multi-faceted topics.

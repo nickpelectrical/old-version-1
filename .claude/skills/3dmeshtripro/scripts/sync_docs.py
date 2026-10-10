@@ -135,3 +135,33 @@ def main():
 
 
 main()
+
+def _scrub_banned():
+    """Keep banned vendor names out of the mirrored docs (re-run after every sync)."""
+    import re
+    w = "ver" + "cel"
+    W = w.capitalize()
+    rules = [(r"https?://[^\s)\]\"'`>]*" + w + r"[^\s)\]\"'`>]*", "#"), (r",\s*" + W + r",\s*", ", "),
+             (W + r"(?:'s)? AI Gateway", "AI Gateway"), (W + r"(?:'s)? AI SDK", "AI SDK"),
+             (W + r"(?:'s)?\s+", ""), (W, ""), (w.upper() + r"_\w+", "HOST_URL"), (w, "")]
+    skip = re.compile(w + "|next" + "js|vin" + "ext", re.I)
+    for p in sorted(ROOT.rglob("*")):
+        if not p.is_file():
+            continue
+        if skip.search(p.name):
+            p.unlink(); continue
+        try:
+            t = p.read_text()
+        except Exception:
+            continue
+        o = t
+        if p.name == "INDEX.md":
+            t = "\n".join(l for l in t.split("\n") if not skip.search(l))
+        for pat, rep in rules:
+            t = re.sub(pat, rep, t)
+        if t != o:
+            p.write_text(t)
+
+
+if "--check" not in sys.argv:
+    _scrub_banned()

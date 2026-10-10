@@ -23,7 +23,7 @@ The widget is a web component. Teams renders a tab's `contentUrl` inside a webvi
 ## Requirements
 
 1. A **public** [ElevenLabs agent](/docs/eleven-agents/quickstart) with authentication disabled (Advanced tab of the agent settings). Widgets require this.
-2. An HTTPS host for a single static HTML file (Vercel, Netlify, Cloudflare Pages, Azure Static Web Apps, etc.).
+2. An HTTPS host for a single static HTML file (, Netlify, Cloudflare Pages, Azure Static Web Apps, etc.).
 3. Permission in your tenant to upload a custom Teams app ([Teams admin center → Manage apps](https://admin.teams.microsoft.com/policies/manage-apps) → custom app upload), if you use the custom-tab option.
 
 ## Step 1 — Create the widget page

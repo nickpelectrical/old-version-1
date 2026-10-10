@@ -107,7 +107,6 @@ In this guide you used the FLUX.1 \[schnell\] image generation model, but you ca
 [](#further-reading)Further reading
 -----------------------------------
 
-*   [Build a website with Next.js](/docs/get-started/nextjs) and deploy it to Vercel
-*   [Replicate JavaScript client reference](https://github.com/replicate/replicate-javascript#readme)
+*   [Build a website with Next.js](/docs/get-started/nextjs) and deploy it to *   [Replicate JavaScript client reference](https://github.com/replicate/replicate-javascript#readme)
 *   [setup-replicate documentation](https://github.com/replicate/setup-replicate#readme)
 *   [HTTP API reference](https://replicate.com/docs/reference/http)

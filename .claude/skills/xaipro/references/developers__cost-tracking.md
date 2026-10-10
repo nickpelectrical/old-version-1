@@ -107,7 +107,7 @@ console.log(`Cost: $${costUsd.toFixed(6)}`);
 
 > [!NOTE]
 >
-> The Vercel AI SDK (`@ai-sdk/xai`) does not currently surface `cost_in_usd_ticks` in its response metadata. To access it, use the OpenAI SDK or the raw REST API directly.
+> The AI SDK (`@ai-sdk/xai`) does not currently surface `cost_in_usd_ticks` in its response metadata. To access it, use the OpenAI SDK or the raw REST API directly.
 
 ### Streaming
 

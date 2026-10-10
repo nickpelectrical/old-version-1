@@ -130,7 +130,7 @@ Your bot should write a message saying “Generating…”, and then a few secon
 
 Running your bot locally is convenient, especially when you’re actively working on it. The downside, however, is that it can only run when you’re online. If you’re building a bot for a server, you probably want it to be online even when you aren’t.
 
-There are lots of ways to deploy an application like this. Some of the easiest are services like [Vercel](https://vercel.com/), [Fly](https://fly.io/) or [Heroku](https://heroku.com). In this tutorial, you’ll use Fly to deploy the bot to the cloud.
+There are lots of ways to deploy an application like this. Some of the easiest are services like [](#), [Fly](https://fly.io/) or [Heroku](https://heroku.com). In this tutorial, you’ll use Fly to deploy the bot to the cloud.
 
 To get started, see [Fly’s “speedrun” guide](https://fly.io/speedrun/) to install the `flyctl` command-line tool and create a Fly account.
 

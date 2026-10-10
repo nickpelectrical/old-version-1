@@ -102,7 +102,7 @@ Grok 4.7 Fast is the same model served on faster infrastructure. It costs 2x the
 * **US regional endpoint**: also served at `https://us.api.x.ai/v1`, which keeps inference in the United States, with token usage priced at a 10% premium; see [Regional Endpoints](/developers/advanced-api-usage/regions)
 * **Grok Build**: the default model of the [coding agent](/build/overview)
 * **Cursor**: available on all plans
-* **Model gateways**: OpenRouter, Vercel, and Cloudflare
+* **Model gateways**: OpenRouter, and Cloudflare
 
 ## Learn more
 
