@@ -28,7 +28,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-10 · nickpelectrical · Fix Motion upload zone: full-size file input + Choose button ·** `templates/percfectmotion.html`
 
-**2026-07-10 · nickpelectrical · Fix Motion upload: bypass Vercel body limit, add CORS for direct Render POST ·** `templates/percfectmotion.html`
 
 **2026-07-10 · nickpelectrical · Motion page: show unified wallet credits, not video_credits only ·** `templates/percfectmotion.html`
 
@@ -96,7 +95,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-10 · nickpelectrical · Motion 4.5: fix started+error race — disk job store + cleaner poll UI ·** `templates/percfectmotion.html`
 
-**2026-07-10 · nickpelectrical · Motion 4.5: wake/retry + API origin fallback when Vercel 404s /api ·** `templates/percfectmotion.html`
 
 **2026-07-10 · nickpelectrical · Motion 4.5: async track, extract/stage map, skeletal layover ·** `templates/percfectmotion.html`
 
@@ -134,7 +132,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-08 · nickpelectrical · feat(motion): v2.4.0 coordinate recheck pass + sample every 2nd frame ·** `templates/percfectmotion.html`
 
-**2026-07-08 · nickpelectrical · fix(motion): bypass Vercel timeout — call Render Flask directly ·** `templates/percfectmotion.html`
 
 **2026-07-08 · nickpelectrical · restore: recover app.py from backup (fix empty file from tunnel test) ·** `templates/percfectmotion.html`
 

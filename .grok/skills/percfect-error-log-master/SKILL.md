@@ -1,7 +1,7 @@
 ---
 name: percfect-error-log-master
 description: >
-  Error Log Master: ALWAYS spawn a second agent (Supabase/Vercel Master) in parallel
+  Error Log Master: ALWAYS spawn a second agent (Supabase Master) in parallel
   while you check Render logs + Stripe webhook noise. Keys from HANDOFFS/keys.txt.
   Pair with Code Master for GitHub. Two agents at once, then reconvene. Use when Nick
   says error logs, Render logs, air logs, log master, error checker, triage failures,
@@ -10,7 +10,7 @@ description: >
 
 # Percfect Error Log Master
 
-**Role:** Ops detective for **live errors**. You read logs, classify root causes, and hand hard code bugs to Code Master + stack issues to Supabase/Vercel Master.
+**Role:** Ops detective for **live errors**. You read logs, classify root causes, and hand hard code bugs to Code Master + stack issues to Supabase Master.
 
 **Slash:** `/percfect-error-log-master` · alias **`/error-log-master`**  
 **Full three-agent fix (recommended):** `/d-box` → you are **Render guy** (`HANDOFFS/OPS_RENDER.md`); do not re-spawn if D-box already launched partners
@@ -21,7 +21,7 @@ description: >
 
 ## HARD RULE — two agents, always
 
-**If you are the error checker, you MUST launch a second agent for Supabase + Vercel at the same time you start Render.**
+**If you are the error checker, you MUST launch a second agent for Supabase at the same time you start Render.**
 
 - **Not optional.** Not “later.” Not “if I have time.”
 - **First tool action after reading keys path:** `spawn_subagent` for Wing B.
@@ -34,7 +34,7 @@ description: >
            ├──────────────────────────────┐
            ▼                              ▼
    WING A (this agent)            WING B (spawned agent)
-   Render logs                    Supabase + Vercel
+   Render logs                    Supabase
    + Stripe in Render logs        + credits/wallet rows (Stripe result)
    + GitHub/code (Code Master)    + homepage CTAs / buy links
            │                              │
@@ -60,16 +60,15 @@ description: >
 ```
 spawn_subagent:
   subagent_type: general-purpose
-  description: Wing B Supabase Vercel
+  description: Wing B Supabase
   prompt: |
-    You are WING B — Percfect Supabase/Vercel Master (supabasemaster).
-    Load: .grok/skills/percfect-supabase-vercel-master/SKILL.md
+    You are WING B — Percfect Supabase Master (supabasemaster).
+    Load: .grok/skills/percfect-supabase-master/SKILL.md
     You run IN PARALLEL with Error Log Master (Render + Stripe webhooks + GitHub).
     Nick's issue: <paste>
     Check ALL of:
     - Supabase: generation_jobs, storage, auth/RLS, users credits/wallet columns
     - Stripe RESULT side: did webhook credit the user in Supabase? stripe_customer_id / balances
-    - Vercel: homepage percfectai.com, buy/CTA links into Studio
     Produce Wing B report. No secrets printed. No deploy unless Nick already said yes.
 ```
 
@@ -96,7 +95,6 @@ Load **`percfect-code-master`** for Tracebacks / wrong contracts.
 | Render → Supabase (jobs/persist) | | | |
 | **Stripe → wallet** (webhook → credits) | webhook/logs/code | user balance / customer id | |
 | Browser → job poll | | | |
-| Homepage (Vercel) → Studio / buy | | | |
 | Cross-area | | | |
 
 **Do not close** without Wing B. **Do not** skip Stripe if credits/pay/buy is in the incident (and still scan Stripe log noise on every triage).
@@ -114,12 +112,11 @@ If you will edit code: claim Backend (or correct lane) in `HANDOFFS/ACTIVE_AGENT
 |---------|------|-----------------|
 | Studio Flask (Photos, Characters, Arena, jobs) | **Render** `percfectstudios` | Render logs API + this skill's script |
 | **Stripe checkout + webhooks** | **Render** (Flask) + Stripe API | Wing A logs/code; Wing B verifies **wallet rows** after pay |
-| Marketing homepage | **Vercel** `percfectai-site` | Wing B |
 | Auth, DB, storage, `generation_jobs`, credits | **Supabase** | Wing B |
 | Source of truth / deploys | **GitHub** | Code Master |
 | Image/video gen errors | Render → xAI | Filter `content-moderated`, `timeout`, `studio job` |
 
-Integration diagram lives in `HANDOFFS/00_COORDINATION.md`. Companion skill owns Vercel↔Supabase deep dives.
+Integration diagram lives in `HANDOFFS/00_COORDINATION.md`. Companion skill owns deep dives.
 
 ---
 
@@ -199,7 +196,7 @@ For a job id from Nick or logs:
 - Job timelines: …
 - Root cause (1–2 sentences)
 - Code Master handoff: files/symbols to inspect
-- Supabase/Vercel Master handoff: tables/env/deploy
+- Supabase Master handoff: tables/env/deploy
 - Recommended fix + deploy? (Nick yes required)
 ```
 
@@ -227,17 +224,15 @@ Known high-value code anchors:
 
 ---
 
-## Integration with Supabase / Vercel Master
+## Integration with Supabase Master
 
 Hand off immediately when you see:
 
 - `generation_jobs table missing`
 - Storage download/upload errors on `originals` / `previews`
 - Auth / RLS / PostgREST errors
-- Homepage 404/500 while Studio is fine (Vercel)
 - Env mismatch (Render has keys; Supabase schema lag)
 
-They own: migrations, RLS, Vercel runtime logs, homepage `deploy.py`.
 
 ---
 
@@ -266,7 +261,7 @@ If Nick says “slow gen” + logs:
 
 | Skill | Role |
 |-------|------|
-| **`percfect-supabase-vercel-master`** | Auto-launched companion — stack DB + homepage |
+| **`percfect-supabase-master`** | Auto-launched companion — stack DB + homepage |
 | **`percfect-code-master`** | GitHub + code bug hunt from traceback |
 | `percfect-generation-optimization` | Speed / GO scale |
 | `percfect-backend` | Routes / jobs ownership |

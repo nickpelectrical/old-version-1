@@ -38,7 +38,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-11 · nickpelectrical · Support: hide Debug Team UI and API from non-admins ·** `templates/support.html`
 
-**2026-07-11 · nickpelectrical · Fix Support page on percfectai.com (Vercel edge 404) ·** `templates/support.html`
 
 **2026-07-11 · nickpelectrical · Drop prop tier: Version change is always full look at 10 credits ·** `templates/support.html`
 

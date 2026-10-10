@@ -1,7 +1,5 @@
 # MOTION — FRONTEND HANDOFF SHEET
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
 
 **Lane:** Percfect Motion UI  
 **Live:** https://percfectstudios.onrender.com/studios/percfectmotion  
@@ -25,7 +23,6 @@ Anyone who touches Motion **frontend** appends a **bold, dated** line at the **b
 ### Upload path
 
 ```javascript
-// Direct POST to Render for large video (bypass Vercel body limit)
 // analyze-motion → async job poll
 ```
 

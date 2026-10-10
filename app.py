@@ -4181,7 +4181,7 @@ def home_legacy():
     return render_template("hub_live.html", user=_studio_user_credits())
 
 
-# ── Former Vercel-served pages (percfectai.com now points straight at Render) ──
+# ── Site pages (percfectai.com points straight at Render) ──
 @app.route("/tv")
 def site_tv():
     return send_from_directory("static/site", "tv.html")
@@ -7103,7 +7103,7 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "- Sound warm, present, and conversational — you are someone he can talk to, not a ticket bot.\n\n"
             "What you know about PercfectAI (keep accurate; use web_search when unsure about live pages):\n"
             "- One host: the whole site, homepage included, is the Flask app on Render "
-            "(percfectstudios), behind Cloudflare. There is no Vercel anymore.\n"
+            "(percfectstudios), behind Cloudflare.\n"
             "- Product truth: 1 credit = 1 image; ~6 credits = 1s video; signup gets 0 credits unless coupon "
             "(private promo codes only — never invent or list free codes on pages).\n"
             "- Surfaces: Hub /percfectstudios, Photos, Videos, Characters, Arena, Motion 4.5 (extract→map→layover), "
@@ -8786,7 +8786,7 @@ def studios_arena_alias():
 
 
 def _the_dome_embed_url() -> str:
-    """Published THE DOME booth URL (Grok App Builder / Vercel). HTTPS + host allowlist only."""
+    """Published THE DOME booth URL (Grok App Builder). HTTPS + host allowlist only."""
     raw = (os.getenv("THE_DOME_URL") or os.getenv("DOME_APP_URL") or "").strip()
     if not raw:
         return ""
@@ -8802,7 +8802,7 @@ def _the_dome_embed_url() -> str:
         "percfectai.com",
         "www.percfectai.com",
         "percfectstudios.onrender.com",
-    } or host.endswith((".vercel.app", ".grok.com", ".grok-sandbox.com"))
+    } or host.endswith((".grok.com", ".grok-sandbox.com"))
     if not allowed:
         return ""
     return raw.split("#", 1)[0]

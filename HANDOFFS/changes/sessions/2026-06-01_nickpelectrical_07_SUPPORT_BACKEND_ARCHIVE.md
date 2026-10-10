@@ -88,7 +88,6 @@
 
 **2026-06-25 · Rebuild account settings as full profile and billing hub**
 
-**2026-06-25 · Native princess generator + fix auth through Vercel proxy**
 
 **2026-06-25 · Fix Princesses launcher and Settings page reliability**
 

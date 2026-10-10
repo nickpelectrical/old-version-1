@@ -1,7 +1,5 @@
 # P0 INCIDENT — site down / 100 users / fix NOW
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
 
 **One page. Smallest system. Read this under fire.**
 
@@ -28,7 +26,7 @@ Or: Nick says **“run the D box”** / **“P0”** / **“site is down”** �
 | # | Who | Handoff | Job (narrow) |
 |---|-----|---------|----------------|
 | 1 | **Render** | `OPS_RENDER.md` | Explain script log hits; Stripe webhook noise |
-| 2 | **Supabase/Vercel** | `OPS_SUPABASE_VERCEL.md` | DB/jobs/wallet + homepage if P1_HOMEPAGE |
+| 2 | **Supabase** | `OPS_SUPABASE.md` | DB/jobs/wallet + homepage if P1_HOMEPAGE |
 | 3 | **Debugger** | `OPS_DEBUGGER.md` | Minimal code fix from evidence |
 
 **Do not** invent a fourth process. **Do not** wait for perfect reports.
@@ -41,7 +39,6 @@ Or: Nick says **“run the D box”** / **“P0”** / **“site is down”** �
 |------|---------|--------|
 | `P0_STUDIO_DOWN` | Studio not answering | Render + Debugger first; check deploy/crash |
 | `P0_API_BAD` | Handlers/API bad | Logs + jobs path |
-| `P1_HOMEPAGE_ONLY` | Studio OK, marketing down | Supabase/Vercel guy → Vercel `deploy.py` |
 | `P1_ERRORS_IN_LOGS` | Up but errors | All three, fix top exception |
 | `P2_*` | Degraded | Still fix; less panic |
 

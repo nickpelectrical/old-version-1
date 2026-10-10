@@ -1,6 +1,6 @@
 # 🛑 STOP — IF YOU ARE AN AI, READ THIS BEFORE TOUCHING ANYTHING
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
+> **One host.** All of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. See `AI_START_HERE.md`.
 
 
 **You are not the only AI working on this project. To stop breaking things:**
@@ -23,7 +23,7 @@ Image & video generation powered by xAI, deployed on Render, with Supabase for d
 
 | Layer | Service |
 |-------|---------|
-| Frontend / domain | Vercel → percfectai.com |
+| Domain | Cloudflare → Render (percfectai.com) |
 | Backend (Flask) | Render |
 | Database + auth | Supabase (Postgres) |
 | File storage | Supabase Storage |
@@ -72,50 +72,9 @@ python app.py
 
 ---
 
-## Point percfectai.com/percfectstudios to Render
+## percfectai.com
 
-Since percfectai.com is on **Vercel** and the Flask backend is on **Render**, you have two options:
-
-### Option A — Vercel Rewrite (recommended, seamless URL)
-
-In your Vercel project add a `vercel.json`:
-
-```json
-{
-  "rewrites": [
-    {
-      "source": "/percfectstudios/:path*",
-      "destination": "https://your-app.onrender.com/percfectstudios/:path*"
-    },
-    {
-      "source": "/login",
-      "destination": "https://your-app.onrender.com/login"
-    },
-    {
-      "source": "/register",
-      "destination": "https://your-app.onrender.com/register"
-    },
-    {
-      "source": "/logout",
-      "destination": "https://your-app.onrender.com/logout"
-    },
-    {
-      "source": "/dashboard",
-      "destination": "https://your-app.onrender.com/dashboard"
-    },
-    {
-      "source": "/buy-credits",
-      "destination": "https://your-app.onrender.com/buy-credits"
-    }
-  ]
-}
-```
-
-Users visit `percfectai.com/percfectstudios` — Vercel proxies to Render behind the scenes. URL stays clean.
-
-### Option B — Subdomain
-
-Point `studios.percfectai.com` directly to your Render service via a CNAME record.
+The domain points straight at the Render service (behind Cloudflare). No separate frontend host or rewrites are needed.
 
 ---
 

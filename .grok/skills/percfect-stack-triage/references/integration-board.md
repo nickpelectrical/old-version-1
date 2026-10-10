@@ -15,10 +15,9 @@ Use after Wing A + Wing B finish. Orchestrator skill: `percfect-stack-triage`.
 - Job timelines:
 - Code root cause / patch:
 
-## Wing B — Supabase + Vercel
+## Wing B — Supabase
 
 - generation_jobs / storage / auth:
-- Homepage / Vercel:
 - DDL or deploy needed:
 
 ## Seams (must fill)
@@ -29,7 +28,6 @@ Use after Wing A + Wing B finish. Orchestrator skill: `percfect-stack-triage`.
 | Render → Supabase | | | Supabase master + Backend |
 | **Stripe → wallet (pay → credits)** | | | Wing A webhook + Wing B DB |
 | Browser → job poll | | | Code master |
-| Vercel homepage → Studio / buy | | | Supabase/Vercel master |
 | Cross-area other | | | joint |
 
 ## Single recommended next action

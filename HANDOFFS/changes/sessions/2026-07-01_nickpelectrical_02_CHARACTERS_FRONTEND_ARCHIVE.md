@@ -130,7 +130,6 @@
 
 **2026-07-10 · Outfit/accessories as character versions (v1/v2), 4 credits, not new roster**
 
-**2026-07-10 · Route Character Shop buy/list under /studios for Vercel rewrites**
 
 **2026-07-10 · Fix character Version 2: store looks without missing DB columns**
 

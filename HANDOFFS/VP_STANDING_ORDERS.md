@@ -1,6 +1,5 @@
 # VP STANDING ORDERS — read this when Claude is on break
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
 
 Claude (VP) runs in 5-hour usage windows. When he's away, THIS is the reference.
 Updated: 2026-07-14 by Claude.
@@ -67,7 +66,6 @@ Updated: 2026-07-14 by Claude.
   needs a missing key, leave a CHANGELOG note and move to the next task.
 - Hero-card page live at /studios/hero-cards (login-gated). Design per Nick's card spec.
 - Design LOCKED on homepage (landing_live.html) + studios hub (hub_live.html). Do not touch.
-- percfectai.com still points at dead Vercel → 404s. Nick flips GoDaddy DNS:
   A @ → 216.24.57.1 · CNAME www → percfectstudios.onrender.com.
   Until then the REAL site is percfectstudios.onrender.com.
 

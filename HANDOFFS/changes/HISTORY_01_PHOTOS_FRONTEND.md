@@ -138,7 +138,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-06-25 · nickpelectrical · Add Post to X sharing for images and videos ·** `templates/percfectstudios.html`
 
-**2026-06-25 · nickpelectrical · Native princess generator + fix auth through Vercel proxy ·** `templates/percfectstudios.html`
 
 **2026-06-25 · nickpelectrical · Phase 2: img2img drop on web, Kodi photo picker + auto-save ·** `templates/percfectstudios.html`
 

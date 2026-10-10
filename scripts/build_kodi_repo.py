@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Kodi repository zips for GitHub (kodi-dist/) and Vercel mirror."""
+"""Build Kodi repository zips for GitHub (kodi-dist/) and static/kodi/."""
 
 import hashlib
 import re
@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_SRC = ROOT / "static/kodi/plugin.video.percfectstudios"
 REPO_SRC = ROOT / "kodi/repository.percfectai"
 OUT_GITHUB = ROOT / "kodi-dist"
-OUT_SITE = ROOT.parent / "percfectai-site/kodi"
 OUT_STATIC = ROOT / "static/kodi"
 ZIPS_DIR = OUT_GITHUB / "repo/zips"
 PLUGIN_ID = "plugin.video.percfectstudios"
@@ -108,9 +107,6 @@ def main():
         ZIPS_DIR / PLUGIN_ID / "index.html",
         [(plugin_zip_name, plugin_zip_name)],
     )
-    if OUT_SITE.exists():
-        shutil.rmtree(OUT_SITE)
-    shutil.copytree(OUT_GITHUB, OUT_SITE)
     # Copy deploy artifacts only — never wipe plugin source tree
     OUT_STATIC.mkdir(parents=True, exist_ok=True)
     for name in ("plugin.zip", plugin_zip_name, repo_zip_name, "repository.zip"):

@@ -208,7 +208,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-11 · nickpelectrical · Fix promo redeem: no 500, accept launchmotion alias, re-open LAUNCH ·** `app.py`
 
-**2026-07-11 · nickpelectrical · Fix Support page on percfectai.com (Vercel edge 404) ·** `app.py`
 
 **2026-07-11 · nickpelectrical · Launch studios hub: black mockup tiles, Motion + Character Shop, coupons ·** `app.py`
 
@@ -252,7 +251,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-10 · nickpelectrical · Fix character gen wallet + Motion file picker ·** `app.py`
 
-**2026-07-10 · nickpelectrical · Fix Motion upload: bypass Vercel body limit, add CORS for direct Render POST ·** `app.py`
 
 **2026-07-10 · nickpelectrical · Fix Motion extract reliability and skeleton preview ·** `app.py`
 
@@ -270,7 +268,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-10 · nickpelectrical · Fix character gen "API key required" job poll fallback ·** `app.py`
 
-**2026-07-10 · nickpelectrical · Route Character Shop buy/list under /studios for Vercel rewrites ·** `app.py`
 
 **2026-07-10 · nickpelectrical · Add premade Character Shop (buy roster clones with credits) ·** `app.py`
 
@@ -452,7 +449,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-08 · nickpelectrical · feat(motion): v2.4.0 coordinate recheck pass + sample every 2nd frame ·** `app.py`
 
-**2026-07-08 · nickpelectrical · fix(motion): bypass Vercel timeout — call Render Flask directly ·** `app.py`
 
 **2026-07-08 · nickpelectrical · restore: recover app.py from backup (fix empty file from tunnel test) ·** `app.py`
 
@@ -510,7 +506,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-05 · nickpelectrical · Fix live /percper generation + capture on hosted engine ·** `app.py`
 
-**2026-07-05 · nickpelectrical · Inline capture hooks in princess-engine (fix Vercel /static 404) ·** `app.py`
 
 **2026-07-05 · nickpelectrical · Stronger capture: wrap generateImage, longer scans, cache bust ·** `app.py`
 
@@ -526,7 +521,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-07-05 · nickpelectrical · Make /percper the canonical princess page URL ·** `app.py`
 
-**2026-07-05 · nickpelectrical · Serve /percfectper and /percfectprincesses without redirect (Vercel proxy lag) ·** `app.py`
 
 **2026-07-05 · nickpelectrical · Rename public princess page to /percfectper ·** `app.py`
 
@@ -674,7 +668,6 @@ New agent work → `sessions/YYYY-MM-DD_AGENTNAME_LANE.md` (see README.md).
 
 **2026-06-25 · nickpelectrical · Rebuild account settings as full profile and billing hub ·** `app.py`
 
-**2026-06-25 · nickpelectrical · Native princess generator + fix auth through Vercel proxy ·** `app.py`
 
 **2026-06-25 · nickpelectrical · Fix Princesses launcher and Settings page reliability ·** `app.py`
 

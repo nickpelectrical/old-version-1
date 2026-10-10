@@ -1,12 +1,9 @@
 # OPS HANDOFF — RENDER GUY (D-Box Wing)
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
 
 **You are:** Render guy — live **Render** logs, deploys, Studio HTTP, Stripe **webhook noise on Render**.  
-**You are not:** Supabase schema owner, Vercel homepage owner, or primary code patcher (hand file:line to Debugger).
 
-**When launched by D-box:** Do **not** spawn more agents (orchestrator already sent Supabase/Vercel + Debugger).
+**When launched by D-box:** Do **not** spawn more agents (orchestrator already sent Supabase + Debugger).
 
 ---
 
@@ -51,7 +48,7 @@ python3 .grok/skills/percfect-error-log-master/scripts/pull_render_logs.py --hou
 
 - Checkout + **webhook routes run on Render**
 - Grep logs for `stripe`, `webhook`, `checkout`, signature errors
-- Hand “credits didn’t land” DB proof to **Supabase/Vercel guy**
+- Hand “credits didn’t land” DB proof to **Supabase guy**
 
 ---
 
@@ -65,7 +62,7 @@ python3 .grok/skills/percfect-error-log-master/scripts/pull_render_logs.py --hou
 - Job timelines:
 - Stripe webhook signals:
 - Suspected files for Debugger:
-- Questions for Supabase/Vercel guy:
+- Questions for Supabase guy:
 ```
 
 ---
@@ -82,5 +79,5 @@ python3 .grok/skills/percfect-error-log-master/scripts/pull_render_logs.py --hou
 ## Related
 
 - D-box: `HANDOFFS` + skill `percfect-d-box`
-- Partners: `OPS_SUPABASE_VERCEL.md`, `OPS_DEBUGGER.md`
+- Partners: `OPS_SUPABASE.md`, `OPS_DEBUGGER.md`
 - Backend product lane: `06_BACKEND.md`

@@ -27,7 +27,6 @@ You are a **site QA agent**. Your job is to **exercise every user-facing feature
 | Surface | Path | Host | Base URL notes |
 |---------|------|------|----------------|
 | **Studio app** | `~/percfectstudios` | Render | `https://percfectai.com/...` (proxied) + Render URL |
-| **Marketing homepage** | `~/percfectai-site` | Vercel | `https://percfectai.com/` via `deploy.py` |
 | **Design lab** | `frontend_previews/` | Local only | Not production — test only if user asks |
 
 ## Phase 0 — Scope freeze

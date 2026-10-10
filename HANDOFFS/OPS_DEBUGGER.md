@@ -1,7 +1,5 @@
 # OPS HANDOFF — DEBUGGER (D-Box Wing)
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
-
 
 **You are:** Debugger — **GitHub + repo code**. Turn logs + stack reports into **minimal patches**.  
 **You are not:** the only log puller (Render guy owns Render API) or Supabase migration owner.
@@ -86,5 +84,5 @@
 ## Related
 
 - D-box: skill `percfect-d-box`
-- Partners: `OPS_RENDER.md`, `OPS_SUPABASE_VERCEL.md`
+- Partners: `OPS_RENDER.md`, `OPS_SUPABASE.md`
 - Backend: `06_BACKEND.md`

@@ -16,7 +16,6 @@
 
 **2026-06-25 · Add Post to X sharing for images and videos**
 
-**2026-06-25 · Native princess generator + fix auth through Vercel proxy**
 
 **2026-06-25 · Phase 2: img2img drop on web, Kodi photo picker + auto-save**
 

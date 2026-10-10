@@ -36,7 +36,6 @@
 
 **2026-07-11 · Support: hide Debug Team UI and API from non-admins**
 
-**2026-07-11 · Fix Support page on percfectai.com (Vercel edge 404)**
 
 **2026-07-11 · Drop prop tier: Version change is always full look at 10 credits**
 

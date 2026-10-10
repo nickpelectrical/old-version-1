@@ -24,7 +24,6 @@
 
 **2026-07-12 · Fix buy-credits layout and remove public promo codes from the site.**
 
-**2026-07-11 · Fix Support page on percfectai.com (Vercel edge 404)**
 
 **2026-07-11 · Launch studios hub: black mockup tiles, Motion + Character Shop, coupons**
 

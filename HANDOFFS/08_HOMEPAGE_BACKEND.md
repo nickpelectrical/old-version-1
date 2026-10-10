@@ -1,9 +1,6 @@
 # HOMEPAGE — BACKEND HANDOFF SHEET
 
-> 🚫 **NO VERCEL (Nick, 2026-09-18).** Vercel is gone: all of percfectai.com, homepage included, is the `percfectstudios` repo on Render behind Cloudflare. Any Vercel / `deploy.py` / `~/percfectai-site` steps below are stale. See `AI_START_HERE.md`.
 
-
-**Lane:** Vercel deploy, env, rewrites to Studio (no Flask in homepage repo)  
 **Repo:** `~/percfectai-site`
 
 **Parent:** [08_HOMEPAGE.md](08_HOMEPAGE.md) · **Frontend:** [08_HOMEPAGE_FRONTEND.md](08_HOMEPAGE_FRONTEND.md)
@@ -29,8 +26,6 @@ cd ~/percfectai-site && python3 deploy.py
 ### Rewrites / proxy
 
 ```text
-Vercel rewrites → Render Studio for /percfectstudios/* and /studios/*
-Check vercel.json / project settings in percfectai-site repo
 ```
 
 ### Out of scope

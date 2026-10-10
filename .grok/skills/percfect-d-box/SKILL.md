@@ -2,7 +2,7 @@
 name: percfect-d-box
 description: >
   D-box / P0: site down or fix ASAP. ANY agent. (1) Run scripts/dbox_p0.py first for
-  parallel health+Render snapshot. (2) Spawn three agents — Render, Supabase/Vercel,
+  parallel health+Render snapshot. (2) Spawn three agents — Render, Supabase,
   Debugger — with that report. (3) Reconvene, minimal fix, one deploy. Use when Nick
   says run the D box, D-box, dbox, P0, site is down, 100 users, debug box, fix it now,
   or runs /percfect-d-box /d-box /dbox /p0.
@@ -14,11 +14,11 @@ description: >
 
 ```
   1. P0 SCRIPT (seconds)     python3 scripts/dbox_p0.py
-  2. THREE AGENTS (parallel) Render | Supabase/Vercel | Debugger
+  2. THREE AGENTS (parallel) Render | Supabase | Debugger
   3. RECONVENE → one fix → smoke → one push
 ```
 
-**Handoffs:** `HANDOFFS/OPS_P0_INCIDENT.md` · `OPS_RENDER.md` · `OPS_SUPABASE_VERCEL.md` · `OPS_DEBUGGER.md`  
+**Handoffs:** `HANDOFFS/OPS_P0_INCIDENT.md` · `OPS_RENDER.md` · `OPS_SUPABASE.md` · `OPS_DEBUGGER.md`  
 **Keys:** `HANDOFFS/keys.txt` — never print values.
 
 ---
@@ -52,15 +52,15 @@ Incident: <Nick one-liner>
 Return short RENDER GUY report: top cause, job/stripe signals, files for Debugger.
 ```
 
-### Supabase/Vercel guy
+### Supabase guy
 
 ```
-Read HANDOFFS/OPS_SUPABASE_VERCEL.md + percfect-supabase-vercel-master.
-You are D-BOX SUPABASE/VERCEL. Do not spawn others.
+Read HANDOFFS/OPS_SUPABASE.md + percfect-supabase-master.
+You are D-BOX SUPABASE. Do not spawn others.
 P0 REPORT:
 <paste>
-If severity P1_HOMEPAGE_ONLY prioritize Vercel. Else generation_jobs + wallet if pay.
-Return short SUPABASE/VERCEL report.
+generation_jobs + wallet if pay.
+Return short SUPABASE report.
 ```
 
 ### Debugger
@@ -75,7 +75,7 @@ job poll 404, generate_image_xai timeout, studio_jobs, stripe webhook, credit_wa
 Return DEBUGGER report. Apply only if orchestrator said apply-now or reconvene chose your fix.
 ```
 
-**If only two spawns possible:** spawn Render + Supabase/Vercel; **parent = Debugger**.
+**If only two spawns possible:** spawn Render + Supabase; **parent = Debugger**.
 
 ---
 
@@ -86,7 +86,7 @@ One root cause. One patch. No committee.
 | Severity from script | Priority wing |
 |----------------------|---------------|
 | P0_STUDIO_DOWN | Render + Debugger |
-| P1_HOMEPAGE_ONLY | Supabase/Vercel (Vercel) |
+| P1_HOMEPAGE_ONLY | Supabase |
 | P1_ERRORS_IN_LOGS | All three → top exception |
 | Stripe noise only if pay incident or interesting.stripe |
 
@@ -126,6 +126,6 @@ Same entry: **run D-box** → script + three agents. Wire product chat later; pr
 |------|------|
 | `scripts/dbox_p0.py` | **Truth machine** (this is the efficiency) |
 | `percfect-error-log-master` | Render depth |
-| `percfect-supabase-vercel-master` | Stack depth |
+| `percfect-supabase-master` | Stack depth |
 | `percfect-code-master` | Patch depth |
 | `/stack-triage` | Older 2-wing; **prefer D-box** |
