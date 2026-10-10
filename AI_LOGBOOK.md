@@ -15,6 +15,18 @@
 - Tested with Playwright against mocked endpoints (fast, preview edit loop, Yes/No gate, 401/402/429/503, network down, phone width). Not tested against production; 3D still needs `PERCFECT_3D_ENABLED=1` on Render.
 - Files: `templates/partials/character_tool.html`, `templates/api_keys.html`, `percfect_api.py`.
 
+## 2026-10-09 · Claude (Opus 4.8) · Percfect Posts — Opalite redesign (BRANCH/PR, not deployed)
+
+- **New** `templates/percfect_posts.html` (extends base.html, `theme-posts`): opalite look (electric-blue + crown-gold, frosted glass), palette scoped under `body.theme-posts` — **base.html vars untouched**. Real crown-P logo via `static/assets/brand/crowned-p.png`.
+  - Layout: centered title · LEFT toolbar (Settings/Vault/More/active-AI) · CENTER library that blows up a single selected photo (crop chips + safe box + Back; group = carousel, no blow-up) · RIGHT composer.
+  - Caption + Tags each have a corner AI wand (write-from-scratch / finish-from-image), powered by the AI chosen in Settings.
+  - Review & post step: per-network template with native **post-type dropdown** (IG/FB/X/TikTok/LinkedIn/YT/Pinterest/Threads/Bluesky/Patreon/etc.) + method badge (API auto-post / API-after-approval / browser+login Playwright).
+  - Networks: existing 12 + **Bluesky, Mastodon, Reddit**.
+- **Rewrote** `static/js/percfect_posts.js` (?v=opalite-1) — wired to existing live endpoints: `/api/my-library`, `/api/percfectposts/history`, `/mark`, `/wand`, `/ai-keys`. Dev fallback tiles when logged out.
+- **Route** `percfect_posts_bp.py`: `/percfectposts` now `render_template` (was `serve_spa`); old SPA kept at `/percfectposts/classic` for rollback. Added `render_template` import. **Did NOT touch app.py or base.html.**
+- Deferred (NOT built): SMM Boost, music/sound Track row, Product Pack, Multi-Composer.
+- **Branch `lane/posts-opalite` → PR. NOT pushed to main. Nick merges = deploy.** Syntax smoke: py_compile OK, jinja parse OK, node --check OK. Full HTTP render verifies on Render after merge.
+
 ## 2026-10-09 · Grok · Photos + Videos neon front (CSS only)
 
 - New `static/css/photos-videos-front.css`: Characters-level neon, **layout/features untouched**.
@@ -1586,4 +1598,9 @@ Nick has APPROVED the current homepage (templates/landing_live.html) and studios
 ## 2026-10-06 — Characters neon baked into template (Grok Build)
 - Inline board CSS in `percfect_character.html` updated (cards, cyan HUD slots, CTAs, bg). External CSS was losing to later page styles.
 - Features/IDs/JS unchanged. Logo exact.
+
+## 2026-10-09 — Landed Claude xaipro skill on main (Grok Build)
+- Cherry-picked `416928a` from `origin/claude/vibrant-mendel-pa2a1y` → main
+- Skill: `.claude/skills/xaipro/` (xAI Imagine `aspect_ratio` docs included)
+- Did NOT cherry-pick the huge 3d/audio skill commits yet
 

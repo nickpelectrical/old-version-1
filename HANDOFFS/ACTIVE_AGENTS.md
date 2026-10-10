@@ -14,7 +14,7 @@ Template claims — copy under “Current claims”.
 - Will touch: <files/globs>
 - Branch: main | lane/...
 - Deploy: NO
-- Status: IN PROGRESS
+- Status: DONE · PR opened (lane/posts-opalite)
 ```
 
 ## How to finish
@@ -174,3 +174,11 @@ When smoke done:
 ## Recent (move old claims here when DONE)
 
 _Empty._
+
+###  · Agent: Claude (Opus 4.8) · Lane: Percfect Posts
+- Scope: Opalite redesign of /percfectposts — new base.html Jinja template (centered title, left toolbar, center library blow-up, right composer, AI wands, per-network templates w/ post-type dropdowns, API→Playwright fallback). Bluesky/Mastodon/Reddit added.
+- Will touch: templates/percfect_posts.html (replace), static/js/percfect_posts.js (rewrite), percfect_posts_bp.py (route → render_template; add /percfectposts/classic legacy). NOT base.html, NOT app.py.
+- Branch: lane/posts-opalite (PR — do not push main)
+- Deploy: NO until Nick merges
+- Status: DONE · PR opened (lane/posts-opalite)
+- Does NOT touch: SMM booster, music/sound (deferred); prompts; keys; other lanes

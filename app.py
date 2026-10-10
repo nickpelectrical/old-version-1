@@ -2469,40 +2469,6 @@ def _letterbox_url_to_square(src_url: str, fill=(255, 255, 255)) -> str:
         return src_url
 
 
-def _letterbox_url_to_ratio(src_url: str, rw: int, rh: int, fill=(255, 255, 255)) -> str:
-    """Pad (never stretch) an image to rw:rh, rehost. Returns original URL on failure."""
-    if not src_url:
-        return src_url
-    try:
-        if src_url.startswith("data:"):
-            raw = base64.b64decode(src_url.split(",", 1)[1])
-        else:
-            r = requests.get(src_url, timeout=25)
-            r.raise_for_status()
-            raw = r.content
-        img = ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
-        w, h = img.size
-        if abs(w * rh - h * rw) <= max(1, 0.01 * w * rh):
-            return src_url
-        if w * rh >= h * rw:      # too wide for target -> pad height
-            cw, ch = w, int(round(w * rh / rw))
-        else:                     # too tall for target -> pad width
-            cw, ch = int(round(h * rw / rh)), h
-        canvas = Image.new("RGB", (cw, ch), fill)
-        canvas.paste(img, ((cw - w) // 2, (ch - h) // 2))
-        out = BytesIO()
-        canvas.save(out, format="PNG", optimize=True)
-        path = f"gen/{uuid.uuid4().hex}.png"
-        supabase.storage.from_("previews").upload(
-            path, out.getvalue(),
-            file_options={"content-type": "image/png", "upsert": "true"},
-        )
-        return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
-    except Exception as e:
-        print(f"[letterbox_ratio] failed for {str(src_url)[:80]}: {e}", flush=True)
-        return src_url
-
-
 def _persist_image(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) image and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL.
@@ -2891,33 +2857,19 @@ def generate_image_xai(
     elif image_url:
         urls = [image_url]
 
-    if urls:
-        # Always reinforce no-distortion on ref edits (even Auto)
-        guard = (
-            " Preserve exact proportions from the reference photo(s); do not stretch "
-            "or squash the subject."
-        )
-        if not exact_prompt and "do not stretch" not in (prompt or "").lower() and "never stretch" not in (prompt or "").lower():
-            prompt = (prompt or "").rstrip() + guard
-
-    if urls and not force_aspect and not use_auto and ":" in ar_norm:
-        try:
-            _rw, _rh = [int(x) for x in ar_norm.split(":", 1)]
-            urls = [_letterbox_url_to_ratio(u, _rw, _rh) for u in urls]
-        except Exception as _e:
-            print(f"[photo_ref_pad] skipped: {_e}", flush=True)
-
     models = image_model_ids()
     last_err = None
     n = max(1, int(n or 1))
 
     def _with_aspect(payload: dict) -> dict:
-        """aspect_ratio is an Imagine API field, not prompt text."""
+        """xAI `aspect_ratio`: top-level JSON field, quoted string ("16:9", "auto").
+        Per xAI's OpenAPI spec it applies to /images/generations and to MULTI-image
+        edits (`images` array). A single-image edit (`image` / `image_url`) must NOT
+        set it: the output shape is auto-detected from that photo (no warping).
+        Never prompt text. Characters lock 1:1 via force_aspect."""
         payload.pop("aspect_ratio", None)
-        # DO NOT CHANGE (flip-flopped Jul 12 / Sep 16 / Oct 9): the user's size chip is
-        # ALWAYS sent as the xAI `aspect_ratio` input. With refs, the refs are padded to
-        # that ratio first (see _letterbox_url_to_ratio) so nothing stretches.
-        # Auto is sent as "auto" (xAI matches the ref). Field is never omitted. Characters lock 1:1.
+        if ("image" in payload or "image_url" in payload) and not force_aspect:
+            return payload
         payload["aspect_ratio"] = "auto" if use_auto else ar_norm
         return payload
 
