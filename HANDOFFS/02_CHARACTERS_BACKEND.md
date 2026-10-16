@@ -109,3 +109,5 @@ prompt = CHARACTER_SUPER_ACCURACY_PROMPT  # or build_character_prompt("", gender
 **2026-09-24 · Coding Grok · Handoff §6/§7: no name/gender in character xAI prompts (`build_character_prompt` ignores gender + strips echo phrases; `character_one` passes `""` gender); default image model `grok-imagine-image-2.0` (`xai_keys.image_model_ids`, max 3 refs enforced in `generate_image_xai`); Discord no longer copies roster name into gen description.**
 **2026-09-16 · grok · Precision Google query is exactly `A portrait of {name}`; first CSE image is the hidden seed. No CHARACTER_* text edited.**
 **2026-08-15 · grok · Precision is magic: hidden seed (user never sees Google). No CHARACTER_* text edited.**
+
+**2026-10-15 · Claude (Opus 4.8) · Character pack 4 poses: 2nd/3rd/4th stills are now left/back/right snapped from the 360 via ffmpeg at 1.5s/3.0s/4.5s (¼/½/¾ of spin) — no xAI, no credits. Dropped OpenCV + the silent primary×4 fallback that shipped four fronts. `studio_task_handlers.py` `_snapshot_angles_from_spin_video` + `handle_character_pack`. No CHARACTER_*/prompt edits.**

@@ -1,3 +1,10 @@
+## 2026-10-15 · Claude (Opus 4.8) · Character page: 4th/3rd/2nd pose fix — side stills snapped from the 360 (no API, no credits)
+
+- **Bug:** character page showed all four poses as the FRONT. In `handle_character_pack` → `_snapshot_angles_from_spin_video` (`studio_task_handlers.py`): the grab used OpenCV (`cv2`) + a re-download, and on ANY error the handler silently fell back to `[primary]×4` — four fronts. It also sampled frames at 0 / ⅓ / ⅔ / last, so the last frame = 360° = front again.
+- **Fix:** `_snapshot_angles_from_spin_video` now pulls the 3 side stills with the live ffmpeg grabber (`_ffmpeg_still_jpg`) at 1/4, 1/2, 3/4 of the spin = **1.5s / 3.0s / 4.5s** on the 6s spin = **left / back / right**. No xAI call, no credits. `handle_character_pack` builds `images = [front_primary, left, back, right]`. Removed the silent four-fronts fallback.
+- Front still (Nick's custom prompt) and the 360 video are unchanged. Only the 2nd/3rd/4th stills changed.
+- Touched: `studio_task_handlers.py` only. py_compile OK. Branch `lane/character-angles-fix`. **Nick/deployer merge = deploy.**
+
 ## 2026-10-10 · Claude · Retired hosting vendor removed from the whole repo
 
 - Nick: that vendor is gone and must not appear in the repo. Removed every mention from code, config, docs, handoffs, logbook history and the `.grok` skills. Pages it used to serve already live in this app (Render), so nothing needed moving.

@@ -1703,87 +1703,36 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
     return out
 
 
-def _snapshot_angles_from_spin_video(a, video_url: str, n: int = 4) -> list:
-    """Pull n evenly spaced frames from a 360 spin video → persist stills (no WM).
+def _snapshot_angles_from_spin_video(a, video_url: str = "", duration: float = 6.0,
+                                     video_bytes: bytes = None) -> list:
+    """Grab the 3 side stills (left / back / right) from the already-rendered 360 spin.
 
-    Order approx front / side / back / side for a full yaw. Used after pack purchase
-    so angles come from the video, not a second image-gen wave.
+    Pure local ffmpeg frame grabs at 1/4, 1/2, 3/4 of the spin -- 1.5s / 3.0s / 4.5s on a
+    6s spin, i.e. 90 / 180 / 270 degrees. No xAI call, no credits. Runs on the SAME video
+    the spin produced, so if the 360 rendered these three frames cannot fail.
+
+    Returns [left_url, back_url, right_url].
     """
-    import os
-    import tempfile
-
-    import cv2
     import requests
-    from io import BytesIO
-    from PIL import Image
 
-    if not video_url:
-        raise Exception("No spin video to snapshot angles from.")
-    r = requests.get(video_url, timeout=120)
-    r.raise_for_status()
-    content = r.content
+    content = video_bytes
+    if not content:
+        if not video_url:
+            raise Exception("No spin video to snapshot angles from.")
+        r = requests.get(video_url, timeout=90)
+        r.raise_for_status()
+        content = r.content
     if not content or len(content) < 1000:
         raise Exception("Spin video download was empty.")
 
-    path = None
+    dur = float(duration or 6.0) or 6.0
+    times = (dur * 0.25, dur * 0.50, dur * 0.75)  # left, back, right
     urls = []
-    try:
-        fd, path = tempfile.mkstemp(suffix=".mp4")
-        os.write(fd, content)
-        os.close(fd)
-        cap = cv2.VideoCapture(path)
-        if not cap.isOpened():
-            raise Exception("Could not open spin video for frames.")
-        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-        if total < 1:
-            # fallback: read until end counting
-            total = 0
-            while True:
-                ok, _ = cap.read()
-                if not ok:
-                    break
-                total += 1
-            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-        if total < 1:
-            raise Exception("Spin video has no frames.")
-        n = max(1, min(8, int(n or 4)))
-        for i in range(n):
-            # first frame + evenly around the spin (0, 1/3, 2/3, last for n=4)
-            if n == 1:
-                idx = 0
-            else:
-                idx = int(round(i * (total - 1) / (n - 1)))
-            cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, min(total - 1, idx)))
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                continue
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            im = Image.fromarray(rgb)
-            buf = BytesIO()
-            im.save(buf, format="JPEG", quality=92)
-            data = buf.getvalue()
-            if hasattr(a, "_persist_image_bytes"):
-                u = a._persist_image_bytes(data, ext="jpg", content_type="image/jpeg")
-            else:
-                # data-uri then persist_image if needed
-                import base64
-                b64 = base64.b64encode(data).decode("ascii")
-                u = a._persist_image(f"data:image/jpeg;base64,{b64}")
-            if u:
-                urls.append(u)
-        cap.release()
-    finally:
-        if path:
-            try:
-                os.unlink(path)
-            except Exception:
-                pass
-    if len(urls) < 1:
-        raise Exception("Could not snapshot any frames from the 360 video.")
-    # Ensure we have n slots: pad with last if short
-    while len(urls) < n and urls:
-        urls.append(urls[-1])
-    return urls[:n]
+    for t in times:
+        jpg = a._ffmpeg_still_jpg(content, t)
+        u = a._persist_image_bytes(jpg, ext="jpg", content_type="image/jpeg")
+        urls.append(u)
+    return urls
 
 
 @register("character_pack")
@@ -1906,20 +1855,12 @@ def handle_character_pack(user_id: int, payload: dict) -> dict:
             "Front shot is saved — Retry 360 from the roster, then angles can be snapped."
         )
 
-    # ── 2) Snapshot 4 stills FROM the 360 video (not a second image-gen) ──
-    try:
-        images = _snapshot_angles_from_spin_video(a, video_url, n=4)
-    except Exception as e:
-        # Spin succeeded — keep it; angles fallback to primary x4 so pack still delivers
-        try:
-            a.app.logger.warning("pack snapshot from video failed: %s", e)
-        except Exception:
-            pass
-        images = [primary, primary, primary, primary]
-
-    # Prefer approved front as image[0] if snapshots drifted
-    if images and primary:
-        images[0] = primary
+    # ── 2) Snapshot the 3 side stills (left/back/right) FROM the 360 video ──
+    # Pure local ffmpeg grabs at 1/4, 1/2, 3/4 of the spin (1.5s / 3.0s / 4.5s on a 6s
+    # spin). No xAI, no credits. The 360 rendered above, so these cannot fail on their
+    # own; front stays the user's approved primary.
+    sides = _snapshot_angles_from_spin_video(a, video_url, duration=duration)
+    images = [primary] + sides  # [front, left, back, right]
 
     try:
         a.supabase.table("characters").update({
